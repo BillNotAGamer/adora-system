@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any, Protocol, TypeVar
 
+import httpx
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
@@ -24,8 +25,9 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class AIError(RuntimeError):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, http_status: int | None = None) -> None:
         self.code = code
+        self.http_status = http_status
         super().__init__(code)
 
 
@@ -35,6 +37,7 @@ class Usage:
     input_tokens: int | None
     output_tokens: int | None
     latency_ms: int | None = None
+    http_status: int | None = None
 
 
 class Provider(Protocol):
@@ -60,12 +63,19 @@ class GeminiProvider:
             raise AIError("ai_input_limit")
         schema = Extraction if operation == "extract" else ModelPlan
         started = perf_counter()
+        http_status: int | None = None
+
+        async def observe_response(response: httpx.Response) -> None:
+            nonlocal http_status
+            http_status = response.status_code
+
         try:
             client = genai.Client(
                 api_key=settings.gemini_api_key.get_secret_value(),
                 http_options=types.HttpOptions(
                     timeout=settings.gemini_timeout_seconds * 1000,
                     retry_options=types.HttpRetryOptions(attempts=1),
+                    async_client_args={"event_hooks": {"response": [observe_response]}},
                 ),
             )
             async with client.aio as asynchronous:
@@ -88,9 +98,13 @@ class GeminiProvider:
                 usage.prompt_token_count if usage else None,
                 usage.candidates_token_count if usage else None,
                 int((perf_counter() - started) * 1000),
+                http_status,
             )
         except errors.APIError as error:
-            raise AIError("ai_rate_limited" if error.code == 429 else "ai_unavailable") from None
+            raise AIError(
+                "ai_rate_limited" if error.code == 429 else "ai_unavailable",
+                http_status=error.code,
+            ) from None
         except TimeoutError:
             raise AIError("ai_timeout_usage_unknown") from None
         except (ValidationError, ValueError):

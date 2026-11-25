@@ -71,8 +71,10 @@ async def test_sdk_boundary(monkeypatch: pytest.MonkeyPatch, case: str, code: st
         with pytest.raises(asyncio.CancelledError):
             await GeminiProvider(settings).request("extract", {"synthetic_only": True})
     elif code:
-        with pytest.raises(AIError, match=code):
+        with pytest.raises(AIError, match=code) as caught:
             await GeminiProvider(settings).request("extract", {"synthetic_only": True})
+        if case in {"rate", "unavailable"}:
+            assert caught.value.http_status == (429 if case == "rate" else 503)
     else:
         result, usage = await GeminiProvider(settings).request("extract", {"synthetic_only": True})
         assert result.model_dump()["inferred"]["days"] == 2
