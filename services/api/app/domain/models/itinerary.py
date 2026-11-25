@@ -12,6 +12,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Text,
@@ -28,6 +29,11 @@ from app.domain.models.base import SCHEMA_NAME, Base
 class Itinerary(Base):
     __tablename__ = "itineraries"
     __table_args__ = (
+        UniqueConstraint("id", "user_id", name="uq_itinerary_owner"),
+        CheckConstraint("traveler_count BETWEEN 1 AND 12", name="ck_itinerary_travelers"),
+        CheckConstraint("budget_tier IN ('lean','balanced','curated')", name="ck_itinerary_tier"),
+        CheckConstraint("pace IN ('slow','balanced','active')", name="ck_itinerary_pace"),
+        CheckConstraint("current_revision_no >= 0", name="ck_itinerary_revision"),
         CheckConstraint("budget_vnd >= 0"),
         CheckConstraint("status IN ('draft', 'active', 'archived')"),
         CheckConstraint("source IN ('manual', 'ai')"),
@@ -56,6 +62,10 @@ class Itinerary(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'draft'::text"))
     source: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'manual'::text"))
     notes: Mapped[str | None] = mapped_column(Text)
+    traveler_count: Mapped[int | None] = mapped_column(Integer)
+    budget_tier: Mapped[str | None] = mapped_column(Text)
+    pace: Mapped[str | None] = mapped_column(Text)
+    current_revision_no: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
@@ -115,6 +125,16 @@ class ItineraryItem(Base):
 class AIGenerationLog(Base):
     __tablename__ = "ai_generation_logs"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["session_id", "user_id"],
+            ["adora.atelier_sessions.id", "adora.atelier_sessions.user_id"],
+            name="fk_ai_session_owner",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "input_tokens >= 0 AND output_tokens >= 0 AND estimated_cost_usd_micros >= 0",
+            name="ck_ai_usage",
+        ),
         CheckConstraint("jsonb_typeof(input_summary) = 'object'"),
         CheckConstraint("jsonb_typeof(output_metadata) = 'object'"),
         CheckConstraint("validation_status IN ('accepted', 'rejected', 'failed')"),
@@ -136,6 +156,11 @@ class AIGenerationLog(Base):
         PGUUID(as_uuid=True), ForeignKey(f"{SCHEMA_NAME}.itineraries.id", ondelete="SET NULL")
     )
     model_id: Mapped[str] = mapped_column(Text, nullable=False)
+    session_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
+    prompt_version: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    estimated_cost_usd_micros: Mapped[int | None] = mapped_column(BigInteger)
     request_hash: Mapped[str] = mapped_column(Text, nullable=False)
     input_summary: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")

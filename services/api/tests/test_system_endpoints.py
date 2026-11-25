@@ -1,11 +1,23 @@
 """System endpoint contract tests."""
 
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+import pytest_asyncio
 
 import app.api.routes.readiness as readiness_module
+from app.main import app
+
+
+@pytest_asyncio.fixture
+async def api_client() -> AsyncIterator[httpx.AsyncClient]:
+    """System contracts need no database session; readiness dependencies are mocked."""
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        yield client
 
 
 @pytest.mark.asyncio

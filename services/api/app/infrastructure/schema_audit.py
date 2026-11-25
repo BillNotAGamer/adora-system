@@ -7,13 +7,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from geoalchemy2 import Geography
-from sqlalchemy import Connection, inspect, text
+from sqlalchemy import CheckConstraint, Connection, UniqueConstraint, inspect, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0001_adora"
-EXPECTED_TABLE_COUNT = 24
+EXPECTED_REVISION = "0002_atelier"
+EXPECTED_TABLE_COUNT = 30
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "bookings": {
@@ -30,6 +30,25 @@ CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]
     "inventory_holds": {
         (("booking_item_id", "inventory_slot_id"), "booking_items", ("id", "inventory_slot_id")),
     },
+    "atelier_sessions": {
+        (("active_itinerary_id", "user_id"), "itineraries", ("id", "user_id")),
+    },
+    "itinerary_revisions": {
+        (("session_id", "owner_user_id"), "atelier_sessions", ("id", "user_id")),
+        (("itinerary_id", "owner_user_id"), "itineraries", ("id", "user_id")),
+    },
+    "ai_generation_logs": {
+        (("session_id", "user_id"), "atelier_sessions", ("id", "user_id")),
+    },
+}
+
+ADDITIVE_TABLES = {
+    "data_sources",
+    "place_provenance",
+    "pricing_profiles",
+    "atelier_sessions",
+    "atelier_messages",
+    "itinerary_revisions",
 }
 
 CRITICAL_PARTIAL_INDEXES = {
@@ -156,6 +175,48 @@ def _audit_sync(connection: Connection) -> SchemaAuditResult:
         if not predicate:
             findings.append(f"{index_name} is not reflected as a partial index")
 
+    for table_name in ADDITIVE_TABLES & database_tables:
+        model = model_tables[table_name]
+        unique_columns = {
+            tuple(item["column_names"])
+            for item in inspector.get_unique_constraints(table_name, schema=SCHEMA_NAME)
+        }
+        for constraint in model.constraints:
+            if (
+                isinstance(constraint, UniqueConstraint)
+                and tuple(column.name for column in constraint.columns) not in unique_columns
+            ):
+                findings.append(f"{table_name}: missing unique constraint {constraint.name}")
+        reflected_checks = {
+            item["name"] for item in inspector.get_check_constraints(table_name, schema=SCHEMA_NAME)
+        }
+        for constraint in model.constraints:
+            if isinstance(constraint, CheckConstraint) and constraint.name not in reflected_checks:
+                findings.append(f"{table_name}: missing check {constraint.name}")
+        for index in model.indexes:
+            additional_index: Any = all_indexes.get(str(index.name))
+            expected_columns = [column.name for column in index.columns]
+            if additional_index is None or additional_index["column_names"] != expected_columns:
+                findings.append(f"{table_name}: index {index.name} differs")
+
+    triggers = connection.execute(
+        text(
+            "SELECT c.relname, pg_get_triggerdef(t.oid) FROM pg_trigger t "
+            "JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE n.nspname='adora' AND NOT t.tgisinternal AND t.tgenabled='O'"
+        )
+    ).all()
+    for table_name in ("itinerary_revisions", "pricing_profiles"):
+        if not any(
+            name == table_name
+            and "BEFORE" in definition
+            and "DELETE" in definition
+            and "UPDATE" in definition
+            and "reject_versioned_mutation" in definition
+            for name, definition in triggers
+        ):
+            findings.append(f"{table_name}: append-only trigger absent or disabled")
+
     for table_name, column_name in (("destinations", "center"), ("places", "location")):
         column = next(
             item
@@ -179,7 +240,9 @@ def _audit_sync(connection: Connection) -> SchemaAuditResult:
         if "quantity" not in expression or "unit_price_vnd" not in expression:
             findings.append(f"{table_name}.line_total_vnd computed expression differs")
 
-    revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    revision = connection.execute(
+        text("SELECT version_num FROM public.alembic_version")
+    ).scalar_one()
     if revision != EXPECTED_REVISION:
         findings.append(f"Alembic revision is {revision}, expected {EXPECTED_REVISION}")
 

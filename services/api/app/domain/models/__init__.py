@@ -1,5 +1,13 @@
 """Import every ORM mapping into one schema-qualified metadata registry."""
 
+from app.domain.models.atelier import (
+    AtelierMessage,
+    AtelierSession,
+    DataSource,
+    ItineraryRevision,
+    PlaceProvenance,
+    PricingProfile,
+)
 from app.domain.models.base import SCHEMA_NAME, Base
 from app.domain.models.booking import (
     Booking,
@@ -17,6 +25,12 @@ from app.domain.models.partner import Partner, PartnerMembership
 from app.domain.models.payment import PaymentAttempt, PaymentEvent, Voucher
 
 __all__ = [
+    "AtelierMessage",
+    "AtelierSession",
+    "DataSource",
+    "ItineraryRevision",
+    "PlaceProvenance",
+    "PricingProfile",
     "AIGenerationLog",
     "AuditLog",
     "Base",

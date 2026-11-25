@@ -14,10 +14,16 @@ from app.domain.models import Base, User, UserRole
 from app.infrastructure.schema_audit import audit_schema
 
 
-def test_all_24_tables_are_mapped() -> None:
-    assert len(Base.metadata.tables) == 24
+def test_all_baseline_and_additive_tables_are_mapped() -> None:
+    assert len(Base.metadata.tables) == 30
     assert {table.name for table in Base.metadata.tables.values()} == {
         "users",
+        "data_sources",
+        "place_provenance",
+        "pricing_profiles",
+        "atelier_sessions",
+        "atelier_messages",
+        "itinerary_revisions",
         "user_roles",
         "refresh_sessions",
         "partners",
@@ -77,8 +83,8 @@ async def test_live_schema_has_zero_meaningful_drift(
     database_connection: AsyncConnection,
 ) -> None:
     result = await audit_schema(database_connection)
-    assert result.table_count == 24
-    assert result.revision == "0001_adora"
+    assert result.table_count == 30
+    assert result.revision == "0002_atelier"
     assert result.checked_columns == 198
     assert result.checked_foreign_keys == 4
 

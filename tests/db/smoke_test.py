@@ -3,21 +3,35 @@
 Run: python tests/db/smoke_test.py  # from repository root, with psycopg installed
 """
 import os
+import sys
 import uuid
+from pathlib import Path
 from psycopg import connect, errors
+from sqlalchemy import create_engine
 
-DSN = os.getenv("DATABASE_URL", "postgresql://adora:adora_dev_only@localhost:5432/adora")
-DSN = DSN.replace("postgresql+psycopg://", "postgresql://", 1)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services/api"))
+from app.infrastructure.database_safety import attest_disposable, validate_local_target
+
+LOCAL_URL = os.environ.get("DATABASE_URL", "")
 
 
 def run():
-    conn = connect(DSN)
+    validate_local_target(LOCAL_URL)
+    verifier = create_engine(LOCAL_URL, connect_args={"connect_timeout": 3})
+    try:
+        with verifier.connect() as connection:
+            attest_disposable(connection)
+    finally:
+        verifier.dispose()
+    conn = connect(LOCAL_URL.replace("postgresql+psycopg://", "postgresql://", 1),
+                   connect_timeout=3,
+                   options="-c search_path=pg_catalog,public,extensions -c statement_timeout=30000")
     try:
         with conn.cursor() as cur:
             cur.execute("SELECT PostGIS_Version()")
             assert cur.fetchone()[0]
             cur.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema='adora' AND table_type='BASE TABLE'")
-            assert cur.fetchone()[0] == 24
+            assert cur.fetchone()[0] == 30
 
             suffix = uuid.uuid4().hex[:12]
             cur.execute("INSERT INTO adora.users(email,password_hash,display_name) VALUES (%s,%s,%s) RETURNING id",
@@ -68,7 +82,7 @@ def run():
             finally:
                 cur.execute("ROLLBACK TO SAVEPOINT ownership_test")
                 cur.execute("RELEASE SAVEPOINT ownership_test")
-        print("PASS: 24 tables, PostGIS lookup, inventory guard, quote ownership FK")
+        print("PASS: 30 tables, PostGIS lookup, inventory guard, quote ownership FK")
     finally:
         conn.rollback()  # Do not persist fixture rows.
         conn.close()
