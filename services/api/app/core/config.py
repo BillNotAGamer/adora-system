@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "ADORA API"
+    gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
+    gemini_fast_model: str = ""
+    gemini_planner_model: str = ""
+    gemini_enabled: bool = False
+    atelier_synthetic_inputs_only: bool = False
+    gemini_timeout_seconds: int = Field(default=20, ge=1, le=60)
+    atelier_project_calls_per_minute: int = Field(default=20, ge=1, le=100)
     environment: Literal["development", "test", "staging", "production"] = "development"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"

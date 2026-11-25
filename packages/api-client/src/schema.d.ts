@@ -4,6 +4,91 @@
  */
 
 export interface paths {
+    "/api/v1/atelier/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start */
+        post: operations["start_api_v1_atelier_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atelier/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resume */
+        get: operations["resume_api_v1_atelier_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atelier/sessions/{session_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn */
+        post: operations["turn_api_v1_atelier_sessions__session_id__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atelier/sessions/{session_id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_api_v1_atelier_sessions__session_id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/atelier/sessions/{session_id}/refine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refine */
+        post: operations["refine_api_v1_atelier_sessions__session_id__refine_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -497,6 +582,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CostItem */
+        CostItem: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "accommodation" | "transport" | "food" | "activities" | "buffer";
+            /** Amount Vnd */
+            amount_vnd: number | null;
+            /** Assumption */
+            assumption: string;
+        };
         /** DependencyStatus */
         DependencyStatus: {
             /**
@@ -597,6 +694,17 @@ export interface components {
              */
             service: string;
         };
+        /** Journey */
+        Journey: {
+            /** Revision No */
+            revision_no: number;
+            /** Stops */
+            stops: components["schemas"]["Stop"][];
+            cost: components["schemas"]["PriceResult"];
+            validation: components["schemas"]["ValidationResult"];
+            /** Change Summary */
+            change_summary: string;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -649,6 +757,15 @@ export interface components {
              */
             created_at: string;
             partner?: components["schemas"]["PartnerResponse"] | null;
+        };
+        /** Message */
+        Message: {
+            /** Seq No */
+            seq_no: number;
+            /** Role */
+            role: string;
+            /** Content */
+            content: string;
         };
         /** MyPartnersResponse */
         MyPartnersResponse: {
@@ -1041,6 +1158,65 @@ export interface components {
             /** Status */
             status?: ("active" | "hidden" | "archived") | null;
         };
+        /** Preferences */
+        Preferences: {
+            /** Destination Id */
+            destination_id?: string | null;
+            /** Days */
+            days?: number | null;
+            /** Travelers */
+            travelers?: number | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Budget Vnd */
+            budget_vnd?: number | null;
+            /** Tier */
+            tier?: ("lean" | "balanced" | "curated") | null;
+            /** Pace */
+            pace?: ("slow" | "balanced" | "active") | null;
+            /** Require Accessible */
+            require_accessible?: boolean | null;
+            /** Intention */
+            intention?: string | null;
+            /** Companions */
+            companions?: string | null;
+        };
+        /** PriceResult */
+        PriceResult: {
+            /**
+             * Destination Id
+             * Format: uuid
+             */
+            destination_id: string;
+            /** Travelers */
+            travelers: number;
+            /** Days */
+            days: number;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "lean" | "balanced" | "curated";
+            /** Profile Version */
+            profile_version: number;
+            /** Items */
+            items: components["schemas"]["CostItem"][];
+            /** Known Subtotal Vnd */
+            known_subtotal_vnd: number;
+            /** Total Vnd */
+            total_vnd: number | null;
+            /** Per Person Vnd */
+            per_person_vnd: number | null;
+            /** Complete */
+            complete: boolean;
+            /** Provenance */
+            provenance: string;
+            /**
+             * Disclaimer
+             * @default Chi phí ước tính minh họa — không phải báo giá trực tiếp.
+             */
+            disclaimer: string;
+        };
         /** ReadinessResponse */
         ReadinessResponse: {
             /**
@@ -1083,6 +1259,49 @@ export interface components {
         RegistrationResponse: {
             user: components["schemas"]["UserResponse"];
         };
+        /** SessionView */
+        SessionView: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            confirmed: components["schemas"]["Preferences"];
+            inferred: components["schemas"]["Preferences"];
+            /** Missing */
+            missing: string[];
+            /** Next Question */
+            next_question?: string | null;
+            /** Messages */
+            messages: components["schemas"]["Message"][];
+            journey?: components["schemas"]["Journey"] | null;
+            /**
+             * Demo Disclaimer
+             * @default Illustrative planning, not a booking quotation.
+             */
+            demo_disclaimer: string;
+        };
+        /** Stop */
+        Stop: {
+            /**
+             * Place Id
+             * Format: uuid
+             */
+            place_id: string;
+            /** Day */
+            day: number;
+            /** Start Minute */
+            start_minute: number;
+            /** End Minute */
+            end_minute: number;
+        };
         /** TokenResponse */
         TokenResponse: {
             /** Access Token */
@@ -1098,6 +1317,19 @@ export interface components {
             /** Refresh Token */
             refresh_token?: string | null;
             user: components["schemas"]["UserResponse"];
+        };
+        /** Turn */
+        Turn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            confirmed?: components["schemas"]["Preferences"];
         };
         /** UserResponse */
         UserResponse: {
@@ -1133,6 +1365,31 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** ValidationResult */
+        ValidationResult: {
+            /** Valid */
+            valid: boolean;
+            /** Violations */
+            violations: components["schemas"]["Violation"][];
+        };
+        /** Violation */
+        Violation: {
+            /** Code */
+            code: string;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "error" | "warning";
+            /** Day */
+            day?: number | null;
+            /** Place Id */
+            place_id?: string | null;
+            /** Explanation */
+            explanation: string;
+            /** Corrective Action */
+            corrective_action: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1142,6 +1399,162 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    start_api_v1_atelier_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
+                };
+            };
+        };
+    };
+    resume_api_v1_atelier_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    turn_api_v1_atelier_sessions__session_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Turn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_api_v1_atelier_sessions__session_id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Turn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refine_api_v1_atelier_sessions__session_id__refine_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Turn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
