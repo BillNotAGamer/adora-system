@@ -85,8 +85,8 @@ async def test_live_schema_has_zero_meaningful_drift(
     result = await audit_schema(database_connection)
     assert result.table_count == 30
     assert result.revision == "0002_atelier"
-    assert result.checked_columns == 198
-    assert result.checked_foreign_keys == 4
+    assert result.checked_columns == 272
+    assert result.checked_foreign_keys == 8
 
 
 @pytest.mark.asyncio

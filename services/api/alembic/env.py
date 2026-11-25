@@ -1,13 +1,16 @@
 """Schema-aware Alembic runner backed by the complete ADORA ORM metadata."""
 from logging.config import fileConfig
+from pathlib import Path
 from sqlalchemy import engine_from_config, pool
 from alembic import context
 
 from app.domain.models import Base
 from app.core.config import get_settings
 from app.infrastructure.database_safety import validate_local_target, attest_disposable
+from app.infrastructure.baseline_compatibility import baseline_compatibility
 
 config = context.config
+compatibility_profile = context.get_x_argument(as_dictionary=True).get("baseline_compat")
 local_url = get_settings().database_url
 validate_local_target(local_url)
 config.set_main_option("sqlalchemy.url", local_url.replace("%", "%%"))
@@ -26,6 +29,8 @@ def include_name(name, type_, parent_names):
 
 
 def run_migrations_offline():
+    if compatibility_profile:
+        raise ValueError("Baseline compatibility requires an attested online local target")
     context.configure(url=config.get_main_option("sqlalchemy.url"),
                       version_table_schema="public",
                       target_metadata=target_metadata, literal_binds=True,
@@ -40,7 +45,7 @@ def run_migrations_online():
     connectable = engine_from_config(config.get_section(config.config_ini_section, {}),
                                      prefix="sqlalchemy.", poolclass=pool.NullPool,
                                      connect_args={"connect_timeout": 3,
-                                                   "options": "-c statement_timeout=30000 -c lock_timeout=3000"})
+                                                   "options": "-c statement_timeout=30000 -c lock_timeout=3000 -c search_path=pg_catalog,public,extensions"})
     with connectable.connect() as connection:
         attest_disposable(connection)
         connection.rollback()
@@ -52,7 +57,11 @@ def run_migrations_online():
                           include_schemas=True, include_name=include_name,
                           compare_type=True, compare_server_default=True)
         with context.begin_transaction():
-            context.run_migrations()
+            if compatibility_profile and context.get_context().get_current_revision() is not None:
+                raise ValueError("Baseline compatibility is restricted to fresh bootstrap")
+            with baseline_compatibility(connection, Path(__file__).resolve().parents[3],
+                                        compatibility_profile):
+                context.run_migrations()
 
 
 if context.is_offline_mode():

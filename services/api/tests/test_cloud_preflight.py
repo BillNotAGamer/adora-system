@@ -92,3 +92,29 @@ def test_preflight_error_never_emits_connection_details(monkeypatch: pytest.Monk
     result = preflight.inspect_cloud()
     assert result["status"] == "failed" and result["category"] == "authentication"
     assert marker not in str(result)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "failed to resolve host private-marker: no addresses",
+        "getaddrinfo failed: private-marker",
+        "No such host: private-marker",
+    ],
+)
+def test_dns_failures_are_classified_without_identifiers(
+    monkeypatch: pytest.MonkeyPatch,
+    message: str,
+) -> None:
+    monkeypatch.setenv(
+        "SUPABASE_DATABASE_URL",
+        "postgresql://example:placeholder@region.pooler.supabase.com:5432/postgres",
+    )
+
+    def fail(**kwargs: Any) -> None:
+        raise preflight.psycopg.OperationalError(message)
+
+    monkeypatch.setattr(preflight.psycopg, "connect", fail)
+    result = preflight.inspect_cloud()
+    assert result["category"] == "dns_resolution"
+    assert "private-marker" not in str(result)
