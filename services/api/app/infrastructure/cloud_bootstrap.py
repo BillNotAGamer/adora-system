@@ -5,7 +5,7 @@ import hmac
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from alembic.config import Config
 from alembic.runtime.environment import EnvironmentContext
@@ -32,6 +32,11 @@ ARTIFACTS = {
     ),
 }
 LOCK_ID = 7549210831701
+INITIAL_APPROVAL: Final = "ADORA-PE01D-GATE-B-OWNER-2026-11-26"
+INITIAL_TARGET: Final = "acc193f0e6eb49d192c23c778cf0f8c9da2099fef4f821748f4545678069b28b"
+INITIAL_CA: Final = "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
+# This dated exception cannot authorize later releases/deployments indefinitely.
+INITIAL_DEADLINE = datetime(2026, 11, 26, 17, tzinfo=UTC)  # Nov 27 00:00 Asia/Bangkok
 
 
 def digest(value: Any) -> str:
@@ -53,6 +58,17 @@ class Backup(Contract):
     verified_at: datetime
 
 
+class InitialBootstrapNoBackup(Contract):
+    """Specific owner instruction, not backup evidence or a generic force option."""
+
+    approval_reference: Literal["ADORA-PE01D-GATE-B-OWNER-2026-11-26"]
+    release_sha: str
+    target_fingerprint: Literal["acc193f0e6eb49d192c23c778cf0f8c9da2099fef4f821748f4545678069b28b"]
+    scope: Literal["initial-adora-base-to-0002"] = "initial-adora-base-to-0002"
+    backup_performed: Literal[False] = False
+    owner_accepted_no_backup_risk: Literal[True] = True
+
+
 class Manifest(Contract):
     environment: Literal["supabase-production"] = "supabase-production"
     release_sha: str
@@ -67,6 +83,7 @@ class Manifest(Contract):
     compatibility: Literal["postgis_extensions_v1"] = "postgis_extensions_v1"
     tls_ca_sha256: str | None = None
     backup: Backup | None = None
+    initial_bootstrap_no_backup: InitialBootstrapNoBackup | None = None
 
 
 class Authorization(Contract):
@@ -163,6 +180,22 @@ def validate_approval(
     if not hmac.compare_digest(expected, approval.signature):
         raise ValueError("Owner authorization signature mismatch")
     verify_artifacts(root)
+    exception = manifest.initial_bootstrap_no_backup
+    if exception is not None:
+        if (
+            manifest.backup is not None
+            or exception.release_sha != release_sha
+            or manifest.target_fingerprint != INITIAL_TARGET
+            or manifest.server_version != "17.12"
+            or manifest.postgis_version != "3.3.7"
+            or manifest.tls_ca_sha256 != INITIAL_CA
+            or approval.owner_approval_reference != INITIAL_APPROVAL
+            or now >= INITIAL_DEADLINE
+        ):
+            raise ValueError("Dated initial-bootstrap owner authorization mismatch")
+        # All ordinary manifest/HMAC/checksum checks above still apply. Empty state
+        # and actual target identity are rechecked under the deployment lock below.
+        return
     evidence = manifest.backup
     if evidence is None:
         raise ValueError("Verified backup and isolated restore evidence are required")
@@ -275,7 +308,10 @@ def execute_bootstrap(
                 raise ValueError("Unrelated schema inventory changed; transaction rejected")
         finally:
             event.remove(connection, "before_cursor_execute", adapt)
-    return {"revision": result.revision, "table_count": result.table_count, "committed": True}
+    outcome = {"revision": result.revision, "table_count": result.table_count, "committed": True}
+    if manifest.initial_bootstrap_no_backup is not None:
+        outcome.update(backup_performed=False, owner_accepted_no_backup_risk=True)
+    return outcome
 
 
 def cloud_url_allowed(url: URL) -> None:

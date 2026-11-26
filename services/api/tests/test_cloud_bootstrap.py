@@ -20,9 +20,13 @@ from sqlalchemy.engine import make_url
 
 from app.infrastructure.cloud_bootstrap import (
     ARTIFACTS,
+    INITIAL_APPROVAL,
+    INITIAL_CA,
+    INITIAL_TARGET,
     LOCK_ID,
     Authorization,
     Backup,
+    InitialBootstrapNoBackup,
     Manifest,
     cloud_url_allowed,
     digest,
@@ -38,11 +42,11 @@ RELEASE = "a" * 40
 SECRET = "TEST-ONLY-" + ("x" * 40)
 
 
-def approval(manifest: Manifest) -> Authorization:
+def approval(manifest: Manifest, reference: str = "TEST ONLY local rehearsal") -> Authorization:
     now = datetime.now(UTC)
     value = {
         "manifest_sha256": digest(manifest.model_dump(mode="json")),
-        "owner_approval_reference": "TEST ONLY local rehearsal",
+        "owner_approval_reference": reference,
         "issued_at": now.isoformat(),
         "expires_at": (now + timedelta(minutes=10)).isoformat(),
         "nonce": uuid4().hex,
@@ -286,6 +290,99 @@ def test_cli_apply_without_approval_never_connects(monkeypatch: pytest.MonkeyPat
             str(ROOT / "services/api/scripts/supabase_bootstrap.py"), run_name="__main__"
         )
     assert error.value.code == 1
+
+
+def initial_manifest(monkeypatch: pytest.MonkeyPatch) -> Manifest:
+    """Synthetic guard test only: no cloud connection or backup claim."""
+    # Keep tests deterministic after the real, deliberately expiring execution date.
+    monkeypatch.setattr(
+        "app.infrastructure.cloud_bootstrap.INITIAL_DEADLINE",
+        datetime.now(UTC) + timedelta(days=1),
+    )
+    return Manifest(
+        release_sha=RELEASE,
+        artifacts=ARTIFACTS,
+        target_fingerprint=INITIAL_TARGET,
+        server_version="17.12",
+        postgis_version="3.3.7",
+        tls_ca_sha256=INITIAL_CA,
+        initial_bootstrap_no_backup=InitialBootstrapNoBackup(
+            approval_reference=INITIAL_APPROVAL,
+            release_sha=RELEASE,
+            target_fingerprint=INITIAL_TARGET,
+        ),
+    )
+
+
+def test_specific_initial_no_backup_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = initial_manifest(monkeypatch)
+    validate_approval(manifest, approval(manifest, INITIAL_APPROVAL), SECRET, ROOT, RELEASE)
+    assert manifest.backup is None
+    assert manifest.initial_bootstrap_no_backup is not None
+    assert not manifest.initial_bootstrap_no_backup.backup_performed
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("target_fingerprint", "wrong"),
+        ("server_version", "18.6"),
+        ("postgis_version", "3.4.3"),
+        ("tls_ca_sha256", None),
+        ("from_revision", "0001_adora"),
+        ("to_revision", "0003"),
+        ("expected_adora_absent", False),
+        ("expected_history_absent", False),
+        ("environment", "test"),
+        ("release_sha", "b" * 40),
+    ],
+)
+def test_initial_exception_mismatch_rejected(
+    field: str,
+    value: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = initial_manifest(monkeypatch).model_copy(update={field: value})
+    with pytest.raises(ValueError):
+        validate_approval(manifest, approval(manifest, INITIAL_APPROVAL), SECRET, ROOT, RELEASE)
+
+
+@pytest.mark.parametrize("case", ["reference", "release", "risk", "backup", "date", "signature"])
+def test_initial_exception_acceptance_rejected(
+    case: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manifest = initial_manifest(monkeypatch)
+    exception = manifest.initial_bootstrap_no_backup
+    assert exception is not None
+    if case == "release":
+        manifest = manifest.model_copy(
+            update={
+                "initial_bootstrap_no_backup": exception.model_copy(
+                    update={"release_sha": "b" * 40}
+                ),
+            }
+        )
+    elif case == "risk":
+        manifest = manifest.model_copy(
+            update={
+                "initial_bootstrap_no_backup": exception.model_copy(
+                    update={"owner_accepted_no_backup_risk": False}
+                ),
+            }
+        )
+    elif case == "backup":
+        manifest = manifest.model_copy(update={"backup": mock_backup(tmp_path)})
+    elif case == "date":
+        monkeypatch.setattr(
+            "app.infrastructure.cloud_bootstrap.INITIAL_DEADLINE", datetime(2000, 1, 1, tzinfo=UTC)
+        )
+    auth = approval(manifest, INITIAL_APPROVAL if case != "reference" else "not approved")
+    if case == "signature":
+        auth = auth.model_copy(update={"signature": "invalid"})
+    with pytest.raises(ValueError):
+        validate_approval(manifest, auth, SECRET, ROOT, RELEASE)
 
 
 @pytest.mark.parametrize("custom_ca", [False, True])
