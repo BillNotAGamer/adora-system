@@ -1,12 +1,9 @@
 """Small SDK-1.75 transfer schemas; internal DTOs remain the strict authority."""
 
 from google.genai import types
-from pydantic import BaseModel
-
-from app.modules.atelier.schemas import Extraction
 
 
-def provider_schema(operation: str) -> types.Schema | type[BaseModel]:
+def provider_schema(operation: str) -> types.Schema:
     def scalar(
         kind: types.Type,
         nullable: bool = False,
@@ -16,8 +13,24 @@ def provider_schema(operation: str) -> types.Schema | type[BaseModel]:
         return types.Schema(type=kind, nullable=nullable, minimum=minimum, maximum=maximum)
 
     if operation == "extract":
-        # FAST already serializes successfully. Do not guess at its historical HTTP 400.
-        return Extraction
+        # SDK-supported minimal transfer subset, independently revalidated by Extraction.
+        fields = {
+            name: scalar(types.Type.STRING, True)
+            for name in ("destination_id", "start_date", "intention", "companions")
+        }
+        for name, lower, upper in (("days", 1, 7), ("travelers", 1, 12), ("budget_vnd", 0, 10**15)):
+            fields[name] = scalar(types.Type.INTEGER, True, lower, upper)
+        fields["require_accessible"] = scalar(types.Type.BOOLEAN, True)
+        for name, values in (
+            ("tier", ["lean", "balanced", "curated"]),
+            ("pace", ["slow", "balanced", "active"]),
+        ):
+            fields[name] = types.Schema(type=types.Type.STRING, nullable=True, enum=values)
+        return types.Schema(
+            type=types.Type.OBJECT,
+            properties={"inferred": types.Schema(type=types.Type.OBJECT, properties=fields)},
+            required=["inferred"],
+        )
     if operation not in {"plan", "repair"}:
         raise ValueError("Unsupported provider operation")
     stop = types.Schema(

@@ -200,7 +200,11 @@ async def test_http_body_decoding_failure_retains_status(monkeypatch: pytest.Mon
 
 
 def test_transfer_field_coverage_and_internal_extra_forbid() -> None:
-    assert provider_schema("extract") is Extraction
+    fast = provider_schema("extract")
+    assert fast.properties and fast.properties["inferred"].properties
+    assert set(fast.properties["inferred"].properties) == set(
+        Extraction.model_fields["inferred"].annotation.model_fields
+    )
     transfer = provider_schema("plan")
     assert isinstance(transfer, types.Schema) and transfer.properties
     assert transfer.properties["stops"].items.properties
