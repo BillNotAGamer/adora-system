@@ -1,0 +1,157 @@
+{
+  "after_types": {
+    "attraction": 419,
+    "destination": 6,
+    "hotel": 522,
+    "other": 120,
+    "transport_hub": 74
+  },
+  "before_types": {
+    "attraction": 229,
+    "destination": 6,
+    "hotel": 367,
+    "other": 120,
+    "transport_hub": 51
+  },
+  "external_workspace_bytes": 428539332,
+  "gemini_calls": 0,
+  "measurement_scope": "HTTP payloads recorded by Python source clients; excludes headers, research-browser transfers and optional-tool installation",
+  "metered_source_http_body_bytes": 30112195,
+  "new_batch_bytes": 10157402,
+  "new_discovery_bytes": 31888531,
+  "pbf_additional_network_bytes": 0,
+  "requests": [
+    {
+      "bytes": 34243,
+      "sha256": "fb766e0054e39a9f5ec55b9cfec61d768e91088bd0ad3a81454e02df58eb6b54",
+      "status": 200,
+      "url": "https://data.humdata.org/api/3/action/package_show?id=cod-ab-vnm"
+    },
+    {
+      "error_class": "ConnectError",
+      "url": "https://codgis.itos.uga.edu/arcgis/rest/services/COD_External/VNM_pcode/FeatureServer?f=pjson"
+    },
+    {
+      "bytes": 141,
+      "elapsed_seconds": 0.143,
+      "request": 1,
+      "sha256": "5acd94d243dd7f528c9d94bf959426aec35285cfc605553743cc3251acbc5212",
+      "source": "wikidata",
+      "status": 403,
+      "url": "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=Q1858&props=labels&languages=vi%7Cen&format=json&maxlag=5"
+    },
+    {
+      "bytes": 141,
+      "elapsed_seconds": 0.037,
+      "request": 2,
+      "sha256": "5acd94d243dd7f528c9d94bf959426aec35285cfc605553743cc3251acbc5212",
+      "source": "wikidata",
+      "status": 403,
+      "url": "https://www.wikidata.org/wiki/Special:EntityData/Q1858.json"
+    },
+    {
+      "bytes": 28415237,
+      "entries": [
+        {
+          "bytes": 31197,
+          "name": "vnm_adminpoints.geojson"
+        },
+        {
+          "bytes": 48313077,
+          "name": "vnm_admin1.geojson"
+        },
+        {
+          "bytes": 27020501,
+          "name": "vnm_admin0.geojson"
+        },
+        {
+          "bytes": 49144659,
+          "name": "vnm_adminlines.geojson"
+        }
+      ],
+      "sha256": "0a74e8ee18eb84b21f980fa4bd2a3135d2bc42fbd6e31450472368ff48abe41b",
+      "url": "https://data.humdata.org/dataset/3cb544a9-9d04-4f54-94e2-93230efd8ceb/resource/048a6012-a8c2-4fa9-be87-cb6c01e9afbf/download/vnm_admin_boundaries.geojson.zip"
+    },
+    {
+      "bytes": 52460,
+      "file": "evidence-0.html",
+      "retrieved_at": "2026-11-26T10:02:31.124287+00:00",
+      "sha256": "d9c8bcf1ccdf8901e4bc79d379ac91908560bc6e602c7ce9450248d573e864e4",
+      "status": 200,
+      "url": "https://hoalo.vn/"
+    },
+    {
+      "bytes": 35995,
+      "file": "evidence-1.html",
+      "retrieved_at": "2026-11-26T10:02:32.674161+00:00",
+      "sha256": "fd01c66cbf0f9447909d3a431eb7f3954d36d27eddf4026948ffe5671327691b",
+      "status": 200,
+      "url": "https://baotanglamdong.com.vn/contact"
+    },
+    {
+      "bytes": 103500,
+      "file": "evidence-2.html",
+      "retrieved_at": "2026-11-26T10:02:33.311570+00:00",
+      "sha256": "e84a9bfa109616fbc99ca91252dbf8c6584433e56d106a2fd9da7c5b0c4ca2bf",
+      "status": 200,
+      "url": "https://chammuseum.vn/"
+    },
+    {
+      "bytes": 168260,
+      "file": "evidence-3.html",
+      "retrieved_at": "2026-11-26T10:02:34.264535+00:00",
+      "sha256": "951865eb2933bbb04cb46dcfa89677d691ab3a93237d123586849cdff153a64d",
+      "status": 200,
+      "url": "https://lasapinette.com/lien-he/"
+    },
+    {
+      "bytes": 276716,
+      "file": "evidence-4.html",
+      "retrieved_at": "2026-11-26T10:02:47.941260+00:00",
+      "sha256": "336d62090df97fa39e33c6ed6d91ceaf685a89360890d6080d834d477806ef62",
+      "status": 200,
+      "url": "https://www.capitaland.com/en/find-a-property/global-property-listing/lodging/somerset-grand-hanoi.html"
+    },
+    {
+      "bytes": 485298,
+      "file": "evidence-5.html",
+      "retrieved_at": "2026-11-26T10:02:48.491549+00:00",
+      "sha256": "e59d5cd1b064732ec533b87b5dc4809f3b2f71a54ffcb2e852ee32ca56d2e426",
+      "status": 403,
+      "url": "https://www.anantara.com/en/hoi-an"
+    },
+    {
+      "bytes": 485298,
+      "file": "evidence-6.html",
+      "retrieved_at": "2026-11-26T10:08:31.551178+00:00",
+      "sha256": "7240a9330e7f38880570fd9ec21a7f5d9117af63968a3363cc9a49ae9ad1bc21",
+      "status": 403,
+      "url": "https://www.anantara.com/en/hoi-an/contact"
+    },
+    {
+      "bytes": 22792,
+      "file": "evidence-7.html",
+      "retrieved_at": "2026-11-26T10:08:59.456331+00:00",
+      "sha256": "44192381851a0822798b3cba644e5abd7417e438bd270fd70d0850f1190744bc",
+      "status": 200,
+      "url": "https://sanouvadanang.com/"
+    },
+    {
+      "bytes": 32114,
+      "file": "evidence-8.html",
+      "retrieved_at": "2026-11-26T10:09:36.868413+00:00",
+      "sha256": "c90fba0c0ed900b0cb921e39b3cdea74c4b3edc3ab5b023f8d43f9fbf5dd1c58",
+      "status": 200,
+      "url": "https://www.sanouvadanang.com/en/contact/sanouva-danang-hotel.html"
+    }
+  ],
+  "resources": {
+    "network_calls_during_build": 0,
+    "offline_build_seconds": 5.504,
+    "pbf_extraction_peak_working_set_bytes": 1827065856,
+    "pbf_extraction_seconds": 22.759,
+    "peak_process_working_set_bytes": 376684544
+  },
+  "supabase_writes": 0,
+  "tool_install_network_bytes": "not metered; not claimed zero"
+}

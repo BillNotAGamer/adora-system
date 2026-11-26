@@ -1,0 +1,65 @@
+[
+  {
+    "ids": [
+      "osm:node/4636663189",
+      "osm:way/256668716"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:node/5661470624",
+      "osm:relation/17877171"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:node/8018411385",
+      "osm:node/8018411485"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:way/1002535124",
+      "osm:way/1106866558"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:way/890966672",
+      "overture:783fd1ce-f2aa-4939-824b-7b63af5ebfde"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:way/897564809",
+      "osm:way/898227948"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:way/897564809",
+      "osm:way/901157578"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "osm:way/898227948",
+      "osm:way/901157578"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  },
+  {
+    "ids": [
+      "overture:00af890f-68bf-4864-bfb5-470d1065d42a",
+      "overture:b9a27a71-9a48-4c41-9a46-300c57b21877"
+    ],
+    "reason": "name_geometry_candidate_requires_review"
+  }
+]

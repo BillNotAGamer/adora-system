@@ -15,6 +15,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from travel_data.sampling import overture_query
+
 UA = "ADORA-DATA01A/0.1 (bounded academic pilot; github.com/BillNotAGamer/adora-system)"
 S3 = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/"
 
@@ -214,15 +216,7 @@ def overture(
             connection.execute("SET enable_geoparquet_conversion=false")
             for area, config in areas.items():
                 x1, y1, x2, y2 = config["bbox"]
-                query = """SELECT id, version, filename, to_json(names) AS names,
-                    to_json(taxonomy) AS taxonomy, basic_category, confidence, operating_status,
-                    to_json(sources) AS sources, to_json(addresses) AS addresses,
-                    bbox.xmin AS longitude, bbox.ymin AS latitude, hex(geometry) AS geometry_hex
-                    FROM read_parquet(?, union_by_name=true, filename=true)
-                    WHERE bbox.xmin BETWEEN ? AND ? AND bbox.ymin BETWEEN ? AND ?
-                    AND regexp_matches(taxonomy.primary,
-                      'hotel|hostel|guest_house|resort|lodging|motel|attraction|museum|landmark|monument|historic|temple|pagoda|park|garden|beach|tourist|viewpoint|airport|station|bus_terminal|ferry|transport')
-                    LIMIT 120"""
+                query = overture_query(config["bbox"])
                 result = connection.execute(query, [local, x1, x2, y1, y2])
                 names = [column[0] for column in result.description]
                 for values in result.fetchall():

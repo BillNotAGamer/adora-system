@@ -139,7 +139,7 @@ def main() -> None:
             "wikidata_payload_cap": 16 * 1024 * 1024,
             "geofabrik_pbf_download": "geofabrik" in args.sources,
             "geofabrik_payload_cap": 350_000_000 if "geofabrik" in args.sources else 0,
-            "max_overture_records_per_area": 120,
+            "max_overture_records_per_area": 384,
             "max_osm_records_per_area": 180,
             "wikidata_max_entities": 24,
         },

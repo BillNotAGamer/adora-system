@@ -1,0 +1,220 @@
+{
+  "baseline_records": 773,
+  "boundaries": "data01b01-discovery/boundaries.zip",
+  "discovery": "data01b01-discovery",
+  "gemini_calls": 0,
+  "geometry_purposive_review": 2,
+  "geometry_source": "data01b01-extraction-replay",
+  "geometry_stratified": 366,
+  "inputs": [
+    {
+      "bytes": 916355,
+      "path": "data01b01-discovery/all-geometry-envelopes.json",
+      "sha256": "8608707003925993c3233cd388172f88fda50c9073017c9feb08ae897174f229"
+    },
+    {
+      "bytes": 28415237,
+      "path": "data01b01-discovery/boundaries.zip",
+      "sha256": "0a74e8ee18eb84b21f980fa4bd2a3135d2bc42fbd6e31450472368ff48abe41b"
+    },
+    {
+      "bytes": 612,
+      "path": "data01b01-discovery/boundary-download.json",
+      "sha256": "075252cfca05c02a349c777751cbd9212e537f2d0402cdfaabb3c70993248189"
+    },
+    {
+      "bytes": 1290,
+      "path": "data01b01-discovery/boundary-transfer-plan.json",
+      "sha256": "9b1cf5ed695d293e77339f30a36651204b4bec696e4f1a5cbf817e0904f8881b"
+    },
+    {
+      "bytes": 52460,
+      "path": "data01b01-discovery/evidence-0.html",
+      "sha256": "d9c8bcf1ccdf8901e4bc79d379ac91908560bc6e602c7ce9450248d573e864e4"
+    },
+    {
+      "bytes": 35995,
+      "path": "data01b01-discovery/evidence-1.html",
+      "sha256": "fd01c66cbf0f9447909d3a431eb7f3954d36d27eddf4026948ffe5671327691b"
+    },
+    {
+      "bytes": 103500,
+      "path": "data01b01-discovery/evidence-2.html",
+      "sha256": "e84a9bfa109616fbc99ca91252dbf8c6584433e56d106a2fd9da7c5b0c4ca2bf"
+    },
+    {
+      "bytes": 168260,
+      "path": "data01b01-discovery/evidence-3.html",
+      "sha256": "951865eb2933bbb04cb46dcfa89677d691ab3a93237d123586849cdff153a64d"
+    },
+    {
+      "bytes": 276716,
+      "path": "data01b01-discovery/evidence-4.html",
+      "sha256": "336d62090df97fa39e33c6ed6d91ceaf685a89360890d6080d834d477806ef62"
+    },
+    {
+      "bytes": 485298,
+      "path": "data01b01-discovery/evidence-5.html",
+      "sha256": "e59d5cd1b064732ec533b87b5dc4809f3b2f71a54ffcb2e852ee32ca56d2e426"
+    },
+    {
+      "bytes": 485298,
+      "path": "data01b01-discovery/evidence-6.html",
+      "sha256": "7240a9330e7f38880570fd9ec21a7f5d9117af63968a3363cc9a49ae9ad1bc21"
+    },
+    {
+      "bytes": 22792,
+      "path": "data01b01-discovery/evidence-7.html",
+      "sha256": "44192381851a0822798b3cba644e5abd7417e438bd270fd70d0850f1190744bc"
+    },
+    {
+      "bytes": 32114,
+      "path": "data01b01-discovery/evidence-8.html",
+      "sha256": "c90fba0c0ed900b0cb921e39b3cdea74c4b3edc3ab5b023f8d43f9fbf5dd1c58"
+    },
+    {
+      "bytes": 242,
+      "path": "data01b01-discovery/evidence-contact.json",
+      "sha256": "27ce5f6c5efd7ebbc19b04e8aeb3f34907b3d4c2a72b6f15d30701202ada8fda"
+    },
+    {
+      "bytes": 1686,
+      "path": "data01b01-discovery/evidence-fetch.json",
+      "sha256": "4de547011ceb0d0d6f66fc3fe4fbb22ebd89d3bdb9ea839c4caab1c5e967c799"
+    },
+    {
+      "bytes": 265,
+      "path": "data01b01-discovery/evidence-sanouva-contact.json",
+      "sha256": "0cff62a86e21ddc632a68e4ad7dd63b2e0657f6810e9d760c6ba26f3aa9ad83b"
+    },
+    {
+      "bytes": 225,
+      "path": "data01b01-discovery/evidence-sanouva.json",
+      "sha256": "83c560d29528b2fd3b4e9494cb6fe8d5bfd6a0dcf98cebcc6b33febf98fb2654"
+    },
+    {
+      "bytes": 780861,
+      "path": "data01b01-discovery/geometry-envelopes.json",
+      "sha256": "a1cd78e1eb0d8e016ee0cb0a65b4a0ace38c1ce8a10b4d0b67d89c9f3cb7d7f9"
+    },
+    {
+      "bytes": 1015,
+      "path": "data01b01-discovery/geometry-metrics.json",
+      "sha256": "ac6f89245dbea25d388c635a98288d99cbe1abbd82a6d6dc4d92f23b3402bfe6"
+    },
+    {
+      "bytes": 63323,
+      "path": "data01b01-discovery/geometry-tool-install.json",
+      "sha256": "d0e27b3ccf8c361f582e1d2275ce9644a0b765d246561173a16a7162554e353d"
+    },
+    {
+      "bytes": 34243,
+      "path": "data01b01-discovery/metadata-0.body",
+      "sha256": "fb766e0054e39a9f5ec55b9cfec61d768e91088bd0ad3a81454e02df58eb6b54"
+    },
+    {
+      "bytes": 1561,
+      "path": "data01b01-discovery/results.json",
+      "sha256": "b0a56cbe8159a5b927f8415f3c1986d14595e3af0a5603f9d405f3c985e16120"
+    },
+    {
+      "bytes": 141,
+      "path": "data01b01-discovery/wikidata-0.body",
+      "sha256": "5acd94d243dd7f528c9d94bf959426aec35285cfc605553743cc3251acbc5212"
+    },
+    {
+      "bytes": 141,
+      "path": "data01b01-discovery/wikidata-1.body",
+      "sha256": "5acd94d243dd7f528c9d94bf959426aec35285cfc605553743cc3251acbc5212"
+    },
+    {
+      "bytes": 356,
+      "path": "data01b01-discovery/wikidata-diagnostic-ledger.json",
+      "sha256": "03155e6e612dee82a031a9e72d521e3e2cfbce3a64d3467e7c28ab8ad20ac88e"
+    },
+    {
+      "bytes": 334185859,
+      "path": "pilot-20261126-c/raw/vietnam.osm.pbf",
+      "sha256": "57eb223a549739f402c0911ac6db3450470d651e76003c6b2049f34446ba1ccc"
+    },
+    {
+      "bytes": 2184837,
+      "path": "coverage-20261126-final-v2/staging/envelopes.json",
+      "sha256": "1e6c547abfcb55b5753e5fc016514873a320d94fb22cedf8c654729ef81770a2"
+    },
+    {
+      "bytes": 7641,
+      "path": "coverage-20261126-final-v2/staging/reviews.json",
+      "sha256": "618cb4572dc36122f93db536ca160daa110e339b1d2ab42ecdac00064bd96070"
+    },
+    {
+      "bytes": 922123,
+      "path": "data01b01-extraction-replay/all-geometry-envelopes.json",
+      "sha256": "4e3dc0858735bb1d4f7612058d1f9015e45e764fe0eacfb5ddc74efd7aa18790"
+    },
+    {
+      "bytes": 780863,
+      "path": "data01b01-extraction-replay/geometry-envelopes.json",
+      "sha256": "c291d12c259d9b5b1a0fd411c6c66a38ccb4a70d0e19bba0d7d5869ec54ff42c"
+    },
+    {
+      "bytes": 1100,
+      "path": "data01b01-extraction-replay/geometry-metrics.json",
+      "sha256": "7b17c285616768eb05397fdb902cc4bac38867c0f24e74352916749fd5ed2274"
+    }
+  ],
+  "outputs": {
+    "curated/entities.json": {
+      "bytes": 5420924,
+      "sha256": "d589e214096a56406a6ff10b085459d7e47fa723fe6397a7395eceeb9124527b"
+    },
+    "curated/review-queue.json": {
+      "bytes": 1408,
+      "sha256": "9c64a3aa87e1ca6e0210fc4ba005238b619082308b57f82e1558d1fd2bf31f82"
+    },
+    "normalized/records.json": {
+      "bytes": 2526247,
+      "sha256": "6f315c505acb08aa088d7193cfb3cf76797e51d99c86a7229afcc4db818276f2"
+    },
+    "reports/boundary-audit.json": {
+      "bytes": 547,
+      "sha256": "f37755723d1b38657908b1040299933a4b78946cb55566cc4e01828015dfd403"
+    },
+    "reports/quality-summary.json": {
+      "bytes": 7052,
+      "sha256": "ceb0c4889b5b7c54bdb082357296f3f9bf769179de92d9bbaca698dd3ee65f16"
+    },
+    "reports/resources.json": {
+      "bytes": 217,
+      "sha256": "882f4443f01256cf1d0bc591c460d891052ed8c14417afdfe197c569579a47e4"
+    },
+    "staging/envelopes.json": {
+      "bytes": 2184837,
+      "sha256": "1e6c547abfcb55b5753e5fc016514873a320d94fb22cedf8c654729ef81770a2"
+    },
+    "staging/reviews.json": {
+      "bytes": 7641,
+      "sha256": "618cb4572dc36122f93db536ca160daa110e339b1d2ab42ecdac00064bd96070"
+    }
+  },
+  "parent": {
+    "curated_sha256": "2410c2acc940b22b1e36f7ddf79508b2863f4a0697988404360ab34d801a3ef2",
+    "id": "pilot-20261126-final-v1",
+    "manifest_sha256": "96c2d4c1a7ca1c373ad99634e2216b326925fc776749b0a3d63fc51de8090a94"
+  },
+  "policy_hashes": {
+    "extract_geometry.py": "e3422798f3baf2dad4e27f3832252fef6508c612c0ecdfea4b3eb7aa84846cc0",
+    "harden.py": "ae5a91c5490b7523e905e481a1b1df129e93a97710c4985b1ce2df0487345b34",
+    "run.py": "5e8e58ad4ecd635e63451a0c95af3ffecfecee5e8a7daa06ca743da0a00f4cf6",
+    "travel_data/__init__.py": "2adf3eb9fef83d3aa768b7d61a9458330e73e2453418ed4dfcfe6b1770a52c56",
+    "travel_data/acquire.py": "1db8726f3aa053ef7feb09bd510965af7d9f094581afc7e0c2d7661cfe7f6295",
+    "travel_data/administration.py": "6e0002a93aaf2cef367159a38a49498f8bea137cc7566519ac0ad87d00259b24",
+    "travel_data/core.py": "49b971c8530ea96bbe0b4d817d6eea93217769fd27cd775d11bab9ec9f7f6c17",
+    "travel_data/coverage.py": "2d051f067ab18ba3e42f26ea7273b349014f260a201900270c2f8874405f066a",
+    "travel_data/geofabrik.py": "fe0c3254beae26806dd67c1af400fe76920916d4d56d867746de268b36ee732d",
+    "travel_data/hardening.py": "36ca06801aa140aa55db1ef9a84fc8beb38086bcfb6fb9505f04f4b77f3afbba",
+    "travel_data/sampling.py": "c75e759886893f393883fff74f151f92bfcab7c87adbce0e6b5e113954bd14db"
+  },
+  "schema": "adora-data01b01-v1",
+  "supabase_writes": 0
+}
