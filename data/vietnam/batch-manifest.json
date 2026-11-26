@@ -1,0 +1,153 @@
+{
+  "areas": {
+    "dalat": {
+      "bbox": [
+        108.38,
+        11.88,
+        108.5,
+        12.02
+      ],
+      "cluster": "dalat"
+    },
+    "danang": {
+      "bbox": [
+        108.12,
+        15.98,
+        108.29,
+        16.13
+      ],
+      "cluster": "danang-hoian"
+    },
+    "hanoi": {
+      "bbox": [
+        105.75,
+        20.95,
+        105.9,
+        21.1
+      ],
+      "cluster": "hanoi"
+    },
+    "hoian": {
+      "bbox": [
+        108.25,
+        15.82,
+        108.4,
+        15.95
+      ],
+      "cluster": "danang-hoian"
+    }
+  },
+  "assessment_elapsed_seconds": 0.676,
+  "batch": "pilot-20261126-final-v1",
+  "batch_manifest_sha256": "96c2d4c1a7ca1c373ad99634e2216b326925fc776749b0a3d63fc51de8090a94",
+  "created_at": "2026-11-26T08:59:29.970592+00:00",
+  "data_publication_authorized": false,
+  "excluded_diagnostic_attempt": {
+    "batch": "pilot-20261126-a",
+    "elapsed_seconds": 78.906,
+    "manifest_sha256": "f45e10b2e9cfc1008e6f7434cfe5e9133254412616a71fc18b622785596176c3",
+    "partial_osm_raw_elements": 186,
+    "sources": {
+      "osm": {
+        "bytes_acquired": 65223,
+        "http_statuses": [
+          200,
+          200,
+          502
+        ],
+        "status": "failed"
+      },
+      "overture": {
+        "bytes_acquired": 50905,
+        "http_statuses": [
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200
+        ],
+        "status": "failed"
+      },
+      "wikidata": {
+        "bytes_acquired": 0,
+        "http_statuses": [
+          403
+        ],
+        "status": "failed"
+      }
+    }
+  },
+  "external_workspace": "F:\\Coding\\Adora System Mega Project\\adora-data-workspace",
+  "gemini_calls": 0,
+  "normalizer_sha256": "49b971c8530ea96bbe0b4d817d6eea93217769fd27cd775d11bab9ec9f7f6c17",
+  "production_import_supported": false,
+  "replay_verified": true,
+  "schema": "adora-data01a-v1",
+  "source_lineage_payload_bytes": 360807293,
+  "sources": {
+    "geofabrik": {
+      "bytes_acquired": 0,
+      "counts_by_area_type": {
+        "dalat|attraction": 29,
+        "dalat|destination": 2,
+        "dalat|hotel": 30,
+        "dalat|transport_hub": 6,
+        "danang|attraction": 30,
+        "danang|destination": 1,
+        "danang|hotel": 30,
+        "danang|transport_hub": 9,
+        "hanoi|attraction": 30,
+        "hanoi|destination": 1,
+        "hanoi|hotel": 30,
+        "hanoi|transport_hub": 30,
+        "hoian|attraction": 30,
+        "hoian|destination": 2,
+        "hoian|hotel": 30,
+        "hoian|transport_hub": 3
+      },
+      "coverage_limitation": "ways and relations omitted; source node order is not representative",
+      "elapsed_seconds": 435.89,
+      "expected_bytes": 334185859,
+      "md5": "31c3d46bdb1aa4e0f037809b4b069c2c",
+      "method": "Geofabrik PBF node-only streaming",
+      "original_bytes_acquired": 334185916,
+      "records": 293,
+      "reused_from": "pilot-20261126-c",
+      "sha256": "57eb223a549739f402c0911ac6db3450470d651e76003c6b2049f34446ba1ccc",
+      "snapshot": "2026-11-24T21:21:23Z",
+      "status": "success"
+    },
+    "overture": {
+      "bytes_acquired": 0,
+      "duckdb": "1.5.6",
+      "elapsed_seconds": 46.917,
+      "original_bytes_acquired": 26621377,
+      "records": 480,
+      "release": "2026-11-18.0",
+      "reused_from": "pilot-20261126-c",
+      "schema": "2.0.0",
+      "selected_files": 2,
+      "status": "success"
+    }
+  },
+  "supabase_writes": 0,
+  "this_offline_checkpoint_new_network_bytes": 0,
+  "tool_versions": {
+    "duckdb": "1.5.6",
+    "httpx": "0.28.1",
+    "osmium": "4.3.2"
+  }
+}
