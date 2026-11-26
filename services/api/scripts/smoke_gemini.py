@@ -13,6 +13,7 @@ import os
 import sys
 from pathlib import Path
 from time import perf_counter
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -32,19 +33,9 @@ def prepare_ledger(output: Path) -> None:
         ledger.write('{"reserved_calls":0,"results":[]}')
 
 
-async def run(output: Path, settings: Settings) -> None:
-    await asyncio.to_thread(prepare_ledger, output)
-    logging.disable(logging.CRITICAL)  # No SDK URL, request or response logging.
-    scoped = settings.model_copy(
-        update={
-            "environment": "test",
-            "gemini_enabled": True,
-            "atelier_synthetic_inputs_only": True,
-        }
-    )
-    provider = GeminiProvider(scoped)
-    results: list[dict[str, object]] = []
-    cases = [
+def smoke_cases(settings: Settings) -> list[tuple[str, str, str, dict[str, Any]]]:
+    """Fixed synthetic inputs, shared with offline serialization reconstruction."""
+    return [
         (
             "FAST",
             "extract",
@@ -72,7 +63,21 @@ async def run(output: Path, settings: Settings) -> None:
             },
         ),
     ]
-    for index, (label, operation, model, payload) in enumerate(cases, 1):
+
+
+async def run(output: Path, settings: Settings) -> None:
+    await asyncio.to_thread(prepare_ledger, output)
+    logging.disable(logging.CRITICAL)
+    scoped = settings.model_copy(
+        update={
+            "environment": "test",
+            "gemini_enabled": True,
+            "atelier_synthetic_inputs_only": True,
+        }
+    )
+    provider = GeminiProvider(scoped)
+    results: list[dict[str, object]] = []
+    for index, (label, operation, model, payload) in enumerate(smoke_cases(settings), 1):
         # Persist reservation before inference. An ambiguous failure never authorizes a retry.
         await asyncio.to_thread(
             output.write_text,
@@ -112,6 +117,8 @@ async def run(output: Path, settings: Settings) -> None:
                 pydantic_valid=None,
                 category=error.code,
                 http_status=error.http_status,
+                failure_stage=error.stage,
+                exception_type=error.exception_type,
                 input_tokens=None,
                 output_tokens=None,
             )

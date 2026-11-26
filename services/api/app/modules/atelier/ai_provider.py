@@ -12,6 +12,7 @@ from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
+from app.modules.atelier.provider_schema import provider_schema
 from app.modules.atelier.schemas import Extraction, ModelPlan
 
 PROMPT_VERSION = "atelier-pe02-v1"
@@ -25,9 +26,17 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class AIError(RuntimeError):
-    def __init__(self, code: str, http_status: int | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        http_status: int | None = None,
+        stage: str = "request_configuration",
+        exception_type: str | None = None,
+    ) -> None:
         self.code = code
         self.http_status = http_status
+        self.stage = stage
+        self.exception_type = exception_type
         super().__init__(code)
 
 
@@ -64,10 +73,16 @@ class GeminiProvider:
         schema = Extraction if operation == "extract" else ModelPlan
         started = perf_counter()
         http_status: int | None = None
+        stage = "request_configuration"
+
+        async def observe_request(request: httpx.Request) -> None:
+            nonlocal stage
+            stage = "transport"
 
         async def observe_response(response: httpx.Response) -> None:
-            nonlocal http_status
+            nonlocal http_status, stage
             http_status = response.status_code
+            stage = "http_response"
 
         try:
             client = genai.Client(
@@ -75,23 +90,33 @@ class GeminiProvider:
                 http_options=types.HttpOptions(
                     timeout=settings.gemini_timeout_seconds * 1000,
                     retry_options=types.HttpRetryOptions(attempts=1),
-                    async_client_args={"event_hooks": {"response": [observe_response]}},
+                    async_client_args={
+                        "event_hooks": {
+                            "request": [observe_request],
+                            "response": [observe_response],
+                        }
+                    },
                 ),
             )
             async with client.aio as asynchronous:
                 async with asyncio.timeout(settings.gemini_timeout_seconds):
+                    transfer = provider_schema(operation)
+                    stage = "schema_conversion_or_serialization"
                     response = await asynchronous.models.generate_content(
                         model=model,
                         contents=encoded,
                         config=types.GenerateContentConfig(
                             system_instruction=SYSTEM,
                             response_mime_type="application/json",
-                            response_schema=schema,
+                            response_schema=transfer,
                             max_output_tokens=2048,
                             temperature=0,
                         ),
                     )
-            parsed = schema.model_validate_json(response.text or "")
+            stage = "response_decoding"
+            content = response.text or ""
+            stage = "pydantic_validation"
+            parsed = schema.model_validate_json(content)
             usage = response.usage_metadata
             return parsed, Usage(
                 model,
@@ -102,14 +127,29 @@ class GeminiProvider:
             )
         except errors.APIError as error:
             raise AIError(
-                "ai_rate_limited" if error.code == 429 else "ai_unavailable",
+                {
+                    400: "ai_request_rejected",
+                    401: "ai_authentication_failed",
+                    403: "ai_access_denied",
+                    404: "ai_model_unavailable",
+                    429: "ai_rate_limited",
+                }.get(error.code, "ai_unavailable"),
                 http_status=error.code,
+                stage="http_response",
+                exception_type=type(error).__name__,
             ) from None
         except TimeoutError:
-            raise AIError("ai_timeout_usage_unknown") from None
-        except (ValidationError, ValueError):
-            raise AIError("ai_invalid_output") from None
+            raise AIError("ai_timeout_usage_unknown", http_status, stage, "TimeoutError") from None
+        except (ValidationError, ValueError) as error:
+            if http_status is not None and stage == "http_response":
+                stage = "response_decoding"
+            code = (
+                "ai_invalid_output"
+                if stage in {"response_decoding", "pydantic_validation"}
+                else "ai_request_invalid"
+            )
+            raise AIError(code, http_status, stage, type(error).__name__) from None
         except asyncio.CancelledError:
             raise
-        except Exception:
-            raise AIError("ai_unavailable") from None
+        except Exception as error:
+            raise AIError("ai_unavailable", http_status, stage, type(error).__name__) from None
