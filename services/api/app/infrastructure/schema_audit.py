@@ -12,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0002_atelier"
-EXPECTED_TABLE_COUNT = 30
+EXPECTED_REVISION = "0003_service_commerce"
+EXPECTED_TABLE_COUNT = 31
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
+    "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},
     "bookings": {
         (("quote_id", "user_id"), "booking_quotes", ("id", "user_id")),
     },
@@ -43,6 +44,7 @@ CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]
 }
 
 ADDITIVE_TABLES = {
+    "service_orders",
     "data_sources",
     "place_provenance",
     "pricing_profiles",
@@ -86,20 +88,25 @@ def _type_family(value: Any) -> type[Any]:
     return value._type_affinity  # type: ignore[no-any-return]
 
 
-def _audit_sync(connection: Connection) -> SchemaAuditResult:
+def _audit_sync(
+    connection: Connection, expected_revision: str = "0002_atelier"
+) -> SchemaAuditResult:
     inspector = inspect(connection)
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
+    if expected_revision == "0002_atelier":
+        model_tables.pop("service_orders")  # Historical cloud bootstrap remains explicitly scoped.
+    elif expected_revision != EXPECTED_REVISION:
+        raise SchemaDriftError(["Unsupported schema audit revision"])
+    expected_count = 30 if expected_revision == "0002_atelier" else EXPECTED_TABLE_COUNT
     database_tables = set(inspector.get_table_names(schema=SCHEMA_NAME))
 
     if database_tables != set(model_tables):
         missing_tables = sorted(set(model_tables) - database_tables)
         unexpected = sorted(database_tables - set(model_tables))
         findings.append(f"table set differs; missing={missing_tables}, unexpected={unexpected}")
-    if len(model_tables) != EXPECTED_TABLE_COUNT:
-        findings.append(
-            f"metadata maps {len(model_tables)} tables, expected {EXPECTED_TABLE_COUNT}"
-        )
+    if len(model_tables) != expected_count:
+        findings.append(f"metadata maps {len(model_tables)} tables, expected {expected_count}")
 
     checked_columns = 0
     for table_name, model_table in model_tables.items():
@@ -143,6 +150,8 @@ def _audit_sync(connection: Connection) -> SchemaAuditResult:
 
     checked_foreign_keys = 0
     for table_name, expected_keys in CRITICAL_FOREIGN_KEYS.items():
+        if expected_revision == "0002_atelier" and table_name == "service_orders":
+            continue
         reflected_keys = {
             (
                 tuple(item["constrained_columns"]),
@@ -216,6 +225,14 @@ def _audit_sync(connection: Connection) -> SchemaAuditResult:
             for name, definition in triggers
         ):
             findings.append(f"{table_name}: append-only trigger absent or disabled")
+    if expected_revision == EXPECTED_REVISION and not any(
+        name == "service_orders"
+        and "BEFORE" in definition
+        and "UPDATE" in definition
+        and "guard_service_order" in definition
+        for name, definition in triggers
+    ):
+        findings.append("service_orders: immutable state/snapshot trigger absent or disabled")
 
     for table_name, column_name in (("destinations", "center"), ("places", "location")):
         column = next(
@@ -243,8 +260,8 @@ def _audit_sync(connection: Connection) -> SchemaAuditResult:
     revision = connection.execute(
         text("SELECT version_num FROM public.alembic_version")
     ).scalar_one()
-    if revision != EXPECTED_REVISION:
-        findings.append(f"Alembic revision is {revision}, expected {EXPECTED_REVISION}")
+    if revision != expected_revision:
+        findings.append(f"Alembic revision is {revision}, expected {expected_revision}")
 
     if findings:
         raise SchemaDriftError(findings)
@@ -260,4 +277,4 @@ def _audit_sync(connection: Connection) -> SchemaAuditResult:
 async def audit_schema(connection: AsyncConnection) -> SchemaAuditResult:
     """Reflect PostgreSQL and fail on meaningful baseline incompatibilities."""
 
-    return await connection.run_sync(_audit_sync)
+    return await connection.run_sync(_audit_sync, EXPECTED_REVISION)

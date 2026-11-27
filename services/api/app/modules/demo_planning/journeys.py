@@ -274,4 +274,8 @@ async def update(
 async def remove(identifier: UUID, principal: Principal, session: Session) -> None:
     async with session.begin():
         row = await owned(session, identifier, principal.user.id)
+        from app.domain.models import ServiceOrder
+
+        if await session.scalar(select(ServiceOrder.id).where(ServiceOrder.journey_id == row.id)):
+            raise HTTPException(409, "A journey referenced by an order must remain available")
         await session.delete(row)

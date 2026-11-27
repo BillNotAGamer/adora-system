@@ -44,6 +44,9 @@
 .reference-account button:disabled { opacity: .6; cursor: default; }
 .reference-text-button { padding: .7rem 0; text-decoration: underline; text-underline-offset: .3rem; cursor: pointer; font: inherit; font-size: .8rem; background: none; border: 0; color: var(--adora-ink); }
 .reference-save-controls { border-block: 1px solid var(--adora-hairline); padding-block: 1rem; }
+.reference-commerce { border-top: 1px solid var(--adora-hairline); padding: 2rem 0; margin-top: 1rem; }
+.reference-commerce p { font-size: .85rem; line-height: 1.8; }
+.reference-commerce h2:focus { outline: 2px solid var(--adora-sage); outline-offset: .4rem; }
 .reference-saved-list { padding: 0; list-style: none; }
 .reference-saved-list > li { padding: 1.2rem 0; border-bottom: 1px solid var(--adora-hairline); font-size: .85rem; }
 .reference-audit { border-block: 1px solid var(--adora-hairline); padding: 1rem 0; }

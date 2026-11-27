@@ -29,17 +29,26 @@ async function handle(request: Request) {
     const resource = query.get("resource");
     const options = { cache: "no-store" as const, redirect: "error" as const, signal: AbortSignal.timeout(8000) };
     const access = jar.get(ACCESS)?.value;
-    if (resource === "journeys") {
+    if (resource === "journeys" || resource === "commerce") {
       if (!access) return fail(401);
       const identity = await fetch(`${target}/api/v1/auth/me`, { ...options, headers: { Authorization: `Bearer ${access}` } });
       if (!identity.ok) return fail(identity.status);
       const actualCustomer = await identity.json();
       // This header is a stale-tab guard, never an authorization claim; FastAPI still filters ownership.
       if (request.headers.get("x-adora-expected-customer") !== actualCustomer.id) return fail(401);
+      let resourcePath = `/reference-journeys${id ? `/${id}` : ""}`;
+      if (resource === "commerce") {
+        const action = query.get("action");
+        if (action === "catalog" && request.method === "GET" && !id) resourcePath = "/service-commerce/catalog";
+        else if (action === "quotes" && request.method === "POST" && !id) resourcePath = "/service-commerce/quotes";
+        else if (action === "orders" && ["GET", "POST"].includes(request.method) && !(id && request.method === "POST")) resourcePath = `/service-commerce/orders${id ? `/${id}` : ""}`;
+        else if (action === "cancel" && request.method === "POST" && id) resourcePath = `/service-commerce/orders/${id}/cancel`;
+        else return fail(405);
+      }
       if (!["GET", "POST", "PUT", "DELETE"].includes(request.method)) return fail(405);
       const body = ["POST", "PUT"].includes(request.method) ? await request.text() : undefined;
       if (body && body.length > 18000) return fail(413);
-      const upstream = await fetch(`${target}/api/v1/reference-journeys${id ? `/${id}` : ""}`, {
+      const upstream = await fetch(`${target}/api/v1${resourcePath}`, {
         ...options, method: request.method, headers: { "Authorization": `Bearer ${access}`, "Content-Type": "application/json" }, body,
       });
       if (!upstream.ok) return fail(upstream.status);

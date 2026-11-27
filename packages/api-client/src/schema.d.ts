@@ -4,6 +4,92 @@
  */
 
 export interface paths {
+    "/api/v1/service-commerce/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog */
+        get: operations["catalog_api_v1_service_commerce_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Quote */
+        post: operations["quote_api_v1_service_commerce_quotes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_api_v1_service_commerce_orders_get"];
+        put?: never;
+        /** Checkout */
+        post: operations["checkout_api_v1_service_commerce_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/orders/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_v1_service_commerce_orders__identifier__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/orders/{identifier}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v1_service_commerce_orders__identifier__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/demo-planning/preview": {
         parameters: {
             query?: never;
@@ -653,6 +739,68 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CatalogView */
+        CatalogView: {
+            /**
+             * Contract
+             * @constant
+             */
+            contract: "adora-demo-service-catalog-v1";
+            /**
+             * Sku
+             * @constant
+             */
+            sku: "ADORA-PLANNING-DEMO";
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Category
+             * @constant
+             */
+            category: "adora_owned_planning";
+            /**
+             * Demo Only
+             * @constant
+             */
+            demo_only: true;
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "VND";
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Price Version */
+            price_version: string;
+            /**
+             * Available
+             * @constant
+             */
+            available: true;
+            /** Exclusions */
+            exclusions: string;
+            /**
+             * Tax Status
+             * @constant
+             */
+            tax_status: "undetermined";
+            /** Configuration Sha256 */
+            configuration_sha256: string;
+        };
+        /** CheckoutRequest */
+        CheckoutRequest: {
+            /** Quote */
+            quote: string;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Confirm Demo Order
+             * @constant
+             */
+            confirm_demo_order: true;
+        };
         /** CostItem */
         CostItem: {
             /**
@@ -1086,6 +1234,62 @@ export interface components {
             /** Status */
             status?: ("draft" | "active" | "paused" | "archived") | null;
         };
+        /** OrderView */
+        OrderView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /** Journey Revision */
+            journey_revision: number;
+            /** Service Sku */
+            service_sku: string;
+            service_snapshot: components["schemas"]["CatalogView"];
+            /** Amount Vnd */
+            amount_vnd: number;
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "VND";
+            /** Price Version */
+            price_version: string;
+            /** Configuration Sha256 */
+            configuration_sha256: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_payment" | "cancelled";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Contract
+             * @default adora-demo-checkout-v1
+             * @constant
+             */
+            contract: "adora-demo-checkout-v1";
+            /**
+             * Payment Execution Enabled
+             * @default false
+             * @constant
+             */
+            payment_execution_enabled: false;
+        };
         /** PartnerCreate */
         PartnerCreate: {
             /** Legal Name */
@@ -1364,6 +1568,83 @@ export interface components {
              * @default Chi phí ước tính minh họa — không phải báo giá trực tiếp.
              */
             disclaimer: string;
+        };
+        /** QuoteClaims */
+        QuoteClaims: {
+            /**
+             * Contract
+             * @constant
+             */
+            contract: "adora-demo-checkout-v1";
+            /**
+             * Purpose
+             * @constant
+             */
+            purpose: "create_demo_service_order";
+            /**
+             * Environment
+             * @constant
+             */
+            environment: "local_disposable";
+            /**
+             * Quote Id
+             * Format: uuid
+             */
+            quote_id: string;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /** Journey Revision */
+            journey_revision: number;
+            /**
+             * Sku
+             * @constant
+             */
+            sku: "ADORA-PLANNING-DEMO";
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "VND";
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Price Version */
+            price_version: string;
+            /** Configuration Sha256 */
+            configuration_sha256: string;
+            /** Created Unix */
+            created_unix: number;
+            /** Expires Unix */
+            expires_unix: number;
+        };
+        /** QuoteRequest */
+        QuoteRequest: {
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /**
+             * Sku
+             * @constant
+             */
+            sku: "ADORA-PLANNING-DEMO";
+        };
+        /** QuoteView */
+        QuoteView: {
+            /** Quote */
+            quote: string;
+            claims: components["schemas"]["QuoteClaims"];
+            service: components["schemas"]["CatalogView"];
+            /** Journey Title */
+            journey_title: string;
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -1775,6 +2056,174 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    catalog_api_v1_service_commerce_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogView"];
+                };
+            };
+        };
+    };
+    quote_api_v1_service_commerce_quotes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuoteView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listing_api_v1_service_commerce_orders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"][];
+                };
+            };
+        };
+    };
+    checkout_api_v1_service_commerce_orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_v1_service_commerce_orders__identifier__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_service_commerce_orders__identifier__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_api_v1_demo_planning_preview_post: {
         parameters: {
             query?: never;

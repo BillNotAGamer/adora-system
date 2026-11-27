@@ -1,0 +1,14 @@
+{
+  "contract": "adora-demo-service-catalog-v1",
+  "sku": "ADORA-PLANNING-DEMO",
+  "name": "ADORA Travel Planning Service — DEMO",
+  "description": "Dịch vụ lập hoặc cá nhân hoá kế hoạch hành trình của ADORA, chỉ để thử quy trình đặt dịch vụ minh hoạ.",
+  "category": "adora_owned_planning",
+  "demo_only": true,
+  "currency": "VND",
+  "amount_vnd": 100000,
+  "price_version": "illustrative-test-fixture-v1",
+  "available": true,
+  "exclusions": "Giá minh hoạ thử nghiệm, chưa được duyệt bán công khai. Không thanh toán, không hoàn thành tư vấn, không đặt khách sạn/vé/xe hay xác nhận nhà cung cấp. Thuế và hoá đơn chưa được xác định.",
+  "tax_status": "undetermined"
+}

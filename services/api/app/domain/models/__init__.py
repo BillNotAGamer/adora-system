@@ -23,8 +23,10 @@ from app.domain.models.inventory import InventorySlot
 from app.domain.models.itinerary import AIGenerationLog, Itinerary, ItineraryItem
 from app.domain.models.partner import Partner, PartnerMembership
 from app.domain.models.payment import PaymentAttempt, PaymentEvent, Voucher
+from app.domain.models.service_order import ServiceOrder
 
 __all__ = [
+    "ServiceOrder",
     "AtelierMessage",
     "AtelierSession",
     "DataSource",

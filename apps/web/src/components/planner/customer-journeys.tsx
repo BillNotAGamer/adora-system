@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useConcierge } from "@/components/concierge/concierge-provider";
 import { INITIAL_REFERENCE_DRAFT } from "@/lib/reference-session";
 import { parseJourney, sessionSchema, type Customer, type Journey, type SaveJourney } from "@/lib/customer-contract";
+import { ServiceCheckout } from "./service-checkout";
 
 // Deduplicate Strict Mode / Activity restoration; no cached account, tokens or results.
 let restoring: Promise<Customer | null> | null = null;
@@ -35,6 +36,7 @@ export function CustomerJourneys() {
   const [title, setTitle] = useState("Hành trình của tôi");
   const [confirmed, setConfirmed] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [commerce, setCommerce] = useState<Journey | null | undefined>(undefined);
   const credentialsForm = useRef<HTMLFormElement>(null);
   const clearCredentials = useCallback(() => credentialsForm.current?.reset(), []);
   const mounted = useRef(false);
@@ -61,7 +63,7 @@ export function CustomerJourneys() {
       }
     }).catch(() => { if (active) { setReady(true); setMessage("Tài khoản cục bộ chưa sẵn sàng. Bạn vẫn có thể xem trước ẩn danh."); } });
     return () => {
-      active = false; mounted.current = false; invalidateAccount();
+      active = false; mounted.current = false; invalidateAccount(); setCommerce(undefined);
       clearCredentials();
       setCustomer(null); setRows([]); setOpened(null); setReady(false); setConfirmed(false); setTitle("Hành trình của tôi"); setDeleting(null);
     };
@@ -72,6 +74,7 @@ export function CustomerJourneys() {
     const channel = new BroadcastChannel("adora-customer-session");
     accountChannel.current = channel;
     channel.onmessage = () => {
+      setCommerce(undefined);
       accountEpoch.current++;
       setCustomer(null); setRows([]); setOpened(null); setConfirmed(false); clearCredentials();
       setTitle("Hành trình của tôi"); setDeleting(null);
@@ -90,6 +93,7 @@ export function CustomerJourneys() {
     if (mounted.current && epoch === accountEpoch.current) setRows(items.map(parseJourney));
   }
   function expire() {
+    setCommerce(undefined);
     accountEpoch.current++;
     setCustomer(null); setRows([]); setOpened(null); setConfirmed(false);
     setTitle("Hành trình của tôi"); setDeleting(null);
@@ -113,7 +117,7 @@ export function CustomerJourneys() {
         const user = sessionSchema.parse(await response.json()).user;
         if (epoch !== accountEpoch.current || !mounted.current) return;
         if (draftOwner.current && draftOwner.current !== user?.id) setReferenceDraft(INITIAL_REFERENCE_DRAFT);
-        setCustomer(user); setOpened(null); setRows([]); accountChannel.current?.postMessage("changed"); await list(user?.id);
+        setCustomer(user); setOpened(null); setRows([]); setCommerce(undefined); accountChannel.current?.postMessage("changed"); await list(user?.id);
         setMessage("Đã đăng nhập. Bản nháp chỉ được gắn tài khoản sau khi bạn xác nhận lưu.");
       }
     } catch (error) { setMessage(error instanceof Error ? error.message : "Yêu cầu chưa hoàn tất."); }
@@ -202,12 +206,15 @@ export function CustomerJourneys() {
           {opened ? <button type="button" className="reference-text-button" onClick={() => { setOpened(null); setConfirmed(false); setMessage("Lần lưu tiếp theo sẽ tạo một bản riêng."); }}>Lưu thành hành trình mới</button> : null}
         </div>
         <h2>Hành trình của tôi</h2>
+        <button type="button" className="reference-text-button" data-my-orders onClick={() => setCommerce(null)}>Đơn hàng dịch vụ của tôi</button>
         {!rows.length ? <p data-journeys-empty>Chưa có hành trình đã lưu.</p> : <ul className="reference-saved-list">{rows.map(row => <li key={row.id} data-saved-journey={row.id}>
           <h3>{row.title}</h3><p>{row.request.cluster} · {row.request.days} ngày · phiên bản {row.revision} · {row.mode === "live-ai" ? "Đề xuất AI" : "Xem trước theo quy tắc"}</p>
           <p className="reference-note">{row.source_status === "available" ? "Nguồn tham chiếu khả dụng" : "Nguồn cũ hiện không khả dụng"}. Cập nhật {new Date(row.updated_at).toLocaleDateString("vi-VN")}.</p>
           <button type="button" disabled={busy} className="reference-text-button" onClick={() => open(row.id)}>Mở hành trình</button>
+          <button type="button" disabled={busy} className="reference-text-button" data-service-entry onClick={() => setCommerce(row)}>Dịch vụ lập kế hoạch ADORA (demo)</button>
           {deleting === row.id ? <><span>Xoá vĩnh viễn bản nháp này?</span><button type="button" disabled={busy} onClick={() => remove(row.id)}>Xác nhận xoá</button><button type="button" onClick={() => setDeleting(null)}>Huỷ</button></> : <button type="button" disabled={busy} className="reference-text-button" onClick={() => setDeleting(row.id)}>Xoá</button>}
         </li>)}</ul>}
+        {commerce !== undefined ? <ServiceCheckout key={`${customer.id}-${commerce?.id ?? "orders"}-${commerce?.revision ?? 0}`} owner={customer.id} journey={commerce} onExpired={expire} /> : null}
       </>}
       <p role="status" aria-live="polite" data-customer-status>{message}</p>
     </details>
