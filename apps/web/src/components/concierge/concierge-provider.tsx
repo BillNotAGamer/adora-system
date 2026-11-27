@@ -19,6 +19,8 @@ import {
   type AtelierAction,
 } from "@/lib/concierge-atelier/engine";
 import type { AtelierState } from "@/lib/concierge-atelier/types";
+import { INITIAL_REFERENCE_DRAFT, type ReferenceDraft } from "@/lib/reference-session";
+import type { SetStateAction } from "react";
 
 export type CinematicMovementId = "01" | "02" | "03" | "04" | "05" | "06";
 
@@ -28,6 +30,8 @@ type CloseOptions = {
 };
 
 type Context = {
+  referenceDraft: ReferenceDraft;
+  setReferenceDraft: Dispatch<SetStateAction<ReferenceDraft>>;
   atelierState: AtelierState;
   atelierDispatch: Dispatch<AtelierAction>;
   isOpen: boolean;
@@ -95,6 +99,7 @@ function withoutOverlayHistoryFlag(rawState: unknown): Record<string, unknown> {
 }
 
 export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft>(INITIAL_REFERENCE_DRAFT);
   const [atelierState, atelierDispatch] = useReducer(atelierReducer, initialAtelierState);
   const [isOpen, setOpen] = useState(false);
   const [AtelierHost, setAtelierHost] = useState<
@@ -295,6 +300,8 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
   return (
     <ConciergeContext
       value={{
+        referenceDraft,
+        setReferenceDraft,
         atelierState,
         atelierDispatch,
         isOpen,

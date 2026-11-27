@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/demo-planning/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v1_demo_planning_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo-planning/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coverage */
+        get: operations["coverage_api_v1_demo_planning_coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atelier/sessions": {
         parameters: {
             query?: never;
@@ -675,6 +709,36 @@ export interface components {
             /** Status */
             status?: ("active" | "hidden") | null;
         };
+        /** Evidence */
+        Evidence: {
+            /** Source Id */
+            source_id: string;
+            /** Snapshot */
+            snapshot: string;
+            /** Dataset */
+            dataset: string;
+            /** Provider Fields */
+            provider_fields: string[];
+            /** Lineage */
+            lineage: components["schemas"]["FieldLineage"][];
+        };
+        /** FieldLineage */
+        FieldLineage: {
+            /** Provider */
+            provider: string | null;
+            /** Dataset */
+            dataset: string | null;
+            /** Property */
+            property: string | null;
+            /** Record Id */
+            record_id: string | null;
+            /** Version */
+            version: string | null;
+            /** License */
+            license: string | null;
+            /** Update Time */
+            update_time: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1229,6 +1293,172 @@ export interface components {
                 [key: string]: components["schemas"]["DependencyStatus"];
             };
         };
+        /** ReferenceDay */
+        ReferenceDay: {
+            /** Day */
+            day: number;
+            /** Area */
+            area: string;
+            /** Visits */
+            visits: components["schemas"]["ReferenceVisit"][];
+        };
+        /** ReferencePlace */
+        ReferencePlace: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Cluster
+             * @enum {string}
+             */
+            cluster: "hanoi" | "dalat" | "danang-hoian";
+            /** Area */
+            area: string;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Taxonomy */
+            taxonomy: string;
+            /** Topics */
+            topics: ("culture" | "nature" | "discovery")[];
+            /**
+             * Quality
+             * @enum {string}
+             */
+            quality: "R1" | "R2";
+            /** Evidence Fields */
+            evidence_fields: string[];
+            /** Verification */
+            verification: components["schemas"]["Verification"][];
+            /** Geometry Method */
+            geometry_method: string;
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /** Licenses */
+            licenses: string[];
+            /** Source Url */
+            source_url: string;
+            /** Price Vnd */
+            price_vnd?: null;
+            /** Opening Hours */
+            opening_hours?: null;
+            /** Availability */
+            availability?: null;
+            /**
+             * Entrance Verified
+             * @default false
+             * @constant
+             */
+            entrance_verified: false;
+            /**
+             * Operationally Eligible
+             * @default false
+             * @constant
+             */
+            operationally_eligible: false;
+        };
+        /** ReferenceRequest */
+        ReferenceRequest: {
+            /**
+             * Cluster
+             * @enum {string}
+             */
+            cluster: "hanoi" | "dalat" | "danang-hoian";
+            /** Days */
+            days: number;
+            /** Interests */
+            interests: ("culture" | "nature" | "discovery")[];
+            /**
+             * Pace
+             * @default balanced
+             * @enum {string}
+             */
+            pace: "slow" | "balanced" | "active";
+            /**
+             * Travelers
+             * @default 2
+             */
+            travelers: number;
+            /**
+             * Require Verified Access
+             * @default false
+             */
+            require_verified_access: boolean;
+            /**
+             * Require Verified Budget
+             * @default false
+             */
+            require_verified_budget: boolean;
+            /**
+             * Max Daily Geodesic Km
+             * @default 15
+             */
+            max_daily_geodesic_km: number;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /** ReferenceResult */
+        ReferenceResult: {
+            /**
+             * Mode
+             * @default deterministic-preview
+             * @constant
+             */
+            mode: "deterministic-preview";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial" | "unsupported";
+            request: components["schemas"]["ReferenceRequest"];
+            /**
+             * Batch
+             * @default coverage-20261126-final-v2
+             * @constant
+             */
+            batch: "coverage-20261126-final-v2";
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /**
+             * Eligibility Version
+             * @default demo01-reference-v1
+             * @constant
+             */
+            eligibility_version: "demo01-reference-v1";
+            /** Considered */
+            considered: number;
+            /** Eligible */
+            eligible: number;
+            /** Rejection Counts */
+            rejection_counts: {
+                [key: string]: number;
+            };
+            /** Days */
+            days: components["schemas"]["ReferenceDay"][];
+            /** Warnings */
+            warnings: string[];
+            /** Total Price Vnd */
+            total_price_vnd?: null;
+        };
+        /** ReferenceVisit */
+        ReferenceVisit: {
+            place: components["schemas"]["ReferencePlace"];
+            /** Estimated Visit Minutes */
+            estimated_visit_minutes: number;
+            /**
+             * Duration Basis
+             * @default planning-estimate
+             * @constant
+             */
+            duration_basis: "planning-estimate";
+            /** Geodesic From Previous Km */
+            geodesic_from_previous_km: number | null;
+        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -1372,6 +1602,23 @@ export interface components {
             /** Violations */
             violations: components["schemas"]["Violation"][];
         };
+        /** Verification */
+        Verification: {
+            /** Url */
+            url: string;
+            /** Verified Fields */
+            verified_fields: string[];
+            /** Reviewed At */
+            reviewed_at: string;
+            /** Retrieved At */
+            retrieved_at: string;
+            /** Independence */
+            independence: string;
+            /** Uncertainty */
+            uncertainty: string;
+            /** Artifact Sha256 */
+            artifact_sha256: string;
+        };
         /** Violation */
         Violation: {
             /** Code */
@@ -1399,6 +1646,61 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    preview_api_v1_demo_planning_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_api_v1_demo_planning_coverage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     start_api_v1_atelier_sessions_post: {
         parameters: {
             query?: never;

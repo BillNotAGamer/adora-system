@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/schema.d.ts', 'dist/schema.d.ts')\"",
     "generate": "openapi-typescript ../../services/api/openapi.json -o src/schema.d.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

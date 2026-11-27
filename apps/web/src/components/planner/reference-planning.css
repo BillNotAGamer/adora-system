@@ -1,0 +1,46 @@
+.reference-root { background: var(--adora-paper); color: var(--adora-ink); min-height: 100dvh; }
+.reference-root .cxp04-topbar { color: var(--adora-paper); }
+.reference-root .cxp04-eyebrow { color: var(--adora-sage); }
+.reference-intro { max-width: 72rem; margin: auto; padding: 4rem var(--adora-gutter) 3rem; }
+.reference-intro h1 { font-family: var(--font-display), Georgia, serif; font-weight: 400; font-size: clamp(2.6rem, 5vw, 4.7rem); line-height: 1.14; letter-spacing: -.035em; margin: 1rem 0 1.5rem; }
+.reference-intro h1 em, .reference-result h2 em { color: var(--adora-sage); font-weight: 400; }
+.reference-intro > p:not(.cxp04-eyebrow) { max-width: 46rem; line-height: 1.8; }
+.reference-disclosure { border-left: 2px solid var(--adora-gold); padding-left: 1rem; font-size: .82rem; }
+.reference-studio { display: grid; grid-template-columns: minmax(16rem, .8fr) minmax(0, 1.4fr); max-width: 85rem; margin: auto; border-top: 1px solid var(--adora-hairline); }
+.reference-form { padding: 2.5rem var(--adora-gutter); background: var(--adora-ivory); }
+.reference-form label:not(.reference-choice), .reference-form legend { display: block; font-size: .8rem; font-weight: 600; margin: 1.4rem 0 .6rem; }
+.reference-form select, .reference-form input[type=number], .reference-form textarea { width: 100%; border: 1px solid var(--adora-hairline); border-radius: 0; background: var(--adora-paper); color: var(--adora-ink); padding: .8rem; font: inherit; font-size: .9rem; }
+.reference-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.reference-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.reference-choice { display: flex; align-items: start; gap: .7rem; font-size: .85rem; line-height: 1.6; padding: .5rem 0; cursor: pointer; }
+.reference-choice input { accent-color: var(--adora-sage); flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin-top: .1rem; }
+.reference-note, .reference-form [role=status] { color: var(--adora-text-secondary); font-size: .75rem; line-height: 1.8; }
+.reference-form button { margin-top: 1rem; width: 100%; justify-content: center; }
+.reference-form button:disabled { opacity: .6; cursor: default; }
+.reference-result { min-width: 0; padding: 2.5rem var(--adora-gutter); }
+.reference-result h2 { font-family: var(--font-display), Georgia, serif; font-weight: 400; font-size: clamp(2rem, 3vw, 3.1rem); line-height: 1.22; margin: 1rem 0 2rem; }
+.reference-result h2:focus { outline: 2px solid var(--adora-sage); outline-offset: .4rem; }
+.reference-empty { border-block: 1px solid var(--adora-hairline); margin-top: 3rem; padding: 3rem 0; line-height: 1.9; color: var(--adora-text-secondary); }
+.reference-empty > span { font-size: 3rem; color: var(--adora-gold); }
+.reference-warning { background: #eee8dc; border-left: 2px solid var(--adora-gold); padding: 1.2rem; margin: 1.5rem 0; font-size: .8rem; line-height: 1.8; }
+.reference-day { padding: 2rem 0; border-top: 1px solid var(--adora-hairline); }
+.reference-day-heading > span { font-size: .65rem; letter-spacing: .16em; color: var(--adora-sage); }
+.reference-day h3 { font: 400 1.8rem var(--font-display), Georgia, serif; margin: .5rem 0 1.5rem; }
+.reference-day ol { padding-left: 1.4rem; }
+.reference-day ol > li { padding: 0 0 1.8rem .6rem; }
+.reference-day h4 { font-size: 1.05rem; font-weight: 500; margin: 0 0 .4rem; }
+.reference-day p, .reference-audit { font-size: .78rem; line-height: 1.9; }
+.reference-day details { margin-top: 1rem; padding: 1rem; border: 1px solid var(--adora-hairline); font-size: .76rem; line-height: 1.9; }
+.reference-root summary { cursor: pointer; padding-block: .3rem; }
+.reference-root details ul { padding-left: 1.2rem; }
+.reference-root code, .reference-root details { overflow-wrap: anywhere; }
+.reference-root details a { text-decoration: underline; text-underline-offset: .25rem; }
+.reference-audit { border-block: 1px solid var(--adora-hairline); padding: 1rem 0; }
+.reference-root :focus-visible { outline: 2px solid var(--adora-sage); outline-offset: 4px; }
+@media (max-width: 850px) {
+  .reference-studio { grid-template-columns: 1fr; }
+  .reference-intro { padding-top: 2rem; }
+  .reference-root .cxp04-badge { display: none; }
+  .reference-result { padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
+}
+@media print { .reference-form, .reference-root .cxp04-topbar { display: none; } .reference-studio { display: block; } }

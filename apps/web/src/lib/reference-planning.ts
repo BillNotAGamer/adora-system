@@ -1,0 +1,70 @@
+import { z } from "zod";
+import type { ReferenceResult } from "./reference-session.ts";
+export type { ReferenceRequest, ReferenceResult } from "./reference-session.ts";
+
+export const referenceRequestSchema = z.strictObject({
+  cluster: z.enum(["hanoi", "dalat", "danang-hoian"]), days: z.number().int().min(1).max(7),
+  interests: z.array(z.enum(["culture", "nature", "discovery"])).min(1).max(3),
+  pace: z.enum(["slow", "balanced", "active"]).default("balanced"),
+  travelers: z.number().int().min(1).max(12).default(2),
+  require_verified_access: z.boolean().default(false), require_verified_budget: z.boolean().default(false),
+  max_daily_geodesic_km: z.number().int().min(1).max(30).default(15),
+  notes: z.string().max(1000).default(""),
+});
+const placeSchema = z.strictObject({
+  id: z.string().regex(/^(osm:(node|way|relation)\/[0-9]+|overture:[a-f0-9-]{36})$/),
+  name: z.string().min(1).max(300), cluster: z.enum(["hanoi", "dalat", "danang-hoian"]),
+  area: z.enum(["hanoi", "dalat", "danang", "hoian"]),
+  latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
+  taxonomy: z.string(), topics: z.array(z.enum(["culture", "nature", "discovery"])),
+  quality: z.enum(["R1", "R2"]), evidence_fields: z.array(z.string()), geometry_method: z.string(),
+  verification: z.array(z.strictObject({ url: z.string().url().refine(value => value.startsWith("https://")),
+    verified_fields: z.array(z.string()), reviewed_at: z.string(), retrieved_at: z.string(),
+    independence: z.string(), uncertainty: z.string(), artifact_sha256: z.string().regex(/^[a-f0-9]{64}$/) })),
+  evidence: z.array(z.strictObject({ source_id: z.string(), snapshot: z.string(), dataset: z.string(),
+    provider_fields: z.array(z.string()), lineage: z.array(z.strictObject({ provider: z.string().nullable(),
+      dataset: z.string().nullable(), property: z.string().nullable(), record_id: z.string().nullable(),
+      version: z.string().nullable(), license: z.string().nullable(), update_time: z.string().nullable() })) })).min(1),
+  licenses: z.array(z.string()).min(1), source_url: z.string().url().refine(value => {
+    const u = new URL(value);
+    return u.protocol === "https:" && ["www.openstreetmap.org", "docs.overturemaps.org"].includes(u.hostname)
+      && !u.username && !u.password;
+  }),
+  price_vnd: z.null(), opening_hours: z.null(), availability: z.null(),
+  entrance_verified: z.literal(false), operationally_eligible: z.literal(false),
+});
+const resultSchema = z.strictObject({
+  mode: z.literal("deterministic-preview"), status: z.enum(["complete", "partial", "unsupported"]),
+  request: referenceRequestSchema, batch: z.literal("coverage-20261126-final-v2"),
+  manifest_sha256: z.literal("fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"),
+  eligibility_version: z.literal("demo01-reference-v1"), considered: z.number().int().nonnegative(),
+  eligible: z.number().int().nonnegative(), rejection_counts: z.record(z.string(), z.number().int().nonnegative()),
+  days: z.array(z.strictObject({ day: z.number().int().min(1).max(7), area: z.string(),
+    visits: z.array(z.strictObject({ place: placeSchema, estimated_visit_minutes: z.number().int().positive(),
+      duration_basis: z.literal("planning-estimate"), geodesic_from_previous_km: z.number().nonnegative().nullable() })).max(4),
+  })).max(7), warnings: z.array(z.string()), total_price_vnd: z.null(),
+});
+
+export function parseReferenceResult(value: unknown): ReferenceResult {
+  const result = resultSchema.parse(value);
+  const ids = new Set<string>();
+  if (result.days.length !== result.request.days) throw new Error("Invalid day count");
+  result.days.forEach((day, i) => {
+    if (day.day !== i + 1) throw new Error("Invalid day sequence");
+    day.visits.forEach(({ place }) => {
+      if (ids.has(place.id) || place.cluster !== result.request.cluster || place.area !== day.area)
+        throw new Error("Invalid reference grounding");
+      ids.add(place.id);
+    });
+  });
+  return result;
+}
+
+export function loopbackPreviewUrl(base: string | undefined): string {
+  if (!base) throw new Error("Local preview not configured");
+  const url = new URL(base);
+  if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+    || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
+    throw new Error("Only a local development API is permitted");
+  return `${url.origin}/api/v1/demo-planning/preview`;
+}

@@ -177,6 +177,10 @@ export function ConciergeAtelierExperience({
               >
                 Bắt đầu phác thảo hành trình →
               </button>
+              <Link href="/ai-planner?mode=reference" className="cxp04-primary-btn"
+                onClick={() => onNavigateAway?.()} data-reference-entry>
+                Khám phá với địa điểm thực ↗
+              </Link>
             </div>
 
             <div className="cxp04-preset-wrap">

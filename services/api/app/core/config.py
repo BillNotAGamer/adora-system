@@ -19,9 +19,12 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         env_prefix="ADORA_",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     app_name: str = "ADORA API"
+    demo_reference_enabled: bool = False
+    demo_knowledge_workspace: Path | None = None
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     gemini_fast_model: str = ""
     gemini_planner_model: str = ""
