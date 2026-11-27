@@ -100,6 +100,12 @@ function withoutOverlayHistoryFlag(rawState: unknown): Record<string, unknown> {
 
 export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft>(INITIAL_REFERENCE_DRAFT);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("adora-customer-session");
+    channel.onmessage = () => setReferenceDraft(current => current.ownerId ? INITIAL_REFERENCE_DRAFT : current);
+    return () => channel.close();
+  }, []);
   const [atelierState, atelierDispatch] = useReducer(atelierReducer, initialAtelierState);
   const [isOpen, setOpen] = useState(false);
   const [AtelierHost, setAtelierHost] = useState<

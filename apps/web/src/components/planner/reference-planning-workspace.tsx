@@ -6,6 +6,7 @@ import { useConcierge } from "@/components/concierge/concierge-provider";
 import { parseReferenceResult, type ReferenceRequest } from "@/lib/reference-planning";
 import "@/components/concierge/concierge-atelier.css";
 import "./reference-planning.css";
+import { CustomerJourneys } from "./customer-journeys";
 
 const CLUSTERS = { hanoi: "Hà Nội", dalat: "Đà Lạt", "danang-hoian": "Đà Nẵng – Hội An" };
 const AREAS: Record<string, string> = { hanoi: "Hà Nội", dalat: "Đà Lạt", danang: "Đà Nẵng", hoian: "Hội An", unresolved: "Chưa đủ tham chiếu" };
@@ -61,8 +62,9 @@ export function ReferencePlanningWorkspace() {
       <p className="cxp04-eyebrow">Địa điểm thực · Một hành trình để hình dung</p>
       <h1>Đi từ cảm hứng.<br /><em>Đến những nơi có thật.</em></h1>
       <p>Bản phác thảo từ nguồn dữ liệu Việt Nam đã lưu, dành cho ba vùng thí điểm. Chọn nhịp đi của bạn; mỗi điểm dừng đều có nguồn để đối chiếu.</p>
-      <p className="reference-disclosure">Bản xem trước theo quy tắc — không phải AI trực tiếp. Nghiên cứu nội bộ, chưa được phép xuất bản thương mại. Không phải dịch vụ đặt chỗ.</p>
+      <p className="reference-disclosure">{result?.mode === "live-ai" ? "Đề xuất AI đã kiểm tra danh tính nguồn; chưa xác minh tính khả thi." : "Bản xem trước theo quy tắc — không phải AI trực tiếp."} Nghiên cứu nội bộ, chưa được phép xuất bản thương mại. Không phải dịch vụ đặt chỗ.</p>
     </div>
+    <CustomerJourneys />
     <div className="reference-studio">
       <form className="reference-form" onSubmit={submit} aria-label="Sở thích hành trình">
         <p className="cxp04-eyebrow">01 · Chọn nhịp hành trình</p>
@@ -129,7 +131,8 @@ export function ReferencePlanningWorkspace() {
             <ul>{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
             <p>© OpenStreetMap contributors (ODbL); Overture và nhà cung cấp theo giấy phép được ghi từng điểm. Chưa có quyền xuất bản / phân phối lại hỗn hợp được xác nhận.</p>
           </details>
-          <p className="reference-note">Muốn thay đổi? Điều chỉnh lựa chọn bên cạnh rồi phác thảo lại. Tổng chi phí chưa biết; không có đặt chỗ hay lưu tài khoản.</p>
+          <p className="reference-note">Muốn thay đổi? Điều chỉnh lựa chọn bên cạnh rồi phác thảo lại. Tổng chi phí chưa biết; không có đặt chỗ. Lưu tài khoản cần xác nhận riêng.</p>
+          <a href="#customer-journeys" className="reference-text-button" onClick={() => { const panel = document.querySelector<HTMLDetailsElement>('#customer-journeys > details'); if (panel) panel.open = true; }}>Lưu vào tài khoản / Hành trình của tôi ↑</a>
         </>}
       </section>
     </div>

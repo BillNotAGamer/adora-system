@@ -7,10 +7,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.config import get_settings
 from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.local_safety import runtime_proof
 from app.modules.demo_planning.schemas import ReferenceRequest, ReferenceResult
-from app.modules.demo_planning.service import PreviewError, plan
+from app.modules.demo_planning.service import PreviewError
 
 router = APIRouter(prefix="/demo-planning", tags=["demo-planning"])
+router.add_api_route("/runtime", runtime_proof, methods=["GET"], include_in_schema=False)
 
 
 def get_knowledge() -> Knowledge:
@@ -30,7 +32,12 @@ async def preview(
     body: ReferenceRequest, knowledge: Annotated[Knowledge, Depends(get_knowledge)]
 ) -> ReferenceResult:
     try:
-        return await plan(knowledge, body)
+        from app.modules.demo_planning.journeys import receipt
+        from app.modules.demo_planning.orchestration import generate
+
+        result = await generate(knowledge, body)
+        result.generation_receipt = receipt(result)
+        return result
     except PreviewError:
         raise HTTPException(422, detail={"code": "reference_constraints_unsatisfied"}) from None
 

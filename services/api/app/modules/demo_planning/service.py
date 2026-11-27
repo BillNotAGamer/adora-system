@@ -92,7 +92,11 @@ def validate_proposal(
 
 
 async def plan(
-    knowledge: Knowledge, request: ReferenceRequest, provider: Provider | None = None
+    knowledge: Knowledge,
+    request: ReferenceRequest,
+    provider: Provider | None = None,
+    *,
+    authored_proposal: ReferenceProposal | None = None,
 ) -> ReferenceResult:
     pool = candidates(knowledge, request)
     warnings = [
@@ -113,6 +117,8 @@ async def plan(
             "Verified access or a guaranteed budget cannot be satisfied from these sources."
         )
         proposal = ReferenceProposal(stops=[])
+    elif authored_proposal is not None:
+        proposal = authored_proposal
     elif provider is None:
         proposal = propose(pool, request)
     else:

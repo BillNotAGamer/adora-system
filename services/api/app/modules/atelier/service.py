@@ -101,6 +101,10 @@ class AtelierService:
             AtelierSession.id == sid,
             AtelierSession.user_id == owner,
             AtelierSession.expires_at > datetime.now(UTC),
+            # Reference drafts share storage, never the operational itinerary state machine.
+            AtelierSession.preferences["contract"].astext.is_distinct_from(
+                "demo02-reference-journey-v1"
+            ),
         )
         row = await db.scalar(query.with_for_update() if lock else query)
         if row is None:

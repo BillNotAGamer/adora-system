@@ -31,6 +31,26 @@ def provider_schema(operation: str) -> types.Schema:
             properties={"inferred": types.Schema(type=types.Type.OBJECT, properties=fields)},
             required=["inferred"],
         )
+    if operation == "reference_plan_v1":
+        return types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "stops": types.Schema(
+                    type=types.Type.ARRAY,
+                    min_items=1,
+                    max_items=28,
+                    items=types.Schema(
+                        type=types.Type.OBJECT,
+                        properties={
+                            "reference_id": scalar(types.Type.STRING),
+                            "day": scalar(types.Type.INTEGER, False, 1, 7),
+                        },
+                        required=["reference_id", "day"],
+                    ),
+                )
+            },
+            required=["stops"],
+        )
     if operation not in {"plan", "repair"}:
         raise ValueError("Unsupported provider operation")
     stop = types.Schema(

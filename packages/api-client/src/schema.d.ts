@@ -38,6 +38,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reference-journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_api_v1_reference_journeys_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_api_v1_reference_journeys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reference-journeys/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read_api_v1_reference_journeys__identifier__get"];
+        /** Update */
+        put: operations["update_api_v1_reference_journeys__identifier__put"];
+        post?: never;
+        /** Remove */
+        delete: operations["remove_api_v1_reference_journeys__identifier__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/atelier/sessions": {
         parameters: {
             query?: never;
@@ -769,6 +806,53 @@ export interface components {
             /** Change Summary */
             change_summary: string;
         };
+        /** JourneyView */
+        JourneyView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Retention Until
+             * Format: date-time
+             */
+            retention_until: string;
+            /**
+             * Source Status
+             * @enum {string}
+             */
+            source_status: "available" | "stale_or_unavailable";
+            request: components["schemas"]["ReferenceRequest"];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "deterministic-preview" | "live-ai";
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /**
+             * Contract
+             * @default demo02-reference-journey-v1
+             * @constant
+             */
+            contract: "demo02-reference-journey-v1";
+            result: components["schemas"]["ReferenceResult"] | null;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1359,6 +1443,11 @@ export interface components {
              */
             operationally_eligible: false;
         };
+        /** ReferenceProposal */
+        ReferenceProposal: {
+            /** Stops */
+            stops: components["schemas"]["ReferenceStop"][];
+        };
         /** ReferenceRequest */
         ReferenceRequest: {
             /**
@@ -1407,9 +1496,16 @@ export interface components {
             /**
              * Mode
              * @default deterministic-preview
-             * @constant
+             * @enum {string}
              */
-            mode: "deterministic-preview";
+            mode: "deterministic-preview" | "live-ai";
+            /**
+             * Provider Status
+             * @default not-requested
+             */
+            provider_status: string;
+            /** Generation Receipt */
+            generation_receipt?: string | null;
             /**
              * Status
              * @enum {string}
@@ -1444,6 +1540,13 @@ export interface components {
             warnings: string[];
             /** Total Price Vnd */
             total_price_vnd?: null;
+        };
+        /** ReferenceStop */
+        ReferenceStop: {
+            /** Reference Id */
+            reference_id: string;
+            /** Day */
+            day: number;
         };
         /** ReferenceVisit */
         ReferenceVisit: {
@@ -1488,6 +1591,32 @@ export interface components {
         /** RegistrationResponse */
         RegistrationResponse: {
             user: components["schemas"]["UserResponse"];
+        };
+        /** SaveJourney */
+        SaveJourney: {
+            /** Title */
+            title: string;
+            request: components["schemas"]["ReferenceRequest"];
+            proposal: components["schemas"]["ReferenceProposal"];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "deterministic-preview" | "live-ai";
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+            /** Receipt */
+            receipt: string;
+            /**
+             * Confirm Attach
+             * @constant
+             */
+            confirm_attach: true;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
         };
         /** SessionView */
         SessionView: {
@@ -1697,6 +1826,154 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    listing_api_v1_reference_journeys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyView"][];
+                };
+            };
+        };
+    };
+    create_api_v1_reference_journeys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveJourney"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_api_v1_reference_journeys__identifier__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_api_v1_reference_journeys__identifier__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveJourney"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_v1_reference_journeys__identifier__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

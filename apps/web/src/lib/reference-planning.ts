@@ -34,7 +34,8 @@ const placeSchema = z.strictObject({
   entrance_verified: z.literal(false), operationally_eligible: z.literal(false),
 });
 const resultSchema = z.strictObject({
-  mode: z.literal("deterministic-preview"), status: z.enum(["complete", "partial", "unsupported"]),
+  mode: z.enum(["deterministic-preview", "live-ai"]), status: z.enum(["complete", "partial", "unsupported"]),
+  provider_status: z.string().default("not-requested"), generation_receipt: z.string().nullable().default(null),
   request: referenceRequestSchema, batch: z.literal("coverage-20261126-final-v2"),
   manifest_sha256: z.literal("fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"),
   eligibility_version: z.literal("demo01-reference-v1"), considered: z.number().int().nonnegative(),
@@ -47,6 +48,8 @@ const resultSchema = z.strictObject({
 
 export function parseReferenceResult(value: unknown): ReferenceResult {
   const result = resultSchema.parse(value);
+  if (result.mode === "live-ai" && (!result.generation_receipt || !["validated-provider-inference", "saved-generation-no-new-inference"].includes(result.provider_status)))
+    throw new Error("Unverified AI provenance");
   const ids = new Set<string>();
   if (result.days.length !== result.request.days) throw new Error("Invalid day count");
   result.days.forEach((day, i) => {

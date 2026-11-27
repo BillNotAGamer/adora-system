@@ -108,7 +108,9 @@ class ReferenceDay(DemoDTO):
 
 
 class ReferenceResult(DemoDTO):
-    mode: Literal["deterministic-preview"] = "deterministic-preview"
+    mode: Literal["deterministic-preview", "live-ai"] = "deterministic-preview"
+    provider_status: str = "not-requested"
+    generation_receipt: str | None = None
     status: Literal["complete", "partial", "unsupported"]
     request: ReferenceRequest
     batch: Literal["coverage-20261126-final-v2"] = "coverage-20261126-final-v2"

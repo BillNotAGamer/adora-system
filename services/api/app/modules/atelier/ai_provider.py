@@ -65,12 +65,35 @@ class GeminiProvider:
         if not settings.gemini_enabled or not settings.gemini_api_key or not model:
             raise AIError("ai_not_configured")
         # Free-tier development is deliberately synthetic-only until privacy review.
-        if settings.environment != "test" or payload.get("synthetic_only") is not True:
+        reference = operation == "reference_plan_v1"
+        if reference:
+            from app.modules.demo_planning.orchestration import (
+                ReferenceTransfer,
+                reserve_call,
+                transmission_approved,
+            )
+
+            if settings.environment not in {"development", "test"} or not transmission_approved(
+                settings
+            ):
+                raise AIError("ai_privacy_gate")
+            try:
+                ReferenceTransfer.model_validate(payload)
+            except ValidationError:
+                raise AIError("ai_input_limit") from None
+        elif settings.environment != "test" or payload.get("synthetic_only") is not True:
             raise AIError("ai_privacy_gate")
         encoded = json.dumps(payload, ensure_ascii=False)
         if len(encoded) > 24000:
             raise AIError("ai_input_limit")
-        schema = Extraction if operation == "extract" else ModelPlan
+        if reference:
+            reserve_call(settings)
+        if reference:
+            from app.modules.demo_planning.schemas import ReferenceProposal
+
+            schema: type[BaseModel] = ReferenceProposal
+        else:
+            schema = Extraction if operation == "extract" else ModelPlan
         started = perf_counter()
         http_status: int | None = None
         stage = "request_configuration"

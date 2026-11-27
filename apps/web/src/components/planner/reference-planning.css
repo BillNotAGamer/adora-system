@@ -35,6 +35,17 @@
 .reference-root details ul { padding-left: 1.2rem; }
 .reference-root code, .reference-root details { overflow-wrap: anywhere; }
 .reference-root details a { text-decoration: underline; text-underline-offset: .25rem; }
+.reference-account { padding: 1.5rem var(--adora-gutter); border-top: 1px solid var(--adora-hairline); max-width: 85rem; width: 100%; margin: auto; }
+.reference-account > details > summary { font-family: var(--font-display), Georgia, serif; font-size: 1.5rem; }
+.reference-account h2 { font-family: var(--font-display), Georgia, serif; font-size: 1.7rem; font-weight: 400; }
+.reference-account label:not(.reference-choice) { display: block; font-size: .85rem; margin-block: 1rem; }
+.reference-account input:not([type=checkbox]) { display: block; width: 100%; max-width: 30rem; margin-top: .5rem; padding: .8rem; background: var(--adora-ivory); border: 1px solid var(--adora-hairline); font: inherit; }
+.reference-account button { margin: .4rem .8rem .4rem 0; }
+.reference-account button:disabled { opacity: .6; cursor: default; }
+.reference-text-button { padding: .7rem 0; text-decoration: underline; text-underline-offset: .3rem; cursor: pointer; font: inherit; font-size: .8rem; background: none; border: 0; color: var(--adora-ink); }
+.reference-save-controls { border-block: 1px solid var(--adora-hairline); padding-block: 1rem; }
+.reference-saved-list { padding: 0; list-style: none; }
+.reference-saved-list > li { padding: 1.2rem 0; border-bottom: 1px solid var(--adora-hairline); font-size: .85rem; }
 .reference-audit { border-block: 1px solid var(--adora-hairline); padding: 1rem 0; }
 .reference-root :focus-visible { outline: 2px solid var(--adora-sage); outline-offset: 4px; }
 @media (max-width: 850px) {

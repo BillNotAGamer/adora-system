@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     app_name: str = "ADORA API"
     demo_reference_enabled: bool = False
     demo_knowledge_workspace: Path | None = None
+    reference_ai_enabled: bool = False
+    reference_ai_approval_file: Path | None = None
+    reference_ai_approval_sha256: str = ""
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     gemini_fast_model: str = ""
     gemini_planner_model: str = ""
