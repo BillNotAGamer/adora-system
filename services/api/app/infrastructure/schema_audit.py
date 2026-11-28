@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0003_service_commerce"
-EXPECTED_TABLE_COUNT = 31
+EXPECTED_REVISION = "0004_demo_payments"
+EXPECTED_TABLE_COUNT = 33
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},
@@ -44,6 +44,8 @@ CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]
 }
 
 ADDITIVE_TABLES = {
+    "service_payment_attempts",
+    "service_payment_events",
     "service_orders",
     "data_sources",
     "place_provenance",
@@ -54,6 +56,8 @@ ADDITIVE_TABLES = {
 }
 
 CRITICAL_PARTIAL_INDEXES = {
+    "uq_service_payment_pending",
+    "uq_service_payment_success",
     "uq_users_email_ci",
     "ix_refresh_sessions_user_active",
     "ix_places_destination_category",
@@ -94,11 +98,16 @@ def _audit_sync(
     inspector = inspect(connection)
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
+    if expected_revision in {"0002_atelier", "0003_service_commerce"}:
+        model_tables.pop("service_payment_attempts")
+        model_tables.pop("service_payment_events")
     if expected_revision == "0002_atelier":
         model_tables.pop("service_orders")  # Historical cloud bootstrap remains explicitly scoped.
-    elif expected_revision != EXPECTED_REVISION:
+    elif expected_revision not in {EXPECTED_REVISION, "0003_service_commerce"}:
         raise SchemaDriftError(["Unsupported schema audit revision"])
-    expected_count = 30 if expected_revision == "0002_atelier" else EXPECTED_TABLE_COUNT
+    expected_count = {"0002_atelier": 30, "0003_service_commerce": 31}.get(
+        expected_revision, EXPECTED_TABLE_COUNT
+    )
     database_tables = set(inspector.get_table_names(schema=SCHEMA_NAME))
 
     if database_tables != set(model_tables):
@@ -171,7 +180,12 @@ def _audit_sync(
             reflected_name = reflected_index["name"]
             if reflected_name is not None:
                 all_indexes[reflected_name] = reflected_index
-    for index_name in CRITICAL_PARTIAL_INDEXES:
+    critical_indexes = (
+        CRITICAL_PARTIAL_INDEXES
+        if expected_revision == EXPECTED_REVISION
+        else CRITICAL_PARTIAL_INDEXES - {"uq_service_payment_pending", "uq_service_payment_success"}
+    )
+    for index_name in critical_indexes:
         index_info: Any = all_indexes.get(index_name)
         if index_info is None:
             findings.append(f"missing critical index {index_name}")
@@ -234,6 +248,16 @@ def _audit_sync(
     ):
         findings.append("service_orders: immutable state/snapshot trigger absent or disabled")
 
+    if expected_revision == EXPECTED_REVISION:
+        for table_name, function in (
+            ("service_payment_attempts", "guard_service_payment_attempt"),
+            ("service_payment_events", "guard_service_payment_event"),
+        ):
+            if not any(
+                name == table_name and function in definition and "BEFORE" in definition
+                for name, definition in triggers
+            ):
+                findings.append(f"{table_name}: simulation guard absent or disabled")
     for table_name, column_name in (("destinations", "center"), ("places", "location")):
         column = next(
             item
@@ -270,7 +294,7 @@ def _audit_sync(
         revision=revision,
         checked_columns=checked_columns,
         checked_foreign_keys=checked_foreign_keys,
-        checked_partial_indexes=len(CRITICAL_PARTIAL_INDEXES),
+        checked_partial_indexes=len(critical_indexes),
     )
 
 

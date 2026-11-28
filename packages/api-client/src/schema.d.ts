@@ -4,6 +4,58 @@
  */
 
 export interface paths {
+    "/api/v1/service-commerce/orders/{identifier}/simulations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_api_v1_service_commerce_orders__identifier__simulations_get"];
+        put?: never;
+        /** Initiate */
+        post: operations["initiate_api_v1_service_commerce_orders__identifier__simulations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/simulations/{identifier}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete */
+        post: operations["complete_api_v1_service_commerce_simulations__identifier__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/simulations/{identifier}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipt */
+        get: operations["receipt_api_v1_service_commerce_simulations__identifier__receipt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-commerce/catalog": {
         parameters: {
             query?: never;
@@ -801,6 +853,11 @@ export interface components {
              */
             confirm_demo_order: true;
         };
+        /** CompleteSimulation */
+        CompleteSimulation: {
+            /** Event Token */
+            event_token: string;
+        };
         /** CostItem */
         CostItem: {
             /**
@@ -942,6 +999,21 @@ export interface components {
              * @default adora-api
              */
             service: string;
+        };
+        /** InitiateSimulation */
+        InitiateSimulation: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "declined" | "cancelled" | "timeout";
+            /** Idempotency Key */
+            idempotency_key: string;
+            /**
+             * Confirm Simulation
+             * @constant
+             */
+            confirm_simulation: true;
         };
         /** Journey */
         Journey: {
@@ -1266,7 +1338,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending_payment" | "cancelled";
+            status: "pending_payment" | "cancelled" | "paid_demo";
             /**
              * Created At
              * Format: date-time
@@ -1928,6 +2000,63 @@ export interface components {
              */
             demo_disclaimer: string;
         };
+        /** SimulationHistory */
+        SimulationHistory: {
+            /** Attempts */
+            attempts: components["schemas"]["SimulationView"][];
+            /** Order Status */
+            order_status: string;
+            /** Reconciled */
+            reconciled: boolean;
+        };
+        /** SimulationView */
+        SimulationView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Mode
+             * @default isolated-demo-payment-v1
+             * @constant
+             */
+            mode: "isolated-demo-payment-v1";
+            /** Amount Vnd */
+            amount_vnd: number;
+            /**
+             * Currency
+             * @default VND
+             * @constant
+             */
+            currency: "VND";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "success" | "declined" | "cancelled" | "timeout";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "succeeded_demo" | "declined" | "cancelled" | "timeout" | "expired";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Event Token */
+            event_token: string | null;
+            /** Receipt Available */
+            receipt_available: boolean;
+        };
         /** Stop */
         Stop: {
             /**
@@ -2056,6 +2185,138 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    history_api_v1_service_commerce_orders__identifier__simulations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    initiate_api_v1_service_commerce_orders__identifier__simulations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitiateSimulation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_api_v1_service_commerce_simulations__identifier__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteSimulation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receipt_api_v1_service_commerce_simulations__identifier__receipt_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     catalog_api_v1_service_commerce_catalog_get: {
         parameters: {
             query?: never;

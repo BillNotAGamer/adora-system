@@ -43,6 +43,9 @@ async function handle(request: Request) {
         else if (action === "quotes" && request.method === "POST" && !id) resourcePath = "/service-commerce/quotes";
         else if (action === "orders" && ["GET", "POST"].includes(request.method) && !(id && request.method === "POST")) resourcePath = `/service-commerce/orders${id ? `/${id}` : ""}`;
         else if (action === "cancel" && request.method === "POST" && id) resourcePath = `/service-commerce/orders/${id}/cancel`;
+        else if (action === "simulations" && ["GET", "POST"].includes(request.method) && id) resourcePath = `/service-commerce/orders/${id}/simulations`;
+        else if (action === "complete-simulation" && request.method === "POST" && id) resourcePath = `/service-commerce/simulations/${id}/complete`;
+        else if (action === "receipt" && request.method === "GET" && id) resourcePath = `/service-commerce/simulations/${id}/receipt`;
         else return fail(405);
       }
       if (!["GET", "POST", "PUT", "DELETE"].includes(request.method)) return fail(405);
@@ -52,6 +55,13 @@ async function handle(request: Request) {
         ...options, method: request.method, headers: { "Authorization": `Bearer ${access}`, "Content-Type": "application/json" }, body,
       });
       if (!upstream.ok) return fail(upstream.status);
+      if (resource === "commerce" && query.get("action") === "receipt") {
+        if (!upstream.headers.get("Content-Type")?.startsWith("application/pdf")) return fail(502);
+        const pdf = await upstream.arrayBuffer();
+        if (pdf.byteLength > 64000) return fail(502);
+        return new NextResponse(pdf, { headers: { ...headers, "Content-Type": "application/pdf",
+          "X-Content-Type-Options": "nosniff", "Content-Disposition": `attachment; filename="adora-demo-${id}.pdf"` } });
+      }
       return new NextResponse(upstream.status === 204 ? null : await upstream.text(), { status: upstream.status,
         headers: { ...headers, "Content-Type": "application/json" } });
     }

@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     app_name: str = "ADORA API"
     demo_reference_enabled: bool = False
+    demo_payment_enabled: bool = False
     demo_service_catalog_file: Path | None = None
     demo_knowledge_workspace: Path | None = None
     reference_ai_enabled: bool = False

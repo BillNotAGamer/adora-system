@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogSchema, orderSchema, formatDemoVnd } from "./commerce-contract.ts";
+import { catalogSchema, orderSchema, formatDemoVnd, orderStatusLabel } from "./commerce-contract.ts";
 
 test("illustrative catalog uses VND integers and refuses public/unsupported claims", () => {
   const sample = { contract: "adora-demo-service-catalog-v1", sku: "ADORA-PLANNING-DEMO", name: "Synthetic service", description: "Demo only",
@@ -14,4 +14,10 @@ test("illustrative catalog uses VND integers and refuses public/unsupported clai
 test("order boundary cannot accept paid or fulfilled states", () => {
   assert.equal(orderSchema.safeParse({ status: "paid", amount_vnd: 100000 }).success, false);
   assert.equal(orderSchema.safeParse({ status: "fulfilled", payment_execution_enabled: true }).success, false);
+});
+
+test("order labels distinguish demo-paid from cancellation and real settlement", () => {
+  assert.match(orderStatusLabel("paid_demo"), /DEMO.*không thu tiền thật/);
+  assert.equal(orderStatusLabel("cancelled"), "Đã huỷ");
+  assert.match(orderStatusLabel("pending_payment"), /chưa thanh toán/);
 });

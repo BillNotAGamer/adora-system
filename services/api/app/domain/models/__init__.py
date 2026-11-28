@@ -24,9 +24,12 @@ from app.domain.models.itinerary import AIGenerationLog, Itinerary, ItineraryIte
 from app.domain.models.partner import Partner, PartnerMembership
 from app.domain.models.payment import PaymentAttempt, PaymentEvent, Voucher
 from app.domain.models.service_order import ServiceOrder
+from app.domain.models.service_payment import ServicePaymentAttempt, ServicePaymentEvent
 
 __all__ = [
     "ServiceOrder",
+    "ServicePaymentAttempt",
+    "ServicePaymentEvent",
     "AtelierMessage",
     "AtelierSession",
     "DataSource",

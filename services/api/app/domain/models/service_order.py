@@ -37,7 +37,7 @@ class ServiceOrder(Base):
         CheckConstraint("amount_vnd BETWEEN 1 AND 1000000000000", name="ck_service_order_amount"),
         CheckConstraint("currency = 'VND'", name="ck_service_order_currency"),
         CheckConstraint(
-            "status IN ('pending_payment','cancelled')", name="ck_service_order_status"
+            "status IN ('pending_payment','cancelled','paid_demo')", name="ck_service_order_status"
         ),
         CheckConstraint("journey_revision > 0", name="ck_service_order_revision"),
         CheckConstraint(

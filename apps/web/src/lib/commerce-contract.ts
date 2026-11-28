@@ -18,7 +18,12 @@ export const quoteSchema = z.strictObject({ quote: z.string().max(6000), journey
       value.claims.amount_vnd === value.service.amount_vnd && value.claims.price_version === value.service.price_version && value.claims.configuration_sha256 === value.service.configuration_sha256 && value.claims.sku === value.service.sku, "Inconsistent quote snapshot");
 export const orderSchema = z.strictObject({ id: z.string().uuid(), journey_id: z.string().uuid(), journey_revision: z.number().int().positive(),
   service_sku: z.string(), service_snapshot: catalogSchema, amount_vnd: amount, currency: z.literal("VND"), price_version: z.string(),
-  configuration_sha256: hash, status: z.enum(["pending_payment", "cancelled"]), created_at: z.string(), updated_at: z.string(),
+  configuration_sha256: hash, status: z.enum(["pending_payment", "cancelled", "paid_demo"]), created_at: z.string(), updated_at: z.string(),
   contract: z.literal("adora-demo-checkout-v1"), payment_execution_enabled: z.literal(false) }).refine(value =>
     value.amount_vnd === value.service_snapshot.amount_vnd && value.price_version === value.service_snapshot.price_version && value.configuration_sha256 === value.service_snapshot.configuration_sha256 && value.service_sku === value.service_snapshot.sku, "Inconsistent immutable order snapshot");
 export const formatDemoVnd = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value);
+export const orderStatusLabel = (status: Order["status"]) => ({
+  pending_payment: "Chờ tích hợp thanh toán — chưa thanh toán",
+  cancelled: "Đã huỷ",
+  paid_demo: "Đã thanh toán DEMO — không thu tiền thật",
+})[status];

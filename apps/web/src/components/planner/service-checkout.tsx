@@ -1,13 +1,15 @@
 "use client";
 
+import { DemoPayment } from "./demo-payment";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Journey } from "@/lib/customer-contract";
-import { catalogSchema, orderSchema, quoteSchema, formatDemoVnd, type Catalog, type Order, type Quote } from "@/lib/commerce-contract";
+import { catalogSchema, orderSchema, quoteSchema, formatDemoVnd, orderStatusLabel, type Catalog, type Order, type Quote } from "@/lib/commerce-contract";
 
 export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; journey: Journey | null; onExpired: () => void }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [paymentOrder, setPaymentOrder] = useState<string | null>(null);
   const [ordersReady, setOrdersReady] = useState(false);
   const [ordersError, setOrdersError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -92,9 +94,15 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
     <h3>Đơn hàng dịch vụ của tôi</h3>
     {!ordersReady ? <p role="status">Đang đọc lịch sử đơn…</p> : ordersError ? <p role="alert">{ordersError}</p> : !orders.length ? <p data-orders-empty>Chưa có đơn demo.</p> : <ul className="reference-saved-list">{orders.map(order => <li key={order.id} data-service-order={order.id}>
       <h4>{order.service_snapshot.name}</h4><p>Mã đơn: <code>{order.id}</code></p>
-      <p data-order-status>{order.status === "pending_payment" ? "Chờ tích hợp thanh toán — chưa thanh toán" : "Đã huỷ"}</p>
+      <p data-order-status>{orderStatusLabel(order.status)}</p>
       <p>Giá minh hoạ đã chốt: {formatDemoVnd(order.amount_vnd)} · {order.price_version}</p>
       <details><summary>Chi tiết và điều kiện đơn</summary><p>Hành trình {order.journey_id}, phiên bản {order.journey_revision}. {order.service_snapshot.exclusions}</p><p>Tạo {new Date(order.created_at).toLocaleString("vi-VN")}. Không có thanh toán, cung ứng dịch vụ hoặc hoá đơn thuế.</p></details>
+      <button type="button" className="reference-text-button" data-payment-entry onClick={() => setPaymentOrder(order.id)}>Giao dịch mô phỏng / biên nhận</button>
+      {paymentOrder === order.id ? <DemoPayment owner={owner} order={order} onExpired={onExpired} onChanged={async () => {
+        const current = generation.current;
+        const updated = orderSchema.parse(await api("orders", "GET", undefined, order.id));
+        if (current === generation.current) setOrders(previous => previous.map(item => item.id === order.id ? updated : item));
+      }} /> : null}
       {order.status === "pending_payment" ? cancelling === order.id ? <><span>Huỷ đơn demo này?</span><button type="button" data-confirm-cancel disabled={busy} onClick={() => cancel(order.id)}>Xác nhận huỷ đơn</button><button type="button" onClick={() => setCancelling(null)}>Giữ đơn</button></> : <button type="button" className="reference-text-button" data-cancel-order disabled={busy} onClick={() => setCancelling(order.id)}>Huỷ đơn demo</button> : null}
     </li>)}</ul>}
   </section>;

@@ -116,7 +116,7 @@ def view(row: ServiceOrder) -> OrderView:
         currency="VND",
         price_version=row.price_version,
         configuration_sha256=row.configuration_sha256,
-        status=cast(Literal["pending_payment", "cancelled"], row.status),
+        status=cast(Literal["pending_payment", "cancelled", "paid_demo"], row.status),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

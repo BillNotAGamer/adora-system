@@ -76,7 +76,7 @@ class OrderView(DemoDTO):
     currency: Literal["VND"]
     price_version: str
     configuration_sha256: str
-    status: Literal["pending_payment", "cancelled"]
+    status: Literal["pending_payment", "cancelled", "paid_demo"]
     created_at: datetime
     updated_at: datetime
     contract: Literal["adora-demo-checkout-v1"] = "adora-demo-checkout-v1"
