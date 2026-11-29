@@ -338,6 +338,14 @@ def get_concierge_status(knowledge: KnowledgeDep) -> ConciergeStatusResponse:
     settings = get_settings()
     auth = evaluate_live_authorization(settings)
     catalog = smart_discovery(knowledge)
+    calls_remaining = (
+        max(0, auth.max_calls - auth.calls_used) if auth.max_calls is not None else None
+    )
+    expires_at = (
+        datetime.fromtimestamp(auth.expires_unix, tz=UTC)
+        if auth.expires_unix is not None
+        else None
+    )
     return ConciergeStatusResponse(
         runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
         fast_model=settings.gemini_fast_model or "unconfigured",
@@ -347,6 +355,14 @@ def get_concierge_status(knowledge: KnowledgeDep) -> ConciergeStatusResponse:
         proposed_max_calls_ceiling=PROPOSED_MAX_CALLS_CEILING,
         approved_max_calls=auth.max_calls,
         calls_used=auth.calls_used,
+        calls_remaining=calls_remaining,
+        cumulative_input_tokens_used=auth.cumulative_input_tokens_used,
+        max_cumulative_input_tokens=auth.max_cumulative_input_tokens,
+        cumulative_output_tokens_used=auth.cumulative_output_tokens_used,
+        max_cumulative_output_tokens=auth.max_cumulative_output_tokens,
+        estimated_cost_usd=auth.estimated_cost_usd,
+        max_cost_usd=auth.max_cost_usd,
+        authorization_expires_at=expires_at,
         consent_required=True,
         permitted_transfer_fields=list(CONCIERGE_ALLOWED_TRANSFER_FIELDS),
         retention_policy_anonymous_days=ANONYMOUS_RETENTION_DAYS,

@@ -1,13 +1,13 @@
 /* ==========================================================================
-   ADORA V2-01 — Immersive Conversational AI Concierge & Live Journey Canvas
-   Matches ADORA's editorial palette: Paper (#faf8f3), Sand (#f3efe7),
-   Ink (#171a19), Deep Pine (#0f1512), Obsidian (#0b0e0c), Restrained Gold (#c8ab77)
+   ADORA V2-01C — Refined Immersive AI Concierge & Live Journey Canvas
+   Editorial Palette: Paper (#faf8f3), Sand (#f3efe7), Ink (#171a19),
+   Deep Pine (#0f1512), Obsidian (#0b0e0c), Restrained Gold (#c8ab77)
    ========================================================================== */
 
 @keyframes v2-modal-enter {
   0% {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
+    transform: translateY(16px) scale(0.988);
   }
   100% {
     opacity: 1;
@@ -24,14 +24,37 @@
   }
 }
 
+@keyframes v2-msg-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes v2-section-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(200, 171, 119, 0.45);
-    border-color: rgba(228, 198, 140, 0.85);
+    box-shadow: 0 0 0 0 rgba(200, 171, 119, 0.42);
+    border-color: rgba(228, 198, 140, 0.82);
   }
   100% {
     box-shadow: 0 0 0 0 rgba(200, 171, 119, 0);
     border-color: rgba(244, 239, 230, 0.14);
+  }
+}
+
+@keyframes v2-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
   }
 }
 
@@ -41,7 +64,7 @@
     opacity: 1;
   }
   50% {
-    opacity: 0.2;
+    opacity: 0.15;
   }
 }
 
@@ -51,7 +74,7 @@ dialog.v2-concierge-dialog {
   height: 100dvh;
   max-height: none;
   margin: 0;
-  padding: clamp(0rem, 1.2vw, 1rem);
+  padding: clamp(0rem, 1vw, 0.85rem);
   border: none;
   background: transparent;
   color: #f4efe6;
@@ -59,23 +82,24 @@ dialog.v2-concierge-dialog {
 }
 
 dialog.v2-concierge-dialog::backdrop {
-  background: rgba(7, 10, 8, 0.82);
+  background: rgba(7, 10, 8, 0.8);
   backdrop-filter: blur(10px);
-  animation: v2-backdrop-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: v2-backdrop-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .v2-modal-frame {
   width: 100%;
   height: 100%;
-  max-width: 1680px;
+  max-width: 1640px;
   margin-inline: auto;
-  border: 1px solid rgba(200, 171, 119, 0.28);
+  border: 1px solid rgba(200, 171, 119, 0.24);
+  border-radius: 4px;
   background: #0b0e0c;
-  box-shadow: 0 32px 96px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 32px 96px rgba(0, 0, 0, 0.62);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: v2-modal-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: v2-modal-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .v2-root {
@@ -84,6 +108,7 @@ dialog.v2-concierge-dialog::backdrop {
   background: #0b0e0c;
   color: #f4efe6;
   min-width: 0;
+  position: relative;
 }
 
 .v2-root--modal {
@@ -115,7 +140,7 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 /* ==========================================================================
-   TOP BAR
+   SIMPLIFIED TOP BAR (Single calm row across desktop & mobile)
    ========================================================================== */
 .v2-topbar {
   flex-shrink: 0;
@@ -123,35 +148,40 @@ dialog.v2-concierge-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem clamp(1rem, 2.5vw, 2rem);
-  background: rgba(11, 14, 12, 0.96);
-  border-bottom: 1px solid rgba(244, 239, 230, 0.14);
+  min-height: 3.35rem;
+  padding: 0.55rem clamp(0.9rem, 2.4vw, 1.75rem);
+  background: rgba(11, 14, 12, 0.97);
+  border-bottom: 1px solid rgba(244, 239, 230, 0.12);
 }
 
 .v2-brand-group {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
   min-width: 0;
-  flex-wrap: wrap;
 }
 
 .v2-brand {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  letter-spacing: 0.32em;
+  letter-spacing: 0.3em;
   color: #f4efe6;
   text-decoration: none;
   white-space: nowrap;
 }
 
+.v2-title-sep {
+  color: rgba(200, 171, 119, 0.45);
+  font-size: 0.75rem;
+}
+
 .v2-title-label {
   margin: 0;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #e4c68c;
+  color: rgba(244, 239, 230, 0.78);
   white-space: nowrap;
 }
 
@@ -160,27 +190,26 @@ dialog.v2-concierge-dialog::backdrop {
   align-items: center;
   gap: 0.4rem;
   padding: 0.22rem 0.6rem;
-  border: 1px solid rgba(200, 171, 119, 0.35);
+  border-radius: 999px;
+  border: 1px solid rgba(200, 171, 119, 0.3);
   background: rgba(200, 171, 119, 0.08);
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 0.66rem;
+  font-weight: 500;
   color: #e4c68c;
-  max-width: 100%;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .v2-mode-pill[data-tone="live"] {
-  border-color: rgba(126, 204, 161, 0.5);
-  background: rgba(126, 204, 161, 0.12);
+  border-color: rgba(126, 204, 161, 0.42);
+  background: rgba(126, 204, 161, 0.11);
   color: #b7ebd0;
 }
 
 .v2-mode-pill[data-tone="guard"] {
-  border-color: rgba(226, 134, 114, 0.55);
-  background: rgba(226, 134, 114, 0.12);
+  border-color: rgba(226, 134, 114, 0.48);
+  background: rgba(226, 134, 114, 0.11);
   color: #f6c2b7;
 }
 
@@ -192,10 +221,18 @@ dialog.v2-concierge-dialog::backdrop {
   flex-shrink: 0;
 }
 
+.v2-mode-pill[data-busy="true"] .v2-mode-dot {
+  animation: v2-pulse-dot 1.1s ease-in-out infinite;
+}
+
+.v2-mode-short {
+  display: none;
+}
+
 .v2-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   flex-shrink: 0;
 }
 
@@ -204,14 +241,15 @@ dialog.v2-concierge-dialog::backdrop {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-height: 2.35rem;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid rgba(244, 239, 230, 0.2);
+  min-height: 2.2rem;
+  padding: 0.32rem 0.72rem;
+  border-radius: 2px;
+  border: 1px solid rgba(244, 239, 230, 0.18);
   background: transparent;
   color: rgba(244, 239, 230, 0.86);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
@@ -219,13 +257,15 @@ dialog.v2-concierge-dialog::backdrop {
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
-.v2-top-btn:hover {
+.v2-top-btn:hover,
+.v2-top-btn[aria-expanded="true"] {
   border-color: #c8ab77;
   color: #ffffff;
+  background: rgba(200, 171, 119, 0.1);
 }
 
 .v2-top-btn--primary {
-  border-color: rgba(200, 171, 119, 0.58);
+  border-color: rgba(200, 171, 119, 0.52);
   background: rgba(200, 171, 119, 0.12);
   color: #f8f4ec;
 }
@@ -237,25 +277,156 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 /* ==========================================================================
+   INTENTIONAL CONVERSATION MANAGEMENT DRAWER (Secondary Controls)
+   ========================================================================== */
+.v2-drawer-panel {
+  position: absolute;
+  top: 3.35rem;
+  right: clamp(0.75rem, 2.2vw, 1.75rem);
+  z-index: 40;
+  width: min(23rem, calc(100vw - 1.5rem));
+  padding: 1rem 1.1rem;
+  background: #141b17;
+  border: 1px solid rgba(200, 171, 119, 0.34);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
+  color: #f4efe6;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  animation: v2-msg-enter 180ms ease-out;
+}
+
+.v2-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid rgba(244, 239, 230, 0.12);
+}
+
+.v2-drawer-title {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #e4c68c;
+}
+
+.v2-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.v2-drawer-label {
+  font-size: 0.72rem;
+  color: rgba(244, 239, 230, 0.76);
+}
+
+.v2-drawer-select {
+  min-height: 2.35rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid rgba(244, 239, 230, 0.22);
+  background: #0b0e0c;
+  color: #f8f4ec;
+  font-size: 0.8rem;
+}
+
+.v2-drawer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.v2-drawer-danger {
+  min-height: 2.2rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid rgba(226, 134, 114, 0.5);
+  background: rgba(176, 56, 40, 0.16);
+  color: #f6c2b7;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.v2-drawer-danger:hover {
+  background: rgba(176, 56, 40, 0.35);
+  color: #ffffff;
+}
+
+.v2-drawer-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: rgba(244, 239, 230, 0.88);
+  cursor: pointer;
+}
+
+.v2-drawer-check input {
+  margin-top: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  accent-color: #c8ab77;
+  flex-shrink: 0;
+}
+
+.v2-diagnostics {
+  padding-top: 0.55rem;
+  border-top: 1px solid rgba(244, 239, 230, 0.1);
+  font-size: 0.7rem;
+  color: rgba(244, 239, 230, 0.62);
+}
+
+.v2-diagnostics summary {
+  cursor: pointer;
+  color: rgba(244, 239, 230, 0.72);
+  font-weight: 600;
+}
+
+.v2-diagnostics dl {
+  margin: 0.5rem 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+}
+
+.v2-diagnostics dt {
+  color: rgba(244, 239, 230, 0.5);
+}
+
+.v2-diagnostics dd {
+  margin: 0;
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ==========================================================================
    MOBILE TAB SWITCHER
    ========================================================================== */
 .v2-mobile-tabs {
   display: none;
   flex-shrink: 0;
-  background: #141a17;
-  border-bottom: 1px solid rgba(244, 239, 230, 0.14);
+  background: #121815;
+  border-bottom: 1px solid rgba(244, 239, 230, 0.12);
 }
 
 .v2-mobile-tab {
   flex: 1;
-  min-height: 2.85rem;
+  min-height: 2.6rem;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: rgba(244, 239, 230, 0.68);
-  font-size: 0.75rem;
+  color: rgba(244, 239, 230, 0.66);
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
   cursor: pointer;
   display: inline-flex;
@@ -267,14 +438,14 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-mobile-tab[aria-selected="true"] {
   color: #f8f4ec;
   border-bottom-color: #c8ab77;
-  background: rgba(200, 171, 119, 0.08);
+  background: rgba(200, 171, 119, 0.07);
 }
 
 .v2-tab-count {
-  padding: 0.1rem 0.45rem;
+  padding: 0.08rem 0.45rem;
   background: rgba(200, 171, 119, 0.22);
   color: #e4c68c;
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   border-radius: 999px;
 }
 
@@ -285,7 +456,7 @@ dialog.v2-concierge-dialog::backdrop {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
   overflow: hidden;
 }
 
@@ -297,66 +468,43 @@ dialog.v2-concierge-dialog::backdrop {
   min-height: 0;
   background: #faf8f3;
   color: #171a19;
-  border-right: 1px solid #d9d2c5;
+  border-right: 1px solid #e2dbce;
   position: relative;
 }
 
-/* Consent & Privacy Bar */
-.v2-consent-bar {
-  flex-shrink: 0;
-  padding: 0.65rem clamp(1rem, 2.2vw, 1.75rem);
-  background: #f3efe7;
-  border-bottom: 1px solid #dfd8ca;
+.v2-thread-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  font-size: 0.74rem;
-  color: #3a4641;
+  flex-direction: column;
 }
 
-.v2-consent-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
-  color: #171a19;
-  cursor: pointer;
-}
-
-.v2-consent-toggle input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: #171a19;
-}
-
-.v2-consent-note {
-  margin: 0;
-  font-size: 0.71rem;
-  line-height: 1.45;
-  color: #53605b;
-  flex: 1 1 18rem;
-}
-
-/* Scrollable Conversation Thread */
 .v2-thread-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: clamp(1rem, 2.4vw, 2rem);
+  padding: clamp(1rem, 2.4vw, 2rem) clamp(1rem, 3vw, 2.5rem);
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
 }
 
-/* Welcome State */
+.v2-thread-inner {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  flex: 1;
+}
+
+/* Welcome State (Clean Editorial Opening) */
 .v2-welcome {
   margin: auto 0;
-  padding: clamp(1.25rem, 2.5vw, 2rem);
-  border: 1px solid #dbd3c5;
-  background: #ffffff;
+  padding: clamp(0.75rem, 2vw, 1.5rem) 0;
 }
 
 .v2-eyebrow {
@@ -367,7 +515,7 @@ dialog.v2-concierge-dialog::backdrop {
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #6d5936;
+  color: #7a633c;
 }
 
 .v2-eyebrow::before {
@@ -378,237 +526,262 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-welcome-title {
-  margin: 0.75rem 0 0;
+  margin: 0.7rem 0 0;
   font-family: var(--font-display), Georgia, serif;
-  font-size: clamp(1.55rem, 2.6vw, 2.25rem);
+  font-size: clamp(1.65rem, 2.7vw, 2.35rem);
   font-weight: 400;
-  line-height: 1.16;
+  line-height: 1.15;
   color: #171a19;
+  letter-spacing: -0.01em;
 }
 
 .v2-welcome-lead {
   margin: 0.85rem 0 0;
-  font-size: 0.88rem;
-  line-height: 1.68;
+  font-size: 0.9rem;
+  line-height: 1.72;
   color: #42504b;
+  max-width: 38rem;
 }
 
 .v2-starter-grid {
-  margin-top: 1.25rem;
+  margin-top: 1.35rem;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.65rem;
 }
 
 .v2-starter-chip {
-  padding: 0.75rem 0.9rem;
-  border: 1px solid #d4ccbd;
-  background: #faf8f3;
+  padding: 0.85rem 1rem;
+  border-radius: 6px;
+  border: 1px solid rgba(23, 26, 25, 0.12);
+  background: #ffffff;
   color: #171a19;
-  font-size: 0.8rem;
-  line-height: 1.48;
+  font-size: 0.82rem;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
-  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+  box-shadow: 0 1px 2px rgba(23, 26, 25, 0.03);
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
 
 .v2-starter-chip:hover {
-  border-color: #171a19;
-  background: #f2ede2;
+  border-color: #b39a70;
+  background: #fdfbf7;
   transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(23, 26, 25, 0.06);
 }
 
-.v2-welcome-foot {
-  margin: 1rem 0 0;
-  padding-top: 0.85rem;
-  border-top: 1px solid #e6dfd2;
-  font-size: 0.72rem;
-  line-height: 1.5;
-  color: #5a6762;
-}
-
-/* Message Bubbles */
+/* Message Thread — Refined Editorial Hierarchy */
 .v2-msg-list {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.25rem;
 }
 
 .v2-msg {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 1rem 1.15rem;
-  border-left: 2px solid #c8ab77;
-  background: #ffffff;
-  border-top: 1px solid #e8e1d5;
-  border-right: 1px solid #e8e1d5;
-  border-bottom: 1px solid #e8e1d5;
+  gap: 0.5rem;
   overflow-wrap: anywhere;
+  animation: v2-msg-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v2-msg[data-role="user"] {
-  margin-left: clamp(1rem, 4vw, 3.5rem);
-  background: #171a19;
+  align-self: flex-end;
+  max-width: min(86%, 34rem);
+  padding: 0.8rem 1.05rem;
+  border-radius: 14px 14px 3px 14px;
+  background: #19221e;
   color: #f8f4ec;
-  border: 1px solid #171a19;
-  border-left: 2px solid #c8ab77;
+  box-shadow: 0 4px 16px rgba(15, 21, 18, 0.12);
+}
+
+.v2-msg[data-role="assistant"] {
+  align-self: stretch;
+  padding: 0.2rem 0 0.25rem 1rem;
+  border-left: 2px solid rgba(179, 154, 112, 0.55);
+  background: transparent;
+  color: #171a19;
 }
 
 .v2-msg-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.55rem;
   font-size: 0.64rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: #5f6d68;
+  color: #6b7671;
 }
 
 .v2-msg[data-role="user"] .v2-msg-meta {
-  color: rgba(228, 198, 140, 0.85);
+  color: rgba(228, 198, 140, 0.82);
+  justify-content: flex-end;
+}
+
+.v2-msg-tag {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(23, 26, 25, 0.06);
+  color: #46544e;
+  text-transform: none;
+  font-size: 0.66rem;
+}
+
+.v2-msg-tag[data-live="true"] {
+  background: rgba(45, 112, 82, 0.12);
+  color: #21573f;
 }
 
 .v2-msg-body {
   margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.66;
+  font-size: 0.93rem;
+  line-height: 1.72;
   white-space: pre-wrap;
+}
+
+.v2-msg[data-role="user"] .v2-msg-body {
+  font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .v2-stream-cursor {
   display: inline-block;
-  width: 0.45rem;
+  width: 0.4rem;
   height: 1rem;
   margin-left: 0.25rem;
   vertical-align: -0.15rem;
+  border-radius: 1px;
   background: #b39a70;
-  animation: v2-cursor-blink 900ms steps(2) infinite;
+  animation: v2-cursor-blink 850ms steps(2) infinite;
 }
 
-/* Tool Activity Chips */
+/* Tool Activity Feedback */
 .v2-tool-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.35rem;
   margin-top: 0.15rem;
 }
 
 .v2-tool-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.22rem 0.55rem;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
   font-size: 0.68rem;
-  font-weight: 600;
-  background: #f3efe7;
-  border: 1px solid #dbd3c5;
-  color: #36453f;
+  font-weight: 500;
+  background: rgba(23, 26, 25, 0.05);
+  color: #3d4d46;
 }
 
 .v2-tool-chip[data-status="blocked"] {
   background: #fdf1ee;
-  border-color: #d9a195;
   color: #8b2e21;
 }
 
 .v2-tool-chip[data-status="error"] {
-  background: #fbf5ea;
-  border-color: #d4b986;
+  background: #fbf4e4;
   color: #7c5c20;
 }
 
-/* Inline Grounded Destination Cards */
+/* Grounded Destination Cards */
 .v2-dest-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.65rem;
-  margin-top: 0.35rem;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 0.7rem;
+  margin-top: 0.45rem;
 }
 
 .v2-dest-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 0.55rem;
-  padding: 0.85rem;
-  border: 1px solid #d5cebf;
-  background: #faf8f3;
+  gap: 0.6rem;
+  padding: 0.95rem 1rem;
+  border-radius: 6px;
+  border: 1px solid rgba(23, 26, 25, 0.12);
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(23, 26, 25, 0.04);
+  animation: v2-msg-enter 260ms ease-out;
 }
 
 .v2-dest-card-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .v2-dest-card h4 {
   margin: 0;
   font-family: var(--font-display), Georgia, serif;
-  font-size: 1.02rem;
+  font-size: 1.06rem;
   font-weight: 600;
   color: #171a19;
 }
 
 .v2-dest-badge {
-  font-size: 0.62rem;
+  font-size: 0.61rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  padding: 0.15rem 0.45rem;
-  border: 1px solid #9eb8ab;
-  color: #264838;
-  background: #eef6f1;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  color: #21573f;
+  background: #e9f5ee;
   white-space: nowrap;
 }
 
 .v2-dest-badge[data-eligible="false"] {
-  border-color: #cbbba0;
-  color: #6b5632;
-  background: #f6efe2;
+  color: #735a2f;
+  background: #f5ede0;
 }
 
 .v2-dest-card p {
   margin: 0;
-  font-size: 0.76rem;
-  line-height: 1.48;
-  color: #47544f;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #4a5752;
 }
 
 .v2-dest-action {
-  min-height: 2.25rem;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid #171a19;
-  background: #171a19;
+  min-height: 2.3rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 4px;
+  border: 1px solid #19221e;
+  background: #19221e;
   color: #faf8f3;
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   cursor: pointer;
   transition: background-color 160ms ease;
 }
 
 .v2-dest-action:hover {
-  background: #36453f;
+  background: #32443c;
 }
 
-/* Quick Suggestions */
+/* Follow-up Quick Suggestions */
 .v2-suggestions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
-  margin-top: 0.25rem;
+  padding-top: 0.15rem;
 }
 
 .v2-suggestion-btn {
-  min-height: 2.2rem;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid #c9c0b1;
-  background: #faf8f3;
+  min-height: 2.15rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(23, 26, 25, 0.16);
+  background: #ffffff;
   color: #171a19;
   font-size: 0.76rem;
   font-weight: 500;
@@ -618,33 +791,43 @@ dialog.v2-concierge-dialog::backdrop {
 
 .v2-suggestion-btn:hover {
   border-color: #171a19;
-  background: #efe9dd;
+  background: #f2ede3;
 }
 
-/* Scroll-to-latest Pill */
+/* Non-overlapping Scroll-to-Latest Pill (docked cleanly at bottom of thread-wrap) */
+.v2-scroll-pill-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.65rem;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 8;
+}
+
 .v2-scroll-pill {
-  position: sticky;
-  bottom: 0.5rem;
-  align-self: center;
-  z-index: 5;
-  padding: 0.4rem 0.9rem;
-  border: 1px solid #171a19;
-  background: #171a19;
+  pointer-events: auto;
+  padding: 0.4rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 171, 119, 0.55);
+  background: rgba(23, 26, 25, 0.94);
   color: #f8f4ec;
   font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
 }
 
 /* Inline Error & Retry */
 .v2-error-box {
   padding: 0.8rem 1rem;
-  border: 1px solid #d49b8f;
+  border-radius: 6px;
+  border: 1px solid #ddb0a6;
   background: #fdf3f0;
   color: #7d251b;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -655,22 +838,65 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-retry-btn {
   min-height: 2.2rem;
   padding: 0.35rem 0.85rem;
+  border-radius: 4px;
   border: 1px solid #7d251b;
   background: #7d251b;
   color: #ffffff;
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
 }
 
-/* Sticky Composer */
+/* ==========================================================================
+   COMPACT CONSENT PROMPT & STICKY COMPOSER
+   ========================================================================== */
+.v2-consent-compact {
+  flex-shrink: 0;
+  padding: 0.55rem clamp(1rem, 2.4vw, 2rem);
+  background: #f2ede3;
+  border-top: 1px solid #e0d8c8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.9rem;
+}
+
+.v2-consent-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #171a19;
+  cursor: pointer;
+}
+
+.v2-consent-toggle input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #19221e;
+  flex-shrink: 0;
+}
+
+.v2-consent-hint {
+  margin: 0;
+  font-size: 0.7rem;
+  color: #55635d;
+}
+
 .v2-composer {
   flex-shrink: 0;
-  padding: 0.85rem clamp(1rem, 2.2vw, 1.75rem) max(0.85rem, env(safe-area-inset-bottom));
-  background: #f3efe7;
-  border-top: 1px solid #d9d2c5;
+  padding: 0.75rem clamp(0.9rem, 2.4vw, 2rem) max(0.75rem, env(safe-area-inset-bottom));
+  background: #f6f2ea;
+  border-top: 1px solid #e2dbce;
+}
+
+.v2-composer-inner {
+  max-width: 44rem;
+  margin-inline: auto;
 }
 
 .v2-composer-row {
@@ -682,27 +908,35 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-composer textarea {
   flex: 1;
   min-width: 0;
-  min-height: 2.85rem;
+  min-height: 2.75rem;
   max-height: 7.5rem;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid #c9c0b1;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid #d1c8b9;
   background: #ffffff;
   color: #171a19;
   font-size: 0.92rem;
   line-height: 1.48;
   resize: none;
   font-family: inherit;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.v2-composer textarea:focus {
+  border-color: #19221e;
+  box-shadow: 0 0 0 2px rgba(200, 171, 119, 0.25);
 }
 
 .v2-send-btn {
-  min-height: 2.85rem;
-  padding: 0.6rem 1.2rem;
-  border: 1px solid #171a19;
-  background: #171a19;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 6px;
+  border: 1px solid #19221e;
+  background: #19221e;
   color: #faf8f3;
   font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;
@@ -710,36 +944,37 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-send-btn:hover:not(:disabled) {
-  background: #36453f;
+  background: #32443c;
 }
 
 .v2-send-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
 .v2-stop-btn {
-  min-height: 2.85rem;
-  padding: 0.6rem 1.1rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.05rem;
+  border-radius: 6px;
   border: 1px solid #8b2e21;
   background: #8b2e21;
   color: #ffffff;
   font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .v2-composer-foot {
-  margin-top: 0.45rem;
+  margin-top: 0.4rem;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.69rem;
-  color: #55635e;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  color: #5e6c66;
 }
 
 /* ==========================================================================
@@ -752,16 +987,17 @@ dialog.v2-concierge-dialog::backdrop {
   overscroll-behavior: contain;
   background: #0f1512;
   color: #f4efe6;
-  padding: clamp(1rem, 2.4vw, 1.85rem);
+  padding: clamp(1rem, 2.3vw, 1.85rem);
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1.1rem;
 }
 
 .v2-canvas-hero {
   position: relative;
-  min-height: 11.5rem;
-  border: 1px solid rgba(244, 239, 230, 0.16);
+  min-height: 11rem;
+  border-radius: 4px;
+  border: 1px solid rgba(244, 239, 230, 0.14);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -781,7 +1017,7 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-canvas-hero-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(11, 14, 12, 0.25) 0%, rgba(11, 14, 12, 0.92) 100%);
+  background: linear-gradient(180deg, rgba(11, 14, 12, 0.22) 0%, rgba(11, 14, 12, 0.92) 100%);
 }
 
 .v2-canvas-hero-inner {
@@ -800,28 +1036,29 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-canvas-title {
   margin: 0.35rem 0 0;
   font-family: var(--font-display), Georgia, serif;
-  font-size: clamp(1.45rem, 2.3vw, 2.05rem);
+  font-size: clamp(1.45rem, 2.2vw, 2rem);
   font-weight: 400;
   line-height: 1.15;
   color: #f8f4ec;
 }
 
 .v2-canvas-sub {
-  margin: 0.45rem 0 0;
+  margin: 0.4rem 0 0;
   font-size: 0.8rem;
   line-height: 1.5;
-  color: rgba(244, 239, 230, 0.8);
+  color: rgba(244, 239, 230, 0.78);
 }
 
 .v2-section {
-  border: 1px solid rgba(244, 239, 230, 0.14);
-  background: rgba(18, 25, 21, 0.78);
+  border-radius: 4px;
+  border: 1px solid rgba(244, 239, 230, 0.12);
+  background: rgba(18, 25, 21, 0.76);
   padding: 1rem 1.15rem;
   transition: border-color 280ms ease;
 }
 
 .v2-section[data-updated="true"] {
-  animation: v2-section-pulse 1100ms ease-out;
+  animation: v2-section-pulse 1050ms ease-out;
 }
 
 .v2-section-head {
@@ -829,12 +1066,12 @@ dialog.v2-concierge-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.7rem;
 }
 
 .v2-section-head h3 {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -844,21 +1081,21 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-brief-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.65rem 1rem;
+  gap: 0.6rem 1rem;
 }
 
 .v2-brief-item {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.12rem;
 }
 
 .v2-brief-label {
-  font-size: 0.64rem;
+  font-size: 0.63rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
-  color: rgba(244, 239, 230, 0.56);
+  color: rgba(244, 239, 230, 0.54);
 }
 
 .v2-brief-value {
@@ -870,20 +1107,21 @@ dialog.v2-concierge-dialog::backdrop {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-  margin-top: 0.2rem;
+  margin-top: 0.5rem;
 }
 
 .v2-tag {
-  padding: 0.16rem 0.5rem;
-  border: 1px solid rgba(200, 171, 119, 0.35);
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 171, 119, 0.32);
   background: rgba(200, 171, 119, 0.1);
   color: #e4c68c;
   font-size: 0.68rem;
 }
 
-/* Coverage Notice */
 .v2-notice-amber {
-  border: 1px solid rgba(228, 198, 140, 0.45);
+  border-radius: 4px;
+  border: 1px solid rgba(228, 198, 140, 0.42);
   background: rgba(200, 171, 119, 0.1);
   padding: 0.85rem 1rem;
   font-size: 0.8rem;
@@ -891,11 +1129,10 @@ dialog.v2-concierge-dialog::backdrop {
   color: #f4e6c7;
 }
 
-/* Transport Options */
 .v2-transport-list {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .v2-transport-card {
@@ -903,9 +1140,10 @@ dialog.v2-concierge-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid rgba(244, 239, 230, 0.16);
-  background: rgba(11, 16, 13, 0.68);
+  padding: 0.72rem 0.9rem;
+  border-radius: 4px;
+  border: 1px solid rgba(244, 239, 230, 0.15);
+  background: rgba(11, 16, 13, 0.65);
   color: #f4efe6;
   text-align: left;
   cursor: pointer;
@@ -925,7 +1163,7 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-transport-main {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.14rem;
   min-width: 0;
 }
 
@@ -937,7 +1175,7 @@ dialog.v2-concierge-dialog::backdrop {
 
 .v2-transport-sub {
   font-size: 0.73rem;
-  color: rgba(244, 239, 230, 0.72);
+  color: rgba(244, 239, 230, 0.7);
 }
 
 .v2-transport-price {
@@ -947,7 +1185,6 @@ dialog.v2-concierge-dialog::backdrop {
   white-space: nowrap;
 }
 
-/* Itinerary Days */
 .v2-day-list {
   display: flex;
   flex-direction: column;
@@ -955,7 +1192,7 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-day-card {
-  border-top: 1px solid rgba(244, 239, 230, 0.12);
+  border-top: 1px solid rgba(244, 239, 230, 0.1);
   padding-top: 0.75rem;
 }
 
@@ -993,13 +1230,14 @@ dialog.v2-concierge-dialog::backdrop {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .v2-stop-item {
   padding: 0.65rem 0.75rem;
-  border: 1px solid rgba(244, 239, 230, 0.1);
-  background: rgba(11, 15, 13, 0.55);
+  border-radius: 4px;
+  border: 1px solid rgba(244, 239, 230, 0.09);
+  background: rgba(11, 15, 13, 0.52);
 }
 
 .v2-stop-top {
@@ -1022,7 +1260,8 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-stop-remove {
-  border: 1px solid rgba(244, 239, 230, 0.22);
+  border-radius: 3px;
+  border: 1px solid rgba(244, 239, 230, 0.2);
   background: transparent;
   color: rgba(244, 239, 230, 0.78);
   font-size: 0.66rem;
@@ -1037,9 +1276,9 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-stop-source {
-  margin-top: 0.45rem;
+  margin-top: 0.42rem;
   font-size: 0.71rem;
-  color: rgba(244, 239, 230, 0.66);
+  color: rgba(244, 239, 230, 0.64);
 }
 
 .v2-stop-source summary {
@@ -1047,7 +1286,6 @@ dialog.v2-concierge-dialog::backdrop {
   color: #d4b986;
 }
 
-/* Budget & Unresolved */
 .v2-budget-rows {
   display: flex;
   flex-direction: column;
@@ -1069,8 +1307,8 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-budget-total {
-  margin-top: 0.65rem;
-  padding-top: 0.65rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
   border-top: 1px solid rgba(200, 171, 119, 0.35);
   display: flex;
   justify-content: space-between;
@@ -1080,7 +1318,7 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-canvas-note {
-  margin: 0.55rem 0 0;
+  margin: 0.5rem 0 0;
   font-size: 0.72rem;
   line-height: 1.5;
   color: rgba(244, 239, 230, 0.64);
@@ -1091,12 +1329,12 @@ dialog.v2-concierge-dialog::backdrop {
   padding-left: 1.1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.28rem;
   font-size: 0.78rem;
   color: rgba(244, 239, 230, 0.78);
 }
 
-/* Handoff & Account Panel inside Canvas */
+/* Handoff & Account Panel */
 .v2-handoff-form {
   display: flex;
   flex-direction: column;
@@ -1116,7 +1354,8 @@ dialog.v2-concierge-dialog::backdrop {
 .v2-handoff-form input[type="password"] {
   min-height: 2.45rem;
   padding: 0.45rem 0.7rem;
-  border: 1px solid rgba(244, 239, 230, 0.24);
+  border-radius: 4px;
+  border: 1px solid rgba(244, 239, 230, 0.22);
   background: rgba(11, 14, 12, 0.85);
   color: #f8f4ec;
   font-size: 0.85rem;
@@ -1136,14 +1375,15 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-canvas-cta {
-  min-height: 2.75rem;
-  padding: 0.65rem 1.1rem;
+  min-height: 2.65rem;
+  padding: 0.6rem 1.05rem;
+  border-radius: 4px;
   border: 1px solid #f4efe6;
   background: #f4efe6;
   color: #141816;
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   text-decoration: none;
   display: inline-flex;
@@ -1163,12 +1403,13 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-canvas-ghost {
-  min-height: 2.35rem;
-  padding: 0.45rem 0.85rem;
-  border: 1px solid rgba(200, 171, 119, 0.42);
+  min-height: 2.3rem;
+  padding: 0.42rem 0.82rem;
+  border-radius: 4px;
+  border: 1px solid rgba(200, 171, 119, 0.4);
   background: transparent;
   color: #e4c68c;
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1197,28 +1438,6 @@ dialog.v2-concierge-dialog::backdrop {
   color: #c7e8d6;
 }
 
-/* Conversation History Picker */
-.v2-history-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem clamp(1rem, 2.2vw, 1.75rem);
-  background: #ebe5da;
-  border-bottom: 1px solid #d9d2c5;
-  font-size: 0.73rem;
-}
-
-.v2-history-bar select {
-  min-height: 2.1rem;
-  padding: 0.25rem 0.55rem;
-  border: 1px solid #c5bcad;
-  background: #ffffff;
-  color: #171a19;
-  font-size: 0.76rem;
-  max-width: 16rem;
-}
-
 /* Minimized Floating Dock */
 .v2-minimized-dock {
   position: fixed;
@@ -1229,7 +1448,8 @@ dialog.v2-concierge-dialog::backdrop {
   align-items: center;
   gap: 0.65rem;
   padding: 0.65rem 1rem;
-  border: 1px solid rgba(200, 171, 119, 0.65);
+  border-radius: 999px;
+  border: 1px solid rgba(200, 171, 119, 0.62);
   background: rgba(11, 14, 12, 0.96);
   color: #f8f4ec;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
@@ -1249,10 +1469,11 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 .v2-minimized-close {
+  border-radius: 999px;
   border: 1px solid rgba(244, 239, 230, 0.25);
   background: transparent;
   color: rgba(244, 239, 230, 0.8);
-  padding: 0.2rem 0.5rem;
+  padding: 0.15rem 0.5rem;
   font-size: 0.7rem;
   cursor: pointer;
 }
@@ -1267,6 +1488,7 @@ dialog.v2-concierge-dialog::backdrop {
 
   .v2-modal-frame {
     border: none;
+    border-radius: 0;
     max-width: none;
   }
 
@@ -1292,49 +1514,63 @@ dialog.v2-concierge-dialog::backdrop {
 }
 
 @media (max-width: 767px) {
-  .v2-topbar {
-    flex-wrap: wrap;
-    padding: 0.65rem 0.85rem;
-    gap: 0.5rem;
-  }
-
-  .v2-brand-group {
-    width: 100%;
-    justify-content: space-between;
-    gap: 0.45rem;
-  }
-
-  .v2-mode-pill {
-    order: 3;
-    width: 100%;
-    justify-content: center;
-    font-size: 0.64rem;
-    padding: 0.25rem 0.55rem;
-  }
-
-  .v2-topbar-actions {
-    width: 100%;
-    justify-content: flex-end;
-    gap: 0.4rem;
-  }
-
-  .v2-top-btn {
-    padding: 0.3rem 0.6rem;
-    font-size: 0.66rem;
-    min-height: 2.15rem;
-  }
-
-  .v2-consent-bar {
-    padding: 0.5rem 0.85rem;
-    gap: 0.35rem;
-  }
-
-  .v2-consent-note {
+  .v2-hide-mobile {
     display: none;
   }
 
-  .v2-history-bar {
-    padding: 0.45rem 0.85rem;
+  .v2-title-sep,
+  .v2-title-label {
+    display: none;
+  }
+
+  .v2-mode-full {
+    display: none;
+  }
+
+  .v2-mode-short {
+    display: inline;
+  }
+
+  .v2-topbar {
+    min-height: 3.1rem;
+    padding: 0.45rem 0.75rem;
+    gap: 0.45rem;
+  }
+
+  .v2-brand {
+    font-size: 0.82rem;
+    letter-spacing: 0.24em;
+  }
+
+  .v2-top-btn {
+    padding: 0.28rem 0.58rem;
+    font-size: 0.66rem;
+    min-height: 2.05rem;
+  }
+
+  .v2-drawer-panel {
+    top: 3.1rem;
+    right: 0.5rem;
+  }
+
+  .v2-thread-scroll {
+    padding: 0.85rem 0.85rem 1.25rem;
+  }
+
+  .v2-consent-compact {
+    padding: 0.48rem 0.8rem;
+  }
+
+  .v2-consent-hint {
+    display: none;
+  }
+
+  .v2-composer {
+    padding: 0.6rem 0.75rem max(0.6rem, env(safe-area-inset-bottom));
+  }
+
+  .v2-composer-foot {
+    display: none;
   }
 }
 
@@ -1344,16 +1580,8 @@ dialog.v2-concierge-dialog::backdrop {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .v2-hide-mobile {
-    display: none;
-  }
-
   .v2-msg[data-role="user"] {
-    margin-left: 0.75rem;
-  }
-
-  .v2-composer {
-    padding: 0.65rem 0.75rem max(0.65rem, env(safe-area-inset-bottom));
+    max-width: 90%;
   }
 }
 
@@ -1363,7 +1591,11 @@ dialog.v2-concierge-dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   dialog.v2-concierge-dialog::backdrop,
   .v2-modal-frame,
+  .v2-msg,
+  .v2-dest-card,
+  .v2-drawer-panel,
   .v2-section[data-updated="true"],
+  .v2-mode-pill[data-busy="true"] .v2-mode-dot,
   .v2-stream-cursor {
     animation: none !important;
   }

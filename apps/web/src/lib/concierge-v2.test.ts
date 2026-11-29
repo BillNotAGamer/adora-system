@@ -32,13 +32,25 @@ test("isNearBottom prevents forced autoscroll when user reads earlier messages",
   assert.equal(isNearBottom(200, 400, 1400), false);
 });
 
-test("modeBadgeCopy distinguishes live AI from honest fallback states", () => {
-  assert.equal(modeBadgeCopy("live-ai", "live-gemini-verified", true).tone, "live");
-  assert.equal(
-    modeBadgeCopy("fallback", "provider-authorization-required", false).tone,
-    "fallback",
-  );
-  assert.equal(modeBadgeCopy("fallback", "security-guard-blocked", false).tone, "guard");
+test("modeBadgeCopy distinguishes live AI from honest customer-friendly fallback states", () => {
+  const live = modeBadgeCopy("live-ai", "live-gemini-verified", true, true);
+  assert.equal(live.tone, "live");
+  assert.ok(!live.label.includes("gemini-3.8"));
+
+  const ready = modeBadgeCopy("fallback", "awaiting-message", true, true);
+  assert.equal(ready.tone, "live");
+  assert.equal(ready.label, "AI Concierge sẵn sàng");
+
+  const refMode = modeBadgeCopy("fallback", "provider-authorization-required", false, false);
+  assert.equal(refMode.tone, "fallback");
+  assert.equal(refMode.label, "Chế độ lập kế hoạch tham chiếu");
+  assert.ok(!refMode.label.toLowerCase().includes("ledger"));
+
+  const interrupted = modeBadgeCopy("fallback", "provider-timeout", true, true);
+  assert.equal(interrupted.tone, "fallback");
+  assert.ok(interrupted.label.includes("tạm gián đoạn"));
+
+  assert.equal(modeBadgeCopy("fallback", "security-guard-blocked", false, false).tone, "guard");
 });
 
 test("formatters keep unknown prices honest and format VND/durations cleanly", () => {

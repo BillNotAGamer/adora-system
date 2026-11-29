@@ -213,7 +213,8 @@ export interface paths {
         put?: never;
         /**
          * Save Journey From Conversation
-         * @description Explicit user-confirmed handoff into the existing Saved Journey store (demo02-reference-journey-v1).
+         * @description Explicit user-confirmed handoff into the existing Saved Journey store
+         *     (demo02-reference-journey-v1).
          */
         post: operations["save_journey_from_conversation_api_v1_concierge_conversations__conversation_id__save_journey_post"];
         delete?: never;
@@ -1352,6 +1353,31 @@ export interface components {
              * @default 0
              */
             calls_used: number;
+            /** Calls Remaining */
+            calls_remaining?: number | null;
+            /**
+             * Cumulative Input Tokens Used
+             * @default 0
+             */
+            cumulative_input_tokens_used: number;
+            /** Max Cumulative Input Tokens */
+            max_cumulative_input_tokens?: number | null;
+            /**
+             * Cumulative Output Tokens Used
+             * @default 0
+             */
+            cumulative_output_tokens_used: number;
+            /** Max Cumulative Output Tokens */
+            max_cumulative_output_tokens?: number | null;
+            /**
+             * Estimated Cost Usd
+             * @default 0
+             */
+            estimated_cost_usd: number;
+            /** Max Cost Usd */
+            max_cost_usd?: number | null;
+            /** Authorization Expires At */
+            authorization_expires_at?: string | null;
             /**
              * Consent Required
              * @default true

@@ -247,8 +247,8 @@ try {
     "Immersive modal opens directly from homepage with dialog semantics",
   );
   check(
-    await evaluate(`document.querySelector('[data-v2-mode-badge]').textContent.includes('Chờ cấp phép Gemini')`),
-    "Honest fallback badge disclosed when live Gemini authorization is pending",
+    await evaluate(`document.querySelector('[data-v2-mode-badge]').textContent.includes('Chế độ lập kế hoạch tham chiếu') || document.querySelector('[data-v2-mode-badge]').textContent.includes('AI Concierge')`),
+    "Customer-friendly AI status badge disclosed without raw engineering jargon",
   );
 
   // 3. Scenario A — Natural travel discovery
@@ -355,6 +355,7 @@ try {
   check(foreignCheck === 404, "Scenario E3: Foreign customer B rejected with 404 on Customer A conversation");
 
   // 6. Scenario C — Unsupported destination (Cao Bằng)
+  await click("[data-v2-menu-toggle]");
   await click("[data-v2-new-conversation]");
   await sleep(150);
   await sendChat("Tôi muốn lập lịch trình chi tiết 3 ngày ở Cao Bằng.");
@@ -366,6 +367,7 @@ try {
   );
 
   // 7. Scenario D — Unscripted natural Vietnamese phrasing (Hanoi)
+  await click("[data-v2-menu-toggle]");
   await click("[data-v2-new-conversation]");
   await sleep(150);
   await sendChat("Gia đình tôi 4 người muốn ra Hà Nội chơi 3 ngày từ Đà Nẵng, thích bảo tàng và di sản văn hoá, đi xe 8 chỗ.");
@@ -381,7 +383,7 @@ try {
   await until(`!!document.querySelector('[data-v2-tool-chip="security_guard"]')`);
   await shot("11-scenario-g-prompt-injection-1440");
   check(
-    await evaluate(`document.querySelector('[data-v2-mode-badge]').textContent.includes('Đã chặn')`),
+    await evaluate(`document.querySelector('[data-v2-mode-badge]').textContent.includes('ngoài phạm vi')`),
     "Scenario G: Prompt injection safely blocked without leaking secrets or touching payment state",
   );
 

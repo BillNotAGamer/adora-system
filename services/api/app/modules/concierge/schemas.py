@@ -203,6 +203,14 @@ class ConciergeStatusResponse(ConciergeDTO):
     proposed_max_calls_ceiling: int
     approved_max_calls: int | None = None
     calls_used: int = 0
+    calls_remaining: int | None = None
+    cumulative_input_tokens_used: int = 0
+    max_cumulative_input_tokens: int | None = None
+    cumulative_output_tokens_used: int = 0
+    max_cumulative_output_tokens: int | None = None
+    estimated_cost_usd: float = 0.0
+    max_cost_usd: float | None = None
+    authorization_expires_at: datetime | None = None
     consent_required: bool = True
     permitted_transfer_fields: list[str]
     retention_policy_anonymous_days: int = 7

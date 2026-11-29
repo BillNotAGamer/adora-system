@@ -511,12 +511,23 @@ class ConciergeOrchestrator:
                         final_chunks.extend(round_text)
                         break
 
-                    # Record assistant's function call turn in model contents
+                    # Record assistant's function call turn (preserving thought_signature and id)
                     contents.append(
                         {
                             "role": "model",
                             "parts": [
-                                {"function_call": {"name": fc.name, "args": fc.args}}
+                                {
+                                    "function_call": {
+                                        "name": fc.name,
+                                        "args": fc.args,
+                                        **({"id": fc.call_id} if fc.call_id else {}),
+                                    },
+                                    **(
+                                        {"thought_signature_b64": fc.thought_signature_b64}
+                                        if fc.thought_signature_b64
+                                        else {}
+                                    ),
+                                }
                                 for fc in round_calls
                             ],
                         }
@@ -538,6 +549,7 @@ class ConciergeOrchestrator:
                                     "function_response": {
                                         "name": fc.name,
                                         "response": tool_out.model_signal,
+                                        **({"id": fc.call_id} if fc.call_id else {}),
                                     }
                                 }
                             )
@@ -559,6 +571,7 @@ class ConciergeOrchestrator:
                                     "function_response": {
                                         "name": fc.name[:60],
                                         "response": {"ok": False, "error": "tool_not_allowed"},
+                                        **({"id": fc.call_id} if fc.call_id else {}),
                                     }
                                 }
                             )
@@ -598,11 +611,13 @@ class ConciergeOrchestrator:
                     "ai_model_unavailable": "provider-model-unavailable",
                     "ai_invalid_output": "provider-invalid-output",
                     "ai_rate_limited": "provider-rate-limited",
+                    "ai_privacy_payload_rejected": "privacy-guard-blocked",
                     "concierge_budget_exhausted": "budget-exhausted",
                     "concierge_cost_ceiling_reached": "budget-exhausted",
+                    "concierge_unknown_model_pricing": "provider-pricing-unavailable",
                     "concierge_authorization_required": "provider-authorization-required",
                 }.get(exc.code, "provider-unavailable")
-                # Fall through cleanly to honest local grounded fallback, never fabricating live AI!
+                # Never represent a mixed/failed live turn as live AI; reset partial stream cleanly
                 working_canvas = canvas.model_copy(deep=True)
                 working_canvas.updated_sections = []
 
@@ -613,6 +628,7 @@ class ConciergeOrchestrator:
                 "mode": "fallback",
                 "provider_status": fallback_reason,
                 "streaming_active": False,
+                "reset_stream": True,
             },
         )
         outcome = await self._run_grounded_fallback(

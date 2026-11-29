@@ -25,9 +25,12 @@ from app.modules.atelier.ai_provider import AIError, Usage
 from app.modules.concierge.orchestrator import ConciergeOrchestrator, TurnOutcome
 from app.modules.concierge.privacy import (
     CONCIERGE_ALLOWED_TRANSFER_FIELDS,
+    audit_outbound_payload,
+    calculate_cost_usd,
     detect_prompt_injection,
     evaluate_live_authorization,
     minimize_preferences_for_model,
+    reconcile_concierge_call,
     reserve_concierge_call,
     sanitize_for_external_ai,
 )
@@ -472,6 +475,188 @@ async def test_tool_registry_blocks_non_allowlisted_tool() -> None:
     registry = ConciergeToolRegistry(knowledge)
     with pytest.raises(ToolNotAllowedError):
         await registry.execute("execute_raw_sql", {"sql": "SELECT 1"}, JourneyCanvasState())
+
+
+def test_outbound_payload_audit_blocks_raw_source_and_pii() -> None:
+    # Clean opaque payload passes
+    clean = [
+        {"role": "user", "parts": [{"text": "Tôi muốn đi Đà Lạt 3 ngày"}]},
+        {
+            "role": "model",
+            "parts": [
+                {
+                    "function_call": {"name": "search_destinations", "args": {"days": 3}},
+                    "thought_signature_b64": "c2lnbmF0dXJlLWJ5dGVz",
+                }
+            ],
+        },
+        {
+            "role": "user",
+            "parts": [
+                {
+                    "function_response": {
+                        "name": "search_destinations",
+                        "response": {"ok": True, "cluster": "dalat", "stop_count": 6},
+                    }
+                }
+            ],
+        },
+    ]
+    audit = audit_outbound_payload(clean)
+    assert audit["passed"] is True
+    assert audit["function_call_count"] == 1
+    assert audit["function_response_count"] == 1
+
+    # Raw OSM ID fails closed
+    with pytest.raises(AIError) as exc1:
+        audit_outbound_payload(
+            [{"role": "user", "parts": [{"text": "Anchor osm:way/99660966"}]}]
+        )
+    assert exc1.value.code == "ai_privacy_payload_rejected"
+
+    # Forbidden key (latitude / email) fails closed
+    with pytest.raises(AIError) as exc2:
+        audit_outbound_payload(
+            [
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "function_response": {
+                                "name": "search_destinations",
+                                "response": {"latitude": 11.94, "cluster": "dalat"},
+                            }
+                        }
+                    ],
+                }
+            ]
+        )
+    assert exc2.value.code == "ai_privacy_payload_rejected"
+
+
+def test_budget_cumulative_tokens_thoughts_reconciliation_and_unknown_pricing(
+    tmp_path: Path,
+) -> None:
+    # Unknown model fails closed
+    unknown_settings = Settings(
+        environment="test",
+        gemini_enabled=True,
+        gemini_api_key=SecretStr("dummy"),
+        gemini_planner_model="gemini-unknown-99",
+        concierge_ai_enabled=True,
+    )
+    assert evaluate_live_authorization(unknown_settings).reason == "v2_01_unknown_model_pricing"
+    with pytest.raises(AIError):
+        calculate_cost_usd("gemini-unknown-99", 100, 100)
+
+    approval_file = tmp_path / "approval-v201c.json"
+    ledger_file = tmp_path / "ledger-v201c.json"
+    approval_bytes = json.dumps(
+        {
+            "contract": CONCIERGE_OPERATION,
+            "runtime_model": "gemini-3.8-flash",
+            "permitted_payload_fields": list(CONCIERGE_ALLOWED_TRANSFER_FIELDS),
+            "synthetic_test_profiles_only": True,
+            "max_provider_calls": 10,
+            "max_input_tokens": 4000,
+            "max_output_tokens": 1024,
+            "max_cumulative_input_tokens": 6000,
+            "max_cumulative_output_tokens": 3000,
+            "max_cost_usd": 2.0,
+            "external_gemini_transmission_permitted": True,
+            "expires_unix": time.time() + 3600,
+        }
+    ).encode("utf-8")
+    approval_file.write_bytes(approval_bytes)
+    ledger_file.write_text(
+        json.dumps(
+            {
+                "contract": CONCIERGE_OPERATION,
+                "model": "gemini-3.8-flash",
+                "maximum_calls": 10,
+                "estimated_cost_usd": 0.0,
+                "calls": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    settings = Settings(
+        environment="test",
+        gemini_enabled=True,
+        gemini_api_key=SecretStr("dummy"),
+        gemini_planner_model="gemini-3.8-flash",
+        concierge_ai_enabled=True,
+        concierge_approval_file=approval_file,
+        concierge_approval_sha256=hashlib.sha256(approval_bytes).hexdigest(),
+        concierge_ledger_file=ledger_file,
+    )
+    res_no, _ = reserve_concierge_call(
+        settings, {"turn": 1}, conversation_id="c1", turn_seq=1, estimated_input_tokens=1500
+    )
+    assert res_no == 1
+    # Reconcile with measured prompt + candidates + thoughts tokens
+    reconcile_concierge_call(
+        settings,
+        res_no,
+        prompt_tokens=900,
+        tool_use_prompt_tokens=100,
+        candidates_tokens=200,
+        thoughts_tokens=150,
+        http_status=200,
+        latency_ms=420,
+    )
+    st = evaluate_live_authorization(settings)
+    assert st.authorized is True
+    assert st.cumulative_input_tokens_used == 1000
+    assert st.cumulative_output_tokens_used == 350
+    assert st.estimated_cost_usd == calculate_cost_usd("gemini-3.8-flash", 1000, 350)
+
+    # Next reservation fails closed if remaining output ceiling would be exceeded
+    reconcile_concierge_call(
+        settings,
+        res_no,
+        prompt_tokens=5000,
+        candidates_tokens=1200,
+        thoughts_tokens=500,
+        http_status=200,
+    )
+    with pytest.raises(AIError) as exc_out:
+        reserve_concierge_call(
+            settings, {"turn": 2}, conversation_id="c1", turn_seq=2, estimated_input_tokens=1500
+        )
+    assert exc_out.value.code == "concierge_budget_exhausted"
+
+
+@pytest.mark.asyncio
+async def test_mixed_live_failure_never_claimed_as_live() -> None:
+    knowledge = _load_knowledge_or_skip()
+    settings = Settings(environment="test", gemini_planner_model="gemini-3.8-flash")
+    # Round 1 returns a valid tool call, Round 2 fails with timeout -> MUST fall back honestly!
+    fake = FakeConciergeProvider(
+        [
+            [
+                ProviderStreamChunk(
+                    kind="function_call",
+                    function_call=ProviderFunctionCall(
+                        name="search_destinations",
+                        args={"origin": "SGN", "days": 3},
+                    ),
+                ),
+                ProviderStreamChunk(kind="complete", usage=Usage("gemini-3.8-flash", 100, 20)),
+            ],
+            AIError("ai_timeout_usage_unknown"),
+        ]
+    )
+    orchestrator = ConciergeOrchestrator(settings, knowledge, provider=fake)
+    outcome, events = await _collect_outcome(
+        orchestrator,
+        user_text="Tôi muốn đi 3 ngày từ TP.HCM",
+        canvas=JourneyCanvasState(),
+        ai_consent_granted=True,
+    )
+    assert outcome.mode == "fallback"
+    assert outcome.provider_status == "provider-timeout"
+    assert events.count("status") >= 2
 
 
 class _MemoryLimiter(AuthRateLimiter):

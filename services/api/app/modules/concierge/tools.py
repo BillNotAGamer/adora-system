@@ -29,7 +29,6 @@ from app.modules.concierge.schemas import (
     ToolExecutionRecord,
     TravelPreferences,
 )
-from app.modules.demo_planning import editorial
 from app.modules.demo_planning.journeys import receipt as build_receipt
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.schemas import ReferenceResult
@@ -896,7 +895,7 @@ class ConciergeToolRegistry:
                     else None
                 ),
                 "total_trip_price_vnd": None,
-                "editorial_area_anchor": editorial.AREAS[prefs.destination_cluster][0],
+                "has_editorial_area_guidance": canvas.accommodation_area is not None,
             },
         )
 

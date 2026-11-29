@@ -118,9 +118,13 @@ export function LiveConciergeExperience({
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [consent, setConsent] = useState(false);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [streamingText, setStreamingText] = useState("");
+  const [activeToolName, setActiveToolName] = useState<string | null>(null);
   const [liveTools, setLiveTools] = useState<ToolExecutionRecord[]>([]);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
   const [liveCanvas, setLiveCanvas] = useState<JourneyCanvasState | null>(null);
@@ -150,6 +154,13 @@ export function LiveConciergeExperience({
     }
   }, []);
 
+  const refreshStatus = useCallback(async () => {
+    const resp = await fetch("/api/customer/concierge?action=status", { cache: "no-store" });
+    if (resp.ok) {
+      setStatusInfo((await resp.json()) as ConciergeStatus);
+    }
+  }, []);
+
   const refreshList = useCallback(async () => {
     const resp = await fetch("/api/customer/concierge?action=list", { cache: "no-store" });
     if (resp.ok) {
@@ -176,7 +187,7 @@ export function LiveConciergeExperience({
     [rememberActiveId],
   );
 
-  // Initial bootstrap: status, customer session, reopen existing conversation if owned
+  // Initial bootstrap: status, customer session, reopen active/owned conversation cleanly
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -210,7 +221,7 @@ export function LiveConciergeExperience({
       } catch {
         if (active) {
           setErrorMessage(
-            "Chưa thể kết nối máy chủ ADORA Concierge cục bộ. Bạn vẫn có thể kiểm tra lại dịch vụ và thử lại.",
+            "Chưa thể kết nối dịch vụ ADORA Concierge. Vui lòng thử tải lại hoặc kiểm tra kết nối.",
           );
         }
       }
@@ -221,7 +232,6 @@ export function LiveConciergeExperience({
     };
   }, [loadConversationById, refreshList, rememberActiveId]);
 
-  // Scroll stability: only follow new output if user has not scrolled up to read earlier turns
   const scrollToBottom = useCallback((smooth = false) => {
     const el = threadRef.current;
     if (!el) return;
@@ -277,7 +287,7 @@ export function LiveConciergeExperience({
         setConversation(updated);
       }
     } catch {
-      // Keep local choice until next turn syncs it
+      // Keep local consent choice until next turn syncs
     }
   };
 
@@ -290,14 +300,18 @@ export function LiveConciergeExperience({
       const controller = new AbortController();
       abortRef.current = controller;
 
+      setMenuOpen(false);
+      setConfirmDelete(false);
       setSending(true);
       setErrorMessage("");
       setLastFailedText(null);
       setPendingUserText(content);
       setStreamingText("");
+      setActiveToolName(null);
       setLiveTools([]);
       setDraft("");
       stickToBottomRef.current = true;
+      setShowScrollPill(false);
 
       try {
         const activeConv = await ensureConversation();
@@ -339,15 +353,35 @@ export function LiveConciergeExperience({
           buffer = parsed.remainder;
 
           for (const frame of parsed.frames) {
-            if (frame.event === "delta" && typeof frame.data === "object" && frame.data !== null) {
+            if (frame.event === "status" && typeof frame.data === "object" && frame.data !== null) {
+              if ((frame.data as { reset_stream?: boolean }).reset_stream) {
+                setStreamingText("");
+                setActiveToolName(null);
+              }
+            } else if (
+              frame.event === "delta" &&
+              typeof frame.data === "object" &&
+              frame.data !== null
+            ) {
               const delta = (frame.data as { text?: string }).text ?? "";
-              if (delta) setStreamingText((prev) => prev + delta);
+              if (delta) {
+                setActiveToolName(null);
+                setStreamingText((prev) => prev + delta);
+              }
+            } else if (
+              frame.event === "tool_start" &&
+              typeof frame.data === "object" &&
+              frame.data !== null
+            ) {
+              const tName = (frame.data as { tool_name?: string }).tool_name ?? null;
+              setActiveToolName(tName);
             } else if (
               frame.event === "tool_result" &&
               typeof frame.data === "object" &&
               frame.data !== null
             ) {
               const rec = frame.data as ToolExecutionRecord;
+              setActiveToolName(null);
               setLiveTools((prev) => [...prev, rec]);
             } else if (
               frame.event === "canvas_update" &&
@@ -379,8 +413,8 @@ export function LiveConciergeExperience({
           setLiveCanvas(null);
           rememberActiveId(finishedConv.id);
           void refreshList();
+          void refreshStatus();
         } else {
-          // Reload authoritative persisted state if stream ended without done payload
           await loadConversationById(activeConv.id);
         }
       } catch (error) {
@@ -391,7 +425,7 @@ export function LiveConciergeExperience({
           const rawMsg = error instanceof Error ? error.message : "";
           const friendly =
             !rawMsg || /failed to fetch|networkerror|load failed/i.test(rawMsg)
-              ? "Mất kết nối tới máy chủ ADORA Concierge. Vui lòng kiểm tra mạng và bấm Thử gửi lại."
+              ? "Mất kết nối tới ADORA Concierge. Vui lòng kiểm tra mạng và bấm Thử gửi lại."
               : rawMsg;
           setErrorMessage(friendly);
           setLastFailedText(content);
@@ -403,10 +437,20 @@ export function LiveConciergeExperience({
         setSending(false);
         setPendingUserText(null);
         setStreamingText("");
+        setActiveToolName(null);
         setLiveTools([]);
       }
     },
-    [consent, customer, ensureConversation, loadConversationById, refreshList, rememberActiveId, sending],
+    [
+      consent,
+      customer,
+      ensureConversation,
+      loadConversationById,
+      refreshList,
+      refreshStatus,
+      rememberActiveId,
+      sending,
+    ],
   );
 
   const handleStop = () => {
@@ -419,10 +463,13 @@ export function LiveConciergeExperience({
     setLiveCanvas(null);
     setPendingUserText(null);
     setStreamingText("");
+    setActiveToolName(null);
     setLiveTools([]);
     setErrorMessage("");
     setLastFailedText(null);
     setCanvasPulseCount(0);
+    setMenuOpen(false);
+    setConfirmDelete(false);
     rememberActiveId(null);
     composerRef.current?.focus();
   };
@@ -554,10 +601,12 @@ export function LiveConciergeExperience({
     void sendMessage(draft);
   };
 
+  const liveAuthorized = conversation?.live_ai_authorized ?? statusInfo?.live_ai_authorized ?? false;
   const badge = modeBadgeCopy(
     conversation?.mode ?? "fallback",
-    conversation?.provider_status ?? statusInfo?.authorization_reason ?? "provider-authorization-required",
-    conversation?.live_ai_authorized ?? statusInfo?.live_ai_authorized ?? false,
+    conversation?.provider_status ?? statusInfo?.authorization_reason ?? "awaiting-message",
+    liveAuthorized,
+    consent,
   );
 
   const RootTag = isModal ? "div" : "main";
@@ -573,7 +622,7 @@ export function LiveConciergeExperience({
       data-v2-mode={conversation?.mode ?? "fallback"}
       data-v2-variant={variant}
     >
-      {/* Top Studio Header */}
+      {/* Simplified Calm Header */}
       <header className="v2-topbar">
         <div className="v2-brand-group">
           {isModal ? (
@@ -583,6 +632,9 @@ export function LiveConciergeExperience({
               ADORA
             </Link>
           )}
+          <span className="v2-title-sep" aria-hidden="true">
+            ·
+          </span>
           <HeadingTag
             id={titleId}
             ref={headingRef}
@@ -591,9 +643,15 @@ export function LiveConciergeExperience({
           >
             Travel Concierge
           </HeadingTag>
-          <span className="v2-mode-pill" data-tone={badge.tone} data-v2-mode-badge>
+          <span
+            className="v2-mode-pill"
+            data-tone={badge.tone}
+            data-busy={sending}
+            data-v2-mode-badge
+          >
             <span className="v2-mode-dot" aria-hidden="true" />
-            {badge.label}
+            <span className="v2-mode-full">{sending ? "AI đang phản hồi…" : badge.label}</span>
+            <span className="v2-mode-short">{sending ? "Đang trả lời…" : badge.shortLabel}</span>
           </span>
         </div>
 
@@ -601,29 +659,27 @@ export function LiveConciergeExperience({
           <button
             type="button"
             className="v2-top-btn"
-            onClick={() => void handleNewConversation()}
-            data-v2-new-conversation
+            aria-expanded={menuOpen}
+            aria-controls="v2-conversation-drawer"
+            onClick={() => {
+              setMenuOpen((prev) => !prev);
+              setConfirmDelete(false);
+            }}
+            data-v2-menu-toggle
           >
-            + Hội thoại mới
+            Hội thoại
           </button>
           {isModal ? (
             <>
-              <Link
-                href="/ai-planner"
-                className="v2-top-btn v2-hide-mobile"
-                onClick={() => onNavigateAway?.()}
-              >
-                Trang riêng ↗
-              </Link>
               {onMinimize ? (
                 <button
                   type="button"
-                  className="v2-top-btn"
+                  className="v2-top-btn v2-hide-mobile"
                   aria-label="Thu gọn Travel Concierge"
                   onClick={() => onMinimize(conversation?.title ?? "ADORA Concierge")}
                   data-v2-minimize-btn
                 >
-                  Thu gọn —
+                  Thu gọn
                 </button>
               ) : null}
               <button
@@ -637,17 +693,174 @@ export function LiveConciergeExperience({
               </button>
             </>
           ) : (
-            <>
-              <Link href="/ai-planner?mode=smart" className="v2-top-btn v2-hide-mobile">
-                Smart Planner (Tham chiếu)
-              </Link>
-              <Link href="/" className="v2-top-btn v2-top-btn--primary">
-                ← Trang chủ
-              </Link>
-            </>
+            <Link href="/" className="v2-top-btn v2-top-btn--primary">
+              ← Trang chủ
+            </Link>
           )}
         </div>
       </header>
+
+      {/* Intentional Conversation Management Drawer */}
+      {menuOpen ? (
+        <div
+          id="v2-conversation-drawer"
+          className="v2-drawer-panel"
+          role="region"
+          aria-label="Quản lý hội thoại và tuỳ chọn AI"
+          data-v2-conversation-drawer
+        >
+          <div className="v2-drawer-head">
+            <h3 className="v2-drawer-title">Quản lý hội thoại</h3>
+            <button
+              type="button"
+              className="v2-top-btn"
+              onClick={() => setMenuOpen(false)}
+              aria-label="Đóng bảng quản lý"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="v2-drawer-section">
+            <div className="v2-drawer-row">
+              <button
+                type="button"
+                className="v2-canvas-cta"
+                style={{ flex: 1 }}
+                onClick={() => void handleNewConversation()}
+                data-v2-new-conversation
+              >
+                + Bắt đầu hội thoại mới
+              </button>
+            </div>
+
+            {historyList.length > 0 ? (
+              <>
+                <label htmlFor="v2-conversation-select" className="v2-drawer-label">
+                  Hội thoại đã lưu trong phiên ({historyList.length})
+                </label>
+                <select
+                  id="v2-conversation-select"
+                  className="v2-drawer-select"
+                  value={conversation?.id ?? ""}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void loadConversationById(e.target.value);
+                      setMenuOpen(false);
+                    }
+                  }}
+                  data-v2-conversation-select
+                >
+                  {!conversation ? <option value="">Chọn hội thoại…</option> : null}
+                  {historyList.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title} ({item.owner_scope === "authenticated" ? "Tài khoản" : "Ẩn danh"})
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+
+            {conversation ? (
+              <div className="v2-drawer-row">
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    className="v2-drawer-danger"
+                    onClick={() => setConfirmDelete(true)}
+                    data-v2-delete-conversation
+                  >
+                    Xoá hội thoại hiện tại
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="v2-drawer-danger"
+                      onClick={() => void handleDeleteConversation()}
+                      data-v2-confirm-delete
+                    >
+                      Xác nhận xoá vĩnh viễn
+                    </button>
+                    <button
+                      type="button"
+                      className="v2-top-btn"
+                      onClick={() => setConfirmDelete(false)}
+                    >
+                      Huỷ
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="v2-drawer-section">
+            <label className="v2-drawer-check">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => void handleToggleConsent(e.target.checked)}
+                data-v2-drawer-consent
+              />
+              <span>
+                Cho phép xử lý nội dung trò chuyện bằng AI trực tiếp của ADORA. Không chia sẻ mật khẩu, số thẻ hay giấy tờ tuỳ thân.
+              </span>
+            </label>
+          </div>
+
+          <div className="v2-drawer-row">
+            {isModal ? (
+              <>
+                {onMinimize ? (
+                  <button
+                    type="button"
+                    className="v2-top-btn"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onMinimize(conversation?.title ?? "ADORA Concierge");
+                    }}
+                  >
+                    Thu gọn xuống góc
+                  </button>
+                ) : null}
+                <Link
+                  href="/ai-planner"
+                  className="v2-top-btn"
+                  onClick={() => onNavigateAway?.()}
+                >
+                  Mở toàn trang ↗
+                </Link>
+              </>
+            ) : (
+              <Link href="/ai-planner?mode=smart" className="v2-top-btn">
+                Smart Planner (Tham chiếu)
+              </Link>
+            )}
+          </div>
+
+          {/* Internal / Development Diagnostics Disclosure (Non-prominent) */}
+          <details className="v2-diagnostics" data-v2-diagnostics>
+            <summary>Thông tin kỹ thuật phiên</summary>
+            <dl>
+              <dt>Trạng thái AI</dt>
+              <dd>{liveAuthorized ? "Được cấp phép" : "Chế độ tham chiếu"}</dd>
+              <dt>Phiên bản</dt>
+              <dd>{statusInfo?.operation ?? "adora-concierge-v1"}</dd>
+              {statusInfo?.approved_max_calls ? (
+                <>
+                  <dt>Lượt khả dụng</dt>
+                  <dd>
+                    {statusInfo.calls_remaining ?? 0}/{statusInfo.approved_max_calls}
+                  </dd>
+                </>
+              ) : null}
+              <dt>Độ phủ khám phá</dt>
+              <dd>{statusInfo?.discovery_entry_count ?? 170} điểm / 34 đơn vị</dd>
+            </dl>
+          </details>
+        </div>
+      ) : null}
 
       {/* Mobile Tab Switcher */}
       <div className="v2-mobile-tabs" role="tablist" aria-label="Chuyển đổi góc nhìn">
@@ -680,310 +893,297 @@ export function LiveConciergeExperience({
 
       {/* Split-Panel Workspace */}
       <div className="v2-workspace" data-mobile-view={mobileView}>
-        {/* Left Column: Conversational Interface */}
+        {/* Left Column: Editorial Conversational Studio */}
         <section className="v2-chat-col" aria-label="Trò chuyện cùng ADORA Travel Concierge">
-          {/* Consent & Privacy Bar */}
-          <div className="v2-consent-bar" data-v2-consent-bar>
-            <label className="v2-consent-toggle">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => void handleToggleConsent(e.target.checked)}
-                data-v2-consent-checkbox
-              />
-              Cho phép xử lý tin nhắn bằng Gemini AI khi được kích hoạt
-            </label>
-            <p className="v2-consent-note">
-              Không nhập mật khẩu, số thẻ thanh toán, CCCD hoặc vị trí nhà riêng. Dữ liệu nhạy cảm sẽ tự động được ẩn trước khi xử lý.
-            </p>
-          </div>
-
-          {/* Owned Conversation Switcher (when user has saved/reopenable threads) */}
-          {historyList.length > 0 ? (
-            <div className="v2-history-bar">
-              <label htmlFor="v2-conversation-select">Hội thoại của phiên:</label>
-              <select
-                id="v2-conversation-select"
-                value={conversation?.id ?? ""}
-                onChange={(e) => {
-                  if (e.target.value) void loadConversationById(e.target.value);
-                }}
-                data-v2-conversation-select
-              >
-                {!conversation ? <option value="">Hội thoại mới…</option> : null}
-                {historyList.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title} ({item.owner_scope === "authenticated" ? "Tài khoản" : "Ẩn danh"})
-                  </option>
-                ))}
-              </select>
-              {conversation ? (
-                <button
-                  type="button"
-                  className="v2-suggestion-btn"
-                  onClick={() => void handleDeleteConversation()}
-                  data-v2-delete-conversation
-                >
-                  Xoá hội thoại
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Scrollable Message Thread */}
-          <div
-            ref={threadRef}
-            className="v2-thread-scroll"
-            onScroll={handleThreadScroll}
-            role="log"
-            aria-label="Lịch sử trò chuyện"
-            aria-live="polite"
-            aria-relevant="additions text"
-            data-v2-thread
-          >
-            {messages.length === 0 && !pendingUserText ? (
-              <div className="v2-welcome" data-v2-welcome>
-                <span className="v2-eyebrow">ADORA · Travel Atelier Trò Chuyện</span>
-                <h3 className="v2-welcome-title">
-                  Kể cho ADORA nghe chuyến đi bạn đang hình dung.
-                </h3>
-                <p className="v2-welcome-lead">
-                  Trò chuyện tự nhiên bằng tiếng Việt về điểm xuất phát, số ngày, gu thiên nhiên hay văn hoá,
-                  hoặc cách di chuyển bạn thích. ADORA đối chiếu trực tiếp từ 170 tham chiếu địa lý trên 34 đơn vị
-                  và ghép lịch trình chi tiết cho Hà Nội, Đà Lạt và Đà Nẵng – Hội An ngay ở bảng Hành trình bên cạnh.
-                </p>
-                <div className="v2-starter-grid" aria-label="Gợi ý câu mở đầu">
-                  {STARTER_PROMPTS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className="v2-starter-chip"
-                      onClick={() => void sendMessage(prompt)}
-                      data-v2-starter-prompt
-                    >
-                      “{prompt}”
-                    </button>
-                  ))}
-                </div>
-                <p className="v2-welcome-foot">
-                  {statusInfo?.live_ai_authorized
-                    ? `Mô hình Gemini đang sẵn sàng (${statusInfo.runtime_model}). Bật ô đồng ý phía trên để kích hoạt phản hồi trực tiếp.`
-                    : `Lưu ý minh bạch: Kết nối Gemini trực tiếp (${statusInfo?.runtime_model ?? "gemini-3.8-flash"}) đang chờ chủ sản phẩm cấp phép ngân sách V2-01. Hiện hệ thống chạy chế độ đối chiếu dữ liệu thực nội bộ và không bao giờ giả lập phản hồi AI trực tiếp.`}
-                </p>
-              </div>
-            ) : (
-              <div className="v2-msg-list">
-                {messages.map((msg) => (
-                  <article
-                    key={msg.id}
-                    className="v2-msg"
-                    data-role={msg.role}
-                    data-mode={msg.mode ?? undefined}
-                    data-v2-message
-                  >
-                    <div className="v2-msg-meta">
-                      <span>{msg.role === "user" ? "Bạn" : "ADORA Concierge"}</span>
-                      {msg.role === "assistant" ? (
-                        <span>
-                          {msg.mode === "live-ai" ? "Gemini trực tiếp" : "Đối chiếu nội bộ"}
-                        </span>
-                      ) : null}
+          <div className="v2-thread-wrap">
+            <div
+              ref={threadRef}
+              className="v2-thread-scroll"
+              onScroll={handleThreadScroll}
+              role="log"
+              aria-label="Lịch sử trò chuyện"
+              aria-live="polite"
+              aria-relevant="additions text"
+              data-v2-thread
+            >
+              <div className="v2-thread-inner">
+                {messages.length === 0 && !pendingUserText ? (
+                  <div className="v2-welcome" data-v2-welcome>
+                    <span className="v2-eyebrow">ADORA · Travel Atelier</span>
+                    <h3 className="v2-welcome-title">
+                      Kể cho ADORA nghe chuyến đi bạn đang hình dung.
+                    </h3>
+                    <p className="v2-welcome-lead">
+                      Nhắn tự nhiên bằng tiếng Việt về điểm xuất phát, số ngày, nhịp đi hay điều bạn muốn tránh.
+                      Mọi gợi ý điểm đến, phương tiện mô phỏng và lịch trình theo ngày sẽ tự động định hình ở bảng Hành trình bên cạnh.
+                    </p>
+                    <div className="v2-starter-grid" aria-label="Gợi ý câu mở đầu">
+                      {STARTER_PROMPTS.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          className="v2-starter-chip"
+                          onClick={() => void sendMessage(prompt)}
+                          data-v2-starter-prompt
+                        >
+                          “{prompt}”
+                        </button>
+                      ))}
                     </div>
-                    <p className="v2-msg-body">{renderFormattedBody(msg.content)}</p>
-
-                    {msg.redaction_notices.length > 0 ? (
-                      <p className="v2-composer-foot" style={{ margin: 0 }}>
-                        Đã tự động ẩn dữ liệu nhạy cảm ({msg.redaction_notices.join(", ")}) để bảo vệ quyền riêng tư.
-                      </p>
-                    ) : null}
-
-                    {msg.tools_used.length > 0 ? (
-                      <div className="v2-tool-strip" aria-label="Công cụ dữ liệu đã thực thi">
-                        {msg.tools_used.map((tool, idx) => (
-                          <span
-                            key={`${msg.id}-tool-${idx}`}
-                            className="v2-tool-chip"
-                            data-status={tool.status}
-                            data-v2-tool-chip={tool.tool_name}
-                            title={tool.summary}
-                          >
-                            {TOOL_LABEL_VI[tool.tool_name] ?? tool.tool_name}
-                            {tool.status === "blocked" ? " · Đã chặn" : ""}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {msg.destination_cards.length > 0 ? (
-                      <div className="v2-dest-grid" aria-label="Gợi ý điểm đến có nguồn">
-                        {msg.destination_cards.map((card) => (
-                          <div
-                            key={card.id}
-                            className="v2-dest-card"
-                            data-v2-dest-card={card.cluster}
-                          >
-                            <div>
-                              <div className="v2-dest-card-head">
-                                <h4>{card.name}</h4>
-                                <span
-                                  className="v2-dest-badge"
-                                  data-eligible={card.planning_eligible}
-                                >
-                                  {card.planning_eligible ? "Ghép lịch trình" : "Chỉ khám phá"}
-                                </span>
-                              </div>
-                              <p style={{ marginTop: "0.3rem" }}>
-                                {card.province_name}
-                                {card.transport_summary ? ` · ${card.transport_summary}` : ""}
-                              </p>
-                              {card.story ? <p style={{ marginTop: "0.3rem" }}>{card.story}</p> : null}
-                              {card.min_fare_vnd !== null ? (
-                                <p style={{ marginTop: "0.25rem", fontWeight: 600 }}>
-                                  Di chuyển mô phỏng từ {formatVnd(card.min_fare_vnd)} ·{" "}
-                                  {formatMinutes(card.min_minutes)}
-                                </p>
-                              ) : null}
-                            </div>
-                            {card.planning_eligible ? (
-                              <button
-                                type="button"
-                                className="v2-dest-action"
-                                disabled={sending}
-                                onClick={() => void sendMessage(`Tôi chọn ${card.name}.`)}
-                                data-v2-pick-dest={card.cluster}
-                              >
-                                Chọn {card.name} →
-                              </button>
-                            ) : null}
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </article>
-                ))}
-
-                {/* Optimistic User Turn + Live Streaming / Tool Activity Indicator */}
-                {pendingUserText ? (
-                  <>
-                    <article className="v2-msg" data-role="user">
-                      <div className="v2-msg-meta">
-                        <span>Bạn</span>
-                      </div>
-                      <p className="v2-msg-body">{pendingUserText}</p>
-                    </article>
-                    <article className="v2-msg" data-role="assistant" aria-busy="true">
-                      <div className="v2-msg-meta">
-                        <span>ADORA Concierge</span>
-                        <span>Đang xử lý…</span>
-                      </div>
-                      {liveTools.length > 0 ? (
-                        <div className="v2-tool-strip">
-                          {liveTools.map((tool, i) => (
-                            <span key={`live-tool-${i}`} className="v2-tool-chip" data-status={tool.status}>
-                              {TOOL_LABEL_VI[tool.tool_name] ?? tool.tool_name}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      <p className="v2-msg-body">
-                        {streamingText || "Đang đối chiếu điểm đến và lịch trình từ dữ liệu ADORA…"}
-                        <span className="v2-stream-cursor" aria-hidden="true" />
-                      </p>
-                    </article>
-                  </>
-                ) : null}
-
-                {/* Dynamic Follow-up Quick Suggestions */}
-                {!sending && lastAssistant && lastAssistant.quick_suggestions.length > 0 ? (
-                  <div className="v2-suggestions" aria-label="Gợi ý bước tiếp theo">
-                    {lastAssistant.quick_suggestions.map((suggestion) => (
-                      <button
-                        key={suggestion}
-                        type="button"
-                        className="v2-suggestion-btn"
-                        onClick={() => void sendMessage(suggestion)}
-                        data-v2-quick-suggestion
+                  </div>
+                ) : (
+                  <div className="v2-msg-list">
+                    {messages.map((msg) => (
+                      <article
+                        key={msg.id}
+                        className="v2-msg"
+                        data-role={msg.role}
+                        data-mode={msg.mode ?? undefined}
+                        data-v2-message
                       >
-                        {suggestion}
-                      </button>
+                        <div className="v2-msg-meta">
+                          <span>{msg.role === "user" ? "Bạn" : "ADORA Concierge"}</span>
+                          {msg.role === "assistant" ? (
+                            <span className="v2-msg-tag" data-live={msg.mode === "live-ai"}>
+                              {msg.mode === "live-ai" ? "AI trực tiếp" : "Chế độ tham chiếu"}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="v2-msg-body">{renderFormattedBody(msg.content)}</p>
+
+                        {msg.redaction_notices.length > 0 ? (
+                          <p className="v2-composer-foot" style={{ margin: 0 }}>
+                            Đã tự động ẩn thông tin nhạy cảm ({msg.redaction_notices.join(", ")}) để bảo vệ quyền riêng tư.
+                          </p>
+                        ) : null}
+
+                        {msg.tools_used.length > 0 ? (
+                          <div className="v2-tool-strip" aria-label="Dữ liệu đã đối chiếu">
+                            {msg.tools_used.map((tool, idx) => (
+                              <span
+                                key={`${msg.id}-tool-${idx}`}
+                                className="v2-tool-chip"
+                                data-status={tool.status}
+                                data-v2-tool-chip={tool.tool_name}
+                                title={tool.summary}
+                              >
+                                {tool.status === "ok" ? "✓ " : tool.status === "blocked" ? "⊘ " : "! "}
+                                {TOOL_LABEL_VI[tool.tool_name] ?? tool.tool_name}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {msg.destination_cards.length > 0 ? (
+                          <div className="v2-dest-grid" aria-label="Gợi ý điểm đến có nguồn">
+                            {msg.destination_cards.map((card) => (
+                              <div
+                                key={card.id}
+                                className="v2-dest-card"
+                                data-v2-dest-card={card.cluster}
+                              >
+                                <div>
+                                  <div className="v2-dest-card-head">
+                                    <h4>{card.name}</h4>
+                                    <span
+                                      className="v2-dest-badge"
+                                      data-eligible={card.planning_eligible}
+                                    >
+                                      {card.planning_eligible ? "Ghép lịch trình" : "Chỉ khám phá"}
+                                    </span>
+                                  </div>
+                                  <p style={{ marginTop: "0.3rem" }}>
+                                    {card.province_name}
+                                    {card.transport_summary ? ` · ${card.transport_summary}` : ""}
+                                  </p>
+                                  {card.story ? (
+                                    <p style={{ marginTop: "0.3rem" }}>{card.story}</p>
+                                  ) : null}
+                                  {card.min_fare_vnd !== null ? (
+                                    <p style={{ marginTop: "0.3rem", fontWeight: 600 }}>
+                                      Từ {formatVnd(card.min_fare_vnd)} ·{" "}
+                                      {formatMinutes(card.min_minutes)}
+                                    </p>
+                                  ) : null}
+                                </div>
+                                {card.planning_eligible ? (
+                                  <button
+                                    type="button"
+                                    className="v2-dest-action"
+                                    disabled={sending}
+                                    onClick={() => void sendMessage(`Tôi chọn ${card.name}.`)}
+                                    data-v2-pick-dest={card.cluster}
+                                  >
+                                    Chọn {card.name} →
+                                  </button>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                      </article>
                     ))}
+
+                    {/* Optimistic User Turn + Streaming / Tool Progress */}
+                    {pendingUserText ? (
+                      <>
+                        <article className="v2-msg" data-role="user">
+                          <div className="v2-msg-meta">
+                            <span>Bạn</span>
+                          </div>
+                          <p className="v2-msg-body">{pendingUserText}</p>
+                        </article>
+                        <article className="v2-msg" data-role="assistant" aria-busy="true">
+                          <div className="v2-msg-meta">
+                            <span>ADORA Concierge</span>
+                            <span className="v2-msg-tag" data-live={liveAuthorized && consent}>
+                              {activeToolName
+                                ? `Đang ${(TOOL_LABEL_VI[activeToolName] ?? activeToolName).toLowerCase()}…`
+                                : streamingText
+                                  ? "Đang phản hồi…"
+                                  : "Đang xử lý…"}
+                            </span>
+                          </div>
+                          {liveTools.length > 0 ? (
+                            <div className="v2-tool-strip">
+                              {liveTools.map((tool, i) => (
+                                <span
+                                  key={`live-tool-${i}`}
+                                  className="v2-tool-chip"
+                                  data-status={tool.status}
+                                >
+                                  ✓ {TOOL_LABEL_VI[tool.tool_name] ?? tool.tool_name}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          <p className="v2-msg-body">
+                            {streamingText
+                              ? renderFormattedBody(streamingText)
+                              : "Đang lắng nghe yêu cầu và đối chiếu dữ liệu hành trình ADORA…"}
+                            <span className="v2-stream-cursor" aria-hidden="true" />
+                          </p>
+                        </article>
+                      </>
+                    ) : null}
+
+                    {/* Context-aware Follow-up Suggestions */}
+                    {!sending && lastAssistant && lastAssistant.quick_suggestions.length > 0 ? (
+                      <div className="v2-suggestions" aria-label="Gợi ý bước tiếp theo">
+                        {lastAssistant.quick_suggestions.map((suggestion) => (
+                          <button
+                            key={suggestion}
+                            type="button"
+                            className="v2-suggestion-btn"
+                            onClick={() => void sendMessage(suggestion)}
+                            data-v2-quick-suggestion
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+                {errorMessage ? (
+                  <div className="v2-error-box" role="alert" data-v2-error-box>
+                    <span>{errorMessage}</span>
+                    {lastFailedText ? (
+                      <button
+                        type="button"
+                        className="v2-retry-btn"
+                        onClick={() => void sendMessage(lastFailedText)}
+                        data-v2-retry-btn
+                      >
+                        Thử gửi lại
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
-            )}
+            </div>
 
-            {errorMessage ? (
-              <div className="v2-error-box" role="alert" data-v2-error-box>
-                <span>{errorMessage}</span>
-                {lastFailedText ? (
-                  <button
-                    type="button"
-                    className="v2-retry-btn"
-                    onClick={() => void sendMessage(lastFailedText)}
-                    data-v2-retry-btn
-                  >
-                    Thử gửi lại
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
+            {/* Non-overlapping floating scroll-to-latest button */}
             {showScrollPill ? (
-              <button
-                type="button"
-                className="v2-scroll-pill"
-                onClick={() => scrollToBottom(true)}
-              >
-                Tin nhắn mới ↓
-              </button>
+              <div className="v2-scroll-pill-dock">
+                <button
+                  type="button"
+                  className="v2-scroll-pill"
+                  onClick={() => scrollToBottom(true)}
+                  data-v2-scroll-pill
+                >
+                  Tin nhắn mới ↓
+                </button>
+              </div>
             ) : null}
           </div>
 
+          {/* Compact Non-Intrusive Explicit AI Consent Bar (only shown until affirmatively enabled) */}
+          {!consent ? (
+            <div className="v2-consent-compact" data-v2-consent-bar>
+              <label className="v2-consent-toggle">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => void handleToggleConsent(e.target.checked)}
+                  data-v2-consent-checkbox
+                />
+                <span>Cho phép AI trực tiếp xử lý tin nhắn của tôi</span>
+              </label>
+              <p className="v2-consent-hint">
+                Không gửi thông tin cá nhân nhạy cảm, mật khẩu hay thẻ thanh toán.
+              </p>
+            </div>
+          ) : null}
+
           {/* Sticky Multiline Composer */}
           <form className="v2-composer" onSubmit={handleComposerSubmit}>
-            <label htmlFor="v2-concierge-input" className="sr-only">
-              Nhập tin nhắn trò chuyện với ADORA Travel Concierge
-            </label>
-            <div className="v2-composer-row">
-              <textarea
-                id="v2-concierge-input"
-                ref={composerRef}
-                rows={2}
-                maxLength={2000}
-                value={draft}
-                placeholder="Nhắn tự nhiên bằng tiếng Việt, ví dụ: “Tôi muốn đi 3 ngày từ TP.HCM, thích thiên nhiên…”"
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void sendMessage(draft);
-                  }
-                }}
-                data-v2-composer-input
-              />
-              {sending ? (
-                <button
-                  type="button"
-                  className="v2-stop-btn"
-                  onClick={handleStop}
-                  data-v2-stop-btn
-                >
-                  Dừng ■
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="v2-send-btn"
-                  disabled={!draft.trim()}
-                  data-v2-send-btn
-                >
-                  Gửi ↗
-                </button>
-              )}
-            </div>
-            <div className="v2-composer-foot">
-              <span>Enter để gửi · Shift+Enter xuống dòng · Dữ liệu du lịch luôn gắn nhãn trung thực</span>
-              <span>{draft.length}/2000</span>
+            <div className="v2-composer-inner">
+              <label htmlFor="v2-concierge-input" className="sr-only">
+                Nhập tin nhắn trò chuyện với ADORA Travel Concierge
+              </label>
+              <div className="v2-composer-row">
+                <textarea
+                  id="v2-concierge-input"
+                  ref={composerRef}
+                  rows={2}
+                  maxLength={2000}
+                  value={draft}
+                  placeholder="Nhắn tự nhiên bằng tiếng Việt, ví dụ: “Đi 3 ngày từ TP.HCM, thích thiên nhiên yên tĩnh…”"
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void sendMessage(draft);
+                    }
+                  }}
+                  data-v2-composer-input
+                />
+                {sending ? (
+                  <button
+                    type="button"
+                    className="v2-stop-btn"
+                    onClick={handleStop}
+                    data-v2-stop-btn
+                  >
+                    Dừng ■
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="v2-send-btn"
+                    disabled={!draft.trim()}
+                    data-v2-send-btn
+                  >
+                    Gửi ↗
+                  </button>
+                )}
+              </div>
+              <div className="v2-composer-foot">
+                <span>Enter để gửi · Shift+Enter xuống dòng · Dữ liệu di chuyển chỉ mang tính mô phỏng</span>
+                <span>{draft.length}/2000</span>
+              </div>
             </div>
           </form>
         </section>

@@ -147,6 +147,14 @@ export interface ConciergeStatus {
   proposed_max_calls_ceiling: number;
   approved_max_calls: number | null;
   calls_used: number;
+  calls_remaining: number | null;
+  cumulative_input_tokens_used: number;
+  max_cumulative_input_tokens: number | null;
+  cumulative_output_tokens_used: number;
+  max_cumulative_output_tokens: number | null;
+  estimated_cost_usd: number;
+  max_cost_usd: number | null;
+  authorization_expires_at: string | null;
   consent_required: boolean;
   permitted_transfer_fields: string[];
   retention_policy_anonymous_days: number;
@@ -272,20 +280,55 @@ export function modeBadgeCopy(
   mode: ConciergeMode,
   providerStatus: string,
   liveAuthorized: boolean,
-): { label: string; tone: "live" | "fallback" | "guard" } {
+  consentGranted = false,
+): { label: string; shortLabel: string; tone: "live" | "fallback" | "guard" } {
   if (mode === "live-ai") {
-    return { label: "Gemini AI trực tiếp", tone: "live" };
+    return {
+      label: "AI Concierge đang hoạt động",
+      shortLabel: "AI sẵn sàng",
+      tone: "live",
+    };
   }
-  if (providerStatus === "security-guard-blocked") {
-    return { label: "Đã chặn yêu cầu ngoài phạm vi", tone: "guard" };
+  if (providerStatus === "security-guard-blocked" || providerStatus === "privacy-guard-blocked") {
+    return {
+      label: "Yêu cầu ngoài phạm vi hỗ trợ",
+      shortLabel: "Ngoài phạm vi",
+      tone: "guard",
+    };
   }
-  if (!liveAuthorized) {
-    return { label: "Đối chiếu nội bộ · Chờ cấp phép Gemini", tone: "fallback" };
+  if (
+    providerStatus === "provider-timeout" ||
+    providerStatus === "provider-unavailable" ||
+    providerStatus === "provider-model-unavailable" ||
+    providerStatus === "provider-invalid-output" ||
+    providerStatus === "provider-rate-limited" ||
+    providerStatus === "budget-exhausted"
+  ) {
+    return {
+      label: "AI tạm gián đoạn · Chế độ tham chiếu",
+      shortLabel: "AI tạm gián đoạn",
+      tone: "fallback",
+    };
   }
-  if (providerStatus === "consent-not-given") {
-    return { label: "Đối chiếu nội bộ · Chưa bật AI ngoài", tone: "fallback" };
+  if (liveAuthorized && consentGranted) {
+    return {
+      label: "AI Concierge sẵn sàng",
+      shortLabel: "AI sẵn sàng",
+      tone: "live",
+    };
   }
-  return { label: "Chế độ dự phòng nội bộ", tone: "fallback" };
+  if (liveAuthorized && !consentGranted) {
+    return {
+      label: "AI Concierge sẵn sàng · Chờ đồng ý",
+      shortLabel: "Chờ bật AI",
+      tone: "fallback",
+    };
+  }
+  return {
+    label: "Chế độ lập kế hoạch tham chiếu",
+    shortLabel: "Chế độ tham chiếu",
+    tone: "fallback",
+  };
 }
 
 export function createClientRequestKey(): string {
