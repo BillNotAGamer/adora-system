@@ -7,8 +7,10 @@ import json
 import re
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
@@ -23,7 +25,8 @@ from app.modules.service_commerce.simulation import enabled, receipt_pdf
 router = APIRouter(
     prefix="/service-commerce", tags=["travel-pack"], dependencies=[Depends(enabled)]
 )
-RENDERER = "demo05-chromium-v1"
+RENDERER = "demo05-chromium-v1"  # Immutable database-approved Chromium/cache contract.
+TEMPLATE_VERSION = "showcase-editorial-v2"
 _render_lock = asyncio.Semaphore(1)
 
 
@@ -46,43 +49,73 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     def clock(value: int) -> str:
         return f"{value // 60:02d}:{value % 60:02d}"
 
+    def local_time(value: str) -> str:
+        return (
+            datetime.fromisoformat(value)
+            .astimezone(ZoneInfo("Asia/Ho_Chi_Minh"))
+            .strftime("%d/%m/%Y · %H:%M")
+            + " (UTC+7)"
+        )
+
+    area_names = {
+        "hanoi": "Hà Nội",
+        "dalat": "Đà Lạt",
+        "danang": "Đà Nẵng",
+        "hoian": "Hội An",
+        "danang-hoian": "Đà Nẵng – Hội An",
+    }
+    mode_names = {"flight": "Chuyến bay mô phỏng", "coach": "Xe khách mô phỏng", "local": "Tại chỗ"}
+    leg_names = {
+        "arrival transfer": "Chặng từ điểm đến về khu vực lưu trú",
+        "departure transfer": "Chặng ra điểm khởi hành",
+        "inter-area transfer": "Chuyển giữa các khu vực",
+        "accommodation-area to activity": "Từ khu lưu trú đến tham chiếu",
+        "between activity references": "Giữa các tham chiếu hoạt động",
+    }
+    hubs = {hub.id: f"{hub.name} ({hub.code})" for hub in composition.hubs}
     places = {v.place.id: v.place for day in result.days for v in day.visits}
     sections = []
     for day in composition.days:
         sections.append(
-            f'<section><p class="eyebrow">DAY {day.day} / {esc(day.date)}</p>'
-            f"<h2>{esc(day.area)}</h2>"
+            f'<section><p class="eyebrow">NGÀY {day.day} / {esc(day.date)}</p>'
+            f"<h2>{esc(area_names.get(day.area, day.area))}</h2>"
         )
         for stop in day.visits:
             place = places[stop.reference_id]
             sections.append(
                 f"<article><span>{clock(stop.start_minute)} - {clock(stop.end_minute)}</span>"
-                f"<h3>{esc(place.name)}</h3><p>{esc(place.quality)} / "
-                f"{esc(place.geometry_method)}</p>"
-                "<p>Estimated visit; actual hours/access unknown.</p>"
+                f"<h3>{esc(place.name)}</h3>"
+                "<p>Thời lượng gợi ý; giờ mở cửa và quyền tiếp cận chưa xác minh. "
+                "Vị trí tham chiếu, không phải lối vào đã xác minh.</p>"
                 f'<p class="source">{esc(place.id)} / {esc(place.source_url)} / '
-                f"{esc(', '.join(place.licenses))}</p></article>"
+                f"{esc(', '.join(place.licenses))}<br>"
+                f"{esc(place.quality)} / {esc(place.geometry_method)}</p></article>"
             )
         if not day.visits:
-            sections.append("<p>Insufficient compatible time/references. No invented stops.</p>")
+            sections.append(
+                "<p>Chưa đủ thời gian hoặc tham chiếu phù hợp. Không thêm điểm giả.</p>"
+            )
         sections.append(
-            "<p>Rest/lunch allowance: 60 minutes; no operational guarantee.</p></section>"
+            "<p>Dự trù nghỉ/trưa: 60 phút; chưa bảo đảm tính khả thi thực tế.</p></section>"
         )
     transport = []
-    for label, option in [("INBOUND", composition.inbound), ("OUTBOUND", composition.outbound)]:
+    for label, option in [("LƯỢT ĐẾN", composition.inbound), ("LƯỢT VỀ", composition.outbound)]:
         if option:
             transport.append(
                 f'<article><p class="eyebrow">{label} / DEMO - NOT VALID FOR TRAVEL</p>'
-                f"<h3>{esc(option.carrier)} / {esc(option.mode)}</h3>"
-                f"<p>{esc(option.origin_hub)} - {esc(option.destination_hub)}</p>"
-                f"<p>{esc(option.departure)} - {esc(option.arrival)}</p>"
-                f"<p>{option.estimated_door_to_door_minutes} minutes, door-to-door estimate; "
-                f"{option.illustrative_fare_vnd:,} VND illustrative fare per person.</p>"
-                "<p>No ticket, seat, PNR, QR or supplier confirmation.</p></article>"
+                f"<h3>{esc(option.carrier)} / "
+                f"{esc(mode_names.get(option.mode, option.mode))}</h3>"
+                f"<p>{esc(hubs.get(option.origin_hub, option.origin_hub))} → "
+                f"{esc(hubs.get(option.destination_hub, option.destination_hub))}</p>"
+                f"<p>{esc(local_time(option.departure))} → {esc(local_time(option.arrival))}</p>"
+                f"<p>{option.estimated_door_to_door_minutes} phút từ cửa đến cửa (ước tính); "
+                f"{option.illustrative_fare_vnd:,} VND / người / chiều (minh hoạ).</p>"
+                "<p>Không có vé, ghế, PNR, QR hay xác nhận nhà cung cấp.</p></article>"
             )
     legs = "".join(
-        f"<li>Day {leg.day}: {esc(leg.kind)}, {leg.estimated_minutes} estimated minutes; "
-        f"{leg.illustrative_cost_vnd:,} VND illustrative group cost.</li>"
+        f"<li>Ngày {leg.day}: {esc(leg_names.get(leg.kind, leg.kind))}, "
+        f"{leg.estimated_minutes} phút ước tính; "
+        f"{leg.illustrative_cost_vnd:,} VND / nhóm (minh hoạ).</li>"
         for leg in composition.local_legs
     )
     warnings = "".join(f"<li>{esc(w)}</li>" for w in composition.warnings)
@@ -91,6 +124,11 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     )
     return template.substitute(
         trip_summary=esc(
+            f"{area_names.get(result.request.cluster, result.request.cluster)} · "
+            f"{composition.request.start_date} · {composition.request.days} ngày / "
+            f"{composition.request.days - 1} đêm · {composition.request.travelers} người"
+        ),
+        trip_reference=esc(
             f"{composition.request.start_date} / {composition.request.days} days / "
             f"{composition.request.days - 1} nights / {composition.request.travelers} people"
         ),
@@ -113,7 +151,7 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
         discovery_hash=esc(composition.discovery_sha256),
         transport_version=esc(composition.transport_version),
         transport_hash=esc(composition.transport_sha256),
-        renderer=RENDERER,
+        renderer=f"{RENDERER} / template {TEMPLATE_VERSION}",
     )
 
 

@@ -58,6 +58,32 @@
 .smart-card { text-align: left; background: transparent; border: 1px solid var(--adora-hairline); padding: 1.3rem; color: var(--adora-ink); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
 .smart-card.selected { border: 2px solid var(--adora-sage); background: #ece9df; }
 .smart-card h3 { font-family: var(--font-display), serif; font-size: 1.35rem; line-height: 1.3; }
+.smart-survey form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+#smart-survey, #smart-discovery, #smart-transport, #smart-result { scroll-margin-top: 100px; }
+.smart-progress a { display: inline-flex; padding: .55rem .15rem; text-decoration: underline; text-decoration-color: var(--adora-hairline); text-underline-offset: .4rem; }
+.smart-progress a:hover { text-decoration-color: var(--adora-sage); }
+.smart-survey .reference-fields label { font-size: .85rem; line-height: 1.6; }
+.smart-survey select, .smart-survey input:not([type=checkbox]):not([type=radio]) { min-height: 48px; font-size: 1rem; }
+.smart-survey .smart-consent { display: flex; align-items: flex-start; gap: .8rem; background: var(--adora-ivory); padding: 1rem; margin-block: 1rem; }
+.smart-consent input { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; margin-top: .25rem; accent-color: var(--adora-sage); }
+.smart-intents label { min-height: 36px; padding-block: .2rem; }
+.smart-choice { width: 100%; text-align: left; background: none; border: 0; color: inherit; padding: 0; font: inherit; cursor: pointer; }
+.smart-choice h3 { margin-block: .7rem; }
+.smart-kind { display: inline-block; font-size: .68rem; letter-spacing: .06em; border-bottom: 1px solid var(--adora-gold); padding-bottom: .2rem; color: var(--adora-sage); }
+.smart-card-action { display: block; font-size: .75rem; font-weight: 600; margin-top: .8rem; line-height: 1.7; }
+.smart-ranking-details { border-top: 1px solid var(--adora-hairline); padding-top: .6rem; margin-top: 1rem; font-size: .76rem; line-height: 1.8; }
+.smart-library { border-block: 1px solid var(--adora-hairline); margin-top: 1.8rem; padding-block: 1rem; }
+.smart-library > summary { font-family: var(--font-display), Georgia, serif; font-size: 1.3rem; }
+.smart-library-pages { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: .8rem; }
+.smart-library-pages button:disabled { opacity: .45; cursor: default; }
+.reference-account > details { max-width: 68rem; margin-inline: auto; padding-block: 1.2rem; }
+.reference-account h2 { margin-block: 1.5rem .8rem; }
+@media (max-width: 540px) {
+  .smart-survey .reference-fields { grid-template-columns: 1fr; gap: .25rem; }
+  .smart-progress { gap: .3rem .8rem; }
+  .smart-intents label { min-height: 44px; }
+  .smart-cards { gap: .85rem; }
+}
 .smart-discovery, .smart-transport { margin-top: 3rem; border-top: 1px solid var(--adora-hairline); padding-top: 2rem; }
 .smart-composition { border-top: 1px solid var(--adora-hairline); padding-block: 1.3rem; }
 .smart-route { padding: 1rem 0; border-bottom: 1px solid var(--adora-hairline); overflow-wrap: anywhere; }

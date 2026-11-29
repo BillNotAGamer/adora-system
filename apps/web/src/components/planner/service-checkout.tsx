@@ -62,7 +62,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
       setOrders(previous => [order, ...previous.filter(item => item.id !== order.id)]);
       setOrdersReady(true); setOrdersError("");
       setQuote(null); setConfirmed(false);
-      setMessage(`Đã tạo đơn demo ${order.id}. Chờ tích hợp thanh toán; chưa thanh toán, chưa thực hiện dịch vụ.`);
+      setMessage(`Đã tạo đơn demo ${order.id}. Chưa thanh toán, chưa thực hiện dịch vụ. Chọn giao dịch mô phỏng bên dưới để tiếp tục; không thu tiền thật.`);
     } catch (error) { if (current === generation.current) setMessage(String(error)); }
     finally { if (current === generation.current) setBusy(false); }
   }

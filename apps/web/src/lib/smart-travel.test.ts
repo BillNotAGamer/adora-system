@@ -27,3 +27,16 @@ test("intent consent boundary rejects free text and destination payload addition
   assert.ok(intentRecommendationSchema.safeParse({ survey: INITIAL_SMART_REQUEST, consent: false }).success);
   assert.equal(intentRecommendationSchema.safeParse({ survey: INITIAL_SMART_REQUEST, consent: true, notes: "unreviewed" }).success, false);
 });
+
+test("settlement anchors remain visibly distinct from place references after parsing", async () => {
+  const { discoveryCategory } = await import("./smart-travel.ts");
+  const raw = fs.readFileSync(path.resolve("../../data/demo05/discovery.json"), "utf8");
+  const data = discoverySchema.parse({ ...JSON.parse(raw), sha256: createHash("sha256").update(raw).digest("hex") });
+  const anchors = data.entries.filter(e => ["PPLA", "PPLA2"].includes(e.entity_type ?? ""));
+  assert.equal(anchors.length, 44);
+  assert.ok(anchors.every(e => discoveryCategory(e).label === "Vùng khám phá"));
+  const first = data.entries[0];
+  assert.ok(first);
+  assert.equal(discoveryCategory(first).label, "Địa điểm tham chiếu");
+  assert.ok(anchors.every(e => e.cluster === "discovery-only"));
+});

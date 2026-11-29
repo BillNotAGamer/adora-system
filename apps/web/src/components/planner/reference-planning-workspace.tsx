@@ -105,7 +105,7 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
         <p role="status" aria-live="polite">{busy ? "Đang kiểm tra tham chiếu cục bộ." : "Bản nháp ẩn danh, chỉ lưu trong bộ nhớ của thẻ này."}</p>
         {error ? <p role="alert" className="reference-warning">{error}</p> : null}
       </form> : null}
-      <section className="reference-result" aria-label="Bản phác thảo" aria-busy={busy}>
+      <section id="smart-result" tabIndex={-1} className="reference-result" aria-label="Bản phác thảo" aria-busy={busy}>
         <p className="cxp04-eyebrow">02 · Những điểm dừng có nguồn</p>
         <h2 ref={heading} tabIndex={-1}>Một hành trình,<br /><em>với những điều còn để ngỏ.</em></h2>
         {!result ? <div className="reference-empty"><span aria-hidden="true">↗</span><p>Chọn vùng, sở thích và nhịp đi để mở bản phác thảo. Không có địa điểm nào được tạo ra để lấp chỗ trống.</p><p>Giờ mở cửa · Chi phí · Chỗ còn trống<br /><strong>Chưa biết — cần xác nhận trực tiếp.</strong></p></div> : <>

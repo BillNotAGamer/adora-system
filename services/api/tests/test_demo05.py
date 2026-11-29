@@ -228,7 +228,10 @@ async def save_composition(
 
 
 async def test_purchased_snapshot_payment_pack_isolation_and_immutability(
-    api_client: httpx.AsyncClient, db_session: AsyncSession, tmp_path: Path
+    api_client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     token, _ = await user(api_client)
     headers = {"Authorization": "Bearer " + token}
@@ -256,6 +259,12 @@ async def test_purchased_snapshot_payment_pack_isolation_and_immutability(
     assert (await finish(api_client, headers, attempt)).json()["status"] == "succeeded_demo"
     pdf = await api_client.get(url, headers=headers)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+    import app.modules.service_commerce.travel_pack as document_module
+
+    with monkeypatch.context() as renderer_changed:
+        renderer_changed.setattr(document_module, "RENDERER", "future-test-renderer")
+        cached = await api_client.get(url, headers=headers)
+        assert cached.status_code == 200 and cached.content == pdf.content
     assert (await api_client.get(url, headers=headers)).content == pdf.content
     assert pdf.headers["cache-control"] == "no-store"
     await db_session.refresh(row)
@@ -336,6 +345,8 @@ async def test_renderer_repeat_unicode_and_source_injection(
     result.days[0].visits[0].place.name = "<script>untrusted-source()</script> Hà Nội"
     document = pack_html(result, receipt)
     assert "<script>" not in document and "&lt;script&gt;" in document
+    assert "<h2>Hà Nội</h2>" in document and "NGÀY 1" in document
+    assert "Chuyến bay mô phỏng" in document and "(UTC+7)" in document
     first = render_pdf(document, "synthetic-render")
     second = render_pdf(document, "synthetic-render")
     assert first == second

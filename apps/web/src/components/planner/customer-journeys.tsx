@@ -185,7 +185,7 @@ export function CustomerJourneys() {
   return <section id="customer-journeys" className="reference-account" aria-label="Tài khoản và hành trình riêng" data-customer-panel>
     <details open={Boolean(customer)}>
       <summary>{customer ? `${customer.display_name} · Hành trình của tôi` : "Giữ lại hành trình · Đăng nhập hoặc tạo tài khoản"}</summary>
-      <p className="reference-note">Bạn có thể phác thảo ẩn danh. Đăng nhập để giữ hành trình trong tài khoản demo. Bản nháp ẩn danh chỉ nằm trong phiên này. Không có đặt chỗ hay thanh toán.</p>
+      <p className="reference-note">Bạn có thể phác thảo ẩn danh. Đăng nhập để giữ hành trình trong tài khoản demo. Bản nháp ẩn danh chỉ nằm trong phiên này. Không đặt chỗ hay thu tiền thật; giao dịch sau đó chỉ là mô phỏng.</p>
       {!ready ? <p role="status">Đang kiểm tra phiên…</p> : !customer ? <>
         <form ref={credentialsForm} onSubmit={auth} className="reference-auth-form">
           <h2>{registering ? "Tạo tài khoản" : "Chào mừng trở lại"}</h2>
