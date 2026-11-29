@@ -30,6 +30,7 @@ from app.modules.demo_planning.schemas import (
     ReferenceResult,
 )
 from app.modules.demo_planning.service import PreviewError, candidates, plan, validate_proposal
+from app.modules.demo_planning.smart_schemas import SmartRequest
 from app.modules.identity.dependencies import CurrentPrincipal, get_current_principal
 
 CONTRACT = "demo02-reference-journey-v1"
@@ -41,6 +42,7 @@ router = APIRouter(
 
 
 class SaveJourney(DemoDTO):
+    composition: SmartRequest | None = None
     title: str = Field(min_length=1, max_length=120)
     request: ReferenceRequest
     proposal: ReferenceProposal
@@ -86,10 +88,25 @@ def proposal_from(result: ReferenceResult) -> ReferenceProposal:
 
 
 def signature(
-    request: ReferenceRequest, proposal: ReferenceProposal, mode: str, manifest: str, expires: int
+    request: ReferenceRequest,
+    proposal: ReferenceProposal,
+    mode: str,
+    manifest: str,
+    expires: int,
+    composition: SmartRequest | None = None,
 ) -> str:
+    signed_fields: list[object] = [
+        CONTRACT,
+        request.model_dump(),
+        proposal.model_dump(),
+        mode,
+        manifest,
+        expires,
+    ]
+    if composition is not None:
+        signed_fields.append(composition.model_dump())
     body = json.dumps(
-        [CONTRACT, request.model_dump(), proposal.model_dump(), mode, manifest, expires],
+        signed_fields,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -101,7 +118,12 @@ def signature(
 def receipt(result: ReferenceResult) -> str:
     expires = int(time.time()) + 3600
     digest = signature(
-        result.request, proposal_from(result), result.mode, result.manifest_sha256, expires
+        result.request,
+        proposal_from(result),
+        result.mode,
+        result.manifest_sha256,
+        expires,
+        result.composition.request if result.composition else None,
     )
     return f"{expires}.{digest}"
 
@@ -112,7 +134,9 @@ def validate_save(body: SaveJourney, knowledge: Knowledge) -> None:
         expires = int(expiry_text)
         if not int(time.time()) < expires <= int(time.time()) + 3600:
             raise ValueError
-        expected = signature(body.request, body.proposal, body.mode, body.manifest_sha256, expires)
+        expected = signature(
+            body.request, body.proposal, body.mode, body.manifest_sha256, expires, body.composition
+        )
         if (
             not hmac.compare_digest(digest, expected)
             or body.manifest_sha256 != knowledge.manifest_sha256
@@ -141,6 +165,20 @@ def document(body: SaveJourney, revision: int) -> dict[str, object]:
     }
 
 
+async def full_document(
+    body: SaveJourney, revision: int, knowledge: Knowledge
+) -> dict[str, object]:
+    data = document(body, revision)
+    if body.composition is not None:
+        from app.modules.demo_planning.smart import compose
+
+        result = await compose(body.composition, knowledge, body.proposal)
+        if result.status == "unsupported" or result.request != body.request:
+            raise HTTPException(422, "Composition does not match saved references")
+        data["composition_snapshot"] = result.model_dump(mode="json")
+    return data
+
+
 async def owned(session: AsyncSession, identifier: UUID, owner: UUID) -> AtelierSession:
     row = await session.scalar(
         select(AtelierSession)
@@ -161,10 +199,17 @@ async def view(row: AtelierSession, knowledge: Knowledge | None) -> JourneyView:
     request = ReferenceRequest.model_validate(data["request"])
     result = None
     if knowledge is not None and data["manifest_sha256"] == knowledge.manifest_sha256:
+        if data.get("composition_snapshot"):
+            result = ReferenceResult.model_validate(data["composition_snapshot"])
+            validate_proposal(proposal_from(result), candidates(knowledge, request), request)
+            result.generation_receipt = receipt(result)
+        else:
+            result = None
         proposal = ReferenceProposal.model_validate(data["proposal"])
         try:
             # Rehydrate pinned source; stored records contain IDs, never bulk place objects.
-            result = await plan(knowledge, request, authored_proposal=proposal)
+            if result is None:
+                result = await plan(knowledge, request, authored_proposal=proposal)
             result.mode = data["mode"]
             result.provider_status = "saved-generation-no-new-inference"
             if result.mode == "live-ai":
@@ -214,7 +259,7 @@ async def create(
         row = AtelierSession(
             user_id=principal.user.id,
             phase="reveal",
-            preferences=document(body, 1),
+            preferences=await full_document(body, 1, knowledge),
             updated_at=now,
             expires_at=now + timedelta(days=365),
         )
@@ -265,7 +310,7 @@ async def update(
         if body.revision != row.preferences["revision"]:
             raise HTTPException(409, "Journey changed; reopen before saving")
         validate_save(body, knowledge)
-        row.preferences = document(body, body.revision + 1)
+        row.preferences = await full_document(body, body.revision + 1, knowledge)
         row.updated_at = datetime.now(UTC)
     return await view(row, knowledge)
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compositionSchema } from "./smart-travel.ts";
 import type { ReferenceResult } from "./reference-session.ts";
 export type { ReferenceRequest, ReferenceResult } from "./reference-session.ts";
 
@@ -34,6 +35,7 @@ const placeSchema = z.strictObject({
   entrance_verified: z.literal(false), operationally_eligible: z.literal(false),
 });
 const resultSchema = z.strictObject({
+  composition: compositionSchema.nullable().default(null),
   mode: z.enum(["deterministic-preview", "live-ai"]), status: z.enum(["complete", "partial", "unsupported"]),
   provider_status: z.string().default("not-requested"), generation_receipt: z.string().nullable().default(null),
   request: referenceRequestSchema, batch: z.literal("coverage-20261126-final-v2"),
@@ -60,6 +62,23 @@ export function parseReferenceResult(value: unknown): ReferenceResult {
       ids.add(place.id);
     });
   });
+  const composition = result.composition;
+  if (composition) {
+    if (composition.days.length !== result.days.length || composition.request.days !== result.request.days)
+      throw new Error("Composition day count mismatch");
+    composition.days.forEach((day, i) => {
+      const referenceDay = result.days[i];
+      if (!referenceDay) throw new Error("Missing composed reference day");
+      const ids = referenceDay.visits.map(v => v.place.id);
+      if (day.day !== i + 1 || JSON.stringify(day.visits.map(v => v.reference_id)) !== JSON.stringify(ids)
+        || day.visits.some((v, j) => v.start_minute < day.free_from_minute || v.end_minute > day.free_until_minute || v.end_minute <= v.start_minute || (j > 0 && v.start_minute < (day.visits[j - 1]?.end_minute ?? 0))))
+        throw new Error("Ungrounded or conflicting time composition");
+    });
+    const transport = composition.local_legs.reduce((n, leg) => n + leg.illustrative_cost_vnd, 0)
+      + [composition.inbound, composition.outbound].reduce((n, option) => n + (option?.illustrative_fare_vnd ?? 0) * composition.request.travelers, 0);
+    if (transport !== composition.estimated_transport_subtotal_vnd)
+      throw new Error("Inconsistent illustrative transport subtotal");
+  }
   return result;
 }
 

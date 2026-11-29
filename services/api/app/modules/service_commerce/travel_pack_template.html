@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>ADORA Travel Pack — DEMO</title>
+<style>
+@page { size:A4; margin:19mm 17mm; }
+* { box-sizing:border-box; }
+body { font-family:Arial,sans-serif; color:#242721; font-size:11px; line-height:1.6;
+  background:#fffdf8; margin:0; }
+h1,h2,h3 { font-family:Georgia,Arial,serif; font-weight:normal; line-height:1.2; }
+h1 { font-size:40px; margin:25px 0; } h2 { font-size:26px; } h3 { font-size:17px; margin:8px 0; }
+.eyebrow { letter-spacing:2px; font-size:10px; color:#71643f; }
+.cover { min-height:210mm; display:flex; flex-direction:column; justify-content:center;
+  border-top:3px solid #867044; }
+.notice { border-left:3px solid #867044; background:#eee9dc; padding:16px; margin:18px 0; }
+section { break-before:page; } article { border-top:1px solid #d0c9b9; padding:13px 0;
+  break-inside:avoid; }
+.source { font-size:9px; overflow-wrap:anywhere; color:#5a655c; }
+.amount { font-size:21px; }
+.footer { border-top:1px solid #d0c9b9; margin-top:25px; font-size:9px; overflow-wrap:anywhere; }
+ul { padding-left:18px; }
+</style></head><body>
+<div class="cover"><p class="eyebrow">A D O R A · PERSONAL JOURNEY ATELIER</p>
+<h1>Hành trình của bạn.<br>Những nơi có thật.</h1><p>$trip_summary</p>
+<p>Hành trình $journey_id · phiên bản $journey_revision</p>
+<div class="notice"><strong>DEMO — NOT VALID FOR TRAVEL</strong><br>
+Bản tham chiếu nghiên cứu nội bộ. Không phải vé, đặt chỗ, dịch vụ đã cung ứng hay hoá đơn thuế.
+Không thu tiền thật.</div>
+<p>Khám phá có nguồn. Thời gian và vận chuyển là ước tính/mô phỏng. Giờ mở cửa,
+chi phí hoạt động, phòng ở và khả năng tiếp cận vẫn chưa biết.</p></div>
+<section><p class="eyebrow">01 · DI CHUYỂN & LƯU TRÚ THAM CHIẾU</p>
+<h2>Đến nơi, theo nhịp riêng.</h2>$transport
+<h3>Khu vực lưu trú gợi ý</h3><p>$accommodation</p>
+<p>Điểm neo: $anchor. Đây là suy luận biên tập quanh địa điểm có nguồn,
+không phải khách sạn được xác nhận. Giá phòng và tồn phòng chưa biết.</p><ul>$legs</ul></section>
+$days
+<section><p class="eyebrow">NGÂN SÁCH THAM CHIẾU</p>
+<h2>Minh bạch từng điều chưa biết.</h2><p class="amount">$transport_total VND</p>
+<p>Chỉ là tổng vận chuyển minh hoạ, không phải tổng chi phí chuyến đi.
+Giá phòng, vé tham quan, bữa ăn và chi phí thực tế chưa biết. Không cộng vào phí dịch vụ ADORA.</p>
+<ul>$warnings</ul></section>
+<section><p class="eyebrow">BIÊN NHẬN GIAO DỊCH DEMO</p>
+<h2>ADORA · Dịch vụ lập kế hoạch</h2><div class="notice">
+<strong>DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED</strong></div>
+<p>Đơn demo: $order_id<br>Giao dịch demo: $transaction_id<br>Thời điểm UTC: $timestamp<br>
+Chế độ: SIMULATED / isolated-demo-payment-v1</p>
+<p class="amount">Phí ADORA minh hoạ: $service_amount VND</p>
+<p>Phí dịch vụ này tách biệt hoàn toàn với mô phỏng vé, phòng ở và vận chuyển.
+Không phải hoá đơn điện tử, không tính VAT, không thực hiện đặt chỗ hay tư vấn đã hoàn tất.</p>
+<p class="source">SHA-256 biên nhận DEMO-04 gốc: $receipt_hash</p>
+<div class="footer">Nguồn: $source_snapshot<br>
+Discovery: $discovery_version / $discovery_hash<br>Simulation: $transport_version / $transport_hash<br>
+Hồ sơ R1/R2 giữ nguyên; không R3. Nguồn OSM/Overture có điều kiện riêng;
+chưa được phép xuất bản thương mại. Renderer: $renderer</div></section>
+</body></html>

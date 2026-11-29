@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0004_demo_payments"
-EXPECTED_TABLE_COUNT = 33
+EXPECTED_REVISION = "0005_travel_pack"
+EXPECTED_TABLE_COUNT = 34
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},
@@ -44,6 +44,7 @@ CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]
 }
 
 ADDITIVE_TABLES = {
+    "service_order_journeys",
     "service_payment_attempts",
     "service_payment_events",
     "service_orders",
@@ -98,16 +99,24 @@ def _audit_sync(
     inspector = inspect(connection)
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
+    if expected_revision != EXPECTED_REVISION:
+        model_tables.pop("service_order_journeys")
     if expected_revision in {"0002_atelier", "0003_service_commerce"}:
         model_tables.pop("service_payment_attempts")
         model_tables.pop("service_payment_events")
     if expected_revision == "0002_atelier":
         model_tables.pop("service_orders")  # Historical cloud bootstrap remains explicitly scoped.
-    elif expected_revision not in {EXPECTED_REVISION, "0003_service_commerce"}:
+    elif expected_revision not in {
+        EXPECTED_REVISION,
+        "0003_service_commerce",
+        "0004_demo_payments",
+    }:
         raise SchemaDriftError(["Unsupported schema audit revision"])
-    expected_count = {"0002_atelier": 30, "0003_service_commerce": 31}.get(
-        expected_revision, EXPECTED_TABLE_COUNT
-    )
+    expected_count = {
+        "0002_atelier": 30,
+        "0003_service_commerce": 31,
+        "0004_demo_payments": 33,
+    }.get(expected_revision, EXPECTED_TABLE_COUNT)
     database_tables = set(inspector.get_table_names(schema=SCHEMA_NAME))
 
     if database_tables != set(model_tables):
@@ -250,6 +259,7 @@ def _audit_sync(
 
     if expected_revision == EXPECTED_REVISION:
         for table_name, function in (
+            ("service_order_journeys", "guard_order_journey"),
             ("service_payment_attempts", "guard_service_payment_attempt"),
             ("service_payment_events", "guard_service_payment_event"),
         ):

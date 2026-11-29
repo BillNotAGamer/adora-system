@@ -1,0 +1,236 @@
+{
+  "version": "demo05-transport-v1",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "provider_confirmed": false,
+  "bookable": false,
+  "routes": [
+    {
+      "id": "flight-SGN-HAN",
+      "origin": "SGN",
+      "destination": "HAN",
+      "mode": "flight",
+      "minutes": 130,
+      "fare_vnd": 1500000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-HAN-SGN",
+      "origin": "HAN",
+      "destination": "SGN",
+      "mode": "flight",
+      "minutes": 130,
+      "fare_vnd": 1500000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-SGN-DLI",
+      "origin": "SGN",
+      "destination": "DLI",
+      "mode": "flight",
+      "minutes": 55,
+      "fare_vnd": 900000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-DLI-SGN",
+      "origin": "DLI",
+      "destination": "SGN",
+      "mode": "flight",
+      "minutes": 55,
+      "fare_vnd": 900000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-SGN-DAD",
+      "origin": "SGN",
+      "destination": "DAD",
+      "mode": "flight",
+      "minutes": 80,
+      "fare_vnd": 1100000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-DAD-SGN",
+      "origin": "DAD",
+      "destination": "SGN",
+      "mode": "flight",
+      "minutes": 80,
+      "fare_vnd": 1100000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-HAN-DLI",
+      "origin": "HAN",
+      "destination": "DLI",
+      "mode": "flight",
+      "minutes": 110,
+      "fare_vnd": 1400000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-DLI-HAN",
+      "origin": "DLI",
+      "destination": "HAN",
+      "mode": "flight",
+      "minutes": 110,
+      "fare_vnd": 1400000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-HAN-DAD",
+      "origin": "HAN",
+      "destination": "DAD",
+      "mode": "flight",
+      "minutes": 80,
+      "fare_vnd": 1200000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "flight-DAD-HAN",
+      "origin": "DAD",
+      "destination": "HAN",
+      "mode": "flight",
+      "minutes": 80,
+      "fare_vnd": 1200000,
+      "carrier": "ADORA Sky Study",
+      "departure_minute": 420,
+      "door_buffer_minutes": 180,
+      "basis": "authored simulation, not actual airline service"
+    },
+    {
+      "id": "coach-SGN-DLI",
+      "origin": "SGN",
+      "destination": "DLI",
+      "mode": "coach",
+      "minutes": 480,
+      "fare_vnd": 350000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-DLI-SGN",
+      "origin": "DLI",
+      "destination": "SGN",
+      "mode": "coach",
+      "minutes": 480,
+      "fare_vnd": 350000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-HAN-DAD",
+      "origin": "HAN",
+      "destination": "DAD",
+      "mode": "coach",
+      "minutes": 1020,
+      "fare_vnd": 600000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-DAD-HAN",
+      "origin": "DAD",
+      "destination": "HAN",
+      "mode": "coach",
+      "minutes": 1020,
+      "fare_vnd": 600000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-SGN-DAD",
+      "origin": "SGN",
+      "destination": "DAD",
+      "mode": "coach",
+      "minutes": 1140,
+      "fare_vnd": 650000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-DAD-SGN",
+      "origin": "DAD",
+      "destination": "SGN",
+      "mode": "coach",
+      "minutes": 1140,
+      "fare_vnd": 650000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-HAN-DLI",
+      "origin": "HAN",
+      "destination": "DLI",
+      "mode": "coach",
+      "minutes": 1680,
+      "fare_vnd": 900000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    },
+    {
+      "id": "coach-DLI-HAN",
+      "origin": "DLI",
+      "destination": "HAN",
+      "mode": "coach",
+      "minutes": 1680,
+      "fare_vnd": 900000,
+      "carrier": "ADORA Road Study",
+      "departure_minute": 360,
+      "door_buffer_minutes": 90,
+      "basis": "authored duration and simulated meeting point near airport; not measured road travel or a real coach terminal"
+    }
+  ],
+  "carriers": [
+    {
+      "id": "ADORA Sky Study",
+      "fictional": true
+    },
+    {
+      "id": "ADORA Road Study",
+      "fictional": true
+    }
+  ],
+  "status": "simulated",
+  "disclaimer": "DEMO — NOT VALID FOR TRAVEL. No route, fare, seat, schedule or supplier integration is confirmed."
+}

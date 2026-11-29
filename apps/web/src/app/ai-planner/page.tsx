@@ -13,7 +13,9 @@ export const metadata: Metadata = {
 async function PlannerMode({ searchParams }: {
   searchParams: Promise<{ mode?: string }>
 }) {
-  if ((await searchParams).mode === "reference") return <ReferencePlanningWorkspace />;
+  const mode = (await searchParams).mode;
+  if (mode === "smart") return <ReferencePlanningWorkspace unified />;
+  if (mode === "reference") return <ReferencePlanningWorkspace />;
   return <AtelierRouteWorkspace />;
 }
 

@@ -1,0 +1,432 @@
+"""Deterministic internal discovery and simulated composition; no live AI or supplier I/O."""
+
+import hashlib
+import json
+import math
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Any, Literal, cast
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.router import get_knowledge
+from app.modules.demo_planning.schemas import (
+    Interest,
+    ReferenceProposal,
+    ReferenceRequest,
+    ReferenceResult,
+    ReferenceStop,
+    ReferenceVisit,
+)
+from app.modules.demo_planning.service import candidates, plan, validate_proposal
+from app.modules.demo_planning.smart_schemas import (
+    AccommodationArea,
+    Composition,
+    HubReference,
+    LocalLeg,
+    ScheduleDay,
+    SmartRequest,
+    TimedStop,
+    TransportOption,
+)
+
+FOLDER = Path(__file__).resolve().parents[5] / "data/demo05"
+ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
+CLUSTER_HUB = {"hanoi": "HAN", "dalat": "DLI", "danang-hoian": "DAD"}
+INTENTS = {
+    "relaxation": "Unhurried places and rest; editorial nature affinity",
+    "nature": "Outdoor/natural landscape references",
+    "culture": "Museum and cultural identity references",
+    "discovery": "Open exploration of eligible references",
+    "adventure": "Outdoor interest only; no safety/activity certification",
+    "family": "Group-aware pacing only; child suitability unverified",
+    "wellness": "Rest/relaxation only; never medical treatment",
+    "entertainment": "Exploratory interest; actual events unknown",
+    "food": "Cultural exploration; no restaurant/menu claim",
+    "romantic": "Pacing preference; no operator promise",
+}
+
+
+def artifact(name: str) -> tuple[dict[str, Any], str]:
+    raw = (FOLDER / name).read_bytes()
+    if len(raw) > 200_000:
+        raise ValueError("compact_fixture_limit")
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def discovery(knowledge: Knowledge) -> dict[str, Any]:
+    data, digest = artifact("discovery.json")
+    entries = data["entries"]
+    units = {p["code"] for p in data["provinces"]}
+    if len(units) != 34 or len({p["id"] for p in entries}) != len(entries):
+        raise ValueError("discovery_identity_or_province")
+    for entry in entries:
+        point = knowledge.places.get(entry["id"])
+        province = {"hanoi": "VN01", "dalat": "VN68", "danang-hoian": "VN48"}
+        if (
+            point is None
+            or point.latitude != entry["latitude"]
+            or point.longitude != entry["longitude"]
+            or entry["province_code"] not in units
+            or entry["province_code"] != province[point.cluster]
+            or entry["cluster"] != point.cluster
+            or entry["name"] != point.name
+            or entry["snapshot"] != knowledge.manifest_sha256
+            or entry["public_publication_eligible"] is not False
+        ):
+            raise ValueError("discovery_not_grounded")
+    if data["verified_source_identity_entries"] != len(entries) or any(
+        p["entry_count"] != sum(e["province_code"] == p["code"] for e in entries)
+        or p["shortfall"] != 5 - p["entry_count"]
+        for p in data["provinces"]
+    ):
+        raise ValueError("discovery_coverage_accounting")
+    return {**data, "sha256": digest, "intents": INTENTS, "mode": "deterministic-preview"}
+
+
+def reference_request(body: SmartRequest, cluster: str) -> ReferenceRequest:
+    interests: list[Interest] = []
+    for intent in body.intents:
+        topic: Interest = (
+            "nature"
+            if intent in {"nature", "relaxation", "wellness", "adventure"}
+            else "culture"
+            if intent in {"culture", "food"}
+            else "discovery"
+        )
+        if topic not in interests:
+            interests.append(topic)
+    return ReferenceRequest(
+        cluster=cast(Any, cluster),
+        days=body.days,
+        interests=interests,
+        pace=body.pace,
+        travelers=body.travelers,
+    )
+
+
+def transport_options(body: SmartRequest, hub: str, reverse: bool = False) -> list[TransportOption]:
+    data, _ = artifact("transport.json")
+    start, end = (hub, body.origin) if reverse else (body.origin, hub)
+    trip_date = date.fromisoformat(body.start_date) + timedelta(
+        days=body.days - 1 if reverse else 0
+    )
+    routes = [r for r in data["routes"] if r["origin"] == start and r["destination"] == end]
+    if start == end:
+        routes = [
+            {
+                "id": f"local-{start}",
+                "origin": start,
+                "destination": end,
+                "mode": "local",
+                "minutes": 0,
+                "fare_vnd": 0,
+                "carrier": "No intercity carrier",
+                "departure_minute": 480,
+                "door_buffer_minutes": 0,
+            }
+        ]
+    options = []
+    for route in routes:
+        minute = 1080 if reverse else route["departure_minute"]
+        departure = datetime.combine(trip_date, datetime.min.time(), ZONE) + timedelta(
+            minutes=minute
+        )
+        arrival = departure + timedelta(minutes=route["minutes"])
+        options.append(
+            TransportOption(
+                id=route["id"],
+                mode=route["mode"],
+                carrier=route["carrier"],
+                origin_hub="ourairports:"
+                + {"HAN": "VVNB", "SGN": "VVTS", "DAD": "VVDN", "DLI": "VVDL"}[start],
+                destination_hub="ourairports:"
+                + {"HAN": "VVNB", "SGN": "VVTS", "DAD": "VVDN", "DLI": "VVDL"}[end],
+                departure=departure.isoformat(),
+                arrival=arrival.isoformat(),
+                estimated_minutes=route["minutes"],
+                estimated_door_to_door_minutes=route["minutes"] + route["door_buffer_minutes"],
+                illustrative_fare_vnd=route["fare_vnd"],
+                version=data["version"],
+                explanation=(
+                    "Authored schedule/time/fare simulation; airport geography is source-backed. "
+                    "No actual service or seats confirmed. DEMO — NOT VALID FOR TRAVEL."
+                ),
+            )
+        )
+    return sorted(
+        options,
+        key=lambda o: (
+            (o.illustrative_fare_vnd if body.budget == "low" else o.estimated_door_to_door_minutes),
+            o.id,
+        ),
+    )
+
+
+def recommendations(body: SmartRequest, knowledge: Knowledge) -> dict[str, Any]:
+    data = discovery(knowledge)
+    ranked = []
+    for entry in data["entries"]:
+        matched = sorted(set(entry["intent_tags"]) & set(body.intents))
+        options = transport_options(body, CLUSTER_HUB[entry["cluster"]])
+        depth = sum(p.cluster == entry["cluster"] for p in knowledge.places.values())
+        score = len(matched) * 40 + min(depth, 30) + (20 if options else -100)
+        score -= (
+            15
+            if body.days == 2 and options and options[0].estimated_door_to_door_minutes > 480
+            else 0
+        )
+        if body.pace == "slow" and "relaxation" in entry["intent_tags"]:
+            score += 5
+        ranked.append(
+            {
+                "entry": entry,
+                "score": score,
+                "options": [option.model_dump(mode="json") for option in options],
+                "reasons": [
+                    f"Matched editorial intents: {', '.join(matched) or 'exploration only'}",
+                    f"{depth} eligible cluster references",
+                    "Modeled access available" if options else "No modeled direct route",
+                    "Budget compares illustrative transport only; unknown trip costs remain "
+                    "unknown",
+                    f"Group {body.travelers}: vehicle count scales; actual capacity unknown",
+                ],
+            }
+        )
+    return {
+        "ranked": sorted(ranked, key=lambda row: (-row["score"], row["entry"]["id"])),
+        "catalog": data,
+    }
+
+
+async def compose(
+    body: SmartRequest, knowledge: Knowledge, proposal: ReferenceProposal | None = None
+) -> ReferenceResult:
+    data = discovery(knowledge)
+    identity = hashlib.sha256(
+        (data["sha256"] + artifact("transport.json")[1] + artifact("hubs.json")[1]).encode()
+    ).hexdigest()
+    if body.configuration_sha256 is not None and body.configuration_sha256 != identity:
+        raise ValueError("composition_configuration_changed")
+    body = body.model_copy(update={"configuration_sha256": identity})
+    selected = next((e for e in data["entries"] if e["id"] == body.destination_id), None)
+    if selected is None:
+        raise ValueError("unknown_destination_identity")
+    request = reference_request(body, selected["cluster"])
+    # Never let excluded references or a user label become model instructions.
+    if any(i not in knowledge.places for i in body.excluded_ids) or len(
+        set(body.excluded_ids)
+    ) != len(body.excluded_ids):
+        raise ValueError("invalid_excluded_identity")
+    filtered = Knowledge(
+        {i: p for i, p in knowledge.places.items() if i not in body.excluded_ids},
+        knowledge.decisions,
+    )
+    result = await plan(filtered, request, authored_proposal=proposal)
+    options = transport_options(body, CLUSTER_HUB[selected["cluster"]])
+    inbound = (
+        next((o for o in options if o.id == body.transport_id), None)
+        if body.transport_id
+        else options[0]
+        if options
+        else None
+    )
+    if body.transport_id and inbound is None:
+        raise ValueError("unmodeled_transport_choice")
+    outbound_options = transport_options(body, CLUSTER_HUB[selected["cluster"]], reverse=True)
+    outbound = next((o for o in outbound_options if inbound and o.mode == inbound.mode), None)
+    warnings = [
+        "Provisional time fit, not operational feasibility: opening hours, "
+        "access, traffic, accommodation and seat availability remain unknown.",
+        "All travel durations/fares are authored assumptions; geodesic grouping "
+        "is not a road route or driving time.",
+        "Internal reference research only; no R3 promotion, live AI or public "
+        "publication clearance.",
+        "Flight/coach cards are DEMO — NOT VALID FOR TRAVEL.",
+    ]
+    if inbound is None or outbound is None:
+        warnings.append(
+            "No modeled direct round-trip connection; no flight or connecting service was invented."
+        )
+    schedules = []
+    legs = []
+    per_vehicle = 120000 if body.mobility == "car" else 180000
+    vehicles = math.ceil(body.travelers / (4 if body.mobility == "car" else 8))
+    previous_area = None
+    for day in result.days:
+        low, high = body.day_start_minute, body.day_end_minute
+        if day.day == 1 and inbound:
+            arrived = datetime.fromisoformat(inbound.arrival)
+            delta = (arrived.date() - date.fromisoformat(body.start_date)).days
+            low = max(low, delta * 1440 + arrived.hour * 60 + arrived.minute + 135)
+        if day.day == body.days and outbound:
+            high = min(high, 16 * 60)  # Authored 2h departure/airport allowance.
+        if previous_area and day.area != previous_area:
+            low += 90
+            legs.append(
+                LocalLeg(
+                    day=day.day,
+                    kind="inter-area transfer",
+                    from_reference=previous_area,
+                    to_reference=day.area,
+                    estimated_minutes=90,
+                    illustrative_cost_vnd=per_vehicle * 2 * vehicles,
+                )
+            )
+        cursor = low
+        slots = []
+        retained: list[ReferenceVisit] = []
+        for visit in day.visits:
+            travel = 35
+            rest = 60 if not retained else 0
+            cursor += travel + rest
+            if cursor + visit.estimated_visit_minutes > high or not inbound or not outbound:
+                break
+            slots.append(
+                TimedStop(reference_id=visit.place.id, start_minute=cursor, end_minute=cursor + 60)
+            )
+            legs.append(
+                LocalLeg(
+                    day=day.day,
+                    kind="accommodation-area to activity"
+                    if not retained
+                    else "between activity references",
+                    from_reference=visit.place.id if not retained else retained[-1].place.id,
+                    to_reference=visit.place.id,
+                    estimated_minutes=travel,
+                    illustrative_cost_vnd=per_vehicle * vehicles,
+                )
+            )
+            retained.append(visit)
+            cursor += 60
+        day.visits = retained
+        schedules.append(
+            ScheduleDay(
+                day=day.day,
+                date=(
+                    date.fromisoformat(body.start_date) + timedelta(days=day.day - 1)
+                ).isoformat(),
+                area=day.area,
+                free_from_minute=low,
+                free_until_minute=high,
+                rest_minutes=60,
+                visits=slots,
+            )
+        )
+        previous_area = day.area
+    if inbound:
+        legs.append(
+            LocalLeg(
+                day=1,
+                kind="arrival transfer",
+                from_reference=inbound.destination_hub,
+                to_reference=selected["id"],
+                estimated_minutes=75,
+                illustrative_cost_vnd=per_vehicle * 2 * vehicles,
+            )
+        )
+    if outbound:
+        legs.append(
+            LocalLeg(
+                day=body.days,
+                kind="departure transfer",
+                from_reference=selected["id"],
+                to_reference=outbound.origin_hub,
+                estimated_minutes=75,
+                illustrative_cost_vnd=per_vehicle * 2 * vehicles,
+            )
+        )
+    count = sum(len(d.visits) for d in result.days)
+    expected = body.days * {"slow": 2, "balanced": 3, "active": 4}[body.pace]
+    status: Literal["complete", "partial", "unsupported"] = (
+        "unsupported"
+        if not inbound or not outbound or body.day_end_minute <= body.day_start_minute
+        else "complete"
+        if count == expected
+        else "partial"
+    )
+    if outbound and datetime.fromisoformat(outbound.arrival).date() > (
+        date.fromisoformat(body.start_date) + timedelta(days=body.days - 1)
+    ):
+        status = "partial"
+        warnings.append(
+            "Return arrives after the requested last day. Extra travel time/night is "
+            "not hidden inside the requested stay; select a faster option or extend dates."
+        )
+    if status != "complete":
+        warnings.append(
+            "Requested activity capacity/time constraints not met. Empty time is "
+            "retained, not filled with invented places."
+        )
+    result.status = status
+    validate_proposal(
+        ReferenceProposal(
+            stops=[
+                ReferenceStop(reference_id=v.place.id, day=d.day)
+                for d in result.days
+                for v in d.visits
+            ]
+        ),
+        candidates(filtered, request),
+        request,
+    )
+    _, transport_hash = artifact("transport.json")
+    result.composition = Composition(
+        hubs=[
+            HubReference.model_validate(h)
+            for h in artifact("hubs.json")[0]["hubs"]
+            if any(h["id"] in {o.origin_hub, o.destination_hub} for o in options)
+        ],
+        request=body,
+        discovery_version=data["version"],
+        discovery_sha256=data["sha256"],
+        transport_version="demo05-transport-v1",
+        transport_sha256=transport_hash,
+        status=status,
+        inbound=inbound,
+        outbound=outbound,
+        options=options,
+        days=schedules,
+        local_legs=legs,
+        accommodation=AccommodationArea(
+            label="Proposed accommodation area around "
+            + selected["name"]
+            + " (editorial, no hotel inventory)",
+            anchor_source_id=selected["id"],
+            latitude=selected["latitude"],
+            longitude=selected["longitude"],
+        ),
+        estimated_transport_subtotal_vnd=sum(x.illustrative_cost_vnd for x in legs)
+        + sum(x.illustrative_fare_vnd * body.travelers for x in [inbound, outbound] if x),
+        warnings=warnings,
+    )
+    result.warnings = warnings + result.warnings
+    return result
+
+
+router = APIRouter(prefix="/smart-travel", tags=["smart-travel"])
+Known = Annotated[Knowledge, Depends(get_knowledge)]
+
+
+@router.get("/discovery")
+def catalog(knowledge: Known) -> dict[str, Any]:
+    return discovery(knowledge)
+
+
+@router.post("/recommend")
+def recommend(body: SmartRequest, knowledge: Known) -> dict[str, Any]:
+    return recommendations(body, knowledge)
+
+
+@router.post("/compose", response_model=ReferenceResult)
+async def composition(body: SmartRequest, knowledge: Known) -> ReferenceResult:
+    try:
+        from app.modules.demo_planning.journeys import receipt
+
+        result = await compose(body, knowledge)
+        result.generation_receipt = receipt(result)
+        return result
+    except ValueError:
+        raise HTTPException(422, "Unsupported reference composition") from None

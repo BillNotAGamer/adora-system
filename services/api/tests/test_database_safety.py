@@ -57,7 +57,9 @@ def test_single_additive_revision_and_static_ddl() -> None:
     configuration = Config(str(service / "alembic.ini"))
     configuration.set_main_option("script_location", str(service / "alembic"))
     scripts = ScriptDirectory.from_config(configuration)
-    assert scripts.get_heads() == ["0004_demo_payments"]
+    assert scripts.get_heads() == ["0005_travel_pack"]
+    pack = scripts.get_revision("0005_travel_pack")
+    assert pack is not None and pack.down_revision == "0004_demo_payments"
     payment = scripts.get_revision("0004_demo_payments")
     assert payment is not None and payment.down_revision == "0003_service_commerce"
     commerce = scripts.get_revision("0003_service_commerce")

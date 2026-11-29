@@ -63,16 +63,16 @@ export function DemoPayment({ owner, order, onExpired, onChanged }: { owner: str
     } catch (error) { if (current === epoch.current) setMessage(String(error)); }
     finally { if (current === epoch.current) setBusy(false); }
   }
-  async function download(attempt: Simulation) {
+  async function download(attempt: Simulation, pack = false) {
     const current = epoch.current; setBusy(true);
     try {
-      const response = await api("receipt", attempt.id);
+      const response = await api(pack ? "travel-pack" : "receipt", pack ? order.id : attempt.id);
       const blob = await response.blob();
       if (current !== epoch.current) return;
       if (!blob.type.startsWith("application/pdf")) throw new Error("Biên nhận không hợp lệ.");
       const url = URL.createObjectURL(blob); const link = document.createElement("a");
-      link.href = url; link.download = `adora-DEMO-${attempt.id}.pdf`; link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000); setMessage("Đã tải biên nhận DEMO — không phải hoá đơn thuế.");
+      link.href = url; link.download = pack ? `ADORA-Travel-Pack-DEMO-${order.id}.pdf` : `adora-DEMO-${attempt.id}.pdf`; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); setMessage(pack ? "Đã tải Travel Pack từ bản chụp bất biến của đơn — DEMO, không phải vé hay hoá đơn thuế." : "Đã tải biên nhận DEMO — không phải hoá đơn thuế.");
     } catch (error) { if (current === epoch.current) setMessage(String(error)); }
     finally { if (current === epoch.current) setBusy(false); }
   }
@@ -96,6 +96,7 @@ export function DemoPayment({ owner, order, onExpired, onChanged }: { owner: str
         {item.completed_at ? <p>{new Date(item.completed_at).toLocaleString("vi-VN")}</p> : null}
         {item.status === "pending" && order.status === "pending_payment" ? <button type="button" data-resume-simulation disabled={busy} onClick={() => finish(item)}>Hoàn tất hoặc ghi nhận hết hạn lần thử cũ</button> : null}
         {item.receipt_available ? <button type="button" data-download-receipt disabled={busy} onClick={() => download(item)}>Tải biên nhận DEMO (PDF)</button> : null}
+        {item.receipt_available ? <><button type="button" data-download-pack disabled={busy} onClick={() => download(item, true)}>Tải ADORA Travel Pack (PDF)</button><p className="reference-note">Travel Pack dành cho đơn gắn hành trình ghép mới, giữ nguyên phiên bản lúc tạo đơn. Đơn cũ chỉ có biên nhận gốc; không tái tạo từ bản nháp đã sửa.</p></> : null}
       </li>)}</ul>
     </>}
     <p role="status" aria-live="polite" data-payment-status>{message}</p>

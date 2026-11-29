@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.domain.models import IdempotencyRequest, ServiceOrder, User
+from app.domain.models import IdempotencyRequest, ServiceOrder, ServiceOrderJourney, User
 from app.modules.demo_planning.journeys import owned
 from app.modules.demo_planning.knowledge import MANIFEST_HASH
 from app.modules.service_commerce.schemas import (
@@ -197,6 +197,19 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
         )
         db.add(row)
         await db.flush()
+        if journey.preferences.get("composition_snapshot"):
+            from app.modules.service_commerce.travel_pack import snapshot_hash
+
+            payload = journey.preferences["composition_snapshot"]
+            db.add(
+                ServiceOrderJourney(
+                    order_id=row.id,
+                    journey_id=journey.id,
+                    journey_revision=claims.journey_revision,
+                    snapshot=payload,
+                    snapshot_sha256=snapshot_hash(payload),
+                )
+            )
         db.add(
             IdempotencyRequest(
                 user_id=owner,

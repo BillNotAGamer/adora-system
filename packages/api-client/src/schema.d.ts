@@ -4,6 +4,74 @@
  */
 
 export interface paths {
+    "/api/v1/smart-travel/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog */
+        get: operations["catalog_api_v1_smart_travel_discovery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/smart-travel/recommend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recommend */
+        post: operations["recommend_api_v1_smart_travel_recommend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/smart-travel/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Composition */
+        post: operations["composition_api_v1_smart_travel_compose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/orders/{identifier}/travel-pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download */
+        get: operations["download_api_v1_service_commerce_orders__identifier__travel_pack_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-commerce/orders/{identifier}/simulations": {
         parameters: {
             query?: never;
@@ -791,6 +859,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccommodationArea */
+        AccommodationArea: {
+            /** Label */
+            label: string;
+            /** Anchor Source Id */
+            anchor_source_id: string;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /**
+             * Status
+             * @default editorial-area-reference
+             * @constant
+             */
+            status: "editorial-area-reference";
+            /** Room Price Vnd */
+            room_price_vnd?: null;
+            /** Availability */
+            availability?: null;
+            /**
+             * Provider Confirmed
+             * @default false
+             * @constant
+             */
+            provider_confirmed: false;
+        };
         /** CatalogView */
         CatalogView: {
             /**
@@ -857,6 +952,46 @@ export interface components {
         CompleteSimulation: {
             /** Event Token */
             event_token: string;
+        };
+        /** Composition */
+        Composition: {
+            /** Hubs */
+            hubs: components["schemas"]["HubReference"][];
+            /**
+             * Version
+             * @default demo05-composition-v1
+             * @constant
+             */
+            version: "demo05-composition-v1";
+            request: components["schemas"]["SmartRequest"];
+            /** Discovery Version */
+            discovery_version: string;
+            /** Discovery Sha256 */
+            discovery_sha256: string;
+            /** Transport Version */
+            transport_version: string;
+            /** Transport Sha256 */
+            transport_sha256: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial" | "unsupported";
+            inbound: components["schemas"]["TransportOption"] | null;
+            outbound: components["schemas"]["TransportOption"] | null;
+            /** Options */
+            options: components["schemas"]["TransportOption"][];
+            /** Days */
+            days: components["schemas"]["ScheduleDay"][];
+            /** Local Legs */
+            local_legs: components["schemas"]["LocalLeg"][];
+            accommodation: components["schemas"]["AccommodationArea"];
+            /** Estimated Transport Subtotal Vnd */
+            estimated_transport_subtotal_vnd: number;
+            /** Total Trip Price Vnd */
+            total_trip_price_vnd?: null;
+            /** Warnings */
+            warnings: string[];
         };
         /** CostItem */
         CostItem: {
@@ -1000,6 +1135,43 @@ export interface components {
              */
             service: string;
         };
+        /** HubReference */
+        HubReference: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Source Url */
+            source_url: string;
+            /** Source Snapshot Sha256 */
+            source_snapshot_sha256: string;
+            /** Source Record Id */
+            source_record_id: string;
+            /** Observed */
+            observed: string;
+            /** License */
+            license: string;
+            /** License Url */
+            license_url: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "source_backed";
+            /**
+             * Provider Confirmed
+             * @constant
+             */
+            provider_confirmed: false;
+            /** Uncertainty */
+            uncertainty: string;
+        };
         /** InitiateSimulation */
         InitiateSimulation: {
             /**
@@ -1072,6 +1244,38 @@ export interface components {
              */
             contract: "demo02-reference-journey-v1";
             result: components["schemas"]["ReferenceResult"] | null;
+        };
+        /** LocalLeg */
+        LocalLeg: {
+            /** Day */
+            day: number;
+            /** Kind */
+            kind: string;
+            /** From Reference */
+            from_reference: string;
+            /** To Reference */
+            to_reference: string;
+            /** Estimated Minutes */
+            estimated_minutes: number;
+            /** Illustrative Cost Vnd */
+            illustrative_cost_vnd: number;
+            /**
+             * Status
+             * @default estimated
+             * @constant
+             */
+            status: "estimated";
+            /**
+             * Provider Confirmed
+             * @default false
+             * @constant
+             */
+            provider_confirmed: false;
+            /**
+             * Basis
+             * @default Authored local-mobility allowance, not computed road duration or a provider quote
+             */
+            basis: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1846,6 +2050,7 @@ export interface components {
         };
         /** ReferenceResult */
         ReferenceResult: {
+            composition?: components["schemas"]["Composition"] | null;
             /**
              * Mode
              * @default deterministic-preview
@@ -1947,6 +2152,7 @@ export interface components {
         };
         /** SaveJourney */
         SaveJourney: {
+            composition?: components["schemas"]["SmartRequest"] | null;
             /** Title */
             title: string;
             request: components["schemas"]["ReferenceRequest"];
@@ -1970,6 +2176,23 @@ export interface components {
              * @default 0
              */
             revision: number;
+        };
+        /** ScheduleDay */
+        ScheduleDay: {
+            /** Day */
+            day: number;
+            /** Date */
+            date: string;
+            /** Area */
+            area: string;
+            /** Free From Minute */
+            free_from_minute: number;
+            /** Free Until Minute */
+            free_until_minute: number;
+            /** Rest Minutes */
+            rest_minutes: number;
+            /** Visits */
+            visits: components["schemas"]["TimedStop"][];
         };
         /** SessionView */
         SessionView: {
@@ -2057,6 +2280,73 @@ export interface components {
             /** Receipt Available */
             receipt_available: boolean;
         };
+        /** SmartRequest */
+        SmartRequest: {
+            /** Configuration Sha256 */
+            configuration_sha256?: string | null;
+            /** Destination Id */
+            destination_id: string;
+            /**
+             * Origin
+             * @default SGN
+             * @enum {string}
+             */
+            origin: "SGN" | "HAN" | "DAD";
+            /** Start Date */
+            start_date: string;
+            /**
+             * Days
+             * @default 3
+             */
+            days: number;
+            /**
+             * Intents
+             * @default [
+             *       "culture"
+             *     ]
+             */
+            intents: ("relaxation" | "nature" | "culture" | "discovery" | "adventure" | "family" | "wellness" | "entertainment" | "food" | "romantic")[];
+            /**
+             * Budget
+             * @default balanced
+             * @enum {string}
+             */
+            budget: "low" | "balanced" | "comfortable";
+            /**
+             * Pace
+             * @default balanced
+             * @enum {string}
+             */
+            pace: "slow" | "balanced" | "active";
+            /**
+             * Travelers
+             * @default 2
+             */
+            travelers: number;
+            /** Transport Id */
+            transport_id?: string | null;
+            /**
+             * Mobility
+             * @default car
+             * @enum {string}
+             */
+            mobility: "car" | "minibus";
+            /**
+             * Excluded Ids
+             * @default []
+             */
+            excluded_ids: string[];
+            /**
+             * Day Start Minute
+             * @default 540
+             */
+            day_start_minute: number;
+            /**
+             * Day End Minute
+             * @default 1080
+             */
+            day_end_minute: number;
+        };
         /** Stop */
         Stop: {
             /**
@@ -2070,6 +2360,21 @@ export interface components {
             start_minute: number;
             /** End Minute */
             end_minute: number;
+        };
+        /** TimedStop */
+        TimedStop: {
+            /** Reference Id */
+            reference_id: string;
+            /** Start Minute */
+            start_minute: number;
+            /** End Minute */
+            end_minute: number;
+            /**
+             * Basis
+             * @default planning-estimate
+             * @constant
+             */
+            basis: "planning-estimate";
         };
         /** TokenResponse */
         TokenResponse: {
@@ -2086,6 +2391,54 @@ export interface components {
             /** Refresh Token */
             refresh_token?: string | null;
             user: components["schemas"]["UserResponse"];
+        };
+        /** TransportOption */
+        TransportOption: {
+            /** Id */
+            id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "flight" | "coach" | "local";
+            /** Carrier */
+            carrier: string;
+            /** Origin Hub */
+            origin_hub: string;
+            /** Destination Hub */
+            destination_hub: string;
+            /** Departure */
+            departure: string;
+            /** Arrival */
+            arrival: string;
+            /** Estimated Minutes */
+            estimated_minutes: number;
+            /** Estimated Door To Door Minutes */
+            estimated_door_to_door_minutes: number;
+            /** Illustrative Fare Vnd */
+            illustrative_fare_vnd: number;
+            /** Version */
+            version: string;
+            /**
+             * Status
+             * @default simulated
+             * @constant
+             */
+            status: "simulated";
+            /**
+             * Provider Confirmed
+             * @default false
+             * @constant
+             */
+            provider_confirmed: false;
+            /**
+             * Bookable
+             * @default false
+             * @constant
+             */
+            bookable: false;
+            /** Explanation */
+            explanation: string;
         };
         /** Turn */
         Turn: {
@@ -2185,6 +2538,127 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    catalog_api_v1_smart_travel_discovery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    recommend_api_v1_smart_travel_recommend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    composition_api_v1_smart_travel_compose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmartRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_api_v1_service_commerce_orders__identifier__travel_pack_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     history_api_v1_service_commerce_orders__identifier__simulations_get: {
         parameters: {
             query?: never;

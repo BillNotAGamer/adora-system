@@ -21,6 +21,7 @@ from app.domain.models.governance import AuditLog, IdempotencyRequest, OutboxEve
 from app.domain.models.identity import RefreshSession, User, UserRole
 from app.domain.models.inventory import InventorySlot
 from app.domain.models.itinerary import AIGenerationLog, Itinerary, ItineraryItem
+from app.domain.models.order_journey import ServiceOrderJourney
 from app.domain.models.partner import Partner, PartnerMembership
 from app.domain.models.payment import PaymentAttempt, PaymentEvent, Voucher
 from app.domain.models.service_order import ServiceOrder
@@ -28,6 +29,7 @@ from app.domain.models.service_payment import ServicePaymentAttempt, ServicePaym
 
 __all__ = [
     "ServiceOrder",
+    "ServiceOrderJourney",
     "ServicePaymentAttempt",
     "ServicePaymentEvent",
     "AtelierMessage",

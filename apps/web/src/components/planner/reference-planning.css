@@ -1,4 +1,4 @@
-.reference-root { background: var(--adora-paper); color: var(--adora-ink); min-height: 100dvh; }
+.cxp04-root.reference-root { background: var(--adora-paper); color: var(--adora-ink); min-height: 100dvh; }
 .reference-root .cxp04-topbar { color: var(--adora-paper); }
 .reference-root .cxp04-eyebrow { color: var(--adora-sage); }
 .reference-intro { max-width: 72rem; margin: auto; padding: 4rem var(--adora-gutter) 3rem; }
@@ -45,6 +45,24 @@
 .reference-text-button { padding: .7rem 0; text-decoration: underline; text-underline-offset: .3rem; cursor: pointer; font: inherit; font-size: .8rem; background: none; border: 0; color: var(--adora-ink); }
 .reference-save-controls { border-block: 1px solid var(--adora-hairline); padding-block: 1rem; }
 .reference-commerce { border-top: 1px solid var(--adora-hairline); padding: 2rem 0; margin-top: 1rem; }
+.reference-root [data-demo-payment], .reference-root .reference-result h2, .smart-discovery, .smart-composition, #customer-journeys { scroll-margin-top: 95px; }
+.smart-survey { padding: 0 clamp(1.2rem, 5vw, 5rem) 3rem; }
+.smart-progress { display: flex; gap: 1rem; flex-wrap: wrap; list-style: none; padding: 1.2rem 0; border-block: 1px solid var(--adora-hairline); font-size: .7rem; letter-spacing: .08em; }
+.smart-survey h2 { font-family: var(--font-display), serif; font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.2; margin-block: 1rem; }
+.smart-survey p { font-size: .85rem; line-height: 1.8; }
+.smart-survey input, .smart-survey select { font: inherit; max-width: 100%; }
+.smart-survey select, .smart-survey input:not([type=checkbox]):not([type=radio]) { display: block; width: 100%; padding: .8rem; margin-block: .4rem 1rem; border: 1px solid var(--adora-hairline); background: var(--adora-paper); color: var(--adora-ink); }
+.smart-intents { display: flex; flex-wrap: wrap; gap: .7rem 1.2rem; margin-block: 1rem; }
+.smart-intents label { display: flex; gap: .5rem; align-items: center; font-size: .85rem; }
+.smart-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 1rem; margin-block: 1.4rem; }
+.smart-card { text-align: left; background: transparent; border: 1px solid var(--adora-hairline); padding: 1.3rem; color: var(--adora-ink); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.smart-card.selected { border: 2px solid var(--adora-sage); background: #ece9df; }
+.smart-card h3 { font-family: var(--font-display), serif; font-size: 1.35rem; line-height: 1.3; }
+.smart-discovery, .smart-transport { margin-top: 3rem; border-top: 1px solid var(--adora-hairline); padding-top: 2rem; }
+.smart-composition { border-top: 1px solid var(--adora-hairline); padding-block: 1.3rem; }
+.smart-route { padding: 1rem 0; border-bottom: 1px solid var(--adora-hairline); overflow-wrap: anywhere; }
+.smart-time-summary { margin-block: 1rem; }
+.reference-studio:has(.smart-composition), .reference-studio:not(:has(.reference-form)) { grid-template-columns: 1fr; }
 .reference-commerce p { font-size: .85rem; line-height: 1.8; }
 .reference-commerce h2:focus { outline: 2px solid var(--adora-sage); outline-offset: .4rem; }
 .reference-saved-list { padding: 0; list-style: none; }

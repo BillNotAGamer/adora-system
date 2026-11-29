@@ -1,0 +1,1168 @@
+{
+  "version": "demo05-discovery-v1",
+  "target": 170,
+  "verified_source_identity_entries": 15,
+  "independently_verified_all_fields": false,
+  "provinces": [
+    {
+      "code": "VN01",
+      "name": "Hà Nội",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 5,
+      "shortfall": 0,
+      "shortfall_reason": null
+    },
+    {
+      "code": "VN04",
+      "name": "Cao Bằng",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN08",
+      "name": "Tuyên Quang",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN11",
+      "name": "Điện Biên",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN12",
+      "name": "Lai Châu",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN14",
+      "name": "Sơn La",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN15",
+      "name": "Lào Cai",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN19",
+      "name": "Thái Nguyên",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN20",
+      "name": "Lạng Sơn",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN22",
+      "name": "Quảng Ninh",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN24",
+      "name": "Bắc Ninh",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN25",
+      "name": "Phú Thọ",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN31",
+      "name": "Hải Phòng",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN33",
+      "name": "Hưng Yên",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN37",
+      "name": "Ninh Bình",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN38",
+      "name": "Thanh Hóa",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN40",
+      "name": "Nghệ An",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN42",
+      "name": "Hà Tĩnh",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN44",
+      "name": "Quảng Trị",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN46",
+      "name": "Huế",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN48",
+      "name": "Đà Nẵng",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 5,
+      "shortfall": 0,
+      "shortfall_reason": null
+    },
+    {
+      "code": "VN51",
+      "name": "Quảng Ngãi",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN52",
+      "name": "Gia Lai",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN56",
+      "name": "Khánh Hòa",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN66",
+      "name": "Đắk Lắk",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN68",
+      "name": "Lâm Đồng",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 5,
+      "shortfall": 0,
+      "shortfall_reason": null
+    },
+    {
+      "code": "VN75",
+      "name": "Đồng Nai",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN79",
+      "name": "TP. Hồ Chí Minh",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN80",
+      "name": "Tây Ninh",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN82",
+      "name": "Đồng Tháp",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN86",
+      "name": "Vĩnh Long",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN91",
+      "name": "An Giang",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN92",
+      "name": "Cần Thơ",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    },
+    {
+      "code": "VN96",
+      "name": "Cà Mau",
+      "reference": "HDX COD-AB v02/2025-09-25",
+      "source_url": "https://data.humdata.org/dataset/cod-ab-vnm",
+      "license": "CC BY 3.0 IGO",
+      "uncertainty": "Humanitarian administrative reference; not cadastral certification",
+      "entry_count": 0,
+      "shortfall": 5,
+      "shortfall_reason": "No reviewed pilot identities for this province; bounded Wikidata discovery returned 403; no fabricated substitute."
+    }
+  ],
+  "entries": [
+    {
+      "id": "osm:way/340128580",
+      "name": "Nhà tù Hoả Lò",
+      "province_code": "VN01",
+      "cluster": "hanoi",
+      "area": "hanoi",
+      "latitude": 21.02542215,
+      "longitude": 105.84650929170047,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/way/340128580",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "point_on_surface_not_verified_entrance",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R2",
+      "provider_lineage": [
+        {
+          "source_id": "osm:way/340128580",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:way/340128580",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/2810302635",
+      "name": "Bảo tàng Binh chủng Thông tin liên lạc",
+      "province_code": "VN01",
+      "cluster": "hanoi",
+      "area": "hanoi",
+      "latitude": 21.0303429,
+      "longitude": 105.8266305,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/2810302635",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/2810302635",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/2810302635",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/445345255",
+      "name": "Nhà 48 phố Hàng Ngang",
+      "province_code": "VN01",
+      "cluster": "hanoi",
+      "area": "hanoi",
+      "latitude": 21.0343278,
+      "longitude": 105.8504388,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/445345255",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/445345255",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/445345255",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/4499978190",
+      "name": "Bảo tàng Địa chất Việt Nam",
+      "province_code": "VN01",
+      "cluster": "hanoi",
+      "area": "hanoi",
+      "latitude": 21.0235524,
+      "longitude": 105.8587723,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/4499978190",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/4499978190",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/4499978190",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/6801247419",
+      "name": "Bảo tàng Thiên nhiên Việt Nam",
+      "province_code": "VN01",
+      "cluster": "hanoi",
+      "area": "hanoi",
+      "latitude": 21.0480728,
+      "longitude": 105.8005373,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/6801247419",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/6801247419",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/6801247419",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/1152350875",
+      "name": "Bảo Tàng Lâm Đồng",
+      "province_code": "VN68",
+      "cluster": "dalat",
+      "area": "dalat",
+      "latitude": 11.9405756,
+      "longitude": 108.4599038,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/1152350875",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R2",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/1152350875",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/1152350875",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/11598941137",
+      "name": "Hồ Tuyền Lâm",
+      "province_code": "VN68",
+      "cluster": "dalat",
+      "area": "dalat",
+      "latitude": 11.8995542,
+      "longitude": 108.4372983,
+      "type": "viewpoint",
+      "source_url": "https://www.openstreetmap.org/node/11598941137",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/11598941137",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/11598941137",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "discovery",
+        "nature",
+        "relaxation"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/1160978742",
+      "name": "Thung Lũng Tình Yêu",
+      "province_code": "VN68",
+      "cluster": "dalat",
+      "area": "dalat",
+      "latitude": 11.9781853,
+      "longitude": 108.4499229,
+      "type": "viewpoint",
+      "source_url": "https://www.openstreetmap.org/node/1160978742",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/1160978742",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/1160978742",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "discovery",
+        "nature",
+        "relaxation"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/4135863789",
+      "name": "XQ Da Lat Historical Village",
+      "province_code": "VN68",
+      "cluster": "dalat",
+      "area": "dalat",
+      "latitude": 11.9772623,
+      "longitude": 108.4474339,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/4135863789",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/4135863789",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/4135863789",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:relation/20657435",
+      "name": "Ngôi nhà quái dị",
+      "province_code": "VN68",
+      "cluster": "dalat",
+      "area": "dalat",
+      "latitude": 11.93456215,
+      "longitude": 108.43051162962037,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/relation/20657435",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "point_on_surface_not_verified_entrance",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:relation/20657435",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:relation/20657435",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:way/302872188",
+      "name": "Bảo tàng Nghệ thuật Điêu khắc Chăm Đà Nẵng",
+      "province_code": "VN48",
+      "cluster": "danang-hoian",
+      "area": "danang",
+      "latitude": 16.06012085,
+      "longitude": 108.22308403997005,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/way/302872188",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "point_on_surface_not_verified_entrance",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R2",
+      "provider_lineage": [
+        {
+          "source_id": "osm:way/302872188",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:way/302872188",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/1538334281",
+      "name": "Đỉnh Bàn Cờ",
+      "province_code": "VN48",
+      "cluster": "danang-hoian",
+      "area": "danang",
+      "latitude": 16.1189286,
+      "longitude": 108.2720036,
+      "type": "viewpoint",
+      "source_url": "https://www.openstreetmap.org/node/1538334281",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/1538334281",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/1538334281",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "discovery",
+        "nature",
+        "relaxation"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/2076855866",
+      "name": "Nhà cổ Đức An",
+      "province_code": "VN48",
+      "cluster": "danang-hoian",
+      "area": "hoian",
+      "latitude": 15.8770533,
+      "longitude": 108.3273582,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/2076855866",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/2076855866",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/2076855866",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/4279640089",
+      "name": "Nhà cổ Phùng Hưng",
+      "province_code": "VN48",
+      "cluster": "danang-hoian",
+      "area": "hoian",
+      "latitude": 15.8772193,
+      "longitude": 108.3257902,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/4279640089",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/4279640089",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/4279640089",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    },
+    {
+      "id": "osm:node/5513474821",
+      "name": "Terracotta Park",
+      "province_code": "VN48",
+      "cluster": "danang-hoian",
+      "area": "hoian",
+      "latitude": 15.8778967,
+      "longitude": 108.3001365,
+      "type": "museum",
+      "source_url": "https://www.openstreetmap.org/node/5513474821",
+      "snapshot": "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159",
+      "geometry_method": "source_point",
+      "licenses": [
+        "ODbL-1.0"
+      ],
+      "quality": "R1",
+      "provider_lineage": [
+        {
+          "source_id": "osm:node/5513474821",
+          "snapshot": "2026-11-24T21:21:23Z",
+          "dataset": "osm",
+          "provider_fields": [
+            "unspecified/OpenStreetMap/unspecified"
+          ],
+          "lineage": [
+            {
+              "provider": null,
+              "dataset": "OpenStreetMap",
+              "property": null,
+              "record_id": "osm:node/5513474821",
+              "version": null,
+              "license": null,
+              "update_time": null
+            }
+          ]
+        }
+      ],
+      "observed": "2026-11-26",
+      "intent_tags": [
+        "culture",
+        "discovery"
+      ],
+      "tag_basis": "editorial inference from retained taxonomy; not independent verification",
+      "field_evidence": {
+        "name": "accepted source field",
+        "coordinate": "source representative geometry, not entrance",
+        "province": "accepted COD assignment"
+      },
+      "internal_only": true,
+      "public_publication_eligible": false,
+      "uncertainty": "Identity reference only; hours/access/availability/price unknown; not R3"
+    }
+  ],
+  "selection_policy": "Five representative editorial identity references per covered province; not popularity ranking. Existing R1/R2 unchanged."
+}

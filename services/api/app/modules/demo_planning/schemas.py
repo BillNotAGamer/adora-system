@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import ConfigDict, Field
 
 from app.modules.atelier.schemas import DTO
+from app.modules.demo_planning.smart_schemas import Composition
 
 Cluster = Literal["hanoi", "dalat", "danang-hoian"]
 Interest = Literal["culture", "nature", "discovery"]
@@ -108,6 +109,7 @@ class ReferenceDay(DemoDTO):
 
 
 class ReferenceResult(DemoDTO):
+    composition: Composition | None = None
     mode: Literal["deterministic-preview", "live-ai"] = "deterministic-preview"
     provider_status: str = "not-requested"
     generation_receipt: str | None = None

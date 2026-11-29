@@ -7,12 +7,15 @@ import { parseReferenceResult, type ReferenceRequest } from "@/lib/reference-pla
 import "@/components/concierge/concierge-atelier.css";
 import "./reference-planning.css";
 import { CustomerJourneys } from "./customer-journeys";
+import { SmartTravelPanel } from "./smart-travel-panel";
+import { CompositionSummary } from "./composition-summary";
+import { clock } from "@/lib/smart-travel";
 
 const CLUSTERS = { hanoi: "Hà Nội", dalat: "Đà Lạt", "danang-hoian": "Đà Nẵng – Hội An" };
 const AREAS: Record<string, string> = { hanoi: "Hà Nội", dalat: "Đà Lạt", danang: "Đà Nẵng", hoian: "Hội An", unresolved: "Chưa đủ tham chiếu" };
 const INTERESTS = { culture: "Văn hoá & bảo tàng", nature: "Thiên nhiên & thư thái", discovery: "Khám phá mở" };
 
-export function ReferencePlanningWorkspace() {
+export function ReferencePlanningWorkspace({ unified = false }: { unified?: boolean }) {
   const { referenceDraft, setReferenceDraft } = useConcierge();
   const { input, result } = referenceDraft;
   const [busy, setBusy] = useState(false);
@@ -64,9 +67,10 @@ export function ReferencePlanningWorkspace() {
       <p>Bản phác thảo từ nguồn dữ liệu Việt Nam đã lưu, dành cho ba vùng thí điểm. Chọn nhịp đi của bạn; mỗi điểm dừng đều có nguồn để đối chiếu.</p>
       <p className="reference-disclosure">{result?.mode === "live-ai" ? "Đề xuất AI đã kiểm tra danh tính nguồn; chưa xác minh tính khả thi." : "Bản xem trước theo quy tắc — không phải AI trực tiếp."} Nghiên cứu nội bộ, chưa được phép xuất bản thương mại. Không phải dịch vụ đặt chỗ.</p>
     </div>
-    <CustomerJourneys />
+    {!unified ? <CustomerJourneys /> : null}
+    {unified ? <SmartTravelPanel key={referenceDraft.ownerId ?? "anonymous"} /> : null}
     <div className="reference-studio">
-      <form className="reference-form" onSubmit={submit} aria-label="Sở thích hành trình">
+      {!unified ? <form className="reference-form" onSubmit={submit} aria-label="Sở thích hành trình">
         <p className="cxp04-eyebrow">01 · Chọn nhịp hành trình</p>
         <label htmlFor="ref-cluster">Vùng muốn khám phá</label>
         <select id="ref-cluster" value={input.cluster} onChange={e => change({ cluster: e.target.value as ReferenceRequest["cluster"] })}>
@@ -100,17 +104,19 @@ export function ReferencePlanningWorkspace() {
         <button className="cxp04-primary-btn" type="submit" disabled={busy || !input.interests.length}>{busy ? "Đang đối chiếu nguồn…" : "Phác thảo từ địa điểm thực →"}</button>
         <p role="status" aria-live="polite">{busy ? "Đang kiểm tra tham chiếu cục bộ." : "Bản nháp ẩn danh, chỉ lưu trong bộ nhớ của thẻ này."}</p>
         {error ? <p role="alert" className="reference-warning">{error}</p> : null}
-      </form>
+      </form> : null}
       <section className="reference-result" aria-label="Bản phác thảo" aria-busy={busy}>
         <p className="cxp04-eyebrow">02 · Những điểm dừng có nguồn</p>
         <h2 ref={heading} tabIndex={-1}>Một hành trình,<br /><em>với những điều còn để ngỏ.</em></h2>
         {!result ? <div className="reference-empty"><span aria-hidden="true">↗</span><p>Chọn vùng, sở thích và nhịp đi để mở bản phác thảo. Không có địa điểm nào được tạo ra để lấp chỗ trống.</p><p>Giờ mở cửa · Chi phí · Chỗ còn trống<br /><strong>Chưa biết — cần xác nhận trực tiếp.</strong></p></div> : <>
+          {result.composition ? <CompositionSummary value={result.composition} /> : null}
           <p data-reference-summary role="status">{CLUSTERS[result.request.cluster]} · {result.request.days} ngày · {result.days.reduce((n, d) => n + d.visits.length, 0)} tham chiếu<br />{result.status === "complete" ? "Đủ điểm gợi ý — chưa xác minh tính khả thi" : result.status === "partial" ? "Bản phác thảo một phần — chưa đủ tham chiếu phù hợp" : "Không thể đáp ứng bảo đảm đã chọn"}</p>
           <aside className="reference-warning"><strong>Đọc trước khi lên đường</strong><p>Chưa xác minh giờ mở cửa, quyền tiếp cận, khả năng tiếp cận và việc đang hoạt động. Không có giá hoặc tồn chỗ trực tiếp. Xác nhận với đơn vị vận hành trước khi đi.</p></aside>
           {result.days.map(day => <article key={day.day} className="reference-day" data-reference-day={day.day}>
             <div className="reference-day-heading"><span>NGÀY {String(day.day).padStart(2, "0")}</span><h3>{AREAS[day.area] ?? day.area}</h3></div>
             {!day.visits.length ? <p>Chưa đủ tham chiếu phù hợp. Ngày này được để mở.</p> : <ol>{day.visits.map(({ place, estimated_visit_minutes, geodesic_from_previous_km }) => <li key={place.id} data-reference-id={place.id}>
               <h4>{place.name}</h4><p>{estimated_visit_minutes} phút · ước tính lập kế hoạch, không phải lịch vận hành</p>
+              {result.composition ? <><p>{result.composition.days[day.day - 1]?.visits.filter(v => v.reference_id === place.id).map(v => `${clock(v.start_minute)}–${clock(v.end_minute)} · khung dự kiến`).join("")}</p><button type="button" className="reference-text-button" data-exclude-activity onClick={() => setReferenceDraft(previous => ({ ...previous, compositionInput: { ...result.composition!.request, excluded_ids: [...(result.composition!.request.excluded_ids ?? []), place.id] }, result: null }))}>Đổi điểm này · loại khỏi lần ghép tiếp theo</button></> : null}
               {geodesic_from_previous_km !== null ? <p>{geodesic_from_previous_km} km đường thẳng từ điểm trước · không phải thời gian di chuyển</p> : null}
               <details><summary>Nguồn, toạ độ & giới hạn tin cậy</summary>
                 <p>{place.latitude.toFixed(5)}, {place.longitude.toFixed(5)} · WGS84</p>
@@ -136,5 +142,6 @@ export function ReferencePlanningWorkspace() {
         </>}
       </section>
     </div>
+    {unified ? <CustomerJourneys /> : null}
   </main>;
 }

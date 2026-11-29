@@ -139,7 +139,7 @@ export function CustomerJourneys() {
     const epoch = accountEpoch.current;
     const body: SaveJourney = { title, request: result.request, proposal: { stops: result.days.flatMap(day => day.visits.map(visit => ({ reference_id: visit.place.id, day: day.day }))) },
       mode: result.mode ?? "deterministic-preview", manifest_sha256: result.manifest_sha256, receipt: result.generation_receipt ?? "",
-      confirm_attach: true, revision: opened?.revision ?? 0 };
+      confirm_attach: true, revision: opened?.revision ?? 0, composition: result.composition?.request ?? null };
     setBusy(true); setMessage("");
     try {
       const response = await fetch(`/api/customer?resource=journeys${opened ? `&id=${opened.id}` : ""}`, {
