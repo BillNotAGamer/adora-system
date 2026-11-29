@@ -1,5 +1,7 @@
 "use client";
 
+import { travelTimestamp } from "@/lib/travel-presentation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Order, formatDemoVnd } from "@/lib/commerce-contract";
 import { type Simulation, simulationHistorySchema, simulationSchema } from "@/lib/simulation-contract";
@@ -93,7 +95,7 @@ export function DemoPayment({ owner, order, onExpired, onChanged }: { owner: str
       </fieldset> : null}
       <ul>{attempts.map(item => <li key={item.id} data-simulation={item.id}>
         <p data-simulation-status>{labels[item.status]}</p><p>Mã lần thử: <code>{item.id}</code></p>
-        {item.completed_at ? <p>{new Date(item.completed_at).toLocaleString("vi-VN")}</p> : null}
+        {item.completed_at ? <p>{travelTimestamp(item.completed_at)}</p> : null}
         {item.status === "pending" && order.status === "pending_payment" ? <button type="button" data-resume-simulation disabled={busy} onClick={() => finish(item)}>Hoàn tất hoặc ghi nhận hết hạn lần thử cũ</button> : null}
         {item.receipt_available ? <button type="button" data-download-receipt disabled={busy} onClick={() => download(item)}>Tải biên nhận DEMO (PDF)</button> : null}
         {item.receipt_available ? <><button type="button" data-download-pack disabled={busy} onClick={() => download(item, true)}>Tải ADORA Travel Pack (PDF)</button><p className="reference-note">Travel Pack dành cho đơn gắn hành trình ghép mới, giữ nguyên phiên bản lúc tạo đơn. Đơn cũ chỉ có biên nhận gốc; không tái tạo từ bản nháp đã sửa.</p></> : null}

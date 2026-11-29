@@ -1,54 +1,75 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><title>ADORA Travel Pack — DEMO</title>
+<html lang="vi"><head><meta charset="utf-8"><title>ADORA · Hồ sơ hành trình tham chiếu</title>
 <style>
-@page { size:A4; margin:19mm 17mm; }
+@page { size:A4; margin:17mm 17mm 18mm; }
 * { box-sizing:border-box; }
-body { font-family:Arial,sans-serif; color:#242721; font-size:11px; line-height:1.6;
-  background:#fffdf8; margin:0; }
+body { font-family:Arial,sans-serif; color:#242721; font-size:11px; line-height:1.55; background:#fffdf8; margin:0; }
 h1,h2,h3 { font-family:Georgia,Arial,serif; font-weight:normal; line-height:1.2; }
-h1 { font-size:40px; margin:25px 0; } h2 { font-size:26px; } h3 { font-size:17px; margin:8px 0; }
+h1 { font-size:42px; margin:26px 0; } h2 { font-size:28px; margin:12px 0 18px; } h3 { font-size:18px; margin:4px 0 9px; }
 .eyebrow { letter-spacing:2px; font-size:10px; color:#71643f; }
-.cover { min-height:210mm; display:flex; flex-direction:column; justify-content:center;
-  border-top:3px solid #867044; }
-.notice { border-left:3px solid #867044; background:#eee9dc; padding:16px; margin:18px 0; }
-section { break-before:page; } article { border-top:1px solid #d0c9b9; padding:13px 0;
-  break-inside:avoid; }
-.source { font-size:9px; overflow-wrap:anywhere; color:#5a655c; }
-.trip-reference { font-size:11px; color:#5a655c; letter-spacing:0; }
-.amount { font-size:21px; }
-.footer { border-top:1px solid #d0c9b9; margin-top:25px; font-size:9px; overflow-wrap:anywhere; }
-ul { padding-left:18px; }
+.cover { min-height:245mm; display:flex; flex-direction:column; justify-content:center; border-top:3px solid #867044; break-after:page; }
+.cover .trip { font-size:18px; max-width:145mm; border-block:1px solid #c9c2b1; padding:20px 0; }
+.notice { border-left:3px solid #867044; background:#eee9dc; padding:13px; margin:18px 0; }
+section { margin-bottom:24px; }
+.overview, .appendix { break-before:page; }
+.journey-day { break-inside:avoid; padding-top:18px; border-top:1px solid #867044; }
+.journey-day h2 { margin-bottom:8px; }
+.day-window { color:#536156; margin-bottom:18px; }
+article { break-inside:avoid; }
+.transport-option { border-top:1px solid #d0c9b9; padding:13px 0; }
+.timeline-stop { display:grid; grid-template-columns:30mm 1fr; border-left:1px solid #867044; margin-left:3mm; padding:9px 0 12px 6mm; }
+.time { font-variant-numeric:tabular-nums; color:#71643f; padding-top:5px; }
+.timeline-stop p { margin:4px 0; color:#536156; }
+.source, .source-entry { font-size:9px; overflow-wrap:anywhere; color:#536156; }
+.source-entry { border-top:1px solid #d0c9b9; padding:8px 0; }
+.source-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+.amount { font-size:25px; margin:8px 0; }
+.budget { border-top:1px solid #867044; padding-top:18px; break-inside:avoid; }
+.receipt { break-inside:avoid; border-top:1px solid #867044; padding-top:18px; }
+.footer { border-top:1px solid #d0c9b9; margin-top:18px; font-size:9px; overflow-wrap:anywhere; }
+.trip-reference { font-size:11px; color:#536156; }
+table { width:100%; border-collapse:collapse; margin-block:12px; font-size:10px; }
+th,td { text-align:left; border-bottom:1px solid #d0c9b9; padding:8px 6px 8px 0; vertical-align:top; }
+thead { display:table-header-group; } tr { break-inside:avoid; }
+ul { padding-left:18px; } .reference-block { font-size:9px; overflow-wrap:anywhere; }
 </style></head><body>
-<div class="cover"><p class="eyebrow">A D O R A · PERSONAL JOURNEY ATELIER</p>
-<h1>Hành trình của bạn.<br>Những nơi có thật.</h1><p>$trip_summary</p><p class="trip-reference">$trip_reference</p>
-<p>Hành trình $journey_id · phiên bản $journey_revision</p>
+<div class="cover"><p class="eyebrow">A D O R A · HỒ SƠ HÀNH TRÌNH CÁ NHÂN</p>
+<h1>Hành trình của bạn.<br>Những nơi có thật.</h1><p class="trip">$trip_summary</p>
+<p>Những điểm dừng có nguồn. Khoảng thở được dự trù.<br>Một bản phác thảo để tiếp tục khám phá, không phải lời hứa vận hành.</p>
 <div class="notice"><strong>DEMO — NOT VALID FOR TRAVEL</strong><br>
-Bản tham chiếu nghiên cứu nội bộ. Không phải vé, đặt chỗ, dịch vụ đã cung ứng hay hoá đơn thuế.
-Không thu tiền thật.</div>
-<p>Khám phá có nguồn. Thời gian và vận chuyển là ước tính/mô phỏng. Giờ mở cửa,
-chi phí hoạt động, phòng ở và khả năng tiếp cận vẫn chưa biết.</p></div>
-<section><p class="eyebrow">01 · DI CHUYỂN & LƯU TRÚ THAM CHIẾU</p>
+Tài liệu tham chiếu nội bộ. Không phải vé, đặt chỗ, dịch vụ đã cung ứng hay hoá đơn thuế. Không thu tiền thật.</div>
+<p>Giờ mở cửa, quyền tiếp cận, chi phí hoạt động, phòng ở và chỗ trống vẫn chưa được xác minh.</p></div>
+<section class="overview"><p class="eyebrow">01 · DI CHUYỂN & LƯU TRÚ</p>
 <h2>Đến nơi, theo nhịp riêng.</h2>$transport
-<h3>Khu vực lưu trú gợi ý</h3><p>$accommodation</p>
-<p>Điểm neo: $anchor. Đây là suy luận biên tập quanh địa điểm có nguồn,
-không phải khách sạn được xác nhận. Giá phòng và tồn phòng chưa biết.</p><ul>$legs</ul></section>
+<h3>Một khu vực để cân nhắc lưu trú</h3><p>$accommodation</p>
+<p>Gợi ý địa lý biên tập, không phải đánh giá khách sạn. Cần tự kiểm tra mức phù hợp, quyền tiếp cận và quãng đường. Giá phòng và tồn phòng chưa biết.</p>
+<h3>Di chuyển tại chỗ · các khoảng đệm</h3>
+<p>Các chặng giống nhau được nhóm để đọc nhanh. Số lượng, thời lượng và chi phí từng chặng được giữ nguyên; chi tiết ở phụ lục.</p>
+<table><thead><tr><th>Nhóm chặng / ngày</th><th>Số chặng × thời lượng</th><th>Chi phí nhóm minh hoạ</th></tr></thead><tbody>$legs</tbody></table>
+</section>
 $days
-<section><p class="eyebrow">NGÂN SÁCH THAM CHIẾU</p>
-<h2>Minh bạch từng điều chưa biết.</h2><p class="amount">$transport_total VND</p>
-<p>Chỉ là tổng vận chuyển minh hoạ, không phải tổng chi phí chuyến đi.
-Giá phòng, vé tham quan, bữa ăn và chi phí thực tế chưa biết. Không cộng vào phí dịch vụ ADORA.</p>
-<ul>$warnings</ul></section>
-<section><p class="eyebrow">BIÊN NHẬN GIAO DỊCH DEMO</p>
+<section class="budget"><p class="eyebrow">NGÂN SÁCH THAM CHIẾU</p>
+<h2>Minh bạch từng điều chưa biết.</h2>
+<table><tr><td>Vận chuyển liên tỉnh và tại chỗ · tổng mô phỏng</td><td class="amount">$transport_total VND</td></tr>
+<tr><td>Lưu trú, ăn uống, vé tham quan</td><td>Chưa biết</td></tr>
+<tr><td>Tổng chi phí chuyến đi thực tế</td><td>Chưa thể xác định</td></tr></table>
+<p>Không cộng các ước tính này vào phí dịch vụ ADORA. Không có báo giá hoặc khả năng đặt chỗ thực tế.</p><ul>$warnings</ul></section>
+<section class="receipt"><p class="eyebrow">BIÊN NHẬN GIAO DỊCH DEMO</p>
 <h2>ADORA · Dịch vụ lập kế hoạch</h2><div class="notice">
 <strong>DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED</strong></div>
-<p>Đơn demo: $order_id<br>Giao dịch demo: $transaction_id<br>Thời điểm UTC: $timestamp<br>
-Chế độ: SIMULATED / isolated-demo-payment-v1</p>
+<p>Đơn demo: $order_id<br>Giao dịch demo: $transaction_id<br>Thời điểm Việt Nam: $timestamp<br>Chế độ: SIMULATED / isolated-demo-payment-v1</p>
 <p class="amount">Phí ADORA minh hoạ: $service_amount VND</p>
-<p>Phí dịch vụ này tách biệt hoàn toàn với mô phỏng vé, phòng ở và vận chuyển.
-Không phải hoá đơn điện tử, không tính VAT, không thực hiện đặt chỗ hay tư vấn đã hoàn tất.</p>
-<p class="source">SHA-256 biên nhận DEMO-04 gốc: $receipt_hash</p>
-<div class="footer">Nguồn: $source_snapshot<br>
-Discovery: $discovery_version / $discovery_hash<br>Simulation: $transport_version / $transport_hash<br>
-Hồ sơ R1/R2 giữ nguyên; không R3. Nguồn OSM/Overture có điều kiện riêng;
-chưa được phép xuất bản thương mại. Renderer: $renderer</div></section>
+<p>Phí dịch vụ tách biệt hoàn toàn với ước tính vận chuyển và lưu trú. Không tính VAT, không phải hoá đơn điện tử và không xác nhận dịch vụ đã được thực hiện.</p></section>
+<section class="appendix"><p class="eyebrow">PHỤ LỤC · NGUỒN & GIẢ ĐỊNH</p>
+<h2>Những điều làm nên bản phác thảo.</h2>
+<p>Danh tính và toạ độ có nguồn; vị trí đại diện không phải lối vào đã xác minh. R1/R2 giữ nguyên, không phải R3. Nội dung biên tập không chứng minh mức phổ biến hay điều kiện hoạt động.</p>
+<div class="source-grid">$sources</div>
+<h3>Chặng di chuyển · dấu vết đầy đủ</h3><ul class="reference-block">$leg_references</ul>
+<h3>Nhận diện địa lý khu lưu trú</h3><p class="source">$anchor · chỉ là điểm neo địa lý, không có nguồn phòng.</p>
+<details open><summary>Giả định gốc của bản chụp</summary><ul class="reference-block">$original_assumptions</ul></details>
+<p class="trip-reference">Ngày ISO / bản chụp gốc: $trip_reference</p>
+<div class="footer">Hành trình $journey_id · phiên bản $journey_revision<br>Thời điểm giao dịch gốc: $original_timestamp<br>
+SHA-256 biên nhận DEMO-04: $receipt_hash<br>Nguồn: $source_snapshot<br>
+Danh mục khám phá: $discovery_version / $discovery_hash<br>Mô phỏng: $transport_version / $transport_hash<br>
+Nguồn OSM/Overture có điều kiện riêng; chưa được phép xuất bản thương mại. Bộ kết xuất: $renderer</div></section>
 </body></html>

@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import tempfile
+from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
@@ -26,7 +27,7 @@ router = APIRouter(
     prefix="/service-commerce", tags=["travel-pack"], dependencies=[Depends(enabled)]
 )
 RENDERER = "demo05-chromium-v1"  # Immutable database-approved Chromium/cache contract.
-TEMPLATE_VERSION = "showcase-editorial-v2"
+TEMPLATE_VERSION = "adora-personal-dossier-v3"
 _render_lock = asyncio.Semaphore(1)
 
 
@@ -48,6 +49,9 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
 
     def clock(value: int) -> str:
         return f"{value // 60:02d}:{value % 60:02d}"
+
+    def display_date(value: str) -> str:
+        return datetime.fromisoformat(value).strftime("%d/%m/%Y")
 
     def local_time(value: str) -> str:
         return (
@@ -75,21 +79,30 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     hubs = {hub.id: f"{hub.name} ({hub.code})" for hub in composition.hubs}
     places = {v.place.id: v.place for day in result.days for v in day.visits}
     sections = []
+    sources = []
     for day in composition.days:
         sections.append(
-            f'<section><p class="eyebrow">NGÀY {day.day} / {esc(day.date)}</p>'
+            f'<section class="journey-day"><p class="eyebrow">NGÀY {day.day} / '
+            f"{esc(display_date(day.date))}</p>"
             f"<h2>{esc(area_names.get(day.area, day.area))}</h2>"
+            f'<p class="day-window">Khám phá: {clock(day.free_from_minute)}'
+            f"–{clock(day.free_until_minute)} · dự trù nghỉ {day.rest_minutes} phút.</p>"
         )
         for stop in day.visits:
             place = places[stop.reference_id]
             sections.append(
-                f"<article><span>{clock(stop.start_minute)} - {clock(stop.end_minute)}</span>"
+                f'<article class="timeline-stop"><span class="time">'
+                f"{clock(stop.start_minute)} - {clock(stop.end_minute)}</span><div>"
                 f"<h3>{esc(place.name)}</h3>"
                 "<p>Thời lượng gợi ý; giờ mở cửa và quyền tiếp cận chưa xác minh. "
                 "Vị trí tham chiếu, không phải lối vào đã xác minh.</p>"
-                f'<p class="source">{esc(place.id)} / {esc(place.source_url)} / '
-                f"{esc(', '.join(place.licenses))}<br>"
-                f"{esc(place.quality)} / {esc(place.geometry_method)}</p></article>"
+                "</div></article>"
+            )
+            sources.append(
+                f'<article class="source-entry"><strong>{esc(place.name)}</strong><br>'
+                f"{esc(place.id)} · {esc(place.source_url)}<br>"
+                f"{esc(', '.join(place.licenses))} · {esc(place.quality)} · "
+                f"{esc(place.geometry_method)}</article>"
             )
         if not day.visits:
             sections.append(
@@ -112,20 +125,41 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
                 f"{option.illustrative_fare_vnd:,} VND / người / chiều (minh hoạ).</p>"
                 "<p>Không có vé, ghế, PNR, QR hay xác nhận nhà cung cấp.</p></article>"
             )
+    grouped: dict[tuple[str, int, int], list[int]] = defaultdict(list)
+    leg_references = []
+    for leg in composition.local_legs:
+        grouped[(leg.kind, leg.estimated_minutes, leg.illustrative_cost_vnd)].append(leg.day)
+        leg_references.append(
+            f"<li>Ngày {leg.day} · {esc(leg_names.get(leg.kind, leg.kind))}: "
+            f"{esc(leg.from_reference)} → {esc(leg.to_reference)} · "
+            f"{leg.estimated_minutes} phút · {leg.illustrative_cost_vnd:,} VND.</li>"
+        )
     legs = "".join(
-        f"<li>Ngày {leg.day}: {esc(leg_names.get(leg.kind, leg.kind))}, "
-        f"{leg.estimated_minutes} phút ước tính; "
-        f"{leg.illustrative_cost_vnd:,} VND / nhóm (minh hoạ).</li>"
-        for leg in composition.local_legs
+        f"<tr><td>{esc(leg_names.get(kind, kind))}<br>Ngày "
+        + ", ".join(str(d) for d in sorted(set(days)))
+        + f"</td><td>{len(days)} × {minutes} phút</td>"
+        + f"<td>{len(days)} × {amount:,}<br>= {len(days) * amount:,} VND</td></tr>"
+        for (kind, minutes, amount), days in grouped.items()
     )
-    warnings = "".join(f"<li>{esc(w)}</li>" for w in composition.warnings)
+    warnings = (
+        "<li>Khung giờ và thời lượng là giả định biên tập; cần xác nhận giờ mở cửa, "
+        "quyền tiếp cận, giao thông và tình trạng hoạt động trước khi đi.</li>"
+        "<li>Không có phòng, ghế hay nhà cung cấp được xác nhận. Khoảng cách đường thẳng "
+        "không phải thời gian di chuyển đường bộ.</li>"
+        "<li>Tham chiếu nội bộ; không nâng hạng dữ liệu R3 hay cấp quyền xuất bản.</li>"
+    )
+    if composition.status != "complete":
+        warnings += (
+            "<li>Bản phác thảo một phần: chưa đáp ứng đầy đủ khung thời gian "
+            "hoặc số điểm yêu cầu. Không thêm địa điểm giả.</li>"
+        )
     template = Template(
         Path(__file__).with_name("travel_pack_template.html").read_text(encoding="utf-8")
     )
     return template.substitute(
         trip_summary=esc(
             f"{area_names.get(result.request.cluster, result.request.cluster)} · "
-            f"{composition.request.start_date} · {composition.request.days} ngày / "
+            f"{display_date(composition.request.start_date)} · {composition.request.days} ngày / "
             f"{composition.request.days - 1} đêm · {composition.request.travelers} người"
         ),
         trip_reference=esc(
@@ -138,12 +172,16 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
         accommodation=esc(composition.accommodation.label),
         anchor=esc(composition.accommodation.anchor_source_id),
         legs=legs,
+        sources="".join(sources),
+        leg_references="".join(leg_references),
+        original_assumptions="".join(f"<li>{esc(w)}</li>" for w in composition.warnings),
         days="".join(sections),
         transport_total=f"{composition.estimated_transport_subtotal_vnd:,}",
         warnings=warnings,
         order_id=esc(receipt["order_id"]),
         transaction_id=esc(receipt["transaction_id"]),
-        timestamp=esc(receipt["timestamp"]),
+        timestamp=esc(local_time(str(receipt["timestamp"]))),
+        original_timestamp=esc(receipt["timestamp"]),
         service_amount=f"{receipt['amount_vnd']:,}",
         receipt_hash=hashlib.sha256(receipt_pdf(receipt)).hexdigest(),
         source_snapshot=esc(result.manifest_sha256),

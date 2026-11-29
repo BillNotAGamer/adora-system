@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.modules.demo_planning import editorial
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.router import get_knowledge
 from app.modules.demo_planning.schemas import (
@@ -226,7 +227,12 @@ async def compose(
 ) -> ReferenceResult:
     data = discovery(knowledge)
     identity = hashlib.sha256(
-        (data["sha256"] + artifact("transport.json")[1] + artifact("hubs.json")[1]).encode()
+        (
+            data["sha256"]
+            + artifact("transport.json")[1]
+            + artifact("hubs.json")[1]
+            + editorial.digest()
+        ).encode()
     ).hexdigest()
     if body.configuration_sha256 is not None and body.configuration_sha256 != identity:
         raise ValueError("composition_configuration_changed")
@@ -237,6 +243,10 @@ async def compose(
     if selected["cluster"] not in CLUSTER_HUB:
         raise ValueError("discovery_only_destination_no_planning_coverage")
     request = reference_request(body, selected["cluster"])
+    area_id, area_label = editorial.AREAS[selected["cluster"]]
+    area_reference = knowledge.places.get(area_id)
+    if area_reference is None or area_reference.cluster != selected["cluster"]:
+        raise ValueError("editorial_area_reference_unavailable")
     # Never let excluded references or a user label become model instructions.
     if any(i not in knowledge.places for i in body.excluded_ids) or len(
         set(body.excluded_ids)
@@ -315,7 +325,7 @@ async def compose(
                     kind="accommodation-area to activity"
                     if not retained
                     else "between activity references",
-                    from_reference=visit.place.id if not retained else retained[-1].place.id,
+                    from_reference=area_reference.id if not retained else retained[-1].place.id,
                     to_reference=visit.place.id,
                     estimated_minutes=travel,
                     illustrative_cost_vnd=per_vehicle * vehicles,
@@ -344,7 +354,7 @@ async def compose(
                 day=1,
                 kind="arrival transfer",
                 from_reference=inbound.destination_hub,
-                to_reference=selected["id"],
+                to_reference=area_reference.id,
                 estimated_minutes=75,
                 illustrative_cost_vnd=per_vehicle * 2 * vehicles,
             )
@@ -354,7 +364,7 @@ async def compose(
             LocalLeg(
                 day=body.days,
                 kind="departure transfer",
-                from_reference=selected["id"],
+                from_reference=area_reference.id,
                 to_reference=outbound.origin_hub,
                 estimated_minutes=75,
                 illustrative_cost_vnd=per_vehicle * 2 * vehicles,
@@ -413,12 +423,11 @@ async def compose(
         days=schedules,
         local_legs=legs,
         accommodation=AccommodationArea(
-            label="Proposed accommodation area around "
-            + selected["name"]
-            + " (editorial, no hotel inventory)",
-            anchor_source_id=selected["id"],
-            latitude=selected["latitude"],
-            longitude=selected["longitude"],
+            label=area_label + " — gợi ý địa lý biên tập, cần tự xác nhận mức phù hợp; "
+            "không phải khách sạn hay nguồn phòng",
+            anchor_source_id=area_reference.id,
+            latitude=area_reference.latitude,
+            longitude=area_reference.longitude,
         ),
         estimated_transport_subtotal_vnd=sum(x.illustrative_cost_vnd for x in legs)
         + sum(x.illustrative_fare_vnd * body.travelers for x in [inbound, outbound] if x),

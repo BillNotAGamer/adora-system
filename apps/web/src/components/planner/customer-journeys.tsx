@@ -1,5 +1,7 @@
 "use client";
 
+import { travelTimestamp, CLUSTER_STORIES } from "@/lib/travel-presentation";
+
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useConcierge } from "@/components/concierge/concierge-provider";
 import { INITIAL_REFERENCE_DRAFT } from "@/lib/reference-session";
@@ -208,8 +210,8 @@ export function CustomerJourneys() {
         <h2>Hành trình của tôi</h2>
         <button type="button" className="reference-text-button" data-my-orders onClick={() => setCommerce(null)}>Đơn hàng dịch vụ của tôi</button>
         {!rows.length ? <p data-journeys-empty>Chưa có hành trình đã lưu.</p> : <ul className="reference-saved-list">{rows.map(row => <li key={row.id} data-saved-journey={row.id}>
-          <h3>{row.title}</h3><p>{row.request.cluster} · {row.request.days} ngày · phiên bản {row.revision} · {row.mode === "live-ai" ? "Đề xuất AI" : "Xem trước theo quy tắc"}</p>
-          <p className="reference-note">{row.source_status === "available" ? "Nguồn tham chiếu khả dụng" : "Nguồn cũ hiện không khả dụng"}. Cập nhật {new Date(row.updated_at).toLocaleDateString("vi-VN")}.</p>
+          <h3>{row.title}</h3><p>{CLUSTER_STORIES[row.request.cluster]?.name ?? row.request.cluster} · {row.request.days} ngày · phiên bản {row.revision} · {row.mode === "live-ai" ? "Đề xuất AI" : "Xem trước theo quy tắc"}</p>
+          <p className="reference-note">{row.source_status === "available" ? "Nguồn tham chiếu khả dụng" : "Nguồn cũ hiện không khả dụng"}. Cập nhật {travelTimestamp(row.updated_at)}.</p>
           <button type="button" disabled={busy} className="reference-text-button" onClick={() => open(row.id)}>Mở hành trình</button>
           <button type="button" disabled={busy} className="reference-text-button" data-service-entry onClick={() => setCommerce(row)}>Dịch vụ lập kế hoạch ADORA (demo)</button>
           {deleting === row.id ? <><span>Xoá vĩnh viễn bản nháp này?</span><button type="button" disabled={busy} onClick={() => remove(row.id)}>Xác nhận xoá</button><button type="button" onClick={() => setDeleting(null)}>Huỷ</button></> : <button type="button" disabled={busy} className="reference-text-button" onClick={() => setDeleting(row.id)}>Xoá</button>}

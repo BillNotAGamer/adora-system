@@ -1,5 +1,7 @@
 "use client";
 
+import { travelTimestamp } from "@/lib/travel-presentation";
+
 import { DemoPayment } from "./demo-payment";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Journey } from "@/lib/customer-contract";
@@ -85,7 +87,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
     {quote ? <section className="reference-warning" data-checkout-quote>
       <h3>Xem lại yêu cầu dịch vụ</h3><p>{quote.service.name} · {quote.journey_title}</p>
       <p>Giá minh hoạ do máy chủ xác định: <strong>{formatDemoVnd(quote.claims.amount_vnd)}</strong></p>
-      <p>Thuế và hoá đơn chưa xác định. Đây không phải khoản thu cuối cùng đã gồm thuế. Báo giá hết hạn lúc {new Date(quote.claims.expires_unix * 1000).toLocaleTimeString("vi-VN")}.</p>
+      <p>Thuế và hoá đơn chưa xác định. Đây không phải khoản thu cuối cùng đã gồm thuế. Báo giá hết hạn lúc {travelTimestamp(quote.claims.expires_unix * 1000)}.</p>
       <label className="reference-choice"><input data-confirm-checkout type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi xác nhận tạo đơn DEMO, không phải thanh toán hay đặt chỗ nhà cung cấp.</label>
       <button type="button" className="cxp04-dark-btn" data-create-order disabled={busy || !confirmed} onClick={checkout}>Tạo đơn demo — chưa thanh toán</button>
       <p>Có thể thử lại cùng yêu cầu khi lỗi mạng; không đổi khoá yêu cầu cho một lần xác nhận.</p>
@@ -96,7 +98,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
       <h4>{order.service_snapshot.name}</h4><p>Mã đơn: <code>{order.id}</code></p>
       <p data-order-status>{orderStatusLabel(order.status)}</p>
       <p>Giá minh hoạ đã chốt: {formatDemoVnd(order.amount_vnd)} · {order.price_version}</p>
-      <details><summary>Chi tiết và điều kiện đơn</summary><p>Hành trình {order.journey_id}, phiên bản {order.journey_revision}. {order.service_snapshot.exclusions}</p><p>Tạo {new Date(order.created_at).toLocaleString("vi-VN")}. Không có thanh toán, cung ứng dịch vụ hoặc hoá đơn thuế.</p></details>
+      <details><summary>Chi tiết và điều kiện đơn</summary><p>Hành trình {order.journey_id}, phiên bản {order.journey_revision}. {order.service_snapshot.exclusions}</p><p>Tạo {travelTimestamp(order.created_at)}. Không có thanh toán, cung ứng dịch vụ hoặc hoá đơn thuế.</p></details>
       <button type="button" className="reference-text-button" data-payment-entry onClick={() => setPaymentOrder(order.id)}>Giao dịch mô phỏng / biên nhận</button>
       {paymentOrder === order.id ? <DemoPayment owner={owner} order={order} onExpired={onExpired} onChanged={async () => {
         const current = generation.current;

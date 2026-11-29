@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import ValidationError
 
 from app.modules.atelier.ai_provider import AIError, Provider
+from app.modules.demo_planning import editorial
 from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.schemas import (
     ReferenceDay,
@@ -33,7 +34,8 @@ def candidates(knowledge: Knowledge, request: ReferenceRequest) -> dict[str, Ref
     return {
         key: p
         for key, p in knowledge.places.items()
-        if p.cluster == request.cluster and set(p.topics) & set(request.interests)
+        if p.cluster == request.cluster
+        and (set(p.topics) | editorial.interests(p)) & set(request.interests)
     }
 
 
@@ -42,6 +44,7 @@ def propose(pool: dict[str, ReferencePlace], request: ReferenceRequest) -> Refer
     areas = sorted({p.area for p in remaining.values()})
     stops = []
     per_day = {"slow": 2, "balanced": 3, "active": 4}[request.pace]
+    categories: Counter[str] = Counter()
     for day in range(1, request.days + 1):
         if not areas:
             break
@@ -50,8 +53,7 @@ def propose(pool: dict[str, ReferencePlace], request: ReferenceRequest) -> Refer
         length = 0.0
         for _ in range(per_day):
             options = [p for p in remaining.values() if p.area == area]
-            if chosen:
-                options.sort(key=lambda p: (distance(chosen[-1], p), p.id))
+            options = editorial.ordered(options, chosen, categories)
             if not options:
                 break
             point = options[0]
@@ -61,6 +63,7 @@ def propose(pool: dict[str, ReferencePlace], request: ReferenceRequest) -> Refer
             stops.append(ReferenceStop(reference_id=point.id, day=day))
             chosen.append(point)
             remaining.pop(point.id)
+            categories[editorial.SELECTION.get(point.id, (point.taxonomy, (), 0))[0]] += 1
             length += delta
     return ReferenceProposal(stops=stops)
 

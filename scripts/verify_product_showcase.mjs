@@ -17,7 +17,7 @@ const chrome=spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
 ],{stdio:'ignore',windowsHide:true});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const report={assertions:[],exceptions:[],responses:[],scenarios:{},mode:'deterministic-preview',screenshots:[],layout:[]};
-let frames=0, recording=false;const frameDir=path.join(output,'walkthrough-frames');fs.mkdirSync(frameDir,{recursive:true});
+let frames=0, recording=false;const frameTimeline=[];const frameDir=path.join(output,'walkthrough-frames');fs.mkdirSync(frameDir,{recursive:true});
 let ws, diagnostics;
 try {
  let targets;for(let i=0;i<80;i++){try{targets=await(await fetch(`http://127.0.0.1:${port}/json`)).json();break;}catch{await sleep(100);}}
@@ -26,7 +26,7 @@ try {
  await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve);ws.addEventListener('error',reject);});
  let seq=0;const pending=new Map();
  ws.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(new Error(m.error.message)):p.resolve(m.result);}}
- else if(m.method==='Page.screencastFrame'){ws.send(JSON.stringify({id:100000+frames,method:'Page.screencastFrameAck',params:{sessionId:m.params.sessionId}}));if(recording && frames<600){fs.writeFileSync(path.join(frameDir,String(frames++).padStart(5,'0')+'.jpg'),Buffer.from(m.params.data,'base64'));}}
+ else if(m.method==='Page.screencastFrame'){ws.send(JSON.stringify({id:100000+frames,method:'Page.screencastFrameAck',params:{sessionId:m.params.sessionId}}));if(recording && frames<1200){frameTimeline.push({frame:frames,at:Date.now()});fs.writeFileSync(path.join(frameDir,String(frames++).padStart(5,'0')+'.jpg'),Buffer.from(m.params.data,'base64'));}}
  else if(m.method==='Runtime.exceptionThrown')report.exceptions.push(m.params.exceptionDetails.text);
  else if(m.method==='Network.responseReceived' && m.params.response.url.includes('/api/'))report.responses.push({path:new URL(m.params.response.url).pathname,status:m.params.response.status});});
  const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>reject(new Error(`CDP timeout ${method}`)),15000);pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v);},reject:e=>{clearTimeout(timer);reject(e);}});ws.send(JSON.stringify({id,method,params}));});
@@ -75,7 +75,7 @@ try {
   check(await evaluate(`document.querySelector('[data-smart-composition]').textContent.includes('DEMO — NOT VALID FOR TRAVEL')`),`${cluster}: simulated transport and unknown operational facts disclosed`);
   await evaluate(`document.querySelector('[data-smart-composition]').scrollIntoView({behavior:'instant',block:'start'})`);await shot('scenario-'+cluster);await scene('itinerary-'+cluster,'[data-reference-day]',cluster==='hanoi');
  }
- await compose('hanoi',['culture'],'balanced',9);
+ await compose('hanoi',['culture'],'balanced',9);check(await evaluate(`Array.from(document.querySelectorAll('[data-reference-id]')).some(e=>e.dataset.referenceId==='osm:node/5070808921') && !document.querySelector('[data-reference-id="osm:node/2810302635"]')`),'Editorial Hanoi balances grounded streetscape/culture without specialist-museum dominance');
  await compose('dalat',['nature','relaxation'],'slow',6);
  check(await evaluate(`document.querySelectorAll('.smart-transport input[type=radio]').length===2`),'Da Lat: modeled flight and coach alternatives');
  await select('#smart-mobility','minibus');await click('[data-smart-compose]');await until(`!!document.querySelector('[data-smart-composition]')`);
@@ -85,8 +85,8 @@ try {
  await compose('hanoi',['culture'],'balanced',9);
  recording=false;await send('Page.stopScreencast');await click('[data-smart-composition] a[href="#customer-journeys"]');check(await evaluate(`document.querySelector('#customer-journeys > details').open`),'Continue action opens the native account panel');await scene('login','#customer-journeys');
  const nonce=crypto.randomBytes(5).toString('hex'),a=`demo05-a-${nonce}@example.com`,b=`demo05-b-${nonce}@example.com`,password='SyntheticPassword42!';
- async function register(email){await evaluate(`document.querySelector('#customer-journeys > details').open=true`);await click('.reference-auth-form button[type=button]');await text('.reference-auth-form input[name=email]',email);await text('.reference-auth-form input[name=display_name]','Synthetic Customer');await text('.reference-auth-form input[name=password]',password);await click('.reference-auth-form button[type=submit]');await until(`document.querySelector('.reference-auth-form h2')?.textContent.includes('Chào mừng')`);}
- async function login(email){await evaluate(`document.querySelector('#customer-journeys > details').open=true`);await text('.reference-auth-form input[name=email]',email);await text('.reference-auth-form input[name=password]',password);await click('.reference-auth-form button[type=submit]');await until(`document.querySelector('[data-customer-email]')?.textContent.includes(${JSON.stringify(email)})`);await sleep(200);}
+ async function register(email){if(recording){recording=false;await send('Page.stopScreencast');}await evaluate(`document.querySelector('#customer-journeys > details').open=true`);await click('.reference-auth-form button[type=button]');await text('.reference-auth-form input[name=email]',email);await text('.reference-auth-form input[name=display_name]','Synthetic Customer');await text('.reference-auth-form input[name=password]',password);await click('.reference-auth-form button[type=submit]');await until(`document.querySelector('.reference-auth-form h2')?.textContent.includes('Chào mừng')`);}
+ async function login(email){if(recording){recording=false;await send('Page.stopScreencast');}await evaluate(`document.querySelector('#customer-journeys > details').open=true`);await text('.reference-auth-form input[name=email]',email);await text('.reference-auth-form input[name=password]',password);await click('.reference-auth-form button[type=submit]');await until(`document.querySelector('[data-customer-email]')?.textContent.includes(${JSON.stringify(email)})`);await sleep(200);recording=true;await send('Page.startScreencast',{format:'jpeg',quality:70,maxWidth:1440,maxHeight:1000,everyNthFrame:2});}
  async function logout(){await evaluate(`Array.from(document.querySelectorAll('#customer-journeys button')).find(b=>b.textContent==='Đăng xuất').click()`);await until(`!!document.querySelector('.reference-auth-form')`);}
  await register(a);await login(a);await scene('account','#customer-journeys');check(await evaluate(`!!document.querySelector('[data-smart-composition]')`),'Anonymous composed draft survives authentication');
  await text('#journey-title','Hành trình Hà Nội · văn hoá');await click('#journey-confirm');await click('[data-save-journey]');await until(`!!document.querySelector('[data-saved-journey]')`);
@@ -116,6 +116,6 @@ try {
  await logout();await login(a);await click('[data-my-orders]');await until(`!!document.querySelector('[data-service-order]')`);await click('[data-payment-entry]');await until(`!!document.querySelector('[data-download-pack]')`);
  for(const width of [360,390,768,1024,1440,1920]){await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});await sleep(120);check(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`),`Unified responsive ${width}: no overflow`);if([390,768].includes(width)){await evaluate(`document.querySelector('[data-demo-payment]').scrollIntoView({behavior:'instant',block:'start'})`);await shot('transaction-'+width);await evaluate(`document.querySelector('[data-smart-discovery]').scrollIntoView({behavior:'instant',block:'start'})`);await shot('discovery-'+width);}}
  const csrf=await fetch(base+'/api/smart-travel?action=compose',{method:'POST',headers:{Origin:'https://untrusted.invalid','Content-Type':'application/json'},body:'{}'});check(csrf.status===403,'Smart composition rejects cross-origin mutation');
- check(report.exceptions.length===0,'No uncaught browser exceptions');report.status='passed';
+ if(recording){recording=false;await send('Page.stopScreencast');}report.recording={kind:'condensed browser capture; credential-entry gaps omitted; synthetic example.com labels only',frames:frameTimeline.length};fs.writeFileSync(path.join(output,'frame-timeline.json'),JSON.stringify(frameTimeline,null,2)+'\n');check(report.exceptions.length===0,'No uncaught browser exceptions');report.status='passed';
 }catch(error){report.status='failed';report.failure=String(error);try{report.diagnostic=await diagnostics?.();}catch{}process.exitCode=1;}
 finally{ws?.close();chrome.kill();fs.writeFileSync(path.join(output,'results.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({status:report.status,assertions:report.assertions.length,failure:report.failure,output}));}

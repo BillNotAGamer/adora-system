@@ -10,6 +10,7 @@ import { CustomerJourneys } from "./customer-journeys";
 import { SmartTravelPanel } from "./smart-travel-panel";
 import { CompositionSummary } from "./composition-summary";
 import { clock } from "@/lib/smart-travel";
+import { travelDate, planningNotice } from "@/lib/travel-presentation";
 
 const CLUSTERS = { hanoi: "Hà Nội", dalat: "Đà Lạt", "danang-hoian": "Đà Nẵng – Hội An" };
 const AREAS: Record<string, string> = { hanoi: "Hà Nội", dalat: "Đà Lạt", danang: "Đà Nẵng", hoian: "Hội An", unresolved: "Chưa đủ tham chiếu" };
@@ -113,7 +114,8 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
           <p data-reference-summary role="status">{CLUSTERS[result.request.cluster]} · {result.request.days} ngày · {result.days.reduce((n, d) => n + d.visits.length, 0)} tham chiếu<br />{result.status === "complete" ? "Đủ điểm gợi ý — chưa xác minh tính khả thi" : result.status === "partial" ? "Bản phác thảo một phần — chưa đủ tham chiếu phù hợp" : "Không thể đáp ứng bảo đảm đã chọn"}</p>
           <aside className="reference-warning"><strong>Đọc trước khi lên đường</strong><p>Chưa xác minh giờ mở cửa, quyền tiếp cận, khả năng tiếp cận và việc đang hoạt động. Không có giá hoặc tồn chỗ trực tiếp. Xác nhận với đơn vị vận hành trước khi đi.</p></aside>
           {result.days.map(day => <article key={day.day} className="reference-day" data-reference-day={day.day}>
-            <div className="reference-day-heading"><span>NGÀY {String(day.day).padStart(2, "0")}</span><h3>{AREAS[day.area] ?? day.area}</h3></div>
+            <div className="reference-day-heading"><span>NGÀY {String(day.day).padStart(2, "0")}{result.composition ? ` / ${travelDate(result.composition.days[day.day - 1]!.date)}` : ""}</span><h3>{AREAS[day.area] ?? day.area}</h3></div>
+            {result.composition ? <p className="day-allowance">Dự trù 60 phút nghỉ và ăn trưa; 35 phút mỗi chặng giữa các điểm. {day.day === 1 ? "Ngày đến dành thêm thời gian nhận hành trình." : ""} Các khoảng đệm là giả định, không phải lịch đường bộ đã xác minh.</p> : null}
             {!day.visits.length ? <p>Chưa đủ tham chiếu phù hợp. Ngày này được để mở.</p> : <ol>{day.visits.map(({ place, estimated_visit_minutes, geodesic_from_previous_km }) => <li key={place.id} data-reference-id={place.id}>
               <h4>{place.name}</h4><p>{estimated_visit_minutes} phút · ước tính lập kế hoạch, không phải lịch vận hành</p>
               {result.composition ? <><p>{result.composition.days[day.day - 1]?.visits.filter(v => v.reference_id === place.id).map(v => `${clock(v.start_minute)}–${clock(v.end_minute)} · khung dự kiến`).join("")}</p><button type="button" className="reference-text-button" data-exclude-activity onClick={() => setReferenceDraft(previous => ({ ...previous, compositionInput: { ...result.composition!.request, excluded_ids: [...(result.composition!.request.excluded_ids ?? []), place.id] }, result: null }))}>Đổi điểm này · loại khỏi lần ghép tiếp theo</button></> : null}
@@ -134,7 +136,7 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
             <p>{result.batch} · Không thay đổi chất lượng dữ liệu gốc.</p><p><code>{result.manifest_sha256}</code></p>
             <p>{result.considered} thực thể được xét trong vùng; {result.eligible} ứng viên phù hợp sở thích. Số thực thể không phải số bản ghi nguồn.</p>
             <ul>{Object.entries(result.rejection_counts).map(([reason, count]) => <li key={reason}>{reason}: {count}</li>)}</ul>
-            <ul>{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+            <ul>{result.warnings.map(warning => <li key={warning}>{planningNotice(warning)}</li>)}</ul>
             <p>© OpenStreetMap contributors (ODbL); Overture và nhà cung cấp theo giấy phép được ghi từng điểm. Chưa có quyền xuất bản / phân phối lại hỗn hợp được xác nhận.</p>
           </details>
           <p className="reference-note">Muốn thay đổi? Điều chỉnh lựa chọn bên cạnh rồi phác thảo lại. Tổng chi phí chưa biết; không có đặt chỗ. Lưu tài khoản cần xác nhận riêng.</p>
