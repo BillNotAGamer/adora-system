@@ -1,0 +1,812 @@
+"""FastAPI routes for the ADORA V2-01 Conversational AI Concierge."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, get_settings
+from app.domain.models.atelier import AtelierMessage, AtelierSession
+from app.infrastructure.database import get_session
+from app.infrastructure.rate_limit import (
+    AuthRateLimiter,
+    RateLimitExceeded,
+    RateLimitUnavailable,
+)
+from app.modules.concierge.orchestrator import ConciergeOrchestrator, TurnOutcome
+from app.modules.concierge.privacy import (
+    CONCIERGE_ALLOWED_TRANSFER_FIELDS,
+    PROPOSED_MAX_CALLS_CEILING,
+    evaluate_live_authorization,
+)
+from app.modules.concierge.schemas import (
+    CONCIERGE_CONTRACT,
+    AttachConversationRequest,
+    ConciergeConversationSummary,
+    ConciergeConversationView,
+    ConciergeMessageView,
+    ConciergeStatusResponse,
+    CreateConversationRequest,
+    DestinationCard,
+    JourneyCanvasState,
+    SaveFromConversationRequest,
+    SaveFromConversationResponse,
+    SendMessageRequest,
+    ToolExecutionRecord,
+    UpdateConsentRequest,
+)
+from app.modules.demo_planning.journeys import (
+    SaveJourney,
+    full_document,
+    proposal_from,
+    validate_save,
+)
+from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.local_safety import local_customer_target
+from app.modules.demo_planning.router import get_knowledge
+from app.modules.demo_planning.smart import discovery as smart_discovery
+from app.modules.identity.dependencies import (
+    CurrentPrincipal,
+    bearer_scheme,
+    get_current_principal,
+)
+
+ANONYMOUS_RETENTION_DAYS = 7
+AUTHENTICATED_RETENTION_DAYS = 30
+RETENTION_NOTICE_VI = (
+    "Hội thoại ẩn danh tự động hết hạn sau 7 ngày; hội thoại gắn tài khoản lưu tối đa 30 "
+    "ngày và bạn có thể xoá bất cứ lúc nào. "
+    "Không nhập mật khẩu, số thẻ thanh toán hay thông tin định danh cá nhân."
+)
+
+router = APIRouter(
+    prefix="/concierge",
+    tags=["concierge"],
+    dependencies=[Depends(local_customer_target)],
+)
+
+
+def _hash_guest_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+async def optional_principal(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CurrentPrincipal | None:
+    if credentials is None:
+        return None
+    return await get_current_principal(credentials, session)
+
+
+def _rate_limit_key(
+    request: Request,
+    principal: CurrentPrincipal | None,
+    guest_token: str | None,
+) -> str:
+    if principal is not None:
+        return f"concierge:user:{principal.user.id}"
+    if guest_token:
+        return f"concierge:guest:{_hash_guest_token(guest_token)[:16]}"
+    client_host = request.client.host if request.client else "unknown"
+    return f"concierge:ip:{client_host}"
+
+
+def get_concierge_rate_limiter() -> AuthRateLimiter:
+    return AuthRateLimiter(get_settings())
+
+
+async def _enforce_rate_limit(
+    request: Request,
+    limiter: AuthRateLimiter,
+    settings: Settings,
+    principal: CurrentPrincipal | None,
+    guest_token: str | None,
+) -> None:
+    key = _rate_limit_key(request, principal, guest_token)
+    try:
+        await limiter.consume("concierge", key, settings.concierge_rate_limit)
+    except RateLimitUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Rate limiter unavailable",
+        ) from None
+    except RateLimitExceeded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many concierge requests; please retry shortly",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from None
+
+
+def _initial_preferences_doc(ai_consent: bool) -> dict[str, Any]:
+    return {
+        "contract": CONCIERGE_CONTRACT,
+        "title": "Hành trình mới cùng ADORA",
+        "revision": 0,
+        "ai_consent_granted": ai_consent,
+        "mode": "fallback",
+        "provider_status": "awaiting-message",
+        "provider_calls_used": 0,
+        "canvas": JourneyCanvasState().model_dump(mode="json"),
+        "message_meta": {},
+    }
+
+
+def _build_conversation_view(
+    row: AtelierSession,
+    messages: list[AtelierMessage],
+    settings: Settings,
+    *,
+    guest_token: str | None = None,
+) -> ConciergeConversationView:
+    doc = row.preferences
+    auth = evaluate_live_authorization(settings)
+    canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+    meta_map: dict[str, Any] = doc.get("message_meta") or {}
+
+    msg_views: list[ConciergeMessageView] = []
+    for msg in sorted(messages, key=lambda m: m.seq_no):
+        m_meta = meta_map.get(str(msg.seq_no), {})
+        msg_views.append(
+            ConciergeMessageView(
+                id=msg.id,
+                seq_no=msg.seq_no,
+                role=msg.role,  # type: ignore[arg-type]
+                content=msg.content,
+                provenance=msg.provenance,  # type: ignore[arg-type]
+                created_at=msg.created_at,
+                mode=m_meta.get("mode"),
+                provider_status=m_meta.get("provider_status"),
+                tools_used=[
+                    ToolExecutionRecord.model_validate(t) for t in m_meta.get("tools_used", [])
+                ],
+                destination_cards=[
+                    DestinationCard.model_validate(c) for c in m_meta.get("destination_cards", [])
+                ],
+                quick_suggestions=[str(s) for s in m_meta.get("quick_suggestions", [])],
+                redaction_notices=[str(r) for r in m_meta.get("redaction_notices", [])],
+            )
+        )
+
+    owner_scope: Literal["anonymous", "authenticated"] = (
+        "authenticated" if row.user_id is not None else "anonymous"
+    )
+    return ConciergeConversationView(
+        id=row.id,
+        title=str(doc.get("title") or "Hành trình mới cùng ADORA"),
+        revision=int(doc.get("revision") or 0),
+        owner_scope=owner_scope,
+        ai_consent_granted=bool(doc.get("ai_consent_granted", False)),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+        expires_at=row.expires_at,
+        mode="live-ai" if doc.get("mode") == "live-ai" else "fallback",
+        provider_status=str(doc.get("provider_status") or "ready"),
+        runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
+        live_ai_authorized=auth.authorized,
+        streaming_supported=True,
+        messages=msg_views,
+        canvas=canvas,
+        provider_calls_used=int(doc.get("provider_calls_used") or 0),
+        retention_notice=RETENTION_NOTICE_VI,
+        guest_token=guest_token,
+    )
+
+
+async def _load_owned_conversation(
+    session: AsyncSession,
+    conversation_id: UUID,
+    principal: CurrentPrincipal | None,
+    guest_token: str | None,
+    *,
+    for_update: bool = False,
+) -> AtelierSession:
+    now = datetime.now(UTC)
+    stmt = select(AtelierSession).where(
+        AtelierSession.id == conversation_id,
+        AtelierSession.preferences["contract"].astext == CONCIERGE_CONTRACT,
+        AtelierSession.expires_at > now,
+    )
+    if principal is not None:
+        # Authenticated user may access their own conversation, OR an anonymous conversation
+        # if they also present the matching guest token (for seamless pre-attach continuity).
+        if guest_token:
+            digest = _hash_guest_token(guest_token)
+            stmt = stmt.where(
+                (AtelierSession.user_id == principal.user.id)
+                | (AtelierSession.user_id.is_(None) & (AtelierSession.guest_token_hash == digest))
+            )
+        else:
+            stmt = stmt.where(AtelierSession.user_id == principal.user.id)
+    elif guest_token:
+        digest = _hash_guest_token(guest_token)
+        stmt = stmt.where(
+            AtelierSession.user_id.is_(None),
+            AtelierSession.guest_token_hash == digest,
+        )
+    else:
+        raise HTTPException(status_code=404, detail="Conversation unavailable")
+
+    if for_update:
+        stmt = stmt.with_for_update()
+
+    row = await session.scalar(stmt)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Conversation unavailable")
+    return row
+
+
+async def _load_messages(session: AsyncSession, conversation_id: UUID) -> list[AtelierMessage]:
+    rows = (
+        await session.scalars(
+            select(AtelierMessage)
+            .where(AtelierMessage.session_id == conversation_id)
+            .order_by(AtelierMessage.seq_no.asc())
+        )
+    ).all()
+    return list(rows)
+
+
+def _derive_title(canvas: JourneyCanvasState, current_title: str) -> str:
+    if canvas.preferences.destination_name:
+        days = canvas.preferences.days
+        return (
+            f"{canvas.preferences.destination_name} · {days} ngày"
+            if days
+            else f"Hành trình {canvas.preferences.destination_name}"
+        )
+    if canvas.preferences.requested_unsupported_destination:
+        return f"Khám phá {canvas.preferences.requested_unsupported_destination}"
+    return current_title
+
+
+def _apply_turn_to_session(
+    row: AtelierSession,
+    existing_messages: list[AtelierMessage],
+    user_content: str,
+    request_key: str,
+    outcome: TurnOutcome,
+) -> tuple[AtelierMessage, AtelierMessage]:
+    now = datetime.now(UTC)
+    next_seq = (existing_messages[-1].seq_no + 1) if existing_messages else 1
+    user_msg = AtelierMessage(
+        session_id=row.id,
+        seq_no=next_seq,
+        role="user",
+        content=user_content[:10000],
+        provenance="user_input",
+        request_key=request_key,
+    )
+    assistant_msg = AtelierMessage(
+        session_id=row.id,
+        seq_no=next_seq + 1,
+        role="assistant",
+        content=outcome.assistant_text[:10000],
+        provenance=outcome.provenance,
+        request_key=f"{request_key}:assistant",
+    )
+    doc = dict(row.preferences)
+    meta_map = dict(doc.get("message_meta") or {})
+    meta_map[str(next_seq)] = {"redaction_notices": outcome.redaction_notices}
+    meta_map[str(next_seq + 1)] = {
+        "mode": outcome.mode,
+        "provider_status": outcome.provider_status,
+        "tools_used": [t.model_dump(mode="json") for t in outcome.tools_used],
+        "destination_cards": [c.model_dump(mode="json") for c in outcome.destination_cards],
+        "quick_suggestions": outcome.quick_suggestions,
+        "redaction_notices": outcome.redaction_notices,
+    }
+    doc["revision"] = int(doc.get("revision") or 0) + 1
+    doc["mode"] = outcome.mode
+    doc["provider_status"] = outcome.provider_status
+    doc["provider_calls_used"] = (
+        int(doc.get("provider_calls_used") or 0) + outcome.provider_calls_increment
+    )
+    doc["canvas"] = outcome.canvas.model_dump(mode="json")
+    doc["title"] = _derive_title(
+        outcome.canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
+    )
+    doc["message_meta"] = meta_map
+    row.preferences = doc
+    row.phase = "refinement" if outcome.canvas.composition is not None else "discovery"
+    row.updated_at = now
+    return user_msg, assistant_msg
+
+
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+KnowledgeDep = Annotated[Knowledge, Depends(get_knowledge)]
+OptionalPrincipalDep = Annotated[CurrentPrincipal | None, Depends(optional_principal)]
+PrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
+LimiterDep = Annotated[AuthRateLimiter, Depends(get_concierge_rate_limiter)]
+GuestHeader = Annotated[str | None, Header(alias="X-Adora-Concierge-Guest")]
+
+
+@router.get("/status", response_model=ConciergeStatusResponse)
+def get_concierge_status(knowledge: KnowledgeDep) -> ConciergeStatusResponse:
+    settings = get_settings()
+    auth = evaluate_live_authorization(settings)
+    catalog = smart_discovery(knowledge)
+    return ConciergeStatusResponse(
+        runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
+        fast_model=settings.gemini_fast_model or "unconfigured",
+        live_ai_authorized=auth.authorized,
+        authorization_reason=auth.reason,
+        streaming_supported=True,
+        proposed_max_calls_ceiling=PROPOSED_MAX_CALLS_CEILING,
+        approved_max_calls=auth.max_calls,
+        calls_used=auth.calls_used,
+        consent_required=True,
+        permitted_transfer_fields=list(CONCIERGE_ALLOWED_TRANSFER_FIELDS),
+        retention_policy_anonymous_days=ANONYMOUS_RETENTION_DAYS,
+        retention_policy_authenticated_days=AUTHENTICATED_RETENTION_DAYS,
+        planning_clusters=["hanoi", "dalat", "danang-hoian"],
+        discovery_entry_count=int(catalog["verified_source_identity_entries"]),
+    )
+
+
+@router.post("/conversations", response_model=ConciergeConversationView, status_code=201)
+async def create_conversation(
+    body: CreateConversationRequest,
+    request: Request,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    principal: OptionalPrincipalDep,
+    limiter: LimiterDep,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    settings = get_settings()
+    await _enforce_rate_limit(request, limiter, settings, principal, guest_token)
+    now = datetime.now(UTC)
+    issued_guest_token: str | None = None
+    guest_digest: str | None = None
+    if principal is None:
+        issued_guest_token = secrets.token_urlsafe(32)
+        guest_digest = _hash_guest_token(issued_guest_token)
+
+    async with session.begin():
+        row = AtelierSession(
+            user_id=principal.user.id if principal is not None else None,
+            guest_token_hash=guest_digest,
+            phase="invitation",
+            preferences=_initial_preferences_doc(body.ai_consent),
+            updated_at=now,
+            expires_at=now
+            + timedelta(
+                days=AUTHENTICATED_RETENTION_DAYS
+                if principal is not None
+                else ANONYMOUS_RETENTION_DAYS
+            ),
+        )
+        session.add(row)
+        await session.flush()
+
+        messages: list[AtelierMessage] = []
+        if body.initial_message and body.initial_message.strip():
+            orchestrator = ConciergeOrchestrator(settings, knowledge)
+            outcome: TurnOutcome | None = None
+            async for ev in orchestrator.run_turn_stream(
+                conversation_id=str(row.id),
+                turn_seq=1,
+                user_text=body.initial_message.strip(),
+                history=[],
+                canvas=JourneyCanvasState(),
+                ai_consent_granted=body.ai_consent,
+            ):
+                if ev.event == "done":
+                    outcome = ev.data["outcome"]
+            if outcome is not None:
+                req_key = body.client_request_key or f"init-{secrets.token_hex(8)}"
+                u_msg, a_msg = _apply_turn_to_session(
+                    row, [], body.initial_message.strip(), req_key, outcome
+                )
+                session.add_all([u_msg, a_msg])
+                await session.flush()
+                messages = [u_msg, a_msg]
+
+    return _build_conversation_view(row, messages, settings, guest_token=issued_guest_token)
+
+
+@router.get("/conversations", response_model=list[ConciergeConversationSummary])
+async def list_conversations(
+    session: SessionDep,
+    principal: OptionalPrincipalDep,
+    guest_token: GuestHeader = None,
+) -> list[ConciergeConversationSummary]:
+    now = datetime.now(UTC)
+    stmt = select(AtelierSession).where(
+        AtelierSession.preferences["contract"].astext == CONCIERGE_CONTRACT,
+        AtelierSession.expires_at > now,
+    )
+    if principal is not None:
+        stmt = stmt.where(AtelierSession.user_id == principal.user.id)
+    elif guest_token:
+        stmt = stmt.where(
+            AtelierSession.user_id.is_(None),
+            AtelierSession.guest_token_hash == _hash_guest_token(guest_token),
+        )
+    else:
+        return []
+
+    stmt = stmt.order_by(AtelierSession.updated_at.desc(), AtelierSession.id).limit(30)
+    async with session.begin():
+        rows = (await session.scalars(stmt)).all()
+
+    summaries: list[ConciergeConversationSummary] = []
+    for row in rows:
+        doc = row.preferences
+        prefs = (doc.get("canvas") or {}).get("preferences") or {}
+        summaries.append(
+            ConciergeConversationSummary(
+                id=row.id,
+                title=str(doc.get("title") or "Hành trình mới cùng ADORA"),
+                revision=int(doc.get("revision") or 0),
+                owner_scope="authenticated" if row.user_id is not None else "anonymous",
+                destination_name=prefs.get("destination_name"),
+                days=prefs.get("days"),
+                updated_at=row.updated_at,
+                expires_at=row.expires_at,
+            )
+        )
+    return summaries
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConciergeConversationView)
+async def get_conversation(
+    conversation_id: UUID,
+    session: SessionDep,
+    principal: OptionalPrincipalDep,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    async with session.begin():
+        row = await _load_owned_conversation(session, conversation_id, principal, guest_token)
+        messages = await _load_messages(session, row.id)
+    return _build_conversation_view(row, messages, get_settings())
+
+
+@router.post("/conversations/{conversation_id}/consent", response_model=ConciergeConversationView)
+async def update_consent(
+    conversation_id: UUID,
+    body: UpdateConsentRequest,
+    session: SessionDep,
+    principal: OptionalPrincipalDep,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        doc = dict(row.preferences)
+        doc["ai_consent_granted"] = body.ai_consent
+        doc["revision"] = int(doc.get("revision") or 0) + 1
+        row.preferences = doc
+        row.updated_at = datetime.now(UTC)
+        messages = await _load_messages(session, row.id)
+    return _build_conversation_view(row, messages, get_settings())
+
+
+@router.post("/conversations/{conversation_id}/messages", response_model=ConciergeConversationView)
+async def send_message(
+    conversation_id: UUID,
+    body: SendMessageRequest,
+    request: Request,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    principal: OptionalPrincipalDep,
+    limiter: LimiterDep,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    settings = get_settings()
+    await _enforce_rate_limit(request, limiter, settings, principal, guest_token)
+
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        messages = await _load_messages(session, row.id)
+
+        # Idempotent duplicate submission check
+        if any(m.request_key == body.client_request_key for m in messages):
+            return _build_conversation_view(row, messages, settings)
+
+        doc = dict(row.preferences)
+        current_revision = int(doc.get("revision") or 0)
+        if body.expected_revision is not None and body.expected_revision != current_revision:
+            raise HTTPException(
+                status_code=409,
+                detail="Conversation state changed; reload before sending",
+            )
+
+        if body.ai_consent is not None:
+            doc["ai_consent_granted"] = body.ai_consent
+            row.preferences = doc
+
+        canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+        history = [{"role": m.role, "content": m.content} for m in messages]
+        orchestrator = ConciergeOrchestrator(settings, knowledge)
+
+        outcome: TurnOutcome | None = None
+        async for ev in orchestrator.run_turn_stream(
+            conversation_id=str(row.id),
+            turn_seq=(messages[-1].seq_no + 1) if messages else 1,
+            user_text=body.content,
+            history=history,
+            canvas=canvas,
+            ai_consent_granted=bool(doc.get("ai_consent_granted", False)),
+        ):
+            if ev.event == "done":
+                outcome = ev.data["outcome"]
+
+        if outcome is None:
+            raise HTTPException(status_code=503, detail="Concierge turn failed to complete")
+
+        u_msg, a_msg = _apply_turn_to_session(
+            row, messages, body.content, body.client_request_key, outcome
+        )
+        session.add_all([u_msg, a_msg])
+        await session.flush()
+        messages.extend([u_msg, a_msg])
+
+    return _build_conversation_view(row, messages, settings)
+
+
+@router.post("/conversations/{conversation_id}/messages/stream")
+async def stream_message(
+    conversation_id: UUID,
+    body: SendMessageRequest,
+    request: Request,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    principal: OptionalPrincipalDep,
+    limiter: LimiterDep,
+    guest_token: GuestHeader = None,
+) -> StreamingResponse:
+    """Server-Sent Events endpoint for live Gemini streaming + honest non-simulated fallback."""
+    settings = get_settings()
+    await _enforce_rate_limit(request, limiter, settings, principal, guest_token)
+
+    # Validate ownership, duplicate key, and revision before opening SSE stream
+    async with session.begin():
+        row = await _load_owned_conversation(session, conversation_id, principal, guest_token)
+        messages = await _load_messages(session, row.id)
+        doc = dict(row.preferences)
+        current_revision = int(doc.get("revision") or 0)
+        is_duplicate = any(m.request_key == body.client_request_key for m in messages)
+        if (
+            not is_duplicate
+            and body.expected_revision is not None
+            and body.expected_revision != current_revision
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Conversation state changed; reload before sending",
+            )
+        consent_flag = (
+            body.ai_consent
+            if body.ai_consent is not None
+            else bool(doc.get("ai_consent_granted", False))
+        )
+        canvas_snapshot = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+        history_snapshot = [{"role": m.role, "content": m.content} for m in messages]
+        next_turn_seq = (messages[-1].seq_no + 1) if messages else 1
+        duplicate_view = _build_conversation_view(row, messages, settings) if is_duplicate else None
+
+    def sse(event: str, payload: dict[str, Any]) -> str:
+        return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    async def event_generator() -> AsyncIterator[str]:
+        if duplicate_view is not None:
+            yield sse("done", {"conversation": duplicate_view.model_dump(mode="json")})
+            return
+
+        orchestrator = ConciergeOrchestrator(settings, knowledge)
+        outcome: TurnOutcome | None = None
+        try:
+            async for ev in orchestrator.run_turn_stream(
+                conversation_id=str(conversation_id),
+                turn_seq=next_turn_seq,
+                user_text=body.content,
+                history=history_snapshot,
+                canvas=canvas_snapshot,
+                ai_consent_granted=consent_flag,
+            ):
+                if await request.is_disconnected():
+                    return
+                if ev.event == "done":
+                    outcome = ev.data["outcome"]
+                else:
+                    yield sse(ev.event, ev.data)
+
+            if outcome is None:
+                yield sse(
+                    "error",
+                    {"code": "turn_incomplete", "message": "Không hoàn tất lượt trò chuyện."},
+                )
+                return
+
+            # Persist atomically under row lock; reject if concurrent turn raced ahead
+            async with session.begin():
+                locked = await _load_owned_conversation(
+                    session, conversation_id, principal, guest_token, for_update=True
+                )
+                fresh_messages = await _load_messages(session, locked.id)
+                if any(m.request_key == body.client_request_key for m in fresh_messages):
+                    final_view = _build_conversation_view(locked, fresh_messages, settings)
+                else:
+                    locked_doc = dict(locked.preferences)
+                    if int(locked_doc.get("revision") or 0) != current_revision:
+                        yield sse(
+                            "error",
+                            {
+                                "code": "revision_conflict",
+                                "message": (
+                                    "Cuộc trò chuyện đã được cập nhật ở yêu cầu khác; "
+                                    "vui lòng thử lại."
+                                ),
+                            },
+                        )
+                        return
+                    locked_doc["ai_consent_granted"] = consent_flag
+                    locked.preferences = locked_doc
+                    u_msg, a_msg = _apply_turn_to_session(
+                        locked, fresh_messages, body.content, body.client_request_key, outcome
+                    )
+                    session.add_all([u_msg, a_msg])
+                    await session.flush()
+                    fresh_messages.extend([u_msg, a_msg])
+                    final_view = _build_conversation_view(locked, fresh_messages, settings)
+
+            yield sse("done", {"conversation": final_view.model_dump(mode="json")})
+        except Exception:
+            yield sse(
+                "error",
+                {
+                    "code": "stream_interrupted",
+                    "message": "Kết nối bị gián đoạn. Vui lòng thử gửi lại.",
+                },
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/conversations/{conversation_id}/attach", response_model=ConciergeConversationView)
+async def attach_conversation(
+    conversation_id: UUID,
+    body: AttachConversationRequest,
+    session: SessionDep,
+    principal: PrincipalDep,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    """Explicitly attach an anonymous conversation to the authenticated account.
+
+    Requires BOTH authenticated JWT principal AND matching X-Adora-Concierge-Guest token
+    to prevent anonymous draft theft and session fixation.
+    """
+    del body
+    if not guest_token:
+        raise HTTPException(status_code=403, detail="Anonymous session proof required to attach")
+    digest = _hash_guest_token(guest_token)
+    now = datetime.now(UTC)
+
+    async with session.begin():
+        row = await session.scalar(
+            select(AtelierSession)
+            .where(
+                AtelierSession.id == conversation_id,
+                AtelierSession.preferences["contract"].astext == CONCIERGE_CONTRACT,
+                AtelierSession.user_id.is_(None),
+                AtelierSession.guest_token_hash == digest,
+                AtelierSession.expires_at > now,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise HTTPException(status_code=404, detail="Anonymous conversation unavailable")
+        row.user_id = principal.user.id
+        row.guest_token_hash = None
+        row.updated_at = now
+        row.expires_at = now + timedelta(days=AUTHENTICATED_RETENTION_DAYS)
+        doc = dict(row.preferences)
+        doc["revision"] = int(doc.get("revision") or 0) + 1
+        row.preferences = doc
+        messages = await _load_messages(session, row.id)
+
+    return _build_conversation_view(row, messages, get_settings())
+
+
+@router.post(
+    "/conversations/{conversation_id}/save-journey",
+    response_model=SaveFromConversationResponse,
+    status_code=201,
+)
+async def save_journey_from_conversation(
+    conversation_id: UUID,
+    body: SaveFromConversationRequest,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    principal: PrincipalDep,
+    guest_token: GuestHeader = None,
+) -> SaveFromConversationResponse:
+    """Explicit user-confirmed handoff into the existing Saved Journey store
+    (demo02-reference-journey-v1)."""
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        canvas = JourneyCanvasState.model_validate(row.preferences.get("canvas") or {})
+        result = canvas.composition
+        if (
+            result is None
+            or result.status == "unsupported"
+            or not result.generation_receipt
+            or not any(d.visits for d in result.days)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Compose a grounded itinerary before saving a journey",
+            )
+        save_body = SaveJourney(
+            composition=result.composition.request if result.composition else None,
+            title=body.title,
+            request=result.request,
+            proposal=proposal_from(result),
+            mode=result.mode,
+            manifest_sha256=result.manifest_sha256,
+            receipt=result.generation_receipt,
+            confirm_attach=True,
+            revision=0,
+        )
+        validate_save(save_body, knowledge)
+        now = datetime.now(UTC)
+        saved_row = AtelierSession(
+            user_id=principal.user.id,
+            phase="reveal",
+            preferences=await full_document(save_body, 1, knowledge),
+            updated_at=now,
+            expires_at=now + timedelta(days=365),
+        )
+        session.add(saved_row)
+        await session.flush()
+
+    return SaveFromConversationResponse(
+        journey_id=saved_row.id,
+        title=body.title,
+        revision=1,
+        cluster=result.request.cluster,
+        days=result.request.days,
+        mode=result.mode,
+        created_at=saved_row.created_at,
+    )
+
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(
+    conversation_id: UUID,
+    session: SessionDep,
+    principal: OptionalPrincipalDep,
+    guest_token: GuestHeader = None,
+) -> None:
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        await session.execute(delete(AtelierMessage).where(AtelierMessage.session_id == row.id))
+        await session.execute(delete(AtelierSession).where(AtelierSession.id == row.id))

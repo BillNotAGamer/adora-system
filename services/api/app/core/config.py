@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     intent_ai_ledger: Path | None = None
     reference_ai_approval_file: Path | None = None
     reference_ai_approval_sha256: str = ""
+    concierge_ai_enabled: bool = False
+    concierge_approval_file: Path | None = None
+    concierge_approval_sha256: str = ""
+    concierge_ledger_file: Path | None = None
+    concierge_max_calls: int = Field(default=40, ge=1, le=40)
+    concierge_max_input_tokens: int = Field(default=4000, ge=256, le=32000)
+    concierge_max_output_tokens: int = Field(default=1024, ge=128, le=4096)
+    concierge_rate_limit: int = Field(default=30, ge=1, le=200)
+    concierge_rate_window_seconds: int = Field(default=60, ge=10, le=3600)
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     gemini_fast_model: str = ""
     gemini_planner_model: str = ""

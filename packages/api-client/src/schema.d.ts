@@ -72,6 +72,156 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/concierge/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Concierge Status */
+        get: operations["get_concierge_status_api_v1_concierge_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Conversations */
+        get: operations["list_conversations_api_v1_concierge_conversations_get"];
+        put?: never;
+        /** Create Conversation */
+        post: operations["create_conversation_api_v1_concierge_conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Conversation */
+        get: operations["get_conversation_api_v1_concierge_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Conversation */
+        delete: operations["delete_conversation_api_v1_concierge_conversations__conversation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Consent */
+        post: operations["update_consent_api_v1_concierge_conversations__conversation_id__consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Message */
+        post: operations["send_message_api_v1_concierge_conversations__conversation_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/messages/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stream Message
+         * @description Server-Sent Events endpoint for live Gemini streaming + honest non-simulated fallback.
+         */
+        post: operations["stream_message_api_v1_concierge_conversations__conversation_id__messages_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Conversation
+         * @description Explicitly attach an anonymous conversation to the authenticated account.
+         *
+         *     Requires BOTH authenticated JWT principal AND matching X-Adora-Concierge-Guest token
+         *     to prevent anonymous draft theft and session fixation.
+         */
+        post: operations["attach_conversation_api_v1_concierge_conversations__conversation_id__attach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/save-journey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Journey From Conversation
+         * @description Explicit user-confirmed handoff into the existing Saved Journey store (demo02-reference-journey-v1).
+         */
+        post: operations["save_journey_from_conversation_api_v1_concierge_conversations__conversation_id__save_journey_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-commerce/orders/{identifier}/travel-pack": {
         parameters: {
             query?: never;
@@ -903,6 +1053,45 @@ export interface components {
              */
             provider_confirmed: false;
         };
+        /** AttachConversationRequest */
+        AttachConversationRequest: {
+            /**
+             * Confirm Attach
+             * @constant
+             */
+            confirm_attach: true;
+        };
+        /** BudgetEstimate */
+        BudgetEstimate: {
+            /** Estimated Transport Subtotal Vnd */
+            estimated_transport_subtotal_vnd?: number | null;
+            /** Total Trip Price Vnd */
+            total_trip_price_vnd?: null;
+            /**
+             * Currency
+             * @default VND
+             * @constant
+             */
+            currency: "VND";
+            /** Disclaimer */
+            disclaimer: string;
+            /** Items */
+            items?: components["schemas"]["BudgetEstimateItem"][];
+        };
+        /** BudgetEstimateItem */
+        BudgetEstimateItem: {
+            /** Label */
+            label: string;
+            /** Amount Vnd */
+            amount_vnd?: number | null;
+            /** Basis */
+            basis: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "simulated" | "estimated" | "unknown";
+        };
         /** CatalogView */
         CatalogView: {
             /**
@@ -1010,6 +1199,181 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** ConciergeConversationSummary */
+        ConciergeConversationSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Owner Scope
+             * @enum {string}
+             */
+            owner_scope: "anonymous" | "authenticated";
+            /** Destination Name */
+            destination_name?: string | null;
+            /** Days */
+            days?: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** ConciergeConversationView */
+        ConciergeConversationView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Owner Scope
+             * @enum {string}
+             */
+            owner_scope: "anonymous" | "authenticated";
+            /** Ai Consent Granted */
+            ai_consent_granted: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live-ai" | "fallback";
+            /** Provider Status */
+            provider_status: string;
+            /** Runtime Model */
+            runtime_model: string;
+            /** Live Ai Authorized */
+            live_ai_authorized: boolean;
+            /** Streaming Supported */
+            streaming_supported: boolean;
+            /** Messages */
+            messages: components["schemas"]["ConciergeMessageView"][];
+            canvas: components["schemas"]["JourneyCanvasState"];
+            /** Provider Calls Used */
+            provider_calls_used: number;
+            /** Retention Notice */
+            retention_notice: string;
+            /** Guest Token */
+            guest_token?: string | null;
+        };
+        /** ConciergeMessageView */
+        ConciergeMessageView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Seq No */
+            seq_no: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant" | "system";
+            /** Content */
+            content: string;
+            /**
+             * Provenance
+             * @enum {string}
+             */
+            provenance: "user_input" | "deterministic" | "model_suggestion" | "fallback";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Mode */
+            mode?: ("live-ai" | "fallback") | null;
+            /** Provider Status */
+            provider_status?: string | null;
+            /** Tools Used */
+            tools_used?: components["schemas"]["ToolExecutionRecord"][];
+            /** Destination Cards */
+            destination_cards?: components["schemas"]["DestinationCard"][];
+            /** Quick Suggestions */
+            quick_suggestions?: string[];
+            /** Redaction Notices */
+            redaction_notices?: string[];
+        };
+        /** ConciergeStatusResponse */
+        ConciergeStatusResponse: {
+            /**
+             * Operation
+             * @default adora-concierge-v1
+             * @constant
+             */
+            operation: "adora-concierge-v1";
+            /** Runtime Model */
+            runtime_model: string;
+            /** Fast Model */
+            fast_model: string;
+            /** Live Ai Authorized */
+            live_ai_authorized: boolean;
+            /** Authorization Reason */
+            authorization_reason: string;
+            /** Streaming Supported */
+            streaming_supported: boolean;
+            /** Proposed Max Calls Ceiling */
+            proposed_max_calls_ceiling: number;
+            /** Approved Max Calls */
+            approved_max_calls?: number | null;
+            /**
+             * Calls Used
+             * @default 0
+             */
+            calls_used: number;
+            /**
+             * Consent Required
+             * @default true
+             */
+            consent_required: boolean;
+            /** Permitted Transfer Fields */
+            permitted_transfer_fields: string[];
+            /**
+             * Retention Policy Anonymous Days
+             * @default 7
+             */
+            retention_policy_anonymous_days: number;
+            /**
+             * Retention Policy Authenticated Days
+             * @default 30
+             */
+            retention_policy_authenticated_days: number;
+            /** Planning Clusters */
+            planning_clusters: string[];
+            /** Discovery Entry Count */
+            discovery_entry_count: number;
+        };
         /** CostItem */
         CostItem: {
             /**
@@ -1022,6 +1386,18 @@ export interface components {
             /** Assumption */
             assumption: string;
         };
+        /** CreateConversationRequest */
+        CreateConversationRequest: {
+            /**
+             * Ai Consent
+             * @default false
+             */
+            ai_consent: boolean;
+            /** Initial Message */
+            initial_message?: string | null;
+            /** Client Request Key */
+            client_request_key?: string | null;
+        };
         /** DependencyStatus */
         DependencyStatus: {
             /**
@@ -1029,6 +1405,35 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "unavailable";
+        };
+        /** DestinationCard */
+        DestinationCard: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Province Name */
+            province_name: string;
+            /** Province Code */
+            province_code: string;
+            /** Cluster */
+            cluster: string;
+            /** Planning Eligible */
+            planning_eligible: boolean;
+            /** Intent Tags */
+            intent_tags: string[];
+            /** Score */
+            score: number;
+            /** Reasons */
+            reasons: string[];
+            /** Transport Summary */
+            transport_summary?: string | null;
+            /** Min Fare Vnd */
+            min_fare_vnd?: number | null;
+            /** Min Minutes */
+            min_minutes?: number | null;
+            /** Story */
+            story?: string | null;
         };
         /** DestinationCreate */
         DestinationCreate: {
@@ -1223,6 +1628,31 @@ export interface components {
             validation: components["schemas"]["ValidationResult"];
             /** Change Summary */
             change_summary: string;
+        };
+        /** JourneyCanvasState */
+        JourneyCanvasState: {
+            selected_destination?: components["schemas"]["DestinationCard"] | null;
+            /** Recommendations */
+            recommendations?: components["schemas"]["DestinationCard"][];
+            preferences?: components["schemas"]["TravelPreferences"];
+            /** Transport Options */
+            transport_options?: components["schemas"]["TransportOption"][];
+            selected_transport?: components["schemas"]["TransportOption"] | null;
+            accommodation_area?: components["schemas"]["AccommodationArea"] | null;
+            composition?: components["schemas"]["ReferenceResult"] | null;
+            budget_estimate?: components["schemas"]["BudgetEstimate"] | null;
+            /** Unresolved Decisions */
+            unresolved_decisions?: string[];
+            /** Planning Coverage Note */
+            planning_coverage_note?: string | null;
+            /**
+             * Can Save Journey
+             * @default false
+             */
+            can_save_journey: boolean;
+            save_preview?: components["schemas"]["SaveJourneyPreview"] | null;
+            /** Updated Sections */
+            updated_sections?: string[];
         };
         /** JourneyView */
         JourneyView: {
@@ -2176,6 +2606,42 @@ export interface components {
         RegistrationResponse: {
             user: components["schemas"]["UserResponse"];
         };
+        /** SaveFromConversationRequest */
+        SaveFromConversationRequest: {
+            /** Title */
+            title: string;
+            /**
+             * Confirm Save
+             * @constant
+             */
+            confirm_save: true;
+        };
+        /** SaveFromConversationResponse */
+        SaveFromConversationResponse: {
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /** Cluster */
+            cluster: string;
+            /** Days */
+            days: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "deterministic-preview" | "live-ai";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** SaveJourney */
         SaveJourney: {
             composition?: components["schemas"]["SmartRequest"] | null;
@@ -2203,6 +2669,29 @@ export interface components {
              */
             revision: number;
         };
+        /** SaveJourneyPreview */
+        SaveJourneyPreview: {
+            /** Suggested Title */
+            suggested_title: string;
+            /**
+             * Cluster
+             * @enum {string}
+             */
+            cluster: "hanoi" | "dalat" | "danang-hoian";
+            /** Days */
+            days: number;
+            /** Stop Count */
+            stop_count: number;
+            /** Has Valid Receipt */
+            has_valid_receipt: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "deterministic-preview" | "live-ai";
+            /** Manifest Sha256 */
+            manifest_sha256: string;
+        };
         /** ScheduleDay */
         ScheduleDay: {
             /** Day */
@@ -2219,6 +2708,17 @@ export interface components {
             rest_minutes: number;
             /** Visits */
             visits: components["schemas"]["TimedStop"][];
+        };
+        /** SendMessageRequest */
+        SendMessageRequest: {
+            /** Content */
+            content: string;
+            /** Client Request Key */
+            client_request_key: string;
+            /** Ai Consent */
+            ai_consent?: boolean | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
         };
         /** SessionView */
         SessionView: {
@@ -2418,6 +2918,22 @@ export interface components {
             refresh_token?: string | null;
             user: components["schemas"]["UserResponse"];
         };
+        /** ToolExecutionRecord */
+        ToolExecutionRecord: {
+            /** Tool Name */
+            tool_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "error" | "blocked";
+            /** Summary */
+            summary: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Grounded Refs */
+            grounded_refs?: string[];
+        };
         /** TransportOption */
         TransportOption: {
             /** Id */
@@ -2466,6 +2982,50 @@ export interface components {
             /** Explanation */
             explanation: string;
         };
+        /** TravelPreferences */
+        TravelPreferences: {
+            /** Origin */
+            origin?: ("SGN" | "HAN" | "DAD") | null;
+            /** Destination Id */
+            destination_id?: string | null;
+            /** Destination Cluster */
+            destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
+            /** Destination Name */
+            destination_name?: string | null;
+            /** Requested Unsupported Destination */
+            requested_unsupported_destination?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Days */
+            days?: number | null;
+            /** Interests */
+            interests?: ("relaxation" | "nature" | "culture" | "discovery" | "adventure" | "family" | "wellness" | "entertainment" | "food" | "romantic")[];
+            /** Budget */
+            budget?: ("low" | "balanced" | "comfortable") | null;
+            /** Pace */
+            pace?: ("slow" | "balanced" | "active") | null;
+            /** Travelers */
+            travelers?: number | null;
+            /**
+             * Avoid Flight
+             * @default false
+             */
+            avoid_flight: boolean;
+            /** Preferred Transport Mode */
+            preferred_transport_mode?: ("flight" | "coach" | "local") | null;
+            /** Transport Id */
+            transport_id?: string | null;
+            /**
+             * Mobility
+             * @default car
+             * @enum {string}
+             */
+            mobility: "car" | "minibus";
+            /** Excluded Ids */
+            excluded_ids?: string[];
+            /** Crowd Preference */
+            crowd_preference?: ("quiet" | "balanced" | "lively") | null;
+        };
         /** Turn */
         Turn: {
             /** Expected Version */
@@ -2478,6 +3038,11 @@ export interface components {
              */
             text: string;
             confirmed?: components["schemas"]["Preferences"];
+        };
+        /** UpdateConsentRequest */
+        UpdateConsentRequest: {
+            /** Ai Consent */
+            ai_consent: boolean;
         };
         /** UserResponse */
         UserResponse: {
@@ -2676,6 +3241,341 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_concierge_status_api_v1_concierge_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeStatusResponse"];
+                };
+            };
+        };
+    };
+    list_conversations_api_v1_concierge_conversations_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_conversation_api_v1_concierge_conversations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_api_v1_concierge_conversations__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_conversation_api_v1_concierge_conversations__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_consent_api_v1_concierge_conversations__conversation_id__consent_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_message_api_v1_concierge_conversations__conversation_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_message_api_v1_concierge_conversations__conversation_id__messages_stream_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attach_conversation_api_v1_concierge_conversations__conversation_id__attach_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_journey_from_conversation_api_v1_concierge_conversations__conversation_id__save_journey_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveFromConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveFromConversationResponse"];
                 };
             };
             /** @description Validation Error */

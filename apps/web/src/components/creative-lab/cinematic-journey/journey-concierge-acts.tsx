@@ -134,8 +134,8 @@ export function JourneyConciergeActs({
             Hành trình của bạn bắt đầu từ một câu hỏi.
           </h2>
           <p className="cxp02-concierge-copy">
-            Chia sẻ nhịp đi, khoảng thời gian và điều bạn muốn giữ lại từ cao nguyên.
-            ADORA Travel Concierge sẽ mở không gian phác thảo hành trình mẫu ngay trong phiên này.
+            Trò chuyện tự nhiên bằng tiếng Việt về điểm xuất phát, số ngày và gu trải nghiệm của bạn.
+            ADORA Travel Concierge đối chiếu điểm đến có nguồn và cập nhật bảng hành trình sống ngay trên trang.
           </p>
           <div className="cxp02-concierge-actions">
             <ConciergeTrigger
@@ -150,7 +150,7 @@ export function JourneyConciergeActs({
               className="cxp01-secondary-cta"
               tabIndex={conciergeInteractive ? 0 : -1}
             >
-              Đi tới trang AI Planner
+              Mở không gian toàn màn hình
             </Link>
             {mode === "lab" ? (
               <Link
@@ -163,7 +163,7 @@ export function JourneyConciergeActs({
             ) : null}
           </div>
           <p className="cxp02-concierge-disclosure">
-            Bản xem trước kịch bản dựng sẵn cho Đà Lạt · Chưa kết nối mô hình AI trực tiếp, không phải giá bán hay đặt chỗ.
+            Đối chiếu 170 tham chiếu địa lý trên 34 tỉnh/đơn vị · Ghép lịch trình chi tiết cho Hà Nội, Đà Lạt và Đà Nẵng – Hội An · Không phải giá bán hay đặt chỗ thật.
           </p>
         </div>
       </section>
@@ -234,14 +234,14 @@ export function ReducedMotionJourneyAndConcierge({
           <span className="cxp02-eyebrow">Movement 06 · ADORA Travel Concierge</span>
           <h2 className="cxp02-concierge-headline">Hành trình của bạn bắt đầu từ một câu hỏi.</h2>
           <p className="cxp02-concierge-copy">
-            Mở ADORA Travel Concierge (bản xem trước kịch bản dựng sẵn cho Đà Lạt) để phác thảo hành trình mẫu.
+            Mở ADORA Travel Concierge để trò chuyện bằng tiếng Việt, nhận gợi ý điểm đến có nguồn và cập nhật bảng hành trình sống.
           </p>
           <div className="cxp02-concierge-actions">
             <ConciergeTrigger href="/ai-planner" className="cxp01-primary-cta">
               Mở ADORA Travel Concierge
             </ConciergeTrigger>
             <Link href="/ai-planner" className="cxp01-secondary-cta">
-              Đi tới trang AI Planner
+              Mở không gian toàn màn hình
             </Link>
           </div>
         </div>
