@@ -42,12 +42,13 @@ def request(**patch: Any) -> SmartRequest:
 
 def test_catalog_34_units_truthful_partial_and_grounding(knowledge: Knowledge) -> None:
     data = smart.discovery(knowledge)
-    assert data["target"] == 170 and data["verified_source_identity_entries"] == 15
+    assert data["target"] == 170 and data["verified_source_identity_entries"] == 170
     assert len(data["provinces"]) == len({p["code"] for p in data["provinces"]}) == 34
-    assert sum(p["shortfall"] for p in data["provinces"]) == 155
-    assert sum(p["entry_count"] == 0 for p in data["provinces"]) == 31
+    assert sum(p["shortfall"] for p in data["provinces"]) == 0
+    assert sum(p["entry_count"] == 0 for p in data["provinces"]) == 0
     assert all(
-        e["id"] in knowledge.places and not e["public_publication_eligible"]
+        (e["id"] in knowledge.places or e["cluster"] == "discovery-only")
+        and not e["public_publication_eligible"]
         for e in data["entries"]
     )
     assert all(e["licenses"] and e["provider_lineage"] and e["snapshot"] for e in data["entries"])

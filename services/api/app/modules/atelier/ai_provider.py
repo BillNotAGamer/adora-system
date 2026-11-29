@@ -60,13 +60,30 @@ class GeminiProvider:
     async def request(self, operation: str, payload: dict[str, Any]) -> tuple[BaseModel, Usage]:
         settings = self.settings
         model = (
-            settings.gemini_fast_model if operation == "extract" else settings.gemini_planner_model
+            settings.gemini_fast_model
+            if operation in {"extract", "adora-intent-interpretation-v1"}
+            else settings.gemini_planner_model
         )
         if not settings.gemini_enabled or not settings.gemini_api_key or not model:
             raise AIError("ai_not_configured")
         # Free-tier development is deliberately synthetic-only until privacy review.
         reference = operation == "reference_plan_v1"
-        if reference:
+        intent = operation == "adora-intent-interpretation-v1"
+        if intent:
+            from app.modules.demo_planning.intent import reserve
+            from app.modules.demo_planning.intent_schemas import IntentTransfer
+
+            if (
+                settings.environment not in {"development", "test"}
+                or not settings.intent_ai_enabled
+            ):
+                raise AIError("ai_privacy_gate")
+            try:
+                IntentTransfer.model_validate(payload)
+            except ValidationError:
+                raise AIError("ai_input_limit") from None
+            reserve(settings, payload)
+        elif reference:
             from app.modules.demo_planning.orchestration import (
                 ReferenceTransfer,
                 reserve_call,
@@ -86,12 +103,15 @@ class GeminiProvider:
         encoded = json.dumps(payload, ensure_ascii=False)
         if len(encoded) > 24000:
             raise AIError("ai_input_limit")
-        if reference:
+        if intent:
+            from app.modules.demo_planning.intent_schemas import IntentInterpretation
+
+            schema: type[BaseModel] = IntentInterpretation
+        elif reference:
             reserve_call(settings)
-        if reference:
             from app.modules.demo_planning.schemas import ReferenceProposal
 
-            schema: type[BaseModel] = ReferenceProposal
+            schema = ReferenceProposal
         else:
             schema = Extraction if operation == "extract" else ModelPlan
         started = perf_counter()

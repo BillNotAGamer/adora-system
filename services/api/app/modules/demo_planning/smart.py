@@ -51,7 +51,7 @@ INTENTS = {
 
 def artifact(name: str) -> tuple[dict[str, Any], str]:
     raw = (FOLDER / name).read_bytes()
-    if len(raw) > 200_000:
+    if len(raw) > 600_000:
         raise ValueError("compact_fixture_limit")
     return json.loads(raw), hashlib.sha256(raw).hexdigest()
 
@@ -60,9 +60,23 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
     data, digest = artifact("discovery.json")
     entries = data["entries"]
     units = {p["code"] for p in data["provinces"]}
+    review, _ = artifact("discovery-review.json")
     if len(units) != 34 or len({p["id"] for p in entries}) != len(entries):
         raise ValueError("discovery_identity_or_province")
     for entry in entries:
+        if entry["id"].startswith("geonames:"):
+            canonical = json.dumps(entry, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            if (
+                hashlib.sha256(canonical.encode()).hexdigest()
+                != review["entry_digests"].get(entry["id"])
+                or entry["province_code"] not in units
+                or entry["cluster"] != "discovery-only"
+                or entry["planning_eligible"] is not False
+                or entry["public_publication_eligible"] is not False
+                or entry["snapshot"] != review["source_sha256"]
+            ):
+                raise ValueError("discovery_not_reviewed")
+            continue
         point = knowledge.places.get(entry["id"])
         province = {"hanoi": "VN01", "dalat": "VN68", "danang-hoian": "VN48"}
         if (
@@ -165,14 +179,18 @@ def transport_options(body: SmartRequest, hub: str, reverse: bool = False) -> li
     )
 
 
-def recommendations(body: SmartRequest, knowledge: Knowledge) -> dict[str, Any]:
+def recommendations(
+    body: SmartRequest, knowledge: Knowledge, *, weights: dict[str, int] | None = None
+) -> dict[str, Any]:
     data = discovery(knowledge)
     ranked = []
     for entry in data["entries"]:
         matched = sorted(set(entry["intent_tags"]) & set(body.intents))
-        options = transport_options(body, CLUSTER_HUB[entry["cluster"]])
+        hub = CLUSTER_HUB.get(entry["cluster"])
+        options = transport_options(body, hub) if hub else []
         depth = sum(p.cluster == entry["cluster"] for p in knowledge.places.values())
-        score = len(matched) * 40 + min(depth, 30) + (20 if options else -100)
+        affinity = sum(weights.get(i, 0) * 0.4 for i in matched) if weights else len(matched) * 40
+        score = affinity + min(depth, 30) + (20 if options else -100)
         score -= (
             15
             if body.days == 2 and options and options[0].estimated_door_to_door_minutes > 480
@@ -187,7 +205,9 @@ def recommendations(body: SmartRequest, knowledge: Knowledge) -> dict[str, Any]:
                 "options": [option.model_dump(mode="json") for option in options],
                 "reasons": [
                     f"Matched editorial intents: {', '.join(matched) or 'exploration only'}",
-                    f"{depth} eligible cluster references",
+                    f"{depth} eligible cluster references"
+                    if hub
+                    else "Discovery only; no pilot itinerary/route coverage",
                     "Modeled access available" if options else "No modeled direct route",
                     "Budget compares illustrative transport only; unknown trip costs remain "
                     "unknown",
@@ -214,6 +234,8 @@ async def compose(
     selected = next((e for e in data["entries"] if e["id"] == body.destination_id), None)
     if selected is None:
         raise ValueError("unknown_destination_identity")
+    if selected["cluster"] not in CLUSTER_HUB:
+        raise ValueError("discovery_only_destination_no_planning_coverage")
     request = reference_request(body, selected["cluster"])
     # Never let excluded references or a user label become model instructions.
     if any(i not in knowledge.places for i in body.excluded_ids) or len(
@@ -430,3 +452,14 @@ async def composition(body: SmartRequest, knowledge: Known) -> ReferenceResult:
         return result
     except ValueError:
         raise HTTPException(422, "Unsupported reference composition") from None
+
+
+from app.modules.demo_planning.intent_schemas import IntentRecommendation  # noqa: E402
+
+
+@router.post("/intent-recommend")
+async def intent_recommend(body: IntentRecommendation, knowledge: Known) -> dict[str, Any]:
+    from app.core.config import get_settings
+    from app.modules.demo_planning.intent import recommend
+
+    return await recommend(body, knowledge, get_settings())

@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     demo_service_catalog_file: Path | None = None
     demo_knowledge_workspace: Path | None = None
     reference_ai_enabled: bool = False
+    intent_ai_enabled: bool = False
+    intent_ai_ledger: Path | None = None
     reference_ai_approval_file: Path | None = None
     reference_ai_approval_sha256: str = ""
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")

@@ -12,6 +12,36 @@ def provider_schema(operation: str) -> types.Schema:
     ) -> types.Schema:
         return types.Schema(type=kind, nullable=nullable, minimum=minimum, maximum=maximum)
 
+    if operation == "adora-intent-interpretation-v1":
+        from app.modules.demo_planning.smart import INTENTS
+
+        return types.Schema(
+            type=types.Type.OBJECT,
+            required=["ranked", "pace", "comfort", "explanation"],
+            properties={
+                "ranked": types.Schema(
+                    type=types.Type.ARRAY,
+                    min_items=1,
+                    max_items=5,
+                    items=types.Schema(
+                        type=types.Type.OBJECT,
+                        required=["intent", "weight"],
+                        properties={
+                            "intent": types.Schema(type=types.Type.STRING, enum=list(INTENTS)),
+                            "weight": scalar(types.Type.INTEGER, minimum=1, maximum=100),
+                        },
+                    ),
+                ),
+                "pace": types.Schema(type=types.Type.STRING, enum=["slow", "balanced", "active"]),
+                "comfort": types.Schema(
+                    type=types.Type.STRING, enum=["rest", "time", "cost", "balanced"]
+                ),
+                "explanation": types.Schema(
+                    type=types.Type.STRING,
+                    enum=["interest-match", "rest-priority", "time-priority", "cost-priority"],
+                ),
+            },
+        )
     if operation == "extract":
         # SDK-supported minimal transfer subset, independently revalidated by Extraction.
         fields = {

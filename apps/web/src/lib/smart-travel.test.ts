@@ -5,14 +5,14 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { discoverySchema, INITIAL_SMART_REQUEST, optionSchema, smartRequestSchema } from "./smart-travel.ts";
 
-test("curated discovery reports all accepted units and its actual source-backed shortfall", () => {
+test("curated discovery reports all accepted units and its actual source-backed geographic coverage", () => {
   const raw = fs.readFileSync(path.resolve("../../data/demo05/discovery.json"), "utf8");
   const data = discoverySchema.parse({ ...JSON.parse(raw), sha256: createHash("sha256").update(raw).digest("hex") });
   assert.equal(data.provinces.length, 34);
   assert.equal(new Set(data.provinces.map(p => p.code)).size, 34);
-  assert.equal(data.entries.length, 15);
-  assert.equal(data.provinces.reduce((n, p) => n + p.shortfall, 0), 155);
-  assert.equal(new Set(data.entries.map(e => e.id)).size, 15);
+  assert.equal(data.entries.length, 170);
+  assert.equal(data.provinces.reduce((n, p) => n + p.shortfall, 0), 0);
+  assert.equal(new Set(data.entries.map(e => e.id)).size, 170);
   assert.ok(data.entries.every(e => !e.public_publication_eligible && e.internal_only));
 });
 test("smart requests are bounded and never authorize provider confirmation or operational facts", () => {
@@ -20,4 +20,10 @@ test("smart requests are bounded and never authorize provider confirmation or op
   for (const patch of [{ days: 1 }, { days: 8 }, { travelers: 30 }, { provider_confirmed: true }, { amount_vnd: 1 }])
     assert.equal(smartRequestSchema.safeParse({ ...INITIAL_SMART_REQUEST, ...patch }).success, false);
   assert.equal(optionSchema.safeParse({ status: "provider_confirmed", bookable: true }).success, false);
+});
+
+test("intent consent boundary rejects free text and destination payload additions", async () => {
+  const { intentRecommendationSchema } = await import("./smart-travel.ts");
+  assert.ok(intentRecommendationSchema.safeParse({ survey: INITIAL_SMART_REQUEST, consent: false }).success);
+  assert.equal(intentRecommendationSchema.safeParse({ survey: INITIAL_SMART_REQUEST, consent: true, notes: "unreviewed" }).success, false);
 });

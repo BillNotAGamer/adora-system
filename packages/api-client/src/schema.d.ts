@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/smart-travel/intent-recommend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Intent Recommend */
+        post: operations["intent_recommend_api_v1_smart_travel_intent_recommend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-commerce/orders/{identifier}/travel-pack": {
         parameters: {
             query?: never;
@@ -1186,6 +1203,15 @@ export interface components {
              * @constant
              */
             confirm_simulation: true;
+        };
+        /** IntentRecommendation */
+        IntentRecommendation: {
+            survey: components["schemas"]["SmartRequest"];
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
         };
         /** Journey */
         Journey: {
@@ -2615,6 +2641,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    intent_recommend_api_v1_smart_travel_intent_recommend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntentRecommendation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
