@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     auth_rate_window_seconds: int = Field(default=60, ge=10, le=3600)
     email_delivery_mode: Literal["local_sink", "disabled"] = "local_sink"
     email_sink_dir: Path | None = None
+    admin_media_dir: Path | None = None
     public_web_origin: str = "http://127.0.0.1:3000"
     email_verification_ttl_minutes: int = Field(default=60, ge=5, le=1440)
     password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
@@ -109,6 +110,11 @@ class Settings(BaseSettings):
             resolved_repo = REPOSITORY_ROOT.resolve()
             if resolved_sink == resolved_repo or resolved_repo in resolved_sink.parents:
                 raise ValueError("email_sink_dir must be outside the Git repository")
+        if self.admin_media_dir is not None:
+            resolved_media = self.admin_media_dir.resolve()
+            resolved_repo = REPOSITORY_ROOT.resolve()
+            if resolved_media == resolved_repo or resolved_repo in resolved_media.parents:
+                raise ValueError("admin_media_dir must be outside the Git repository")
         return self
 
 

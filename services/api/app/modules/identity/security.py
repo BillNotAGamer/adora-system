@@ -29,6 +29,7 @@ class AccessClaims:
     token_id: UUID
     expires_at: datetime
     issued_at: datetime | None = None
+    scope: str = "customer"
 
 
 def hash_password(password: str) -> str:
@@ -46,7 +47,13 @@ def perform_dummy_password_check(password: str) -> None:
     verify_password(password, DUMMY_PASSWORD_HASH)
 
 
-def create_access_token(user_id: UUID, settings: Settings, now: datetime | None = None) -> str:
+def create_access_token(
+    user_id: UUID,
+    settings: Settings,
+    now: datetime | None = None,
+    *,
+    scope: str = "customer",
+) -> str:
     issued_at = now or datetime.now(UTC)
     expires_at = issued_at + timedelta(minutes=settings.access_token_minutes)
     # Encode iat with sub-second float precision so immediate server-side revocation
@@ -60,6 +67,7 @@ def create_access_token(user_id: UUID, settings: Settings, now: datetime | None 
         "nbf": int(issued_at.timestamp()),
         "exp": expires_at,
         "jti": str(uuid4()),
+        "scope": scope,
     }
     return jwt.encode(
         payload,
@@ -84,6 +92,8 @@ def decode_access_token(token: str, settings: Settings) -> AccessClaims:
         token_id = UUID(payload["jti"])
         issued_at = datetime.fromtimestamp(float(payload["iat"]), UTC)
         expires_at = datetime.fromtimestamp(float(payload["exp"]), UTC)
+        raw_scope = payload.get("scope", "customer")
+        scope = str(raw_scope) if raw_scope in {"customer", "admin"} else "customer"
     except (InvalidTokenError, KeyError, TypeError, ValueError) as exc:
         raise InvalidAccessTokenError("Invalid access token") from exc
     return AccessClaims(
@@ -91,6 +101,7 @@ def decode_access_token(token: str, settings: Settings) -> AccessClaims:
         token_id=token_id,
         expires_at=expires_at,
         issued_at=issued_at,
+        scope=scope,
     )
 
 

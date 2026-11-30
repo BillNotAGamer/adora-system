@@ -5,18 +5,20 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.domain.models.admin_ops import AdminAiTelemetry, CmsMediaAsset
 from app.domain.models.atelier import AtelierMessage, AtelierSession
 from app.infrastructure.database import get_session
 from app.infrastructure.rate_limit import (
@@ -24,6 +26,7 @@ from app.infrastructure.rate_limit import (
     RateLimitExceeded,
     RateLimitUnavailable,
 )
+from app.modules.admin.runtime_catalog import load_published_runtime_overlay
 from app.modules.concierge.editorial_catalog import (
     build_editorial_catalog,
     get_destination_detail,
@@ -347,9 +350,13 @@ GuestHeader = Annotated[str | None, Header(alias="X-Adora-Concierge-Guest")]
 
 
 @router.get("/status", response_model=ConciergeStatusResponse)
-def get_concierge_status(knowledge: KnowledgeDep) -> ConciergeStatusResponse:
+async def get_concierge_status(
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+) -> ConciergeStatusResponse:
     settings = get_settings()
     auth = evaluate_live_authorization(settings)
+    overlay = await load_published_runtime_overlay(session)
     catalog = smart_discovery(knowledge)
     calls_remaining = (
         max(0, auth.max_calls - auth.calls_used) if auth.max_calls is not None else None
@@ -357,11 +364,12 @@ def get_concierge_status(knowledge: KnowledgeDep) -> ConciergeStatusResponse:
     expires_at = (
         datetime.fromtimestamp(auth.expires_unix, tz=UTC) if auth.expires_unix is not None else None
     )
+    kill_active = overlay.ai_force_fallback_only
     return ConciergeStatusResponse(
         runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
         fast_model=settings.gemini_fast_model or "unconfigured",
-        live_ai_authorized=auth.authorized,
-        authorization_reason=auth.reason,
+        live_ai_authorized=False if kill_active else auth.authorized,
+        authorization_reason=("admin_runtime_kill_switch_active" if kill_active else auth.reason),
         streaming_supported=True,
         proposed_max_calls_ceiling=PROPOSED_MAX_CALLS_CEILING,
         approved_max_calls=auth.max_calls,
@@ -421,7 +429,9 @@ async def create_conversation(
 
         messages: list[AtelierMessage] = []
         if body.initial_message and body.initial_message.strip():
-            orchestrator = ConciergeOrchestrator(settings, knowledge)
+            overlay = await load_published_runtime_overlay(session)
+            t0 = time.perf_counter()
+            orchestrator = ConciergeOrchestrator(settings, knowledge, overlay=overlay)
             outcome: TurnOutcome | None = None
             async for ev in orchestrator.run_turn_stream(
                 conversation_id=str(row.id),
@@ -439,6 +449,18 @@ async def create_conversation(
                     row, [], body.initial_message.strip(), req_key, outcome
                 )
                 session.add_all([u_msg, a_msg])
+                session.add(
+                    AdminAiTelemetry(
+                        event_kind="concierge_initial_turn",
+                        mode=outcome.mode,
+                        provider_status=outcome.provider_status,
+                        model_name=settings.gemini_planner_model or "unconfigured",
+                        latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                        fallback_reason=outcome.provider_status
+                        if outcome.mode == "fallback"
+                        else None,
+                    )
+                )
                 await session.flush()
                 messages = [u_msg, a_msg]
 
@@ -561,12 +583,15 @@ async def send_message(
 
         canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
         history = [{"role": m.role, "content": m.content} for m in messages]
-        orchestrator = ConciergeOrchestrator(settings, knowledge)
+        overlay = await load_published_runtime_overlay(session)
+        t0 = time.perf_counter()
+        orchestrator = ConciergeOrchestrator(settings, knowledge, overlay=overlay)
 
+        turn_seq_no = (messages[-1].seq_no + 1) if messages else 1
         outcome: TurnOutcome | None = None
         async for ev in orchestrator.run_turn_stream(
             conversation_id=str(row.id),
-            turn_seq=(messages[-1].seq_no + 1) if messages else 1,
+            turn_seq=turn_seq_no,
             user_text=body.content,
             history=history,
             canvas=canvas,
@@ -582,6 +607,16 @@ async def send_message(
             row, messages, body.content, body.client_request_key, outcome
         )
         session.add_all([u_msg, a_msg])
+        session.add(
+            AdminAiTelemetry(
+                event_kind="concierge_message_turn",
+                mode=outcome.mode,
+                provider_status=outcome.provider_status,
+                model_name=settings.gemini_planner_model or "unconfigured",
+                latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                fallback_reason=outcome.provider_status if outcome.mode == "fallback" else None,
+            )
+        )
         await session.flush()
         messages.extend([u_msg, a_msg])
 
@@ -628,6 +663,7 @@ async def stream_message(
         history_snapshot = [{"role": m.role, "content": m.content} for m in messages]
         next_turn_seq = (messages[-1].seq_no + 1) if messages else 1
         duplicate_view = _build_conversation_view(row, messages, settings) if is_duplicate else None
+        overlay_snapshot = await load_published_runtime_overlay(session)
 
     def sse(event: str, payload: dict[str, Any]) -> str:
         return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
@@ -637,7 +673,8 @@ async def stream_message(
             yield sse("done", {"conversation": duplicate_view.model_dump(mode="json")})
             return
 
-        orchestrator = ConciergeOrchestrator(settings, knowledge)
+        t0 = time.perf_counter()
+        orchestrator = ConciergeOrchestrator(settings, knowledge, overlay=overlay_snapshot)
         outcome: TurnOutcome | None = None
         try:
             async for ev in orchestrator.run_turn_stream(
@@ -690,6 +727,18 @@ async def stream_message(
                         locked, fresh_messages, body.content, body.client_request_key, outcome
                     )
                     session.add_all([u_msg, a_msg])
+                    session.add(
+                        AdminAiTelemetry(
+                            event_kind="concierge_stream_turn",
+                            mode=outcome.mode,
+                            provider_status=outcome.provider_status,
+                            model_name=settings.gemini_planner_model or "unconfigured",
+                            latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                            fallback_reason=(
+                                outcome.provider_status if outcome.mode == "fallback" else None
+                            ),
+                        )
+                    )
                     await session.flush()
                     fresh_messages.extend([u_msg, a_msg])
                     final_view = _build_conversation_view(locked, fresh_messages, settings)
@@ -825,18 +874,60 @@ async def save_journey_from_conversation(
 
 
 @router.get("/destinations")
-def list_editorial_destinations(knowledge: KnowledgeDep) -> dict[str, Any]:
-    """Return the 170-entry / 34-province catalog with versioned editorial metadata."""
-    return build_editorial_catalog(knowledge)
+async def list_editorial_destinations(
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+) -> dict[str, Any]:
+    """Return the 170-entry / 34-province catalog merged with the active published CMS release."""
+    overlay = await load_published_runtime_overlay(session)
+    return build_editorial_catalog(knowledge, overlay=overlay)
 
 
 @router.get("/destinations/{slug}")
-def read_editorial_destination(slug: str, knowledge: KnowledgeDep) -> dict[str, Any]:
-    """Return editorial destination detail for a pilot cluster or any national discovery entry."""
-    detail = get_destination_detail(knowledge, slug)
+async def read_editorial_destination(
+    slug: str,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+) -> dict[str, Any]:
+    """Return editorial destination detail merged with published CMS overlays & approved media."""
+    overlay = await load_published_runtime_overlay(session)
+    detail = get_destination_detail(knowledge, slug, overlay=overlay)
     if detail is None:
         raise HTTPException(status_code=404, detail="Destination unavailable")
     return detail
+
+
+@router.get("/media/{asset_id}")
+async def read_published_media_asset(
+    asset_id: UUID,
+    session: SessionDep,
+) -> Response:
+    """Serve ONLY published, customer_presentation-approved media from external storage."""
+    settings = get_settings()
+    if settings.admin_media_dir is None:
+        raise HTTPException(status_code=404, detail="Media unavailable")
+    async with session.begin():
+        asset = await session.scalar(
+            select(CmsMediaAsset).where(
+                CmsMediaAsset.id == asset_id,
+                CmsMediaAsset.status == "published",
+                CmsMediaAsset.allowed_scope == "customer_presentation",
+            )
+        )
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Media unavailable")
+    media_root = settings.admin_media_dir.resolve()
+    file_path = (media_root / asset.storage_rel_path).resolve()
+    if file_path.parent != media_root or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Media file unavailable")
+    return Response(
+        content=file_path.read_bytes(),
+        media_type=asset.mime_type,
+        headers={
+            "Cache-Control": "public, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(

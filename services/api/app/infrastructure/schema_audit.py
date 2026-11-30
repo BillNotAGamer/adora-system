@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0006_customer_account_lifecycle"
-EXPECTED_TABLE_COUNT = 35
+EXPECTED_REVISION = "0007_admin_operations"
+EXPECTED_TABLE_COUNT = 47
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},
@@ -43,7 +43,23 @@ CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]
     },
 }
 
+V204_TABLES = {
+    "admin_roles",
+    "staff_role_assignments",
+    "cms_catalog_publications",
+    "cms_editorial_entries",
+    "cms_media_assets",
+    "cms_source_governance",
+    "cms_transport_templates",
+    "cms_accommodation_areas",
+    "admin_ai_configs",
+    "admin_ai_telemetry",
+    "admin_service_catalog_versions",
+    "admin_system_settings",
+}
+
 ADDITIVE_TABLES = {
+    *V204_TABLES,
     "auth_action_tokens",
     "service_order_journeys",
     "service_payment_attempts",
@@ -58,6 +74,9 @@ ADDITIVE_TABLES = {
 }
 
 CRITICAL_PARTIAL_INDEXES = {
+    "uq_staff_active_role",
+    "ix_staff_role_user_active",
+    "uq_cms_single_published",
     "ix_auth_action_tokens_user_active",
     "uq_service_payment_pending",
     "uq_service_payment_success",
@@ -102,16 +121,24 @@ def _audit_sync(
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
     if expected_revision != EXPECTED_REVISION:
-        model_tables.pop("auth_action_tokens")
-    if expected_revision not in {EXPECTED_REVISION, "0005_travel_pack"}:
-        model_tables.pop("service_order_journeys")
+        for table_name in V204_TABLES:
+            model_tables.pop(table_name, None)
+    if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}:
+        model_tables.pop("auth_action_tokens", None)
+    if expected_revision not in {
+        EXPECTED_REVISION,
+        "0006_customer_account_lifecycle",
+        "0005_travel_pack",
+    }:
+        model_tables.pop("service_order_journeys", None)
     if expected_revision in {"0002_atelier", "0003_service_commerce"}:
-        model_tables.pop("service_payment_attempts")
-        model_tables.pop("service_payment_events")
+        model_tables.pop("service_payment_attempts", None)
+        model_tables.pop("service_payment_events", None)
     if expected_revision == "0002_atelier":
-        model_tables.pop("service_orders")  # Historical cloud bootstrap remains explicitly scoped.
+        model_tables.pop("service_orders", None)
     elif expected_revision not in {
         EXPECTED_REVISION,
+        "0006_customer_account_lifecycle",
         "0005_travel_pack",
         "0003_service_commerce",
         "0004_demo_payments",
@@ -122,6 +149,7 @@ def _audit_sync(
         "0003_service_commerce": 31,
         "0004_demo_payments": 33,
         "0005_travel_pack": 34,
+        "0006_customer_account_lifecycle": 35,
     }.get(expected_revision, EXPECTED_TABLE_COUNT)
     database_tables = set(inspector.get_table_names(schema=SCHEMA_NAME))
 
@@ -197,8 +225,17 @@ def _audit_sync(
                 all_indexes[reflected_name] = reflected_index
     critical_indexes = set(CRITICAL_PARTIAL_INDEXES)
     if expected_revision != EXPECTED_REVISION:
+        critical_indexes.discard("uq_staff_active_role")
+        critical_indexes.discard("ix_staff_role_user_active")
+        critical_indexes.discard("uq_cms_single_published")
+    if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}:
         critical_indexes.discard("ix_auth_action_tokens_user_active")
-    if expected_revision not in {EXPECTED_REVISION, "0005_travel_pack", "0004_demo_payments"}:
+    if expected_revision not in {
+        EXPECTED_REVISION,
+        "0006_customer_account_lifecycle",
+        "0005_travel_pack",
+        "0004_demo_payments",
+    }:
         critical_indexes.discard("uq_service_payment_pending")
         critical_indexes.discard("uq_service_payment_success")
     for index_name in critical_indexes:
@@ -255,7 +292,11 @@ def _audit_sync(
             for name, definition in triggers
         ):
             findings.append(f"{table_name}: append-only trigger absent or disabled")
-    if expected_revision in {EXPECTED_REVISION, "0005_travel_pack"} and not any(
+    if expected_revision in {
+        EXPECTED_REVISION,
+        "0006_customer_account_lifecycle",
+        "0005_travel_pack",
+    } and not any(
         name == "service_orders"
         and "BEFORE" in definition
         and "UPDATE" in definition
@@ -264,7 +305,11 @@ def _audit_sync(
     ):
         findings.append("service_orders: immutable state/snapshot trigger absent or disabled")
 
-    if expected_revision in {EXPECTED_REVISION, "0005_travel_pack"}:
+    if expected_revision in {
+        EXPECTED_REVISION,
+        "0006_customer_account_lifecycle",
+        "0005_travel_pack",
+    }:
         for table_name, function in (
             ("service_order_journeys", "guard_order_journey"),
             ("service_payment_attempts", "guard_service_payment_attempt"),

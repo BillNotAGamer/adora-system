@@ -39,7 +39,7 @@ WEB_DIR = ROOT / "apps" / "web"
 PYTHON = API_DIR / ".venv" / "Scripts" / "python.exe"
 DEFAULT_WORKSPACE = ROOT.parent / "adora-data-workspace"
 DEFAULT_CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
-EXPECTED_REVISION = "0006_customer_account_lifecycle"
+EXPECTED_REVISION = "0007_admin_operations"
 LABEL_KEY = "adora.v2-runtime.owner"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
@@ -275,9 +275,11 @@ def cmd_prepare(args: argparse.Namespace) -> None:
     run_dir.mkdir(parents=True)
     email_sink_dir = run_dir / "email-sink"
     documents_dir = run_dir / "documents"
+    admin_media_dir = run_dir / "admin-media"
     logs_dir = run_dir / "logs"
     email_sink_dir.mkdir()
     documents_dir.mkdir()
+    admin_media_dir.mkdir()
     logs_dir.mkdir()
 
     owner = secrets.token_hex(12)
@@ -387,6 +389,7 @@ def cmd_prepare(args: argparse.Namespace) -> None:
         "ADORA_INTENT_AI_ENABLED": "false",
         "ADORA_EMAIL_DELIVERY_MODE": "local_sink",
         "ADORA_EMAIL_SINK_DIR": str(email_sink_dir),
+        "ADORA_ADMIN_MEDIA_DIR": str(admin_media_dir),
         "ADORA_PUBLIC_WEB_ORIGIN": web_origin,
         "ADORA_CORS_ORIGINS": json.dumps([web_origin, f"http://localhost:{web_port}"]),
         "JWT_SIGNING_KEY": jwt_key,
@@ -431,6 +434,7 @@ def cmd_prepare(args: argparse.Namespace) -> None:
             "run_dir": str(run_dir),
             "email_sink_dir": str(email_sink_dir),
             "documents_dir": str(documents_dir),
+            "admin_media_dir": str(admin_media_dir),
             "logs_dir": str(logs_dir),
             "workspace": str(workspace),
         },
@@ -629,6 +633,8 @@ def cmd_check(args: argparse.Namespace) -> None:
     web_home_code, _ = _http_get(f"http://127.0.0.1:{web_port}/")
     web_login_code, _ = _http_get(f"http://127.0.0.1:{web_port}/login")
     web_account_code, _ = _http_get(f"http://127.0.0.1:{web_port}/account")
+    web_admin_login_code, _ = _http_get(f"http://127.0.0.1:{web_port}/admin/login")
+    admin_unauth_code, _ = _http_get(f"http://127.0.0.1:{api_port}/api/v1/admin/overview")
 
     sink_dir = Path(state["paths"]["email_sink_dir"])
     sink_count = len(list(sink_dir.glob("*.json"))) if sink_dir.is_dir() else 0
@@ -644,6 +650,8 @@ def cmd_check(args: argparse.Namespace) -> None:
             web_home_code == 200,
             web_login_code == 200,
             web_account_code == 200,
+            web_admin_login_code == 200,
+            admin_unauth_code == 401,
         ]
     )
     summary = {
@@ -658,6 +666,8 @@ def cmd_check(args: argparse.Namespace) -> None:
         "web_home_status": web_home_code,
         "web_login_status": web_login_code,
         "web_account_status": web_account_code,
+        "web_admin_login_status": web_admin_login_code,
+        "admin_unauth_fail_closed_status": admin_unauth_code,
         "email_sink_envelopes": sink_count,
     }
     print(json.dumps(summary, indent=2))
@@ -742,6 +752,118 @@ def cmd_status(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_bootstrap_admin(args: argparse.Namespace) -> None:
+    """Securely bootstrap a local staff account reading password ONLY from env or stdin."""
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    if args.password_env:
+        raw_pw = os.environ.get(args.password_env, "")
+        if not raw_pw:
+            raise ValueError(f"Environment variable '{args.password_env}' is unset or empty")
+    else:
+        raw_pw = sys.stdin.read().strip()
+    if len(raw_pw) < 12:
+        raise ValueError("Staff bootstrap password must be at least 12 characters")
+
+    valid_roles = {"super_admin", "operations_manager", "content_editor", "customer_support"}
+    if args.role not in valid_roles:
+        raise ValueError(f"Invalid role '{args.role}'; choose one of {sorted(valid_roles)}")
+
+    email = args.email.strip().lower()
+    display_name = args.display_name.strip()
+    if not email or "@" not in email or len(display_name) < 2:
+        raise ValueError("Valid email and display_name (>= 2 chars) required")
+
+    from sqlalchemy import create_engine, text as sa_text
+    from app.modules.identity.security import hash_password
+
+    pw_hash = hash_password(raw_pw)
+    engine = create_engine(state["environment"]["DATABASE_URL"])
+    with engine.begin() as conn:
+        row = conn.execute(
+            sa_text("SELECT id FROM adora.users WHERE lower(email) = :email"),
+            {"email": email},
+        ).first()
+        if row is None:
+            user_id = conn.execute(
+                sa_text(
+                    """
+                    INSERT INTO adora.users (email, password_hash, display_name, status, email_verified_at)
+                    VALUES (:email, :pw_hash, :display_name, 'active', now())
+                    RETURNING id
+                    """
+                ),
+                {"email": email, "pw_hash": pw_hash, "display_name": display_name},
+            ).scalar_one()
+        else:
+            user_id = row[0]
+            conn.execute(
+                sa_text(
+                    """
+                    UPDATE adora.users
+                    SET password_hash = :pw_hash,
+                        display_name = :display_name,
+                        status = 'active',
+                        email_verified_at = COALESCE(email_verified_at, now()),
+                        updated_at = now()
+                    WHERE id = :uid
+                    """
+                ),
+                {"pw_hash": pw_hash, "display_name": display_name, "uid": user_id},
+            )
+        conn.execute(
+            sa_text(
+                """
+                INSERT INTO adora.user_roles (user_id, role)
+                VALUES (:uid, 'admin')
+                ON CONFLICT (user_id, role) DO NOTHING
+                """
+            ),
+            {"uid": user_id},
+        )
+        conn.execute(
+            sa_text(
+                """
+                INSERT INTO adora.staff_role_assignments (user_id, role_code, reason)
+                SELECT :uid, :role_code, 'secure_cli_bootstrap'
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM adora.staff_role_assignments
+                    WHERE user_id = :uid AND role_code = :role_code AND revoked_at IS NULL
+                )
+                """
+            ),
+            {"uid": user_id, "role_code": args.role},
+        )
+        conn.execute(
+            sa_text(
+                """
+                INSERT INTO adora.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (
+                    :uid,
+                    'admin.staff.bootstrapped',
+                    'staff_account',
+                    :uid,
+                    jsonb_build_object('role', CAST(:role_code AS text), 'via', 'v2_local_runtime_cli')
+                )
+                """
+            ),
+            {"uid": user_id, "role_code": args.role},
+        )
+    engine.dispose()
+    print(
+        json.dumps(
+            {
+                "status": "BOOTSTRAPPED",
+                "staff_id": str(user_id),
+                "email": email,
+                "display_name": display_name,
+                "role": args.role,
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="ADORA V2 reproducible local runtime CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -788,6 +910,25 @@ def main() -> None:
     p_status = sub.add_parser("status", help="Inspect runtime status")
     p_status.add_argument("--run", required=True)
     p_status.set_defaults(func=cmd_status)
+
+    p_boot = sub.add_parser(
+        "bootstrap-admin",
+        help="Securely bootstrap a local staff account (reads password from --password-env or stdin)",
+    )
+    p_boot.add_argument("--run", required=True)
+    p_boot.add_argument("--email", required=True)
+    p_boot.add_argument("--display-name", required=True)
+    p_boot.add_argument(
+        "--role",
+        default="super_admin",
+        choices=["super_admin", "operations_manager", "content_editor", "customer_support"],
+    )
+    p_boot.add_argument(
+        "--password-env",
+        default=None,
+        help="Environment variable containing the staff password (if omitted, reads from stdin)",
+    )
+    p_boot.set_defaults(func=cmd_bootstrap_admin)
 
     parsed = parser.parse_args()
     parsed.func(parsed)

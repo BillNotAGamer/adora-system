@@ -9,6 +9,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
+from app.modules.admin.runtime_catalog import PublishedRuntimeOverlay
 from app.modules.concierge.schemas import (
     ALLOWED_TOOL_NAMES,
     AllowedToolName,
@@ -151,12 +152,52 @@ def _select_transport_option(
     return filtered[0]
 
 
+def _transport_options_with_overlay(
+    req: SmartRequest,
+    cluster: str,
+    overlay: PublishedRuntimeOverlay | None,
+) -> list[TransportOption]:
+    base = list(smart_transport_options(req, CLUSTER_HUB[cluster]))
+    if overlay is None:
+        return base
+    extras = overlay.transport_by_route.get((req.origin, cluster), [])
+    if not extras:
+        return base
+    seen_ids = {opt.id for opt in base}
+    for raw in extras:
+        opt_id = str(raw["id"])
+        if opt_id in seen_ids:
+            continue
+        base.append(
+            TransportOption(
+                id=opt_id,
+                mode=cast(Literal["flight", "coach", "local"], raw["mode"]),
+                carrier=str(raw["carrier"]),
+                origin_hub=str(raw["hub_origin"]),
+                destination_hub=str(raw["hub_destination"]),
+                departure="08:00 (mô phỏng)",
+                arrival="10:30 (mô phỏng)",
+                estimated_minutes=int(raw["estimated_minutes"]),
+                estimated_door_to_door_minutes=int(raw["estimated_door_to_door_minutes"]),
+                illustrative_fare_vnd=int(raw["illustrative_fare_vnd"]),
+                version="cms-simulated-v1",
+                explanation=str(
+                    raw.get("city_pickup_note")
+                    or "Phương án di chuyển mô phỏng do ADORA Operations CMS xuất bản."
+                ),
+            )
+        )
+        seen_ids.add(opt_id)
+    return base
+
+
 def _entry_to_card(
     entry: dict[str, Any],
     provinces: dict[str, str],
     score: float,
     reasons: list[str],
     options: list[TransportOption],
+    overlay: PublishedRuntimeOverlay | None = None,
 ) -> DestinationCard:
     cluster = str(entry["cluster"])
     eligible = cluster in CLUSTER_HUB
@@ -173,20 +214,47 @@ def _entry_to_card(
         transport_summary = f"{' / '.join(modes)} (mô phỏng)"
     elif not eligible:
         transport_summary = "Chỉ khám phá địa lý · chưa có tuyến di chuyển mô phỏng"
+    cms_cluster = overlay.clusters_by_key.get(cluster) if overlay else None
+    cms_entry = overlay.entries_by_source_id.get(str(entry["id"])) if overlay else None
+    card_name = (
+        str(cms_cluster["display_name"])
+        if cms_cluster and cms_cluster.get("display_name")
+        else (
+            str(cms_entry["display_name"])
+            if cms_entry and cms_entry.get("display_name")
+            else CLUSTER_LABELS.get(cluster, str(entry["name"]))
+        )
+    )
+    card_story = (
+        str(cms_cluster["story_excerpt"])
+        if cms_cluster and cms_cluster.get("story_excerpt")
+        else (
+            str(cms_entry["story_excerpt"])
+            if cms_entry and cms_entry.get("story_excerpt")
+            else CLUSTER_STORIES.get(cluster)
+        )
+    )
+    merged_intents = list(
+        dict.fromkeys(
+            [str(t) for t in entry.get("intent_tags", [])]
+            + [str(t) for t in (cms_cluster or {}).get("intent_tags", [])]
+            + [str(t) for t in (cms_entry or {}).get("intent_tags", [])]
+        )
+    )
     return DestinationCard(
         id=str(entry["id"]),
-        name=CLUSTER_LABELS.get(cluster, str(entry["name"])),
+        name=card_name,
         province_name=provinces.get(str(entry["province_code"]), str(entry["province_code"])),
         province_code=str(entry["province_code"]),
         cluster=cluster,
         planning_eligible=eligible,
-        intent_tags=[str(t) for t in entry.get("intent_tags", [])],
+        intent_tags=merged_intents,
         score=round(float(score), 1),
         reasons=reasons[:3],
         transport_summary=transport_summary,
         min_fare_vnd=min_fare,
         min_minutes=min_minutes,
-        story=CLUSTER_STORIES.get(cluster),
+        story=card_story,
     )
 
 
@@ -308,8 +376,13 @@ def _refresh_save_preview(canvas: JourneyCanvasState) -> None:
 class ConciergeToolRegistry:
     """Bounded, server-validated tool executor over existing ADORA services."""
 
-    def __init__(self, knowledge: Knowledge) -> None:
+    def __init__(
+        self,
+        knowledge: Knowledge,
+        overlay: PublishedRuntimeOverlay | None = None,
+    ) -> None:
         self.knowledge = knowledge
+        self.overlay = overlay
 
     async def execute(
         self,
@@ -474,14 +547,16 @@ class ConciergeToolRegistry:
                     continue
                 # Prefer canonical editorial anchor for the cluster
                 anchor = _anchor_entry_for_cluster(catalog, cluster) or entry
-                card = _entry_to_card(anchor, provinces, score, row["reasons"], options)
+                card = _entry_to_card(
+                    anchor, provinces, score, row["reasons"], options, self.overlay
+                )
                 pilot_cards.append(card)
                 seen_clusters.add(cluster)
             elif query_norm:
                 haystack = _normalize(f"{entry['name']} {prov_name} {entry['province_code']}")
                 if query_norm in haystack and len(discovery_matches) < 3:
                     discovery_matches.append(
-                        _entry_to_card(entry, provinces, score, row["reasons"], [])
+                        _entry_to_card(entry, provinces, score, row["reasons"], [], self.overlay)
                     )
 
         pilot_cards.sort(key=lambda c: (-c.score, c.cluster))
@@ -561,13 +636,14 @@ class ConciergeToolRegistry:
                 anchor = _anchor_entry_for_cluster(catalog, cluster)
                 if anchor:
                     req = _build_smart_request(prefs, str(anchor["id"]), include_transport=False)
-                    options = smart_transport_options(req, CLUSTER_HUB[cluster])
+                    options = _transport_options_with_overlay(req, cluster, self.overlay)
                     card = _entry_to_card(
                         anchor,
                         provinces,
                         90.0,
                         [CLUSTER_STORIES[cluster]],
                         options,
+                        self.overlay,
                     )
                     compared.append(card)
                     opaque.append(
@@ -632,7 +708,7 @@ class ConciergeToolRegistry:
         options: list[TransportOption] = []
         if eligible:
             req = _build_smart_request(prefs, str(entry["id"]), include_transport=False)
-            options = smart_transport_options(req, CLUSTER_HUB[resolved_cluster])
+            options = _transport_options_with_overlay(req, resolved_cluster, self.overlay)
             canvas.transport_options = options
             updated.add("transport")
         card = _entry_to_card(
@@ -648,6 +724,7 @@ class ConciergeToolRegistry:
                 )
             ],
             options,
+            self.overlay,
         )
         if eligible:
             canvas.selected_destination = card
@@ -712,7 +789,7 @@ class ConciergeToolRegistry:
         if anchor is None:
             raise ValueError("cluster_anchor_unavailable")
         req = _build_smart_request(prefs, str(anchor["id"]), include_transport=False)
-        options = smart_transport_options(req, CLUSTER_HUB[args.destination_cluster])
+        options = _transport_options_with_overlay(req, args.destination_cluster, self.overlay)
         selected = _select_transport_option(options, prefs)
         if selected:
             prefs.transport_id = selected.id
@@ -844,14 +921,18 @@ class ConciergeToolRegistry:
 
         # Resolve transport option matching current constraints
         base_req = _build_smart_request(prefs, prefs.destination_id, include_transport=False)
-        options = smart_transport_options(base_req, CLUSTER_HUB[prefs.destination_cluster])
+        options = _transport_options_with_overlay(base_req, prefs.destination_cluster, self.overlay)
         selected_transport = _select_transport_option(options, prefs)
         if selected_transport:
             prefs.transport_id = selected_transport.id
         else:
             prefs.transport_id = None
 
-        req = _build_smart_request(prefs, prefs.destination_id, include_transport=True)
+        # Pass base-engine transport_id only; CMS-overlaid options are applied on canvas
+        use_base_transport = bool(prefs.transport_id and not prefs.transport_id.startswith("cms:"))
+        req = _build_smart_request(
+            prefs, prefs.destination_id, include_transport=use_base_transport
+        )
         result = await smart_compose(req, self.knowledge)
         result.generation_receipt = build_receipt(result)
 
@@ -861,12 +942,20 @@ class ConciergeToolRegistry:
             100.0,
             [CLUSTER_STORIES[prefs.destination_cluster]],
             options,
+            self.overlay,
         )
         canvas.transport_options = options
         canvas.selected_transport = (
             result.composition.inbound if result.composition else selected_transport
         )
-        canvas.accommodation_area = result.composition.accommodation if result.composition else None
+        accom = result.composition.accommodation if result.composition else None
+        if accom is not None and self.overlay is not None:
+            cms_areas = self.overlay.accommodation_by_cluster.get(prefs.destination_cluster, [])
+            if cms_areas:
+                top_area = cms_areas[0]
+                area_label = f"{top_area['area_name']} · {top_area['editorial_rationale'][:110]}"
+                accom = accom.model_copy(update={"label": area_label})
+        canvas.accommodation_area = accom
         canvas.composition = result
         canvas.budget_estimate = _build_budget_estimate(result)
         canvas.planning_coverage_note = None

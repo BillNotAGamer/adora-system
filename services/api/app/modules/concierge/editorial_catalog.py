@@ -16,10 +16,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from app.modules.demo_planning import editorial as core_editorial
 from app.modules.demo_planning.knowledge import Knowledge
+
+if TYPE_CHECKING:
+    from app.modules.admin.runtime_catalog import PublishedRuntimeOverlay
 from app.modules.demo_planning.smart import (
     CLUSTER_HUB,
 )
@@ -294,10 +297,19 @@ def overlay_digest() -> str:
     ).hexdigest()
 
 
-def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
+def build_editorial_catalog(
+    knowledge: Knowledge,
+    *,
+    overlay: PublishedRuntimeOverlay | None = None,
+) -> dict[str, Any]:
     """Build enriched customer-facing catalog preserving exact 170/170 & 34-province accounting."""
     raw = smart_discovery(knowledge)
     province_map = {p["code"]: p["name"] for p in raw["provinces"]}
+    cms_entries = overlay.entries_by_source_id if overlay else {}
+    cms_clusters = overlay.clusters_by_key if overlay else {}
+    cms_media = overlay.media_by_slug if overlay else {}
+    cms_accom = overlay.accommodation_by_cluster if overlay else {}
+    cms_transport = overlay.transport_by_route if overlay else {}
 
     enriched_entries: list[dict[str, Any]] = []
     settlement_count = 0
@@ -321,8 +333,13 @@ def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
             ),
         )
 
+        cms_ov = cms_entries.get(eid)
         refined = EDITORIAL_LABEL_REFINEMENTS.get(eid)
-        if refined:
+        if cms_ov is not None:
+            display_name = str(cms_ov.get("display_name") or entry["name"])
+            editorial_summary = str(cms_ov.get("editorial_summary") or default_summary)
+            refined_count += 1
+        elif refined:
             display_name, editorial_summary = refined
             refined_count += 1
         else:
@@ -330,20 +347,27 @@ def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
             editorial_summary = default_summary
 
         is_pilot = entry["cluster"] in PILOT_CLUSTER_METADATA
-        cluster_slug = (
-            PILOT_CLUSTER_METADATA[entry["cluster"]]["slug"] if is_pilot else entry_slug(eid)
-        )
+        slug_val = entry_slug(eid)
+        cluster_slug = PILOT_CLUSTER_METADATA[entry["cluster"]]["slug"] if is_pilot else slug_val
         p_code = entry["province_code"]
         p_name = entry.get("province_name") or province_map.get(p_code, p_code)
+        cms_intents = cms_ov.get("intent_tags") if isinstance(cms_ov, dict) else None
+        intent_tags = (
+            list(cms_intents)
+            if isinstance(cms_intents, list) and cms_intents
+            else list(entry.get("intent_tags") or [])
+        )
+        media_list = cms_media.get(slug_val, [])
 
         enriched_entries.append(
             {
                 "id": eid,
-                "slug": entry_slug(eid),
+                "slug": slug_val,
                 "cluster_slug": cluster_slug,
                 "display_name": display_name,
                 "source_name": entry["name"],
-                "label_refined": refined is not None,
+                "label_refined": refined is not None or cms_ov is not None,
+                "cms_published": cms_ov is not None,
                 "province_code": p_code,
                 "province_name": p_name,
                 "cluster": entry["cluster"],
@@ -351,8 +375,9 @@ def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
                 "entity_type": etype,
                 "type_label_vi": type_label_vi,
                 "planning_eligible": is_pilot,
-                "intent_tags": list(entry.get("intent_tags") or []),
+                "intent_tags": intent_tags,
                 "editorial_summary": editorial_summary,
+                "hero_image": media_list[0]["url"] if media_list else None,
                 "latitude": float(entry["latitude"]),
                 "longitude": float(entry["longitude"]),
                 "quality": entry.get("quality", "R1"),
@@ -369,6 +394,7 @@ def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
     # Build featured 3 pilot collections with real eligible counts & modeled transport
     featured_clusters: list[dict[str, Any]] = []
     for cluster_key, meta in PILOT_CLUSTER_METADATA.items():
+        c_ov = cms_clusters.get(cluster_key) or {}
         eligible_places = [p for p in knowledge.places.values() if p.cluster == cluster_key]
         sample_origin: Literal["SGN", "HAN", "DAD"] = "SGN"
         sample_req = SmartRequest(
@@ -382,33 +408,59 @@ def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
             travelers=2,
         )
         t_opts = smart_transport_options(sample_req, CLUSTER_HUB[cluster_key])
+        cms_t = cms_transport.get((sample_origin, cluster_key), [])
+        all_fares = [o.illustrative_fare_vnd for o in t_opts] + [
+            int(t["illustrative_fare_vnd"]) for t in cms_t
+        ]
+        all_mins = [o.estimated_door_to_door_minutes for o in t_opts] + [
+            int(t["estimated_door_to_door_minutes"]) for t in cms_t
+        ]
+        all_modes = {o.mode for o in t_opts} | {str(t["mode"]) for t in cms_t}
+        cluster_media = cms_media.get(meta["slug"], [])
+        cluster_accom = cms_accom.get(cluster_key, [])
+        accom_note = (
+            f"{cluster_accom[0]['area_name']} — {cluster_accom[0]['editorial_rationale']}"
+            if cluster_accom
+            else meta["accommodation_area_note"]
+        )
         featured_clusters.append(
             {
                 "cluster": cluster_key,
                 "slug": meta["slug"],
-                "name": meta["name"],
+                "name": str(c_ov.get("display_name") or meta["name"]),
                 "province_code": meta["province_code"],
                 "province_name": meta["province_name"],
                 "region_label": meta["region_label"],
-                "tagline": meta["tagline"],
-                "story": meta["story"],
-                "exploration_style": meta["exploration_style"],
-                "intents": meta["intents"],
-                "hero_image": meta["hero_image"],
+                "tagline": str(c_ov.get("tagline") or meta["tagline"]),
+                "story": str(c_ov.get("story") or c_ov.get("editorial_summary") or meta["story"]),
+                "exploration_style": str(
+                    c_ov.get("exploration_style") or meta["exploration_style"]
+                ),
+                "intents": list(c_ov.get("intent_tags") or meta["intents"]),
+                "hero_image": cluster_media[0]["url"] if cluster_media else meta["hero_image"],
                 "planning_eligible": True,
                 "eligible_activity_count": len(eligible_places),
-                "accommodation_area_note": meta["accommodation_area_note"],
-                "min_fare_vnd": min((o.illustrative_fare_vnd for o in t_opts), default=None),
-                "min_minutes": min(
-                    (o.estimated_door_to_door_minutes for o in t_opts), default=None
-                ),
-                "transport_modes": sorted({o.mode for o in t_opts}),
+                "accommodation_area_note": accom_note,
+                "min_fare_vnd": min(all_fares, default=None),
+                "min_minutes": min(all_mins, default=None),
+                "transport_modes": sorted(all_modes),
             }
         )
 
+    effective_overlay_version = (
+        f"{OVERLAY_VERSION}+cms-pub-v{overlay.publication_version}"
+        if overlay and overlay.publication_version is not None
+        else OVERLAY_VERSION
+    )
+
     return {
-        "overlay_version": OVERLAY_VERSION,
-        "overlay_sha256": overlay_digest(),
+        "overlay_version": effective_overlay_version,
+        "publication_version": overlay.publication_version if overlay else None,
+        "overlay_sha256": (
+            overlay.publication_sha256
+            if overlay and overlay.publication_sha256
+            else overlay_digest()
+        ),
         "source_catalog_sha256": raw["sha256"],
         "total_entries": len(enriched_entries),
         "province_count": len(raw["provinces"]),
@@ -423,17 +475,26 @@ def build_editorial_catalog(knowledge: Knowledge) -> dict[str, Any]:
     }
 
 
-def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | None:
+def get_destination_detail(
+    knowledge: Knowledge,
+    slug: str,
+    *,
+    overlay: PublishedRuntimeOverlay | None = None,
+) -> dict[str, Any] | None:
     """Resolve editorial detail for a pilot cluster slug OR any of the 170 national entry slugs."""
-    catalog = build_editorial_catalog(knowledge)
+    catalog = build_editorial_catalog(knowledge, overlay=overlay)
     normalized = slug.strip().lower()
+    cms_clusters = overlay.clusters_by_key if overlay else {}
+    cms_media = overlay.media_by_slug if overlay else {}
+    cms_accom = overlay.accommodation_by_cluster if overlay else {}
+    cms_transport = overlay.transport_by_route if overlay else {}
 
     # Case 1: Pilot planning cluster (da-lat, ha-noi, da-nang-hoi-an)
     if normalized in SLUG_TO_CLUSTER:
         cluster_key = SLUG_TO_CLUSTER[normalized]
         meta = PILOT_CLUSTER_METADATA[cluster_key]
+        c_ov = cms_clusters.get(cluster_key) or {}
         places = [p for p in knowledge.places.values() if p.cluster == cluster_key]
-        # Order representative activities using core editorial priority first
         ranked_places = sorted(
             places,
             key=lambda p: (
@@ -456,7 +517,6 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
             }
             for p in ranked_places[:8]
         ]
-        # Modeled transport preview from all 3 hubs
         transport_previews: list[dict[str, Any]] = []
         origins: tuple[Literal["SGN", "HAN", "DAD"], ...] = ("SGN", "HAN", "DAD")
         for origin in origins:
@@ -470,33 +530,48 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
                 pace="balanced",
                 travelers=2,
             )
-            opts = smart_transport_options(req, CLUSTER_HUB[cluster_key])
-            transport_previews.append(
-                {
-                    "origin": origin,
-                    "options": [o.model_dump(mode="json") for o in opts],
-                }
-            )
+            opts = [
+                o.model_dump(mode="json")
+                for o in smart_transport_options(req, CLUSTER_HUB[cluster_key])
+            ]
+            for extra_t in cms_transport.get((origin, cluster_key), []):
+                opts.append(extra_t)
+            transport_previews.append({"origin": origin, "options": opts})
+
+        cluster_media = cms_media.get(meta["slug"], [])
+        cluster_accom = cms_accom.get(cluster_key, [])
+        accom_note = (
+            f"{cluster_accom[0]['area_name']} — {cluster_accom[0]['editorial_rationale']}"
+            if cluster_accom
+            else meta["accommodation_area_note"]
+        )
+        accom_alts = list(meta["accommodation_alternatives"])
+        for extra_a in cluster_accom:
+            entry_line = f"{extra_a['area_name']} — {extra_a['editorial_rationale']}"
+            if entry_line not in accom_alts:
+                accom_alts.insert(0, entry_line)
+
         return {
             "kind": "pilot_cluster",
             "slug": meta["slug"],
             "cluster": cluster_key,
-            "name": meta["name"],
+            "name": str(c_ov.get("display_name") or meta["name"]),
             "source_name": meta["name"],
             "province_code": meta["province_code"],
             "province_name": meta["province_name"],
             "region_label": meta["region_label"],
-            "tagline": meta["tagline"],
-            "story": meta["story"],
-            "exploration_style": meta["exploration_style"],
+            "tagline": str(c_ov.get("tagline") or meta["tagline"]),
+            "story": str(c_ov.get("story") or c_ov.get("editorial_summary") or meta["story"]),
+            "exploration_style": str(c_ov.get("exploration_style") or meta["exploration_style"]),
             "planning_eligible": True,
             "reference_kind": "cluster",
-            "intents": meta["intents"],
-            "hero_image": meta["hero_image"],
+            "intents": list(c_ov.get("intent_tags") or meta["intents"]),
+            "hero_image": cluster_media[0]["url"] if cluster_media else meta["hero_image"],
+            "governed_media": cluster_media,
             "eligible_activity_count": len(places),
             "representative_activities": representative,
-            "accommodation_area_note": meta["accommodation_area_note"],
-            "accommodation_alternatives": meta["accommodation_alternatives"],
+            "accommodation_area_note": accom_note,
+            "accommodation_alternatives": accom_alts,
             "transport_previews": transport_previews,
             "disclosures": [
                 (
@@ -512,7 +587,8 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
                     f"tri thức ADORA (manifest {knowledge.manifest_sha256[:12]})."
                 ),
             ],
-            "overlay_version": OVERLAY_VERSION,
+            "overlay_version": catalog["overlay_version"],
+            "publication_version": catalog["publication_version"],
         }
 
     # Case 2: Individual national discovery entry (170 entries)
@@ -520,7 +596,6 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
     if match is None:
         return None
 
-    # Find sibling entries in the same province for geographic context
     siblings = [
         {
             "slug": e["slug"],
@@ -531,6 +606,7 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
         for e in catalog["entries"]
         if e["province_code"] == match["province_code"] and e["slug"] != match["slug"]
     ][:4]
+    entry_media = cms_media.get(match["slug"], [])
 
     return {
         "kind": "discovery_entry",
@@ -560,7 +636,8 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
         "planning_eligible": match["planning_eligible"],
         "reference_kind": match["reference_kind"],
         "intents": match["intent_tags"],
-        "hero_image": None,
+        "hero_image": entry_media[0]["url"] if entry_media else None,
+        "governed_media": entry_media,
         "latitude": match["latitude"],
         "longitude": match["longitude"],
         "quality": match["quality"],
@@ -574,5 +651,6 @@ def get_destination_detail(knowledge: Knowledge, slug: str) -> dict[str, Any] | 
                 "giờ mở cửa hay giá vé cho điểm đến ngoài 3 cụm hỗ trợ."
             ),
         ],
-        "overlay_version": OVERLAY_VERSION,
+        "overlay_version": catalog["overlay_version"],
+        "publication_version": catalog["publication_version"],
     }

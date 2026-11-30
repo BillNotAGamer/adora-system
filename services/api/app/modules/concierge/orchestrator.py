@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from app.core.config import Settings
+from app.modules.admin.runtime_catalog import PublishedRuntimeOverlay
 from app.modules.atelier.ai_provider import AIError
 from app.modules.concierge.dates import (
     DateResolution,
@@ -362,10 +363,12 @@ class ConciergeOrchestrator:
         settings: Settings,
         knowledge: Knowledge,
         provider: ConciergeProvider | None = None,
+        overlay: PublishedRuntimeOverlay | None = None,
     ) -> None:
         self.settings = settings
         self.knowledge = knowledge
-        self.tools = ConciergeToolRegistry(knowledge)
+        self.overlay = overlay
+        self.tools = ConciergeToolRegistry(knowledge, overlay=overlay)
         self.injected_provider = provider
 
     def _build_model_contents(
@@ -534,12 +537,17 @@ class ConciergeOrchestrator:
             yield OrchestratorEvent("done", {"outcome": outcome})
             return
 
-        # 2. Decide whether live Gemini inference is permitted (consent + authorization/injected
-        # test provider)
+        # 2. Decide whether live Gemini inference is permitted (consent, auth, admin kill-switch)
         auth = evaluate_live_authorization(self.settings)
         use_live = False
         fallback_reason = "provider-authorization-required"
-        if not ai_consent_granted:
+        if (
+            self.overlay is not None
+            and self.overlay.ai_force_fallback_only
+            and self.injected_provider is None
+        ):
+            fallback_reason = "admin-kill-switch-active"
+        elif not ai_consent_granted:
             fallback_reason = "consent-not-given"
         elif self.injected_provider is not None or auth.authorized:
             use_live = True
@@ -806,6 +814,10 @@ class ConciergeOrchestrator:
             prefs.mobility = signals["mobility"]
 
         status_notice = {
+            "admin-kill-switch-active": (
+                "Đang ở chế độ đối chiếu dữ liệu nội bộ — "
+                "quản trị vận hành đang bật công tắc an toàn chỉ dùng chế độ nội bộ"
+            ),
             "consent-not-given": (
                 "Đang ở chế độ đối chiếu dữ liệu nội bộ — "
                 "bạn chưa bật đồng ý gửi hội thoại tới Gemini"

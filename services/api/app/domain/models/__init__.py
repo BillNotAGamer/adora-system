@@ -1,5 +1,19 @@
 """Import every ORM mapping into one schema-qualified metadata registry."""
 
+from app.domain.models.admin_ops import (
+    AdminAiConfig,
+    AdminAiTelemetry,
+    AdminRole,
+    AdminServiceCatalogVersion,
+    AdminSystemSetting,
+    CmsAccommodationArea,
+    CmsCatalogPublication,
+    CmsEditorialEntry,
+    CmsMediaAsset,
+    CmsSourceGovernance,
+    CmsTransportTemplate,
+    StaffRoleAssignment,
+)
 from app.domain.models.atelier import (
     AtelierMessage,
     AtelierSession,
@@ -28,6 +42,18 @@ from app.domain.models.service_order import ServiceOrder
 from app.domain.models.service_payment import ServicePaymentAttempt, ServicePaymentEvent
 
 __all__ = [
+    "AdminAiConfig",
+    "AdminAiTelemetry",
+    "AdminRole",
+    "AdminServiceCatalogVersion",
+    "AdminSystemSetting",
+    "CmsAccommodationArea",
+    "CmsCatalogPublication",
+    "CmsEditorialEntry",
+    "CmsMediaAsset",
+    "CmsSourceGovernance",
+    "CmsTransportTemplate",
+    "StaffRoleAssignment",
     "ServiceOrder",
     "ServiceOrderJourney",
     "ServicePaymentAttempt",

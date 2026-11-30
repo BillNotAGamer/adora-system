@@ -108,6 +108,7 @@ class RefreshSession(Base):
     __table_args__ = (
         CheckConstraint("length(token_hash) = 64"),
         CheckConstraint("expires_at > created_at"),
+        CheckConstraint("session_scope IN ('customer', 'admin')", name="ck_refresh_sessions_scope"),
         Index(
             "ix_refresh_sessions_user_active",
             "user_id",
@@ -130,6 +131,9 @@ class RefreshSession(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     client_label: Mapped[str | None] = mapped_column(Text)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    session_scope: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'customer'::text")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

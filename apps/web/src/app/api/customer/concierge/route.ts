@@ -127,6 +127,26 @@ async function handle(request: Request) {
       upstreamPath = "/api/v1/concierge/status";
     } else if (action === "destinations" && request.method === "GET") {
       upstreamPath = "/api/v1/concierge/destinations";
+    } else if (action === "media" && request.method === "GET" && id) {
+      const upstreamMedia = await fetch(`${target}/api/v1/concierge/media/${id}`, {
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!upstreamMedia.ok) return fail(upstreamMedia.status);
+      const mime = upstreamMedia.headers.get("Content-Type") ?? "";
+      if (!["image/webp", "image/jpeg", "image/png"].includes(mime.split(";")[0]!.trim())) {
+        return fail(502);
+      }
+      const bytes = await upstreamMedia.arrayBuffer();
+      return new NextResponse(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": mime,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
     } else if (action === "destination-detail" && request.method === "GET") {
       const slug = query.get("slug") ?? "";
       if (!/^[a-z0-9-]{2,80}$/.test(slug)) {
