@@ -19,6 +19,24 @@ _HOTEL_OR_TICKET_PRICE_RE = re.compile(
     r"[^.\n]{0,45}?\d",
     re.IGNORECASE,
 )
+_UNVERIFIED_AVAILABILITY_OR_HOURS_RE = re.compile(
+    r"(?:mở\s*cửa\s*từ\s*\d{1,2}\s*(?:h|giờ|:)|"
+    r"còn\s*trống\s*\d+\s*(?:phòng|ghế|vé)|"
+    r"đã\s*đặt\s*(?:chỗ|vé|phòng)\s*thành\s*công|"
+    r"xác\s*nhận\s*đặt\s*chỗ\s*thật|"
+    r"bảo\s*đảm\s*còn\s*chỗ)",
+    re.IGNORECASE,
+)
+_COMMON_HALLUCINATED_VENUES: tuple[str, ...] = (
+    "ba na hills",
+    "cau vang",
+    "vinwonders",
+    "doi che cau dat",
+    "lang cu lan",
+    "ho vo cuc",
+    "nha tho con ga",
+    "thung lung tinh yeu",
+)
 _ITINERARY_HEADING_RE = re.compile(r"\bngày\s*[1-7]\s*[:\-]", re.IGNORECASE)
 
 
@@ -100,9 +118,11 @@ def validate_and_reconcile_narrative(
     ):
         issues.append("fabricated_itinerary_for_unsupported_destination")
 
-    # 2. Unverified hotel / entrance ticket price claim
+    # 2. Unverified hotel / entrance ticket price or live availability / operating-hours claim
     if _HOTEL_OR_TICKET_PRICE_RE.search(cleaned):
         issues.append("unverified_accommodation_or_ticket_price_claim")
+    if _UNVERIFIED_AVAILABILITY_OR_HOURS_RE.search(cleaned):
+        issues.append("unverified_availability_or_opening_hours_claim")
 
     # 3. Contradictory VND amount not grounded in modeled transport/budget/service fee
     allowed_amounts = _allowed_vnd_amounts(canvas)
@@ -115,12 +135,23 @@ def validate_and_reconcile_narrative(
             issues.append(f"unverified_vnd_amount:{amount}")
             break
 
-    # 4. Contradictory day count when a grounded composition is active
+    # 4. Contradictory day count, ungrounded venue hallucinations, or transport mode mismatch
     if canvas.composition is not None:
         actual_days = len(canvas.composition.days)
+        valid_days = {actual_days}
+        if canvas.trip_span is not None:
+            valid_days.add(canvas.trip_span.total_calendar_days)
         claimed_days = {int(m.group(1)) for m in _DAYS_CLAIM_RE.finditer(cleaned)}
-        if claimed_days and actual_days not in claimed_days:
+        if claimed_days and not (claimed_days & valid_days):
             issues.append(f"day_count_mismatch:claimed={sorted(claimed_days)}:actual={actual_days}")
+
+        scheduled_norm_names = {
+            _norm(v.place.name) for d in canvas.composition.days for v in d.visits
+        }
+        for venue in _COMMON_HALLUCINATED_VENUES:
+            if venue in norm and not any(venue in s for s in scheduled_norm_names):
+                issues.append(f"ungrounded_activity_name:{venue}")
+                break
 
         # 5. Contradictory transport mode claim when coach vs flight is explicitly selected
         if canvas.selected_transport is not None:

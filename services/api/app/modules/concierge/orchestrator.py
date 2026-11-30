@@ -384,6 +384,33 @@ class ConciergeOrchestrator:
             clean_turn, _ = sanitize_for_external_ai(turn["content"])
             contents.append({"role": role, "parts": [{"text": clean_turn}]})
 
+        scheduled_days: list[dict[str, Any]] = []
+        if canvas.composition is not None:
+            for d in canvas.composition.days:
+                scheduled_days.append(
+                    {
+                        "day": d.day,
+                        "stops": [v.place.name for v in d.visits],
+                    }
+                )
+        trip_span_ctx: dict[str, Any] | None = None
+        if canvas.trip_span is not None:
+            trip_span_ctx = {
+                "planned_destination_days": canvas.trip_span.planned_destination_days,
+                "departure_date_vi": canvas.trip_span.departure_date_vi,
+                "actual_return_date_vi": canvas.trip_span.actual_return_date_vi,
+                "actual_return_time_vi": canvas.trip_span.actual_return_time_vi,
+                "has_overnight_return": canvas.trip_span.has_overnight_return,
+                "total_calendar_days": canvas.trip_span.total_calendar_days,
+                "strict_duration_conflict": canvas.trip_span.strict_duration_conflict,
+                "inbound_hubs": (
+                    f"{canvas.trip_span.inbound_origin_label} -> "
+                    f"{canvas.trip_span.inbound_destination_label}"
+                    if canvas.trip_span.inbound_origin_label
+                    and canvas.trip_span.inbound_destination_label
+                    else None
+                ),
+            }
         workspace_summary: dict[str, Any] = {
             "has_active_itinerary": canvas.composition is not None,
             "destination": canvas.selected_destination.name
@@ -395,9 +422,14 @@ class ConciergeOrchestrator:
             "selected_transport_mode": (
                 canvas.selected_transport.mode if canvas.selected_transport else None
             ),
+            "selected_transport_carrier": (
+                canvas.selected_transport.carrier if canvas.selected_transport else None
+            ),
             "stop_count": (
                 sum(len(d.visits) for d in canvas.composition.days) if canvas.composition else 0
             ),
+            "scheduled_stops_by_day": scheduled_days,
+            "trip_span": trip_span_ctx,
             "excluded_count": len(canvas.preferences.excluded_ids),
         }
         res = date_resolution or resolve_vietnamese_date(sanitized_user_text)
@@ -450,6 +482,18 @@ class ConciergeOrchestrator:
         working_canvas.updated_sections = []
 
         sanitized_text, redaction_notices = sanitize_for_external_ai(user_text)
+        from app.modules.concierge.trip_semantics import (
+            detect_strict_duration_constraint,
+            enrich_canvas_semantics,
+        )
+
+        if detect_strict_duration_constraint(sanitized_text):
+            working_canvas.preferences.strict_total_days = True
+        if working_canvas.composition is not None:
+            enrich_canvas_semantics(
+                working_canvas,
+                strict_total_days_requested=working_canvas.preferences.strict_total_days,
+            )
         date_resolution = resolve_vietnamese_date(sanitized_text)
         if date_resolution.status == "resolved" and date_resolution.iso_date:
             working_canvas.preferences.start_date = date_resolution.iso_date

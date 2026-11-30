@@ -1,20 +1,30 @@
 "use client";
 
-import { ArrowUpRight, Compass, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Compass,
+  MapPin,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { useConcierge } from "@/components/concierge/concierge-provider";
-import { EditorialDestinationArt } from "@/components/journey/editorial-destination-art";
-import { INTEREST_VI, formatMinutes, formatVnd } from "@/lib/concierge-v2";
+import {
+  EditorialDestinationArt,
+  type EditorialMotif,
+} from "@/components/journey/editorial-destination-art";
+import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
 
-interface ProvinceItem {
+interface ProvinceOption {
   code: string;
   name: string;
-  entry_count: number;
-  shortfall: number;
+  count: number;
 }
 
 interface FeaturedCluster {
@@ -37,26 +47,25 @@ interface FeaturedCluster {
   transport_modes: string[];
 }
 
-interface CatalogEntry {
+interface NationalEntry {
   id: string;
   slug: string;
-  cluster_slug: string;
   display_name: string;
   source_name: string;
   label_refined: boolean;
   province_code: string;
   province_name: string;
-  cluster: string;
-  reference_kind: "attraction" | "settlement";
+  cluster: string | null;
+  cluster_slug: string | null;
   entity_type: string;
   type_label_vi: string;
+  reference_kind: "attraction" | "settlement";
   planning_eligible: boolean;
   intent_tags: string[];
   editorial_summary: string;
   latitude: number;
   longitude: number;
   quality: string;
-  licenses: string[];
   uncertainty: string;
 }
 
@@ -68,34 +77,80 @@ interface EditorialCatalogResponse {
   discovery_only_entries: number;
   settlement_anchor_count: number;
   attraction_reference_count: number;
-  editorial_labels_refined_count: number;
-  provinces: ProvinceItem[];
+  provinces: ProvinceOption[];
   featured_clusters: FeaturedCluster[];
-  entries: CatalogEntry[];
+  entries: NationalEntry[];
 }
 
-const PAGE_SIZE = 12;
+const MOOD_COLLECTIONS: Array<{
+  id: string;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: "all", label: "Mọi cảm hứng", subtitle: "Toàn bộ bộ sưu tập điểm đến ADORA" },
+  {
+    id: "nature",
+    label: "Thiên nhiên & tĩnh lặng",
+    subtitle: "Cao nguyên thông xanh, mặt nước và khoảng thở yên tĩnh",
+  },
+  {
+    id: "culture",
+    label: "Văn hoá & di sản",
+    subtitle: "Phố cổ, bảo tàng và lớp trầm tích kiến trúc địa phương",
+  },
+  {
+    id: "relaxation",
+    label: "Nghỉ dưỡng chậm",
+    subtitle: "Nhịp đi thong thả, ít điểm mỗi ngày và khoảng nghỉ dài",
+  },
+  {
+    id: "food",
+    label: "Nhịp sống & ẩm thực",
+    subtitle: "Không gian phố thị và khu vực thuận tiện tản bộ",
+  },
+  {
+    id: "discovery",
+    label: "Khám phá vùng đất mới",
+    subtitle: "Tham chiếu địa lý trải dài trên 34 đơn vị hành chính",
+  },
+];
 
-function normalizeText(value: string): string {
+const INTENT_VI: Record<string, string> = {
+  nature: "Thiên nhiên",
+  culture: "Văn hoá",
+  food: "Ẩm thực",
+  relaxation: "Thư giãn",
+  discovery: "Khám phá",
+};
+
+const CLUSTER_MOTIF: Record<string, EditorialMotif> = {
+  dalat: "highland",
+  hanoi: "heritage",
+  "danang-hoian": "coastal",
+};
+
+const PAGE_SIZE = 6;
+
+function normalizeFold(value: string): string {
   return value
-    .toLowerCase()
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
-    .replace(/đ/g, "d")
-    .trim();
+    .replace(/đ/gi, "d")
+    .toLowerCase();
 }
 
 export function NationalDestinationDiscovery() {
   const { openWithContext } = useConcierge();
   const [catalog, setCatalog] = useState<EditorialCatalogResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const [query, setQuery] = useState("");
   const [province, setProvince] = useState("all");
   const [intent, setIntent] = useState("all");
   const [coverage, setCoverage] = useState<"all" | "pilot" | "discovery">("all");
-  const [refKind, setRefKind] = useState<"all" | "attraction" | "settlement">("all");
+  const [kind, setKind] = useState<"all" | "attraction" | "settlement">("all");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -105,13 +160,13 @@ export function NationalDestinationDiscovery() {
         const resp = await fetch("/api/customer/concierge?action=destinations", {
           cache: "no-store",
         });
-        if (!resp.ok) throw new Error("Chưa tải được danh mục điểm đến quốc gia.");
+        if (!resp.ok) throw new Error("Không tải được danh mục điểm đến.");
         const data = (await resp.json()) as EditorialCatalogResponse;
         if (active) setCatalog(data);
-      } catch (err) {
+      } catch {
         if (active) {
-          setError(
-            err instanceof Error ? err.message : "Không thể tải danh mục điểm đến hiện tại.",
+          setErrorMsg(
+            "Chưa kết nối được kho điểm đến ADORA. Vui lòng thử tải lại hoặc hỏi AI Concierge.",
           );
         }
       } finally {
@@ -123,419 +178,575 @@ export function NationalDestinationDiscovery() {
     };
   }, []);
 
-  const filtered = useMemo(() => {
+  const filteredEntries = useMemo(() => {
     if (!catalog) return [];
-    const normQ = normalizeText(query);
+    const needle = normalizeFold(query.trim());
     return catalog.entries.filter((entry) => {
       if (province !== "all" && entry.province_code !== province) return false;
       if (intent !== "all" && !entry.intent_tags.includes(intent)) return false;
       if (coverage === "pilot" && !entry.planning_eligible) return false;
       if (coverage === "discovery" && entry.planning_eligible) return false;
-      if (refKind !== "all" && entry.reference_kind !== refKind) return false;
-      if (normQ) {
-        const hay = normalizeText(
+      if (kind !== "all" && entry.reference_kind !== kind) return false;
+      if (needle) {
+        const haystack = normalizeFold(
           `${entry.display_name} ${entry.source_name} ${entry.province_name} ${entry.type_label_vi} ${entry.editorial_summary}`,
         );
-        if (!hay.includes(normQ)) return false;
+        if (!haystack.includes(needle)) return false;
       }
       return true;
     });
-  }, [catalog, coverage, intent, province, query, refKind]);
+  }, [catalog, coverage, intent, kind, province, query]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const visibleEntries = filteredEntries.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  if (loading) {
-    return (
-      <section className="py-16">
-        <div className="v2j-container">
-          <div className="v2j-dossier-card v2j-dossier-card--ivory">
-            <p className="v2j-eyebrow">Đang đối chiếu danh mục</p>
-            <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
-              Đang tải 170 tham chiếu địa lý trên 34 tỉnh/thành từ kho tri thức ADORA…
-            </p>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  const primaryCluster = catalog?.featured_clusters.find((c) => c.cluster === "dalat") ?? null;
+  const secondaryClusters =
+    catalog?.featured_clusters.filter((c) => c.cluster !== "dalat") ?? [];
 
-  if (error || !catalog) {
-    return (
-      <section className="py-16">
-        <div className="v2j-container">
-          <div className="v2j-alert v2j-alert--error" role="alert">
-            {error || "Danh mục điểm đến chưa khả dụng."}
-          </div>
-        </div>
-      </section>
-    );
-  }
+  const activeMood = MOOD_COLLECTIONS.find((m) => m.id === intent) ?? MOOD_COLLECTIONS[0];
+  const activeFilterCount =
+    (province !== "all" ? 1 : 0) +
+    (coverage !== "all" ? 1 : 0) +
+    (kind !== "all" ? 1 : 0);
 
   return (
     <div data-v2j-discovery-root>
-      {/* Featured 3 Planning-Supported Pilot Destinations */}
-      <section
-        aria-labelledby="pilot-clusters-heading"
-        className="bg-[var(--v2j-ivory)] py-14 sm:py-20"
-      >
-        <div className="v2j-container">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="v2j-eyebrow">03 Cụm hỗ trợ ghép lịch trình chi tiết</p>
-              <h2
-                id="pilot-clusters-heading"
-                className="v2j-serif mt-3 text-[clamp(2rem,4vw,3.4rem)] leading-[1.02]"
-              >
-                Bắt đầu hành trình có nguồn xác thực.
-              </h2>
-            </div>
-            <p className="max-w-md text-xs leading-5 text-[var(--v2j-ink-muted)]">
-              Ba cụm điểm đến dưới đây đã hoàn thiện kho hoạt động đủ điều kiện, phương tiện mô phỏng và gợi ý khu vực lưu trú biên tập để mở trực tiếp trong Không gian Hành trình.
-            </p>
+      {/* Editorial Header */}
+      <section className="v2j-container pt-10 pb-10 sm:pt-14 sm:pb-14">
+        <div className="v2j-editorial-enter grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)] lg:items-end lg:gap-16">
+          <div>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Bộ sưu tập điểm đến · ADORA</p>
+            <h1 className="v2j-serif mt-4 max-w-[14ch] text-[clamp(2.5rem,6.5vw,5.4rem)] leading-[0.95] text-[var(--v2j-ink)]">
+              Những miền đất để <em className="text-[#466057]">đi chậm</em> và nhớ lâu.
+            </h1>
           </div>
+          <div className="lg:pb-2">
+            <p className="text-sm leading-7 text-[var(--v2j-ink-muted)] sm:text-base">
+              Mỗi điểm đến tại ADORA bắt đầu từ câu chuyện không gian và dữ liệu địa lý có đối chiếu
+              — phân tách rõ ba hành trình đã hỗ trợ ghép lịch trình chi tiết và bản đồ cảm hứng
+              quốc gia.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className="v2j-btn-primary v2j-btn-sm"
+                onClick={(e) =>
+                  openWithContext(e.currentTarget, {
+                    prompt:
+                      "Gợi ý giúp mình điểm đến phù hợp tại Việt Nam cho chuyến đi 3–4 ngày nhịp chậm nhé.",
+                  })
+                }
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                Nhờ AI gợi ý điểm đến
+              </button>
+              <a
+                href="#national-atlas"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.1em] uppercase text-[var(--v2j-forest)] hover:underline"
+              >
+                Xem bản đồ 34 tỉnh thành
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
 
-          <div className="v2j-pilot-showcase" data-v2j-pilot-showcase>
-            {catalog.featured_clusters.map((item) => {
-              const motif =
-                item.cluster === "hanoi"
-                  ? "heritage"
-                  : item.cluster === "danang-hoian"
-                    ? "coastal"
-                    : "highland";
-              return (
-                <article
-                  key={item.cluster}
-                  className="v2j-pilot-card"
-                  data-v2j-pilot-card={item.cluster}
+        {/* Curated Mood Rail */}
+        <div className="v2j-editorial-enter v2j-stagger-1 mt-8 border-t border-[var(--v2j-hairline)] pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="v2j-mood-rail" role="group" aria-label="Lọc theo cảm hứng chuyến đi">
+              {MOOD_COLLECTIONS.map((mood) => (
+                <button
+                  key={mood.id}
+                  type="button"
+                  className="v2j-mood-pill"
+                  aria-pressed={intent === mood.id}
+                  data-v2j-mood-pill={mood.id}
+                  onClick={() => {
+                    setIntent(mood.id);
+                    setPage(1);
+                  }}
                 >
-                  <div className="v2j-pilot-media">
-                    {item.hero_image ? (
-                      <Image
-                        src={item.hero_image}
-                        alt={item.name}
-                        fill
-                        sizes="(max-width: 1023px) 100vw, 33vw"
-                        className="object-cover"
-                      />
-                    ) : (
-                      <EditorialDestinationArt
-                        title={item.name}
-                        regionLabel={item.region_label}
-                        motif={motif}
-                      />
-                    )}
-                  </div>
-                  <div className="v2j-pilot-body">
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="v2j-eyebrow">{item.province_name}</span>
-                        <span className="v2j-pill v2j-pill--dark">
-                          {item.eligible_activity_count} điểm có nguồn
-                        </span>
-                      </div>
-                      <h3 className="v2j-serif mt-3 text-3xl text-[#f7f3eb]">{item.name}</h3>
-                      <p className="mt-2 text-sm leading-6 text-[#cfc8ba]">{item.story}</p>
-                      {item.min_fare_vnd !== null ? (
-                        <p className="mt-4 text-xs text-[#dfd7c8]">
-                          Di chuyển mô phỏng từ TP.HCM:{" "}
-                          <strong className="text-[var(--v2j-gold-bright)]">
-                            {formatVnd(item.min_fare_vnd)}
-                          </strong>{" "}
-                          · {formatMinutes(item.min_minutes)} (DEMO)
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      <Link
-                        href={`/journey?destination=${item.cluster}`}
-                        className="v2j-btn-gold v2j-btn-sm flex-1"
-                        data-v2j-start-workspace={item.cluster}
-                      >
-                        Mở Workspace
-                        <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                      </Link>
-                      <Link
-                        href={`/destinations/${item.slug}`}
-                        className="v2j-btn-ghost v2j-btn-sm"
-                        data-v2j-view-detail={item.slug}
-                      >
-                        Hồ sơ
-                      </Link>
-                      <button
-                        type="button"
-                        className="v2j-btn-ghost v2j-btn-sm w-full"
-                        data-v2j-ask-concierge={item.cluster}
-                        onClick={(e) =>
-                          openWithContext(e.currentTarget, {
-                            prompt: `Tôi muốn tìm hiểu và lên hành trình 3 ngày đến ${item.name} từ TP.HCM.`,
-                          })
-                        }
-                      >
-                        <Sparkles className="size-3.5" aria-hidden="true" />
-                        Thảo luận cùng AI Concierge
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                  {mood.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-[var(--v2j-ink-muted)]">{activeMood?.subtitle ?? ""}</p>
           </div>
         </div>
       </section>
 
-      {/* National 170-Entry / 34-Province Curated Index */}
-      <section aria-labelledby="national-index-heading" className="py-16 sm:py-24">
+      {errorMsg ? (
+        <section className="v2j-container pb-10">
+          <div className="v2j-alert v2j-alert--error">{errorMsg}</div>
+        </section>
+      ) : null}
+
+      {/* Chapter 1: 3 Curated Pilot Collections — Magazine Spread + Diptych */}
+      <section
+        className="border-y border-[var(--v2j-hairline)] bg-[var(--v2j-ivory)] py-12 sm:py-16"
+        data-v2j-pilot-showcase
+      >
         <div className="v2j-container">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="v2j-eyebrow v2j-eyebrow--sage">
-                Danh mục tham chiếu quốc gia · {catalog.province_count} tỉnh/thành
-              </p>
-              <h2
-                id="national-index-heading"
-                className="v2j-serif mt-3 text-[clamp(2rem,4vw,3.3rem)] leading-[1.02]"
-              >
-                Khám phá Việt Nam có đối chiếu nguồn.
+              <p className="v2j-eyebrow">01 · Ba hành trình sẵn sàng cá nhân hoá</p>
+              <h2 className="v2j-serif mt-2 text-[clamp(1.9rem,3.6vw,3rem)] leading-[1.06]">
+                Từ cảm hứng đến lịch trình từng ngày.
               </h2>
             </div>
-            <div className="flex flex-wrap gap-2" data-v2j-coverage-summary>
-              <span className="v2j-pill v2j-pill--pilot">
-                {catalog.total_entries} tham chiếu / {catalog.province_count} đơn vị
-              </span>
-              <span className="v2j-pill">
-                {catalog.attraction_reference_count} điểm tham quan
-              </span>
-              <span className="v2j-pill v2j-pill--settlement">
-                {catalog.settlement_anchor_count} vùng khám phá
-              </span>
-            </div>
+            <p className="max-w-md text-sm leading-6 text-[var(--v2j-ink-muted)]">
+              Ba cụm điểm đến dưới đây đã hoàn thiện kho điểm dừng đủ điều kiện, phương tiện mô
+              phỏng và định hướng khu vực nghỉ chân để mở ngay trong Không gian Hành trình.
+            </p>
           </div>
 
-          {/* Search & Faceted Filters */}
-          <div className="v2j-filter-bar" role="search" aria-label="Bộ lọc điểm đến quốc gia">
-            <div className="v2j-field">
-              <label htmlFor="v2j-dest-search">Tìm điểm đến hoặc tỉnh/thành</label>
+          {loading ? (
+            <div className="mt-8 grid gap-6 md:grid-cols-2">
+              {[0, 1].map((idx) => (
+                <div key={idx} className="h-80 animate-pulse bg-[#e6dfd3]" />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-8 grid gap-8">
+              {/* Feature Spread: Đà Lạt (Approved Destination Photography) */}
+              {primaryCluster ? (
+                <article
+                  className="v2j-feature-spread v2j-editorial-enter v2j-stagger-1"
+                  data-v2j-pilot-card={primaryCluster.slug}
+                >
+                  <div className="v2j-feature-spread-media">
+                    {primaryCluster.hero_image ? (
+                      <>
+                        <Image
+                          src={primaryCluster.hero_image}
+                          alt={`Rừng thông và cao nguyên ${primaryCluster.name}`}
+                          fill
+                          priority
+                          sizes="(max-width: 960px) 100vw, 58vw"
+                          className="object-cover"
+                        />
+                        <span
+                          className="pointer-events-none absolute right-3 bottom-3 px-2 py-0.5 text-[10px] tracking-[0.12em] uppercase"
+                          style={{
+                            background: "rgba(9, 17, 14, 0.72)",
+                            color: "#e6decb",
+                            border: "1px solid rgba(244, 238, 228, 0.16)",
+                          }}
+                        >
+                          Ảnh tư liệu Đà Lạt · ADORA
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+
+                  <div className="v2j-feature-spread-body">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#d6ceb9]">
+                        <span className="v2j-eyebrow">{primaryCluster.region_label}</span>
+                        <span>·</span>
+                        <span>{primaryCluster.eligible_activity_count} điểm tham chiếu nguồn</span>
+                      </div>
+                      <h3 className="v2j-serif mt-3 text-[clamp(2.2rem,4vw,3.3rem)] leading-[1] text-[#faf6ee]">
+                        {primaryCluster.name}
+                      </h3>
+                      <p className="mt-3 text-base leading-7 text-[#e3dbcb]">
+                        {primaryCluster.tagline}
+                      </p>
+                      <p className="mt-3 text-sm leading-7 text-[#b8b0a1]">{primaryCluster.story}</p>
+                      <p className="mt-4 border-l-2 border-[var(--v2j-gold)] pl-3 text-xs leading-6 text-[#d5cdbd]">
+                        {primaryCluster.exploration_style}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="mb-4 text-xs text-[#bcb4a5]">
+                        Kết nối mô phỏng từ{" "}
+                        <strong className="text-[#f3eadb]">
+                          {primaryCluster.min_fare_vnd
+                            ? formatVnd(primaryCluster.min_fare_vnd)
+                            : "—"}
+                        </strong>{" "}
+                        / chiều · nhanh nhất ~
+                        {primaryCluster.min_minutes
+                          ? formatMinutes(primaryCluster.min_minutes)
+                          : "—"}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Link
+                          href={`/journey?destination=${primaryCluster.cluster}`}
+                          className="v2j-btn-gold v2j-btn-sm"
+                          data-v2j-start-workspace={primaryCluster.cluster}
+                        >
+                          Mở Không gian Hành trình
+                          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                        <Link
+                          href={`/destinations/${primaryCluster.slug}`}
+                          className="v2j-btn-ghost v2j-btn-sm"
+                          data-v2j-view-detail={primaryCluster.slug}
+                        >
+                          Đọc hồ sơ điểm đến
+                        </Link>
+                        <button
+                          type="button"
+                          className="v2j-btn-ghost v2j-btn-sm"
+                          data-v2j-ask-concierge={primaryCluster.slug}
+                          onClick={(e) =>
+                            openWithContext(e.currentTarget, {
+                              prompt: `Tư vấn giúp mình chuyến đi ${primaryCluster.name} 3–4 ngày theo nhịp chậm nhé.`,
+                            })
+                          }
+                        >
+                          <Sparkles className="size-3.5" aria-hidden="true" />
+                          Hỏi AI
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              ) : null}
+
+              {/* Editorial Diptych: Hà Nội & Đà Nẵng – Hội An (Location-Appropriate Art Plates) */}
+              <div className="v2j-diptych-grid">
+                {secondaryClusters.map((item, idx) => (
+                  <article
+                    key={item.cluster}
+                    className={`v2j-editorial-plate v2j-editorial-enter ${
+                      idx === 0 ? "v2j-stagger-2" : "v2j-stagger-3"
+                    }`}
+                    data-v2j-pilot-card={item.slug}
+                  >
+                    <div className="relative aspect-[16/9] w-full overflow-hidden">
+                      <EditorialDestinationArt
+                        title={item.name}
+                        regionLabel={item.region_label}
+                        motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
+                        caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
+                      />
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-6 sm:p-7">
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--v2j-ink-muted)]">
+                          <span className="font-semibold tracking-[0.14em] uppercase text-[#466057]">
+                            {item.region_label}
+                          </span>
+                          <span>{item.eligible_activity_count} điểm tham chiếu nguồn</span>
+                        </div>
+                        <h3 className="v2j-serif mt-2.5 text-3xl text-[var(--v2j-ink)]">
+                          {item.name}
+                        </h3>
+                        <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink)]">
+                          {item.tagline}
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink-muted)]">
+                          {item.story}
+                        </p>
+                      </div>
+
+                      <div className="mt-6 border-t border-[var(--v2j-hairline)] pt-4">
+                        <p className="mb-3.5 text-xs text-[var(--v2j-ink-muted)]">
+                          Mô phỏng từ{" "}
+                          <strong className="text-[var(--v2j-ink)]">
+                            {item.min_fare_vnd ? formatVnd(item.min_fare_vnd) : "—"}
+                          </strong>{" "}
+                          / chiều · cửa-tới-cửa ~
+                          {item.min_minutes ? formatMinutes(item.min_minutes) : "—"}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/journey?destination=${item.cluster}`}
+                            className="v2j-btn-primary v2j-btn-sm"
+                            data-v2j-start-workspace={item.cluster}
+                          >
+                            Mở Không gian Hành trình
+                            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                          </Link>
+                          <Link
+                            href={`/destinations/${item.slug}`}
+                            className="v2j-btn-secondary v2j-btn-sm"
+                            data-v2j-view-detail={item.slug}
+                          >
+                            Hồ sơ điểm đến
+                          </Link>
+                          <button
+                            type="button"
+                            className="inline-flex min-h-9 items-center gap-1 px-2 text-xs font-semibold text-[var(--v2j-forest)] hover:underline"
+                            data-v2j-ask-concierge={item.slug}
+                            onClick={(e) =>
+                              openWithContext(e.currentTarget, {
+                                prompt: `Tư vấn giúp mình chuyến đi ${item.name} 3 ngày cân bằng nhé.`,
+                              })
+                            }
+                          >
+                            <Sparkles className="size-3.5" aria-hidden="true" />
+                            Hỏi AI
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Chapter 2: Progressive-Disclosure National Editorial Atlas (170 / 34) */}
+      <section id="national-atlas" className="v2j-container py-12 sm:py-16">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">
+              02 · Bản đồ cảm hứng quốc gia · 34 đơn vị hành chính
+            </p>
+            <h2 className="v2j-serif mt-2 text-[clamp(1.85rem,3.4vw,2.75rem)] leading-[1.08]">
+              Khám phá rộng khắp Việt Nam, trung thực phạm vi dữ liệu.
+            </h2>
+          </div>
+
+          {catalog ? (
+            <p
+              className="text-xs leading-6 text-[var(--v2j-ink-muted)]"
+              data-v2j-coverage-summary
+            >
+              <strong className="text-[var(--v2j-ink)]">{catalog.total_entries}</strong> tham chiếu
+              địa lý trên{" "}
+              <strong className="text-[var(--v2j-ink)]">{catalog.province_count}</strong> tỉnh/thành
+              · {catalog.attraction_reference_count} điểm tham chiếu &amp;{" "}
+              {catalog.settlement_anchor_count} vùng khám phá địa lý.
+            </p>
+          ) : null}
+        </div>
+
+        {/* Search + Progressive-Disclosure Filter Bar */}
+        <div className="mt-7 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="relative flex-1 min-w-[15rem]">
+              <span className="sr-only">Tìm điểm đến hoặc tỉnh thành</span>
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--v2j-ink-muted)]"
+                aria-hidden="true"
+              />
               <input
-                id="v2j-dest-search"
                 type="search"
-                placeholder="Ví dụ: Sơn Đoòng, Cao Bằng, Hạ Long, Đà Lạt…"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setPage(1);
                 }}
+                placeholder="Tìm Hang Sơn Đoòng, Huế, Cao Bằng, Cát Bà…"
+                className="min-h-11 w-full border border-[var(--v2j-hairline)] bg-white pr-4 pl-10 text-sm text-[var(--v2j-ink)] placeholder:text-[var(--v2j-ink-muted)] focus:border-[var(--v2j-forest)] focus:outline-none"
                 data-v2j-search-input
               />
-            </div>
+            </label>
 
-            <div className="v2j-field">
-              <label htmlFor="v2j-dest-province">Tỉnh / Thành phố (34)</label>
+            <button
+              type="button"
+              className="v2j-btn-secondary v2j-btn-sm"
+              aria-expanded={showAdvancedFilters}
+              data-v2j-atlas-filters-toggle
+              onClick={() => setShowAdvancedFilters((v) => !v)}
+            >
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              Bộ lọc chi tiết{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </button>
+
+            <span className="text-xs text-[var(--v2j-ink-muted)]" data-v2j-result-count>
+              Hiển thị <strong>{filteredEntries.length}</strong> / {catalog?.total_entries ?? 170}{" "}
+              tham chiếu
+            </span>
+          </div>
+
+          {/* Advanced Filter Controls — always mounted in DOM for clean accessibility & desktop quick access */}
+          <div
+            className={`grid gap-3 border border-[var(--v2j-hairline)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 ${
+              showAdvancedFilters ? "" : "hidden md:grid"
+            }`}
+          >
+            <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+              Tỉnh / Thành phố (34 đơn vị)
               <select
-                id="v2j-dest-province"
                 value={province}
                 onChange={(e) => {
                   setProvince(e.target.value);
                   setPage(1);
                 }}
+                className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-province-filter
               >
-                <option value="all">Tất cả 34 đơn vị ({catalog.total_entries})</option>
-                {catalog.provinces.map((p) => (
+                <option value="all">Tất cả 34 tỉnh/thành</option>
+                {catalog?.provinces.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.name} ({p.entry_count})
+                    {p.name} ({p.count})
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
 
-            <div className="v2j-field">
-              <label htmlFor="v2j-dest-intent">Gu trải nghiệm</label>
+            <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+              Cảm hứng trải nghiệm
               <select
-                id="v2j-dest-intent"
                 value={intent}
                 onChange={(e) => {
                   setIntent(e.target.value);
                   setPage(1);
                 }}
+                className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-intent-filter
               >
-                <option value="all">Mọi sở thích</option>
-                {Object.entries(INTEREST_VI).map(([k, label]) => (
-                  <option key={k} value={k}>
+                <option value="all">Mọi cảm hứng</option>
+                {Object.entries(INTENT_VI).map(([key, label]) => (
+                  <option key={key} value={key}>
                     {label}
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
 
-            <div className="v2j-field">
-              <label htmlFor="v2j-dest-coverage">Độ phủ lập kế hoạch</label>
+            <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+              Độ sâu hỗ trợ
               <select
-                id="v2j-dest-coverage"
                 value={coverage}
                 onChange={(e) => {
                   setCoverage(e.target.value as "all" | "pilot" | "discovery");
                   setPage(1);
                 }}
+                className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-coverage-filter
               >
-                <option value="all">Tất cả ({catalog.total_entries})</option>
-                <option value="pilot">
-                  Hỗ trợ ghép lịch trình ({catalog.planning_eligible_entries})
-                </option>
-                <option value="discovery">
-                  Chỉ khám phá địa lý ({catalog.discovery_only_entries})
-                </option>
+                <option value="all">Tất cả phạm vi</option>
+                <option value="pilot">Hỗ trợ ghép lịch trình (3 cụm)</option>
+                <option value="discovery">Khám phá địa lý (chưa ghép lịch)</option>
               </select>
-            </div>
+            </label>
 
-            <div className="v2j-field">
-              <label htmlFor="v2j-dest-kind">Loại tham chiếu</label>
+            <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+              Phân loại địa lý
               <select
-                id="v2j-dest-kind"
-                value={refKind}
+                value={kind}
                 onChange={(e) => {
-                  setRefKind(e.target.value as "all" | "attraction" | "settlement");
+                  setKind(e.target.value as "all" | "attraction" | "settlement");
                   setPage(1);
                 }}
+                className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-kind-filter
               >
-                <option value="all">Tất cả loại</option>
-                <option value="attraction">
-                  Điểm tham quan ({catalog.attraction_reference_count})
-                </option>
-                <option value="settlement">
-                  Vùng khám phá ({catalog.settlement_anchor_count})
-                </option>
+                <option value="all">Tất cả (170 tham chiếu)</option>
+                <option value="attraction">Điểm tham chiếu cảnh quan / văn hoá (126)</option>
+                <option value="settlement">Vùng khám phá địa lý / điểm neo (44)</option>
               </select>
-            </div>
+            </label>
           </div>
+        </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--v2j-ink-muted)]">
-            <p data-v2j-result-count>
-              Hiển thị <strong>{pageItems.length}</strong> / <strong>{filtered.length}</strong> kết quả phù hợp (trang {safePage}/{totalPages}).
-            </p>
-            {(query || province !== "all" || intent !== "all" || coverage !== "all" || refKind !== "all") ? (
-              <button
-                type="button"
-                className="underline underline-offset-4"
-                onClick={() => {
-                  setQuery("");
-                  setProvince("all");
-                  setIntent("all");
-                  setCoverage("all");
-                  setRefKind("all");
-                  setPage(1);
-                }}
+        {/* Compact Gazetteer Index (6 items/page for breathable mobile & desktop reading) */}
+        {visibleEntries.length > 0 ? (
+          <div className="v2j-gazetteer-list mt-6" data-v2j-catalog-grid>
+            {visibleEntries.map((entry) => (
+              <article
+                key={entry.id}
+                className="v2j-gazetteer-item"
+                data-v2j-entry-card={entry.slug}
               >
-                Xoá bộ lọc
-              </button>
-            ) : null}
-          </div>
-
-          {pageItems.length === 0 ? (
-            <div className="v2j-dossier-card v2j-dossier-card--ivory mt-6 text-center">
-              <p className="font-semibold">Không tìm thấy tham chiếu khớp bộ lọc hiện tại.</p>
-              <p className="mt-1 text-sm text-[var(--v2j-ink-muted)]">
-                Thử mở rộng tỉnh/thành hoặc hỏi trực tiếp ADORA Travel Concierge.
-              </p>
-            </div>
-          ) : (
-            <div className="v2j-catalog-grid mt-6" data-v2j-catalog-grid>
-              {pageItems.map((entry) => (
-                <article
-                  key={entry.id}
-                  className="v2j-catalog-row"
-                  data-v2j-entry-card={entry.slug}
-                  data-reference-kind={entry.reference_kind}
-                  data-planning-eligible={entry.planning_eligible}
-                >
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span
-                        className={`v2j-pill ${
-                          entry.planning_eligible ? "v2j-pill--pilot" : "v2j-pill--discovery"
-                        }`}
-                      >
-                        {entry.planning_eligible ? "Hỗ trợ ghép lịch trình" : "Chỉ khám phá"}
-                      </span>
-                      <span
-                        className={`v2j-pill ${
-                          entry.reference_kind === "settlement" ? "v2j-pill--settlement" : ""
-                        }`}
-                      >
-                        {entry.reference_kind === "settlement" ? "Vùng khám phá" : "Điểm tham quan"}
-                      </span>
-                    </div>
-
-                    <h3 className="v2j-serif mt-3 text-2xl leading-tight text-[var(--v2j-ink)]">
-                      {entry.display_name}
-                    </h3>
-                    <p className="mt-1 text-xs font-semibold tracking-[0.08em] text-[#466057] uppercase">
-                      {entry.province_name} · {entry.type_label_vi}
-                    </p>
-                    <p className="mt-2.5 text-sm leading-6 text-[var(--v2j-ink-muted)]">
-                      {entry.editorial_summary}
-                    </p>
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--v2j-ink-muted)]">
+                    <span className="inline-flex items-center gap-1 font-medium text-[var(--v2j-forest)]">
+                      <MapPin className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
+                      {entry.province_name}
+                    </span>
+                    <span className="text-[11px]">
+                      {entry.planning_eligible
+                        ? "Có lịch trình chi tiết"
+                        : entry.reference_kind === "settlement"
+                          ? "Vùng khám phá địa lý"
+                          : "Tham chiếu khám phá"}
+                    </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 border-t border-[var(--v2j-hairline)] pt-3">
+                  <h3 className="v2j-serif mt-1.5 text-2xl leading-snug text-[var(--v2j-ink)]">
                     <Link
                       href={`/destinations/${entry.slug}`}
-                      className="v2j-btn-secondary v2j-btn-sm flex-1"
+                      className="hover:text-[var(--v2j-forest)] hover:underline"
                     >
-                      <Compass className="size-3.5" aria-hidden="true" />
-                      Chi tiết
+                      {entry.display_name}
                     </Link>
-                    <button
-                      type="button"
-                      className="v2j-btn-primary v2j-btn-sm flex-1"
-                      onClick={(e) =>
-                        openWithContext(e.currentTarget, {
-                          prompt: `Cho mình biết thêm về ${entry.display_name} (${entry.province_name}) và gợi ý lịch trình phù hợp.`,
-                        })
-                      }
-                    >
-                      Hỏi Concierge
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+                  </h3>
 
-          {/* Pagination */}
-          {totalPages > 1 ? (
-            <nav
-              aria-label="Phân trang danh mục điểm đến"
-              className="mt-8 flex items-center justify-center gap-3"
-              data-v2j-pagination
-            >
+                  <p className="mt-1 text-sm leading-6 text-[var(--v2j-ink-muted)]">
+                    {entry.editorial_summary}
+                  </p>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--v2j-ink-muted)]">
+                    <span className="inline-flex items-center gap-1">
+                      <Compass className="size-3 text-[var(--v2j-gold)]" aria-hidden="true" />
+                      {entry.type_label_vi}
+                    </span>
+                    {entry.intent_tags.slice(0, 2).map((tag) => (
+                      <span key={tag}>· {INTENT_VI[tag] ?? tag}</span>
+                    ))}
+                  </div>
+
+                  <Link
+                    href={`/destinations/${entry.slug}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold tracking-[0.06em] uppercase text-[var(--v2j-forest)] hover:underline"
+                  >
+                    Đọc hồ sơ
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : !loading ? (
+          <div className="v2j-alert mt-6">
+            Không tìm thấy tham chiếu phù hợp với bộ lọc hiện tại. Bạn có thể xoá bớt điều kiện lọc
+            hoặc hỏi AI Concierge để tìm vùng đất thay thế.
+          </div>
+        ) : null}
+
+        {/* Clean Pagination */}
+        {totalPages > 1 ? (
+          <div
+            className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--v2j-hairline)] pt-5"
+            data-v2j-pagination
+          >
+            <p className="text-xs text-[var(--v2j-ink-muted)]">
+              Trang <strong>{safePage}</strong> / {totalPages} · {filteredEntries.length} tham chiếu
+            </p>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 className="v2j-btn-secondary v2j-btn-sm"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
               >
-                ← Trang trước
+                Trang trước
               </button>
-              <span className="text-xs font-semibold tracking-[0.12em] uppercase text-[var(--v2j-ink-muted)]">
-                Trang {safePage} / {totalPages}
-              </span>
               <button
                 type="button"
                 className="v2j-btn-secondary v2j-btn-sm"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               >
-                Trang sau →
+                Trang tiếp
               </button>
-            </nav>
-          ) : null}
-        </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Subtle Honesty Disclosure Footer */}
+        <p className="mt-8 text-xs leading-6 text-[var(--v2j-ink-muted)]">
+          Minh bạch nguồn dữ liệu: Danh mục quốc gia giữ nguyên 170 bản ghi đối chiếu nguồn trên 34
+          đơn vị hành chính (trong đó có 44 điểm neo vùng/đô thị dùng để định hướng khám phá địa
+          lý). Các điểm ngoài 3 cụm Đà Lạt, Hà Nội và Đà Nẵng – Hội An chỉ ở mức tham chiếu khám phá
+          và không tự bịa lịch trình theo ngày.
+        </p>
       </section>
     </div>
   );

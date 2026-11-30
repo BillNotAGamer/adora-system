@@ -61,6 +61,7 @@ class TravelPreferences(ConciergeDTO):
     mobility: Literal["car", "minibus"] = "car"
     excluded_ids: list[str] = Field(default_factory=list, max_length=28)
     crowd_preference: Literal["quiet", "balanced", "lively"] | None = None
+    strict_total_days: bool = False
 
     @field_validator("interests")
     @classmethod
@@ -130,6 +131,27 @@ class SaveJourneyPreview(ConciergeDTO):
     manifest_sha256: str
 
 
+class TripSpanSemantics(ConciergeDTO):
+    planned_destination_days: int
+    departure_date_iso: str
+    departure_date_vi: str
+    planned_end_date_iso: str
+    planned_end_date_vi: str
+    actual_return_date_iso: str | None = None
+    actual_return_date_vi: str | None = None
+    actual_return_time_vi: str | None = None
+    has_overnight_inbound: bool = False
+    has_overnight_return: bool = False
+    total_calendar_days: int
+    strict_duration_conflict: bool = False
+    return_semantics_note_vi: str | None = None
+    transport_hub_overlay_version: str | None = None
+    inbound_origin_label: str | None = None
+    inbound_destination_label: str | None = None
+    outbound_origin_label: str | None = None
+    outbound_destination_label: str | None = None
+
+
 class JourneyCanvasState(ConciergeDTO):
     selected_destination: DestinationCard | None = None
     recommendations: list[DestinationCard] = Field(default_factory=list)
@@ -138,6 +160,7 @@ class JourneyCanvasState(ConciergeDTO):
     selected_transport: TransportOption | None = None
     accommodation_area: AccommodationArea | None = None
     composition: ReferenceResult | None = None
+    trip_span: TripSpanSemantics | None = None
     budget_estimate: BudgetEstimate | None = None
     unresolved_decisions: list[str] = Field(default_factory=list)
     planning_coverage_note: str | None = None

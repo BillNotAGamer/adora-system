@@ -35,6 +35,8 @@ CONCIERGE_ALLOWED_TRANSFER_FIELDS: tuple[str, ...] = (
     "preferences.crowd_preference",
     "preferences.excluded_count",
     "tool_opaque_signals",
+    "active_workspace_summary",
+    "date_resolution",
 )
 
 PROPOSED_MAX_CALLS_CEILING = 40

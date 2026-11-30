@@ -344,21 +344,35 @@
   }
 }
 
-.v2j-ws-tabs-wrap {
+.v2j-ws-tabs-wrap,
+.v2j-ws-tabs-bar {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(249, 246, 240, 0.95);
+  background: rgba(249, 246, 240, 0.96);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--v2j-hairline);
 }
 
-.v2j-ws-tabs {
+.v2j-ws-tabs-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   min-height: 3.6rem;
+}
+
+.v2j-ws-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3.6rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.v2j-ws-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .v2j-ws-tablist {
@@ -673,10 +687,301 @@
   color: #163d2f;
 }
 
+/* ==========================================================================
+   ADORA V2-02C — Interactive Luxury Travel Journal & Editorial Atlas Layers
+   Warm editorial breathing room, contextual controls, purposeful motion.
+   ========================================================================== */
+
+@keyframes v2j-editorial-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes v2j-chapter-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.v2j-editorial-enter {
+  animation: v2j-editorial-enter 520ms var(--v2j-ease) both;
+}
+
+.v2j-stagger-1 {
+  animation-delay: 60ms;
+}
+.v2j-stagger-2 {
+  animation-delay: 130ms;
+}
+.v2j-stagger-3 {
+  animation-delay: 200ms;
+}
+
+/* Destination Editorial Spread (Hero Feature + Diptych) */
+.v2j-feature-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  background: var(--v2j-obsidian);
+  color: #f6f1e8;
+  overflow: hidden;
+  border: 1px solid var(--v2j-hairline-dark);
+  transition: transform 320ms var(--v2j-ease), box-shadow 320ms var(--v2j-ease);
+}
+
+.v2j-feature-spread:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 22px 54px rgba(13, 22, 19, 0.14);
+}
+
+@media (max-width: 960px) {
+  .v2j-feature-spread {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.v2j-feature-spread-media {
+  position: relative;
+  min-height: clamp(16rem, 34vw, 27rem);
+  overflow: hidden;
+}
+
+.v2j-feature-spread-media img {
+  transition: transform 900ms var(--v2j-ease);
+}
+
+.v2j-feature-spread:hover .v2j-feature-spread-media img {
+  transform: scale(1.03);
+}
+
+.v2j-feature-spread-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.5rem, 3.2vw, 3rem);
+  gap: 1.5rem;
+}
+
+.v2j-diptych-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+@media (max-width: 820px) {
+  .v2j-diptych-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.v2j-editorial-plate {
+  display: flex;
+  flex-direction: column;
+  background: var(--v2j-surface);
+  border-bottom: 1px solid var(--v2j-hairline);
+  transition: transform 300ms var(--v2j-ease), box-shadow 300ms var(--v2j-ease);
+}
+
+.v2j-editorial-plate:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(13, 22, 19, 0.07);
+}
+
+/* Mood selector pills */
+.v2j-mood-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.v2j-mood-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.35rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 28, 25, 0.16);
+  background: transparent;
+  color: var(--v2j-ink-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--v2j-ease),
+    color 200ms var(--v2j-ease),
+    border-color 200ms var(--v2j-ease);
+}
+
+.v2j-mood-pill:hover {
+  border-color: var(--v2j-forest);
+  color: var(--v2j-ink);
+}
+
+.v2j-mood-pill[aria-pressed="true"] {
+  background: var(--v2j-obsidian);
+  border-color: var(--v2j-obsidian);
+  color: #f6f1e8;
+}
+
+/* Compact Gazetteer Atlas Rows (fixes long mobile discovery scroll) */
+.v2j-gazetteer-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--v2j-hairline);
+}
+
+@media (max-width: 767px) {
+  .v2j-gazetteer-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.v2j-gazetteer-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding: 1.1rem 1.25rem;
+  border-bottom: 1px solid var(--v2j-hairline);
+  background: transparent;
+  transition: background-color 200ms var(--v2j-ease);
+}
+
+@media (min-width: 768px) {
+  .v2j-gazetteer-item:nth-child(odd) {
+    border-right: 1px solid var(--v2j-hairline);
+  }
+}
+
+.v2j-gazetteer-item:hover {
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* Personal Travel Journal — Editorial Chapter & Contextual Controls */
+.v2j-journal-cover {
+  position: relative;
+  padding: clamp(1.75rem, 3.5vw, 3rem);
+  background: var(--v2j-surface);
+  border-top: 2px solid var(--v2j-obsidian);
+  border-bottom: 1px solid var(--v2j-hairline);
+}
+
+.v2j-signature-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--v2j-hairline);
+  font-size: 0.9rem;
+  color: var(--v2j-ink);
+}
+
+.v2j-journal-chapter {
+  padding-top: 1.6rem;
+  border-top: 1px solid rgba(20, 28, 25, 0.16);
+  animation: v2j-chapter-reveal 360ms var(--v2j-ease) both;
+}
+
+.v2j-moment-card {
+  position: relative;
+  padding: 1.15rem 1.35rem;
+  background: var(--v2j-surface);
+  border-left: 2px solid rgba(184, 148, 86, 0.45);
+  transition:
+    background-color 220ms var(--v2j-ease),
+    border-color 220ms var(--v2j-ease),
+    transform 220ms var(--v2j-ease);
+}
+
+.v2j-moment-card:hover,
+.v2j-moment-card:focus-within {
+  border-left-color: var(--v2j-gold);
+  background: #ffffff;
+}
+
+.v2j-interlude-band {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 1rem;
+  background: var(--v2j-ivory);
+  color: var(--v2j-ink-muted);
+  font-size: 0.82rem;
+  font-style: italic;
+}
+
+.v2j-chapter-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.v2j-chapter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--v2j-hairline);
+  background: var(--v2j-surface);
+  color: var(--v2j-ink-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 180ms var(--v2j-ease),
+    color 180ms var(--v2j-ease),
+    border-color 180ms var(--v2j-ease);
+}
+
+.v2j-chapter-chip:hover,
+.v2j-chapter-chip[data-active="true"] {
+  background: var(--v2j-obsidian);
+  border-color: var(--v2j-obsidian);
+  color: #f6f1e8;
+}
+
+.v2j-vi-date-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  position: relative;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  background: #ffffff;
+  border: 1px solid rgba(20, 28, 25, 0.2);
+  font-size: 0.86rem;
+  color: var(--v2j-ink);
+}
+
+.v2j-vi-date-native {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .v2j-panel-enter,
   .v2j-day-block,
+  .v2j-editorial-enter,
+  .v2j-journal-chapter,
   .v2j-transport-option[data-selected="true"] {
     animation: none !important;
   }
@@ -685,6 +990,13 @@
   .v2j-btn-secondary,
   .v2j-btn-ghost,
   .v2j-pilot-card,
+  .v2j-feature-spread,
+  .v2j-feature-spread-media img,
+  .v2j-editorial-plate,
+  .v2j-mood-pill,
+  .v2j-gazetteer-item,
+  .v2j-moment-card,
+  .v2j-chapter-chip,
   .v2j-catalog-row,
   .v2j-stop-card {
     transition: none !important;

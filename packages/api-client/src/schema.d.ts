@@ -232,7 +232,7 @@ export interface paths {
         };
         /**
          * List Editorial Destinations
-         * @description Return the 170-entry / 34-province national catalog enriched with versioned editorial metadata.
+         * @description Return the 170-entry / 34-province catalog with versioned editorial metadata.
          */
         get: operations["list_editorial_destinations_api_v1_concierge_destinations_get"];
         put?: never;
@@ -291,7 +291,7 @@ export interface paths {
         put?: never;
         /**
          * Mutate Journey Workspace
-         * @description Validate and apply an interactive Personal Journey Workspace edit with optimistic concurrency.
+         * @description Validate and apply an interactive Workspace edit with optimistic concurrency.
          */
         post: operations["mutate_journey_workspace_api_v1_concierge_conversations__conversation_id__workspace_post"];
         delete?: never;
@@ -1768,6 +1768,7 @@ export interface components {
             selected_transport?: components["schemas"]["TransportOption"] | null;
             accommodation_area?: components["schemas"]["AccommodationArea"] | null;
             composition?: components["schemas"]["ReferenceResult"] | null;
+            trip_span?: components["schemas"]["TripSpanSemantics"] | null;
             budget_estimate?: components["schemas"]["BudgetEstimate"] | null;
             /** Unresolved Decisions */
             unresolved_decisions?: string[];
@@ -3167,6 +3168,59 @@ export interface components {
             excluded_ids?: string[];
             /** Crowd Preference */
             crowd_preference?: ("quiet" | "balanced" | "lively") | null;
+            /**
+             * Strict Total Days
+             * @default false
+             */
+            strict_total_days: boolean;
+        };
+        /** TripSpanSemantics */
+        TripSpanSemantics: {
+            /** Planned Destination Days */
+            planned_destination_days: number;
+            /** Departure Date Iso */
+            departure_date_iso: string;
+            /** Departure Date Vi */
+            departure_date_vi: string;
+            /** Planned End Date Iso */
+            planned_end_date_iso: string;
+            /** Planned End Date Vi */
+            planned_end_date_vi: string;
+            /** Actual Return Date Iso */
+            actual_return_date_iso?: string | null;
+            /** Actual Return Date Vi */
+            actual_return_date_vi?: string | null;
+            /** Actual Return Time Vi */
+            actual_return_time_vi?: string | null;
+            /**
+             * Has Overnight Inbound
+             * @default false
+             */
+            has_overnight_inbound: boolean;
+            /**
+             * Has Overnight Return
+             * @default false
+             */
+            has_overnight_return: boolean;
+            /** Total Calendar Days */
+            total_calendar_days: number;
+            /**
+             * Strict Duration Conflict
+             * @default false
+             */
+            strict_duration_conflict: boolean;
+            /** Return Semantics Note Vi */
+            return_semantics_note_vi?: string | null;
+            /** Transport Hub Overlay Version */
+            transport_hub_overlay_version?: string | null;
+            /** Inbound Origin Label */
+            inbound_origin_label?: string | null;
+            /** Inbound Destination Label */
+            inbound_destination_label?: string | null;
+            /** Outbound Origin Label */
+            outbound_origin_label?: string | null;
+            /** Outbound Destination Label */
+            outbound_destination_label?: string | null;
         };
         /** Turn */
         Turn: {

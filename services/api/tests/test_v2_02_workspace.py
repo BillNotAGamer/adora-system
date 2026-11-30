@@ -395,3 +395,131 @@ async def test_v2_02_workspace_and_editorial_catalog_http_api(
     finally:
         app.dependency_overrides.pop(get_concierge_rate_limiter, None)
         get_settings.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# V2-02C — Overnight return semantics, coach hubs, dossier unresolved labels & grounding
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_v2_02c_overnight_return_coach_hubs_and_dossier_labels() -> None:
+    """Verify 4-day Da Lat coach overnight Day-5 return, city coach hubs, and dossier HTML."""
+    from app.modules.concierge.trip_semantics import (
+        COACH_HUB_OVERLAY_VERSION,
+        compute_trip_span_semantics,
+        customer_day_area_label,
+        detect_strict_duration_constraint,
+    )
+    from app.modules.service_commerce.travel_pack import pack_html
+
+    knowledge = _knowledge()
+    canvas, _ = await apply_workspace_mutation(
+        JourneyCanvasState(),
+        WorkspaceMutationRequest(
+            expected_revision=0,
+            destination_cluster="dalat",
+            origin="SGN",
+            days=4,
+            pace="slow",
+            travelers=2,
+            preferred_transport_mode="coach",
+            avoid_flight=True,
+        ),
+        knowledge,
+    )
+    assert canvas.composition is not None
+    assert canvas.composition.composition is not None
+    assert canvas.trip_span is not None
+    assert canvas.trip_span.planned_destination_days == 4
+    assert canvas.trip_span.has_overnight_return is True
+    assert canvas.trip_span.total_calendar_days == 5
+    assert canvas.trip_span.actual_return_time_vi == "02:00"
+    assert canvas.trip_span.transport_hub_overlay_version == COACH_HUB_OVERLAY_VERSION
+    assert "nội đô TP. Hồ Chí Minh (mô phỏng)" in (canvas.trip_span.inbound_origin_label or "")
+    assert "trung tâm Đà Lạt (mô phỏng)" in (canvas.trip_span.inbound_destination_label or "")
+    assert "Tân Sơn Nhất" not in (canvas.trip_span.inbound_origin_label or "")
+    assert "Liên Khương" not in (canvas.trip_span.inbound_destination_label or "")
+
+    # Strict 4-day total-trip constraint detects conflict explicitly
+    assert detect_strict_duration_constraint("Tôi chỉ đi trọn trong 4 ngày, không qua ngày thứ 5")
+    strict_span = compute_trip_span_semantics(
+        canvas.composition.composition, strict_total_days_requested=True
+    )
+    assert strict_span is not None
+    assert strict_span.strict_duration_conflict is True
+    assert strict_span.return_semantics_note_vi is not None
+    assert "vượt giới hạn" in strict_span.return_semantics_note_vi
+
+    # Customer-facing unresolved label never leaks raw `unresolved`
+    day1_label = customer_day_area_label("unresolved", 1, False)
+    assert "unresolved" not in day1_label.lower()
+    assert "Ngày đến" in day1_label
+
+    # Travel Dossier HTML renders natural Vietnamese instead of raw `unresolved` & city coach hubs
+    receipt = {
+        "journey_id": "synthetic-v202c-journey",
+        "journey_revision": 1,
+        "order_id": "synthetic-v202c-order",
+        "transaction_id": "synthetic-v202c-tx",
+        "timestamp": "2026-11-30T04:30:00+00:00",
+        "amount_vnd": 100000,
+        "service_name": "ADORA DEMO",
+    }
+    html_out = pack_html(canvas.composition, receipt)
+    assert "<h2>unresolved</h2>" not in html_out
+    assert "Ngày đến — chưa bố trí hoạt động tham quan" in html_out
+    assert "Điểm đón/trả nội đô TP. Hồ Chí Minh (mô phỏng)" in html_out
+    assert "Lưu ý di chuyển qua đêm:" in html_out
+
+    # Also verify explicit raw `unresolved` area in composition never leaks into rendered HTML
+    comp_unresolved = canvas.composition.model_copy(deep=True)
+    assert comp_unresolved.composition is not None
+    comp_unresolved.composition.days[0].area = "unresolved"
+    html_unresolved = pack_html(comp_unresolved, receipt)
+    assert "<h2>unresolved</h2>" not in html_unresolved
+    assert "Ngày đến — chưa bố trí hoạt động tham quan" in html_unresolved
+
+
+@pytest.mark.asyncio
+async def test_v2_02c_adversarial_narrative_grounding_and_active_stops_sync() -> None:
+    """Verify adversarial hallucinations are caught and latest stops sync into model payload."""
+    from app.core.config import Settings
+
+    knowledge = _knowledge()
+    canvas, _ = await apply_workspace_mutation(
+        JourneyCanvasState(),
+        WorkspaceMutationRequest(
+            expected_revision=0,
+            destination_cluster="dalat",
+            origin="SGN",
+            days=3,
+            pace="balanced",
+            travelers=2,
+            preferred_transport_mode="flight",
+        ),
+        knowledge,
+    )
+    # 1. Ungrounded venue hallucination caught
+    hallucinated = validate_and_reconcile_narrative(
+        "Chiều ngày 2 bạn nhớ ghé Đồi Chè Cầu Đất săn mây nhé!",
+        canvas,
+    )
+    assert hallucinated.consistent is False
+    assert any("ungrounded_activity_name" in i for i in hallucinated.issues)
+    assert "Đối chiếu theo Bảng Hành Trình hiện tại" in hallucinated.text
+
+    # 2. Unverified opening hours / availability caught
+    unverified_hours = validate_and_reconcile_narrative(
+        "Điểm này mở cửa từ 7h đến 17h và hiện còn trống 3 phòng đẹp.",
+        canvas,
+    )
+    assert unverified_hours.consistent is False
+    assert "unverified_availability_or_opening_hours_claim" in unverified_hours.issues
+
+    # 3. Model payload contains scheduled_stops_by_day and trip_span for bidirectional sync
+    orchestrator = ConciergeOrchestrator(Settings(), knowledge)
+    contents = orchestrator._build_model_contents([], "Tóm tắt lịch hiện tại giúp mình", canvas)
+    payload_text = contents[-1]["parts"][0]["text"]
+    assert '"scheduled_stops_by_day":' in payload_text
+    assert '"trip_span":' in payload_text

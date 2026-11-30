@@ -363,6 +363,12 @@ class ConciergeToolRegistry:
                 output = self._prepare_journey(
                     PrepareJourneyInput.model_validate(raw_args), canvas, updated_sections
                 )
+            from app.modules.concierge.trip_semantics import enrich_canvas_semantics
+
+            enrich_canvas_semantics(
+                canvas,
+                strict_total_days_requested=canvas.preferences.strict_total_days,
+            )
             canvas.unresolved_decisions = _compute_unresolved_decisions(canvas)
             canvas.updated_sections = sorted(updated_sections)
             _refresh_save_preview(canvas)

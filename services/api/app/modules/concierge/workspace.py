@@ -323,6 +323,12 @@ async def apply_workspace_mutation(
             prefs.excluded_ids.append(old_id)
         updated_sections.extend(["itinerary", "handoff"])
         summary_parts.append(f"thay thế 1 điểm sang {new_place.name}")
+        from app.modules.concierge.trip_semantics import enrich_canvas_semantics
+
+        enrich_canvas_semantics(
+            working,
+            strict_total_days_requested=working.preferences.strict_total_days,
+        )
         working.updated_sections = list(dict.fromkeys(updated_sections))
         return working, "; ".join(summary_parts)
 
@@ -357,6 +363,12 @@ async def apply_workspace_mutation(
         working.composition.generation_receipt = build_receipt(working.composition)
         updated_sections.extend(["itinerary", "handoff"])
         summary_parts.append(f"sắp xếp lại thứ tự điểm ngày {day_no}")
+        from app.modules.concierge.trip_semantics import enrich_canvas_semantics
+
+        enrich_canvas_semantics(
+            working,
+            strict_total_days_requested=working.preferences.strict_total_days,
+        )
         working.updated_sections = list(dict.fromkeys(updated_sections))
         return working, "; ".join(summary_parts)
 
@@ -387,6 +399,12 @@ async def apply_workspace_mutation(
             recomposed.transport_options, recomposed.preferences
         )
 
+    from app.modules.concierge.trip_semantics import enrich_canvas_semantics
+
+    enrich_canvas_semantics(
+        recomposed,
+        strict_total_days_requested=recomposed.preferences.strict_total_days,
+    )
     merged_sections = [*recomposed.updated_sections, *updated_sections]
     recomposed.updated_sections = list(dict.fromkeys(merged_sections))
     return recomposed, "; ".join(summary_parts) or "cập nhật lịch trình trong Workspace"

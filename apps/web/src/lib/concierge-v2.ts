@@ -75,6 +75,27 @@ export interface SaveJourneyPreview {
   manifest_sha256: string;
 }
 
+export interface TripSpanSemantics {
+  planned_destination_days: number;
+  departure_date_iso: string;
+  departure_date_vi: string;
+  planned_end_date_iso: string;
+  planned_end_date_vi: string;
+  actual_return_date_iso: string | null;
+  actual_return_date_vi: string | null;
+  actual_return_time_vi: string | null;
+  has_overnight_inbound: boolean;
+  has_overnight_return: boolean;
+  total_calendar_days: number;
+  strict_duration_conflict: boolean;
+  return_semantics_note_vi: string | null;
+  transport_hub_overlay_version: string | null;
+  inbound_origin_label: string | null;
+  inbound_destination_label: string | null;
+  outbound_origin_label: string | null;
+  outbound_destination_label: string | null;
+}
+
 export interface JourneyCanvasState {
   selected_destination: DestinationCard | null;
   recommendations: DestinationCard[];
@@ -83,6 +104,7 @@ export interface JourneyCanvasState {
   selected_transport: TransportOption | null;
   accommodation_area: AccommodationArea | null;
   composition: ReferenceResult | null;
+  trip_span?: TripSpanSemantics | null;
   budget_estimate: BudgetEstimate | null;
   unresolved_decisions: string[];
   planning_coverage_note: string | null;

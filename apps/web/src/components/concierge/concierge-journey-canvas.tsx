@@ -267,6 +267,11 @@ export function ConciergeJourneyCanvas({
           <p className="v2-canvas-note">
             Lịch trình và giá vé di chuyển là dữ liệu mô phỏng nội bộ để hình dung thời gian; không phải chỗ trống hay vé thật.
           </p>
+          {canvas.trip_span?.has_overnight_return && canvas.trip_span.return_semantics_note_vi ? (
+            <p className="v2-canvas-note" style={{ color: "#e8cf97", marginTop: "0.45rem" }}>
+              {canvas.trip_span.return_semantics_note_vi}
+            </p>
+          ) : null}
         </section>
       ) : null}
 
@@ -308,7 +313,13 @@ export function ConciergeJourneyCanvas({
                 <article key={day.day} className="v2-day-card" data-v2-day={day.day}>
                   <div className="v2-day-header">
                     <h4>
-                      Ngày {String(day.day).padStart(2, "0")} · {AREA_VI[day.area] ?? day.area}
+                      Ngày {String(day.day).padStart(2, "0")} ·{" "}
+                      {AREA_VI[day.area] ??
+                        (day.area === "unresolved"
+                          ? day.day === 1
+                            ? "Ngày đến — chưa bố trí hoạt động tham quan"
+                            : "Ngày trống theo khung giờ"
+                          : day.area)}
                     </h4>
                     {scheduleDay ? (
                       <span className="v2-day-date">{travelDate(scheduleDay.date)}</span>

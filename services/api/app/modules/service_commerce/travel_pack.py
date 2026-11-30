@@ -40,9 +40,16 @@ def snapshot_hash(data: dict[str, object]) -> str:
 def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     from string import Template
 
+    from app.modules.concierge.trip_semantics import (
+        compute_trip_span_semantics,
+        customer_day_area_label,
+        format_transport_hub_label,
+    )
+
     composition = result.composition
     if composition is None:
         raise ValueError("composition_snapshot_required")
+    trip_span = compute_trip_span_semantics(composition)
 
     def esc(value: object) -> str:
         return html.escape(str(value))
@@ -76,15 +83,16 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
         "accommodation-area to activity": "Từ khu lưu trú đến tham chiếu",
         "between activity references": "Giữa các tham chiếu hoạt động",
     }
-    hubs = {hub.id: f"{hub.name} ({hub.code})" for hub in composition.hubs}
+    hub_lookup = {hub.id: (hub.name, hub.code) for hub in composition.hubs}
     places = {v.place.id: v.place for day in result.days for v in day.visits}
     sections = []
     sources = []
     for day in composition.days:
+        day_heading = customer_day_area_label(day.area, day.day, bool(day.visits))
         sections.append(
             f'<section class="journey-day"><p class="eyebrow">NGÀY {day.day} / '
             f"{esc(display_date(day.date))}</p>"
-            f"<h2>{esc(area_names.get(day.area, day.area))}</h2>"
+            f"<h2>{esc(day_heading)}</h2>"
             f'<p class="day-window">Khám phá: {clock(day.free_from_minute)}'
             f"–{clock(day.free_until_minute)} · dự trù nghỉ {day.rest_minutes} phút.</p>"
         )
@@ -105,22 +113,41 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
                 f"{esc(place.geometry_method)}</article>"
             )
         if not day.visits:
-            sections.append(
-                "<p>Chưa đủ thời gian hoặc tham chiếu phù hợp. Không thêm điểm giả.</p>"
+            empty_msg = (
+                "Ngày đến — chưa bố trí hoạt động tham quan do giới hạn thời gian di chuyển."
+                if day.day == 1
+                else "Chưa bố trí hoạt động tham quan do giới hạn thời gian hoặc khung lịch. "
+                "Không thêm điểm giả."
             )
+            sections.append(f"<p>{empty_msg}</p>")
         sections.append(
             "<p>Dự trù nghỉ/trưa: 60 phút; chưa bảo đảm tính khả thi thực tế.</p></section>"
         )
     transport = []
     for label, option in [("LƯỢT ĐẾN", composition.inbound), ("LƯỢT VỀ", composition.outbound)]:
         if option:
+            orig_label = format_transport_hub_label(
+                option.origin_hub, option.mode, hub_lookup=hub_lookup
+            )[0]
+            dest_label = format_transport_hub_label(
+                option.destination_hub, option.mode, hub_lookup=hub_lookup
+            )[0]
+            overnight_html = (
+                f"<p><strong>Lưu ý di chuyển qua đêm:</strong> "
+                f"{esc(trip_span.return_semantics_note_vi)}</p>"
+                if label == "LƯỢT VỀ"
+                and trip_span is not None
+                and trip_span.has_overnight_return
+                and trip_span.return_semantics_note_vi
+                else ""
+            )
             transport.append(
                 f'<article><p class="eyebrow">{label} / DEMO - NOT VALID FOR TRAVEL</p>'
                 f"<h3>{esc(option.carrier)} / "
                 f"{esc(mode_names.get(option.mode, option.mode))}</h3>"
-                f"<p>{esc(hubs.get(option.origin_hub, option.origin_hub))} → "
-                f"{esc(hubs.get(option.destination_hub, option.destination_hub))}</p>"
+                f"<p>{esc(orig_label)} → {esc(dest_label)}</p>"
                 f"<p>{esc(local_time(option.departure))} → {esc(local_time(option.arrival))}</p>"
+                f"{overnight_html}"
                 f"<p>{option.estimated_door_to_door_minutes} phút từ cửa đến cửa (ước tính); "
                 f"{option.illustrative_fare_vnd:,} VND / người / chiều (minh hoạ).</p>"
                 "<p>Không có vé, ghế, PNR, QR hay xác nhận nhà cung cấp.</p></article>"

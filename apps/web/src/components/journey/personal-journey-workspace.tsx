@@ -1,17 +1,25 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   BedDouble,
   Calendar,
+  Car,
+  Check,
+  Clock,
+  Coffee,
   Compass,
   MapPin,
+  Moon,
+  Plane,
   RefreshCw,
-  Replace,
+  SlidersHorizontal,
   Sparkles,
-  TrainFront,
   Trash2,
+  Users,
   Wallet,
 } from "lucide-react";
 import Image from "next/image";
@@ -24,6 +32,7 @@ import { AuthHandoffCard } from "@/components/journey/auth-handoff-card";
 import {
   EditorialDestinationArt,
   SchematicRouteMap,
+  type EditorialMotif,
   type SchematicPoint,
 } from "@/components/journey/editorial-destination-art";
 import {
@@ -56,23 +65,32 @@ interface EligibleAlternative {
 
 const TAB_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "Tổng quan" },
-  { id: "itinerary", label: "Lịch trình" },
+  { id: "itinerary", label: "Nhật ký lịch trình" },
   { id: "transport", label: "Di chuyển" },
   { id: "accommodation", label: "Lưu trú" },
   { id: "budget", label: "Ngân sách" },
 ];
 
 const MODE_VI: Record<string, string> = {
-  flight: "Máy bay (mô phỏng)",
-  coach: "Xe khách (mô phỏng)",
+  flight: "Máy bay mô phỏng",
+  coach: "Xe khách mô phỏng",
   local: "Di chuyển nội vùng",
 };
 
-const AREA_VI: Record<string, string> = {
-  hanoi: "Hà Nội",
-  dalat: "Đà Lạt",
-  danang: "Đà Nẵng",
-  hoian: "Hội An",
+const COACH_CITY_HUB_VI: Record<string, string> = {
+  "hub:sgn": "Điểm đón/trả nội đô TP. Hồ Chí Minh (mô phỏng)",
+  "hub:han": "Điểm đón/trả nội đô Hà Nội (mô phỏng)",
+  "hub:dad": "Điểm đón/trả nội đô Đà Nẵng (mô phỏng)",
+  "hub:dli": "Điểm đón/trả trung tâm Đà Lạt (mô phỏng)",
+};
+
+const CLUSTER_STORY_VI: Record<string, string> = {
+  dalat:
+    "Một bản phác thảo nhẹ nhàng giữa cao nguyên thông xanh, dành nhiều khoảng thở cho hồ nước tĩnh, không gian kiến trúc và nhịp đi không vội vã.",
+  hanoi:
+    "Hành trình đi qua những lớp trầm tích kiến trúc, bảo tàng di sản và khoảng lặng phố cổ Hà Nội — sắp xếp theo cụm địa lý để hạn chế di chuyển ngược chiều.",
+  "danang-hoian":
+    "Mạch khám phá tách bạch giữa sắc xanh duyên hải Đà Nẵng và không gian di sản Hội An, giúp mỗi ngày giữ được nhịp riêng thanh thản.",
 };
 
 const CLUSTER_ACCOMMODATION_ALTS: Record<string, string[]> = {
@@ -89,6 +107,67 @@ const CLUSTER_ACCOMMODATION_ALTS: Record<string, string[]> = {
     "Cân nhắc đêm riêng tại khu vực phố cổ Hội An — giảm thời gian di chuyển khứ hồi giữa hai khu vực.",
   ],
 };
+
+// Approved Da Lat photography ONLY — never reused for other destinations
+const DALAT_CHAPTER_IMAGES: Array<{ src: string; caption: string }> = [
+  { src: "/images/home/dalat-pine-trail.webp", caption: "Ảnh tư liệu Đà Lạt · Rừng thông cao nguyên" },
+  { src: "/images/home/highland-coffee-ritual.webp", caption: "Ảnh tư liệu Đà Lạt · Khoảng nghỉ buổi sớm" },
+  { src: "/images/discover/dalat-lake-dusk.webp", caption: "Ảnh tư liệu Đà Lạt · Mặt hồ lúc chiều buông" },
+  { src: "/images/discover/dalat-flower-greenhouse.webp", caption: "Ảnh tư liệu Đà Lạt · Không gian vườn hoa" },
+];
+
+const WEEKDAYS_VI = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+
+function formatUnambiguousViDate(isoDate?: string | null): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "Chưa chọn ngày";
+  const parts = isoDate.split("-").map(Number);
+  const y = parts[0] ?? 2026;
+  const m = parts[1] ?? 1;
+  const d = parts[2] ?? 1;
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const weekday = WEEKDAYS_VI[dt.getUTCDay()] ?? "";
+  return `${weekday}, ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+}
+
+function customerAreaLabel(area: string, dayNum: number, hasVisits: boolean): string {
+  const mapped: Record<string, string> = {
+    hanoi: "Hà Nội",
+    dalat: "Đà Lạt",
+    danang: "Đà Nẵng",
+    hoian: "Hội An",
+    "danang-hoian": "Đà Nẵng – Hội An",
+  };
+  if (mapped[area]) return mapped[area];
+  if (area === "unresolved" || !hasVisits) {
+    return dayNum === 1
+      ? "Ngày đến — chưa bố trí hoạt động tham quan do giới hạn thời gian di chuyển."
+      : "Ngày trống — chưa bố trí hoạt động tham quan do giới hạn thời gian.";
+  }
+  return area;
+}
+
+function chapterSummaryVi(dayNum: number, area: string, visitCount: number): string {
+  if (visitCount === 0) {
+    return dayNum === 1
+      ? "Ngày di chuyển tới điểm đến — giữ lịch trống tự nhiên do khung thời gian đến muộn, không thêm điểm giả."
+      : "Khoảng mở tự do trong hành trình — bạn có thể nhờ AI bổ sung điểm tham chiếu phù hợp hoặc giữ trọn ngày nghỉ ngơi.";
+  }
+  if (dayNum === 1) {
+    return `Khởi đầu nhẹ nhàng tại ${customerAreaLabel(area, dayNum, true)} với ${visitCount} điểm tham chiếu có nguồn và khoảng nghỉ giữa ngày.`;
+  }
+  return `Mạch khám phá ${visitCount} điểm tham chiếu tại ${customerAreaLabel(area, dayNum, true)}, kết hợp khoảng đệm di chuyển và nghỉ trưa.`;
+}
+
+function formatHubForMode(
+  hubId: string,
+  mode: string,
+  hubLookup: Map<string, string>,
+): string {
+  if (mode === "coach") {
+    return COACH_CITY_HUB_VI[hubId.toLowerCase()] ?? "Điểm đón/trả nội đô (mô phỏng)";
+  }
+  return hubLookup.get(hubId) ?? hubId;
+}
 
 async function loadCustomer(): Promise<Customer | null> {
   const resp = await fetch("/api/customer", { cache: "no-store" });
@@ -115,12 +194,16 @@ export function PersonalJourneyWorkspace({
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [alternatives, setAlternatives] = useState<EligibleAlternative[]>([]);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
+  const [activeDayChapter, setActiveDayChapter] = useState<number>(1);
+  const [showFrameControls, setShowFrameControls] = useState(false);
+  const [editingStopId, setEditingStopId] = useState<string | null>(null);
+  const [replacingStopId, setReplacingStopId] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [staleConflict, setStaleConflict] = useState(false);
   const [toastMsg, setToastMsg] = useState("");
-  const [replacingStopId, setReplacingStopId] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -189,48 +272,46 @@ export function PersonalJourneyWorkspace({
       if (resp.status === 409) {
         setStaleConflict(true);
         setErrorMsg(
-          "Hành trình vừa được cập nhật ở phiên khác (phiên bản cũ không được phép ghi đè). Bấm Tải phiên bản mới nhất để đồng bộ.",
+          "Hành trình vừa được cập nhật từ AI Concierge hoặc tab khác. Hãy tải phiên bản mới nhất trước khi chỉnh sửa tiếp.",
         );
         return;
       }
       if (!resp.ok) {
-        const err = (await resp.json().catch(() => ({}))) as { message?: string };
-        throw new Error(
-          err.message ?? "Không thể áp dụng chỉnh sửa này do ràng buộc thời gian hoặc nguồn dữ liệu.",
-        );
+        const errBody = (await resp.json().catch(() => ({}))) as { message?: string };
+        setErrorMsg(errBody.message ?? "Không thể áp dụng chỉnh sửa này.");
+        return;
       }
       const updated = (await resp.json()) as ConciergeConversation;
       setConversation(updated);
       setReplacingStopId(null);
+      setEditingStopId(null);
       setToastMsg(successToast);
       notifyConversationUpdated();
 
-      // Refresh eligible alternatives after itinerary mutation
-      const altResp = await fetch(
-        `/api/customer/concierge?action=alternatives&id=${conversation.id}`,
-        { cache: "no-store" },
-      );
+      const altResp = await fetch(`/api/customer/concierge?action=alternatives&id=${updated.id}`, {
+        cache: "no-store",
+      });
       if (altResp.ok) {
         const altData = (await altResp.json()) as { alternatives?: EligibleAlternative[] };
         setAlternatives(altData.alternatives ?? []);
       }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Chỉnh sửa thất bại.");
+    } catch {
+      setErrorMsg("Mất kết nối khi lưu chỉnh sửa. Vui lòng thử lại.");
     } finally {
       setMutating(false);
     }
   };
 
-  const schematicPoints = useMemo<SchematicPoint[]>(() => {
+  const schematicPoints: SchematicPoint[] = useMemo(() => {
     const days = conversation?.canvas.composition?.days ?? [];
     const pts: SchematicPoint[] = [];
     let order = 1;
-    for (const day of days) {
-      for (const v of day.visits) {
+    for (const d of days) {
+      for (const v of d.visits) {
         pts.push({
           id: v.place.id,
           label: v.place.name,
-          day: day.day,
+          day: d.day,
           order: order++,
           latitude: v.place.latitude,
           longitude: v.place.longitude,
@@ -238,35 +319,38 @@ export function PersonalJourneyWorkspace({
       }
     }
     return pts;
-  }, [conversation?.canvas.composition?.days]);
+  }, [conversation]);
+
+  const hubLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const hub of conversation?.canvas.composition?.composition?.hubs ?? []) {
+      map.set(hub.id, `${hub.name} (${hub.code})`);
+    }
+    return map;
+  }, [conversation]);
 
   if (loading) {
     return (
-      <div className="v2j-container py-20">
-        <div className="v2j-dossier-card v2j-dossier-card--ivory">
-          <p className="v2j-eyebrow">Đang mở Hồ sơ Hành trình</p>
-          <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
-            Đang đồng bộ trạng thái hành trình mới nhất từ máy chủ ADORA…
-          </p>
-        </div>
+      <div className="v2j-container py-16">
+        <div className="h-80 animate-pulse bg-[#e6dfd3]" />
       </div>
     );
   }
 
   if (!conversation) {
     return (
-      <div className="v2j-container py-20">
-        <div className="v2j-dossier-card">
-          <p className="v2j-eyebrow">Không gian Hành trình</p>
-          <h1 className="v2j-serif mt-3 text-4xl">Hành trình không khả dụng.</h1>
-          <p className="mt-3 text-sm text-[var(--v2j-ink-muted)]">
-            {errorMsg || "Phiên hành trình có thể đã hết hạn hoặc thuộc tài khoản khác."}
+      <div className="v2j-container py-16">
+        <div className="v2j-journal-cover">
+          <p className="v2j-eyebrow v2j-eyebrow--sage">Không gian Hành trình Cá nhân</p>
+          <h1 className="v2j-serif mt-3 text-4xl">Chưa mở được hành trình này.</h1>
+          <p className="mt-3 text-sm leading-7 text-[var(--v2j-ink-muted)]">
+            {errorMsg || "Hành trình có thể đã hết hạn hoặc thuộc tài khoản khác."}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/journey" className="v2j-btn-primary">
-              Mở danh sách Hành trình
+            <Link href="/journey" className="v2j-btn-primary v2j-btn-sm">
+              Mở Hành trình của tôi
             </Link>
-            <Link href="/destinations" className="v2j-btn-secondary">
+            <Link href="/destinations" className="v2j-btn-secondary v2j-btn-sm">
               Khám phá Điểm đến
             </Link>
           </div>
@@ -275,97 +359,111 @@ export function PersonalJourneyWorkspace({
     );
   }
 
-  const canvas = conversation.canvas;
+  const { canvas } = conversation;
   const prefs = canvas.preferences;
   const comp = canvas.composition;
+  const smartComp = comp?.composition ?? null;
+  const tripSpan = canvas.trip_span ?? null;
   const cluster = prefs.destination_cluster;
-  const stopCount = comp ? comp.days.reduce((sum, d) => sum + d.visits.length, 0) : 0;
-  const travelers = prefs.travelers ?? 2;
-  const startIso = comp?.composition?.request.start_date ?? prefs.start_date;
-  const motif =
+  const destName = canvas.selected_destination?.name ?? prefs.destination_name ?? "Chưa chọn điểm đến";
+  const heroPhoto = cluster === "dalat" ? "/images/home/dalat-pine-trail.webp" : null;
+  const motif: EditorialMotif =
     cluster === "hanoi" ? "heritage" : cluster === "danang-hoian" ? "coastal" : "highland";
 
-  // Budget breakdown numbers (strict separation: unknown stays unknown, NEVER 0!)
+  const stopCount = comp ? comp.days.reduce((acc, d) => acc + d.visits.length, 0) : 0;
+  const travelers = prefs.travelers ?? 2;
+  const startIso = smartComp?.request.start_date ?? prefs.start_date ?? "2026-12-14";
+  const startDateVi = tripSpan?.departure_date_vi ?? formatUnambiguousViDate(startIso);
   const transportPerPersonOneWay = canvas.selected_transport?.illustrative_fare_vnd ?? null;
   const transportRoundTripGroup =
     transportPerPersonOneWay !== null ? transportPerPersonOneWay * 2 * travelers : null;
-  const localMobilityTotal =
-    canvas.budget_estimate?.items.find((i) => i.label.toLowerCase().includes("nội vùng"))
-      ?.amount_vnd ?? null;
-  const knownTransportSubtotal = canvas.budget_estimate?.estimated_transport_subtotal_vnd ?? null;
-  const adoraServiceFeeVnd = 100_000;
+  const localMobilityTotal = smartComp
+    ? smartComp.local_legs.reduce((sum, leg) => sum + leg.illustrative_cost_vnd, 0)
+    : null;
+  const transportSubtotal = canvas.budget_estimate?.estimated_transport_subtotal_vnd ?? null;
 
   return (
     <div data-v2j-workspace-root data-v2j-revision={conversation.revision}>
-      {/* Editorial Workspace Hero */}
+      {/* Luxury Editorial Travel Journal Hero */}
       <section className="v2j-ws-hero">
-        {cluster === "dalat" ? (
+        {heroPhoto ? (
           <>
             <Image
-              src="/images/home/dalat-pine-trail.webp"
-              alt="Đà Lạt"
+              src={heroPhoto}
+              alt={destName}
               fill
               priority
               sizes="100vw"
-              className="object-cover opacity-40"
+              className="object-cover opacity-50"
             />
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  "linear-gradient(180deg, rgba(13,22,19,0.58) 0%, rgba(13,22,19,0.92) 100%)",
+                  "linear-gradient(180deg, rgba(11,20,17,0.45) 0%, rgba(11,20,17,0.92) 100%)",
               }}
             />
+            <span
+              className="pointer-events-none absolute top-3 right-4 z-10 px-2.5 py-1 text-[10px] tracking-[0.12em] uppercase"
+              style={{
+                background: "rgba(9, 17, 14, 0.72)",
+                color: "#e6decb",
+                border: "1px solid rgba(244, 238, 228, 0.16)",
+              }}
+            >
+              Ảnh tư liệu Đà Lạt · ADORA
+            </span>
           </>
         ) : (
-          <div className="absolute inset-0 opacity-65">
+          <div className="absolute inset-0 opacity-85">
             <EditorialDestinationArt
-              title={canvas.selected_destination?.name ?? conversation.title}
+              title={destName}
               regionLabel={cluster === "hanoi" ? "Đồng bằng sông Hồng" : "Duyên hải miền Trung"}
               motif={motif}
+              hideTitle
+              caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
             />
           </div>
         )}
 
-        <div className="v2j-container v2j-ws-hero-inner">
+        <div className="v2j-container v2j-ws-hero-inner v2j-editorial-enter">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="v2j-eyebrow">Hồ sơ Hành trình Cá nhân · ADORA</span>
-              <span className="v2j-pill v2j-pill--dark" data-v2j-revision-badge>
-                Phiên bản #{conversation.revision}
-              </span>
-              {comp ? (
-                <span className="v2j-pill v2j-pill--dark">
-                  {comp.status === "complete" ? "Đủ khung dự kiến" : "Phác thảo một phần"}
-                </span>
-              ) : null}
-            </div>
-
+            <p className="v2j-eyebrow">Nhật ký Hành trình Cá nhân · ADORA</p>
             <h1
-              className="v2j-serif mt-3 text-[clamp(2.4rem,6vw,4.5rem)] leading-[0.96] text-[#f9f6f0]"
+              className="v2j-serif mt-3 text-[clamp(2.5rem,5.8vw,4.6rem)] leading-[0.98] text-[#fbf8f2]"
               data-v2j-workspace-title
             >
-              {canvas.selected_destination?.name ?? prefs.destination_name ?? conversation.title}
+              {destName}
             </h1>
-
-            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#dfd7c8]">
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-[#e0d8c8] sm:text-base">
+              {cluster
+                ? CLUSTER_STORY_VI[cluster]
+                : "Hãy trao đổi cùng AI Travel Concierge hoặc chọn một cụm điểm đến để khởi tạo bản phác thảo hành trình."}
+            </p>
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#cfc6b6]">
               <span className="inline-flex items-center gap-1.5">
-                <Calendar className="size-4 text-[var(--v2j-gold-bright)]" aria-hidden="true" />
-                {prefs.days ?? 3} ngày{startIso ? ` · từ ${travelDate(startIso)}` : ""}
+                <Calendar className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
+                {prefs.days ?? 3} ngày tại điểm đến · Khởi hành {startDateVi}
               </span>
-              <span>· {ORIGIN_VI[prefs.origin ?? "SGN"]}</span>
-              <span>· {travelers} khách</span>
-              <span>· {PACE_VI[prefs.pace ?? "balanced"]}</span>
+              {tripSpan?.has_overnight_return && tripSpan.actual_return_date_vi ? (
+                <span className="inline-flex items-center gap-1.5 text-[var(--v2j-gold-bright)]">
+                  <Moon className="size-3.5" aria-hidden="true" />
+                  Về lúc {tripSpan.actual_return_time_vi} ngày {tripSpan.actual_return_date_vi} (tổng{" "}
+                  {tripSpan.total_calendar_days} ngày lịch)
+                </span>
+              ) : null}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2.5 lg:justify-end">
+          <div className="flex flex-wrap gap-2.5 sm:flex-col sm:items-end">
             <button
               type="button"
               className="v2j-btn-gold"
               data-v2j-refine-with-ai
               onClick={(e) =>
-                openWithContext(e.currentTarget, { conversationId: conversation.id })
+                openWithContext(e.currentTarget, {
+                  conversationId: conversation.id,
+                })
               }
             >
               <Sparkles className="size-4" aria-hidden="true" />
@@ -373,26 +471,20 @@ export function PersonalJourneyWorkspace({
             </button>
             <button
               type="button"
-              className="v2j-btn-ghost"
-              onClick={() => void loadWorkspace()}
-              disabled={mutating}
-              aria-label="Đồng bộ phiên bản mới nhất"
+              className="v2j-btn-ghost v2j-btn-sm"
+              onClick={() => setActiveTab("itinerary")}
             >
-              <RefreshCw className="size-4" aria-hidden="true" />
-              Đồng bộ
+              Xem nhật ký từng ngày
+              <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
       </section>
 
-      {/* Sticky Section Tabs */}
-      <div className="v2j-ws-tabs-wrap">
-        <div className="v2j-container v2j-ws-tabs">
-          <div
-            className="v2j-ws-tablist"
-            role="tablist"
-            aria-label="Các mục trong Không gian Hành trình"
-          >
+      {/* Calm Sticky Chapter Navigation */}
+      <nav className="v2j-ws-tabs-bar" aria-label="Các phần của Nhật ký Hành trình">
+        <div className="v2j-container v2j-ws-tabs-inner">
+          <div className="v2j-ws-tabs" role="tablist">
             {TAB_ITEMS.map((tab) => (
               <button
                 key={tab.id}
@@ -407,103 +499,193 @@ export function PersonalJourneyWorkspace({
               </button>
             ))}
           </div>
-          <span className="hidden text-xs text-[var(--v2j-ink-muted)] sm:inline">
-            {stopCount} điểm tham chiếu có nguồn
+          <span className="hidden text-xs text-[var(--v2j-ink-muted)] md:inline">
+            {stopCount} điểm dừng có nguồn · {ORIGIN_VI[prefs.origin ?? "SGN"] ?? prefs.origin}
           </span>
         </div>
-      </div>
+      </nav>
 
-      {/* Main Split Editorial Layout */}
+      {/* Main Content + Calm Action Sidebar */}
       <div className="v2j-container v2j-ws-body">
-        <div className="grid gap-6">
-          {/* Status / Error / Stale Revision Feedback */}
+        <div className="grid gap-7">
           {toastMsg ? (
             <div className="v2j-alert v2j-alert--success" role="status" data-v2j-toast>
               {toastMsg}
             </div>
           ) : null}
+
           {errorMsg ? (
-            <div className="v2j-alert v2j-alert--error flex flex-wrap items-center justify-between gap-3" role="alert" data-v2j-error>
-              <span>{errorMsg}</span>
+            <div className="v2j-alert v2j-alert--error" role="alert" data-v2j-error>
+              <p className="m-0">{errorMsg}</p>
               {staleConflict ? (
                 <button
                   type="button"
-                  className="v2j-btn-primary v2j-btn-sm"
+                  className="v2j-btn-secondary v2j-btn-sm mt-3"
                   data-v2j-reload-latest
                   onClick={() => void loadWorkspace()}
                 >
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
                   Tải phiên bản mới nhất
                 </button>
               ) : null}
             </div>
           ) : null}
 
-          {/* TAB 1: OVERVIEW */}
+          {/* Explicit Overnight Return Semantics Banner (5B) */}
+          {tripSpan?.has_overnight_return && tripSpan.return_semantics_note_vi ? (
+            <div
+              className={`v2j-alert ${tripSpan.strict_duration_conflict ? "v2j-alert--error" : ""}`}
+              data-v2j-overnight-banner
+            >
+              <div className="flex items-start gap-2.5">
+                <Moon className="mt-0.5 size-4 shrink-0 text-[var(--v2j-gold)]" aria-hidden="true" />
+                <div>
+                  <p className="m-0 font-semibold text-[var(--v2j-ink)]">
+                    Lưu ý chặng về xuyên đêm · {tripSpan.planned_destination_days} ngày tại{" "}
+                    {destName} / tổng {tripSpan.total_calendar_days} ngày theo lịch
+                  </p>
+                  <p className="mt-1 m-0 text-xs leading-6 text-[var(--v2j-ink-muted)]">
+                    {tripSpan.return_semantics_note_vi}
+                  </p>
+                  <button
+                    type="button"
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--v2j-forest)] hover:underline"
+                    onClick={() => setActiveTab("transport")}
+                  >
+                    So sánh máy bay mô phỏng để về trong ngày cuối
+                    <ArrowRight className="size-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {/* TAB 1: EDITORIAL JOURNEY OVERVIEW */}
           {activeTab === "overview" ? (
-            <div className="v2j-panel-enter grid gap-6" data-v2j-panel="overview">
-              <section className="v2j-dossier-card">
-                <p className="v2j-eyebrow v2j-eyebrow--sage">Bức tranh tổng thể</p>
-                <h2 className="v2j-serif mt-2 text-3xl">Hồ sơ chuyến đi của bạn</h2>
-                <div className="v2j-metrics-grid mt-5">
-                  <div className="v2j-metric">
-                    <span className="v2j-metric-label">Điểm đến</span>
-                    <span className="v2j-metric-value">
-                      {canvas.selected_destination?.name ?? prefs.destination_name ?? "Chưa chọn"}
-                    </span>
+            <div className="v2j-panel-enter grid gap-7" data-v2j-panel="overview">
+              <article className="v2j-journal-cover">
+                <p className="v2j-eyebrow v2j-eyebrow--sage">Mở đầu hành trình</p>
+                <h2 className="v2j-serif mt-2 text-[clamp(1.85rem,3vw,2.6rem)] leading-[1.08]">
+                  Bản phác thảo dành riêng cho chuyến đi {destName}
+                </h2>
+
+                {/* Concise Editorial Signature Strip (replaces 6-box SaaS metric grid!) */}
+                <div className="v2j-signature-strip mt-5">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Calendar className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
+                    {prefs.days ?? 3} ngày tại điểm đến · {startDateVi}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
+                    {travelers} du khách
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Compass className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
+                    {PACE_VI[prefs.pace ?? "balanced"] ?? "Cân bằng"}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5"
+                    data-v2j-overview-transport
+                  >
+                    <Plane className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
+                    {canvas.selected_transport
+                      ? `${MODE_VI[canvas.selected_transport.mode] ?? canvas.selected_transport.mode}`
+                      : "Chưa chọn phương tiện"}
+                  </span>
+                </div>
+
+                {/* Key Decisions Prose */}
+                <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
+                      Nhịp điệu &amp; điểm nhấn
+                    </p>
+                    <p className="mt-2 text-sm leading-7 text-[var(--v2j-ink-muted)]">
+                      Hành trình hiện có <strong className="text-[var(--v2j-ink)]">{stopCount} điểm dừng có nguồn</strong>{" "}
+                      khởi hành từ{" "}
+                      <strong className="text-[var(--v2j-ink)]">
+                        {ORIGIN_VI[prefs.origin ?? "SGN"] ?? prefs.origin}
+                      </strong>
+                      {prefs.interests.length
+                        ? `, xoay quanh cảm hứng ${prefs.interests
+                            .map((i) => (INTEREST_VI[i] ?? i).toLowerCase())
+                            .join(", ")}.`
+                        : "."}
+                    </p>
                   </div>
-                  <div className="v2j-metric">
-                    <span className="v2j-metric-label">Thời gian</span>
-                    <span className="v2j-metric-value">
-                      {prefs.days ?? 3} ngày{startIso ? ` · ${travelDate(startIso)}` : ""}
-                    </span>
-                  </div>
-                  <div className="v2j-metric">
-                    <span className="v2j-metric-label">Xuất phát</span>
-                    <span className="v2j-metric-value">
-                      {ORIGIN_VI[prefs.origin ?? "SGN"]}
-                    </span>
-                  </div>
-                  <div className="v2j-metric">
-                    <span className="v2j-metric-label">Số khách & Nhịp đi</span>
-                    <span className="v2j-metric-value">
-                      {travelers} khách · {PACE_VI[prefs.pace ?? "balanced"]}
-                    </span>
-                  </div>
-                  <div className="v2j-metric">
-                    <span className="v2j-metric-label">Phương tiện đang chọn</span>
-                    <span className="v2j-metric-value" data-v2j-overview-transport>
-                      {canvas.selected_transport
-                        ? `${MODE_VI[canvas.selected_transport.mode] ?? canvas.selected_transport.mode} · ${canvas.selected_transport.carrier}`
-                        : "Chưa chọn"}
-                    </span>
-                  </div>
-                  <div className="v2j-metric">
-                    <span className="v2j-metric-label">Tạm tính di chuyển (Mô phỏng)</span>
-                    <span className="v2j-metric-value">
-                      {knownTransportSubtotal !== null
-                        ? formatVnd(knownTransportSubtotal)
-                        : "Chưa tính"}
-                    </span>
+
+                  <div>
+                    <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
+                      Di chuyển &amp; dự trù minh bạch
+                    </p>
+                    <p className="mt-2 text-sm leading-7 text-[var(--v2j-ink-muted)]">
+                      {transportSubtotal !== null ? (
+                        <>
+                          Phần di chuyển mô phỏng tạm tính{" "}
+                          <strong className="text-[var(--v2j-ink)]">
+                            {formatVnd(transportSubtotal)}
+                          </strong>{" "}
+                          cho {travelers} khách. Chi phí lưu trú, ăn uống và vé tham quan chưa có
+                          nguồn nên luôn giữ nguyên là{" "}
+                          <strong className="text-[var(--v2j-ink)]">Chưa biết</strong>.
+                        </>
+                      ) : (
+                        "Chọn phương tiện mô phỏng để xem ước tính chi phí di chuyển minh bạch."
+                      )}
+                    </p>
                   </div>
                 </div>
 
-                {prefs.interests.length ? (
-                  <div className="mt-5 flex flex-wrap gap-2">
-                    {prefs.interests.map((tag) => (
-                      <span key={tag} className="v2j-pill v2j-pill--pilot">
-                        {INTEREST_VI[tag] ?? tag}
-                      </span>
-                    ))}
+                {/* Day-by-Day Glimpse Strip */}
+                {comp?.days.length ? (
+                  <div className="mt-6 border-t border-[var(--v2j-hairline)] pt-5">
+                    <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
+                      Nhịp từng ngày
+                    </p>
+                    <div className="mt-3 grid gap-2.5">
+                      {comp.days.map((d) => {
+                        const sched = smartComp?.days[d.day - 1];
+                        const dateStr = sched?.date
+                          ? formatUnambiguousViDate(sched.date)
+                          : `Ngày ${d.day}`;
+                        return (
+                          <button
+                            key={d.day}
+                            type="button"
+                            onClick={() => {
+                              setActiveDayChapter(d.day);
+                              setActiveTab("itinerary");
+                            }}
+                            className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--v2j-hairline)] py-2.5 text-left transition-colors hover:bg-[var(--v2j-paper)]"
+                          >
+                            <span className="text-sm font-medium text-[var(--v2j-ink)]">
+                              <strong className="v2j-serif mr-2 text-base text-[var(--v2j-gold)]">
+                                0{d.day}
+                              </strong>
+                              {dateStr}
+                            </span>
+                            <span className="text-xs text-[var(--v2j-ink-muted)]">
+                              {d.visits.length > 0
+                                ? d.visits.map((v) => v.place.name).join(" · ")
+                                : d.day === 1
+                                  ? "Ngày đến — chưa bố trí hoạt động tham quan"
+                                  : "Khoảng mở tự do"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 ) : null}
 
-                <div className="mt-6 flex flex-wrap gap-3 border-t border-[var(--v2j-hairline)] pt-5">
+                <div className="mt-7 flex flex-wrap gap-3">
                   <button
                     type="button"
                     className="v2j-btn-primary"
                     onClick={() => setActiveTab("itinerary")}
                   >
-                    Xem & chỉnh sửa lịch trình theo ngày →
+                    Mở Nhật ký Lịch trình &amp; Chỉnh sửa
+                    <ArrowRight className="size-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -513,84 +695,92 @@ export function PersonalJourneyWorkspace({
                     So sánh phương tiện
                   </button>
                 </div>
-              </section>
+              </article>
 
-              {schematicPoints.length ? (
+              {/* Multi-stop Schematic Route Map (only when >= 2 verified stops) */}
+              {schematicPoints.length >= 2 ? (
                 <SchematicRouteMap
                   points={schematicPoints}
-                  areaLabel={canvas.accommodation_area?.label}
+                  areaLabel={canvas.accommodation_area?.label ?? destName}
                 />
               ) : null}
 
+              {/* Quiet Unresolved Planning Notes */}
               {canvas.unresolved_decisions.length ? (
-                <section className="v2j-dossier-card v2j-dossier-card--ivory">
-                  <p className="v2j-eyebrow v2j-eyebrow--sage">Quyết định còn để mở</p>
-                  <ul className="mt-3 grid gap-2 text-sm text-[var(--v2j-ink-muted)]">
+                <div className="v2j-alert">
+                  <p className="m-0 text-xs font-semibold tracking-[0.1em] uppercase text-[#6e5222]">
+                    Điểm cần bạn cân nhắc thêm
+                  </p>
+                  <ul className="mt-2 grid gap-1 text-xs leading-6 text-[var(--v2j-ink-muted)]">
                     {canvas.unresolved_decisions.map((item) => (
                       <li key={item}>• {item}</li>
                     ))}
                   </ul>
-                </section>
+                </div>
               ) : null}
-
-              {/* Secondary Technical Disclosure (out of primary visual hierarchy) */}
-              <details className="v2j-dossier-card text-xs text-[var(--v2j-ink-muted)]">
-                <summary className="cursor-pointer font-semibold">
-                  Thông tin đối chiếu kỹ thuật & phiên bản
-                </summary>
-                <dl className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                  <div>
-                    <dt className="inline font-semibold">Mã phiên hành trình: </dt>
-                    <dd className="inline">
-                      <code>{conversation.id}</code>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="inline font-semibold">Phiên bản đồng bộ: </dt>
-                    <dd className="inline">#{conversation.revision}</dd>
-                  </div>
-                  {comp?.manifest_sha256 ? (
-                    <div className="sm:col-span-2">
-                      <dt className="inline font-semibold">Dấu vết kho tri thức: </dt>
-                      <dd className="inline">
-                        <code>{comp.manifest_sha256.slice(0, 16)}…</code>
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-              </details>
             </div>
           ) : null}
 
-          {/* TAB 2: INTERACTIVE DAY-BY-DAY ITINERARY */}
+          {/* TAB 2: INTERACTIVE DAY-BY-DAY TRAVEL JOURNAL */}
           {activeTab === "itinerary" ? (
             <div className="v2j-panel-enter grid gap-6" data-v2j-panel="itinerary">
-              {/* Calm Inline Refinement Bar */}
-              <section className="v2j-dossier-card v2j-dossier-card--ivory">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="v2j-eyebrow v2j-eyebrow--sage">
-                    Điều chỉnh nhanh · Xác thực lại bởi máy chủ
-                  </span>
-                  {mutating ? (
-                    <span className="text-xs font-semibold text-[#466057]">
-                      Đang ghép lại lịch trình…
-                    </span>
-                  ) : null}
+              {/* Chapter Navigation + Collapsible Trip-Frame Atelier Drawer */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="v2j-chapter-nav" role="navigation" aria-label="Chọn ngày trong hành trình">
+                  {(comp?.days ?? []).map((d) => (
+                    <button
+                      key={d.day}
+                      type="button"
+                      className="v2j-chapter-chip"
+                      data-active={activeDayChapter === d.day}
+                      onClick={() => {
+                        setActiveDayChapter(d.day);
+                        document
+                          .getElementById(`v2j-day-chapter-${d.day}`)
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                    >
+                      Ngày {String(d.day).padStart(2, "0")}
+                    </button>
+                  ))}
                 </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                  <div className="v2j-field">
-                    <label htmlFor="ws-days">Thời lượng</label>
+
+                <button
+                  type="button"
+                  className="v2j-btn-secondary v2j-btn-sm"
+                  aria-expanded={showFrameControls}
+                  data-v2j-frame-toggle
+                  onClick={() => setShowFrameControls((v) => !v)}
+                >
+                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                  Điều chỉnh khung hành trình
+                </button>
+              </div>
+
+              {/* Progressive-Disclosure Trip Frame Bar (Unambiguous Vietnamese Date Picker!) */}
+              <section
+                className={`border border-[var(--v2j-hairline)] bg-[var(--v2j-ivory)] p-5 ${
+                  showFrameControls ? "block" : "hidden"
+                }`}
+                data-v2j-frame-controls
+              >
+                <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
+                  Điều chỉnh khung chuyến đi · Xác thực lại bởi máy chủ
+                </p>
+                <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                    Số ngày tại điểm đến
                     <select
-                      id="ws-days"
                       value={prefs.days ?? 3}
                       disabled={mutating}
-                      data-v2j-days-select
                       onChange={(e) =>
                         void mutateWorkspace(
                           { days: Number(e.target.value) },
-                          `Đã cập nhật thời lượng thành ${e.target.value} ngày.`,
+                          `Đã cập nhật hành trình sang ${e.target.value} ngày tại điểm đến.`,
                         )
                       }
+                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      data-v2j-days-select
                     >
                       {[2, 3, 4, 5, 6, 7].map((d) => (
                         <option key={d} value={d}>
@@ -598,39 +788,41 @@ export function PersonalJourneyWorkspace({
                         </option>
                       ))}
                     </select>
-                  </div>
-                  <div className="v2j-field">
-                    <label htmlFor="ws-pace">Nhịp tham quan</label>
+                  </label>
+
+                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                    Nhịp tham quan
                     <select
-                      id="ws-pace"
                       value={prefs.pace ?? "balanced"}
                       disabled={mutating}
-                      data-v2j-pace-select
                       onChange={(e) =>
                         void mutateWorkspace(
                           { pace: e.target.value },
-                          `Đã điều chỉnh nhịp đi sang ${PACE_VI[e.target.value] ?? e.target.value}.`,
+                          "Đã điều chỉnh nhịp tham quan và tính lại khung giờ.",
                         )
                       }
+                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      data-v2j-pace-select
                     >
                       <option value="slow">Chậm · tối đa 2 điểm/ngày</option>
                       <option value="balanced">Cân bằng · tối đa 3 điểm/ngày</option>
-                      <option value="active">Năng động · tối đa 4 điểm/ngày</option>
+                      <option value="active">Năng động · nhiều điểm hơn</option>
                     </select>
-                  </div>
-                  <div className="v2j-field">
-                    <label htmlFor="ws-travelers">Số khách</label>
+                  </label>
+
+                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                    Số khách
                     <select
-                      id="ws-travelers"
                       value={travelers}
                       disabled={mutating}
-                      data-v2j-travelers-select
                       onChange={(e) =>
                         void mutateWorkspace(
                           { travelers: Number(e.target.value) },
-                          `Đã cập nhật số khách thành ${e.target.value} người.`,
+                          `Đã cập nhật nhóm ${e.target.value} khách và tính lại di chuyển.`,
                         )
                       }
+                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      data-v2j-travelers-select
                     >
                       {[1, 2, 3, 4, 5, 6, 8].map((n) => (
                         <option key={n} value={n}>
@@ -638,122 +830,198 @@ export function PersonalJourneyWorkspace({
                         </option>
                       ))}
                     </select>
-                  </div>
-                  <div className="v2j-field">
-                    <label htmlFor="ws-date">Ngày khởi hành</label>
-                    <input
-                      id="ws-date"
-                      type="date"
-                      value={startIso ?? "2026-12-14"}
-                      min="2026-01-01"
-                      max="2035-12-31"
-                      disabled={mutating}
-                      data-v2j-date-input
-                      onChange={(e) => {
-                        if (/^20[23]\d-\d{2}-\d{2}$/.test(e.target.value)) {
-                          void mutateWorkspace(
-                            { start_date: e.target.value },
-                            `Đã đổi ngày khởi hành sang ${travelDate(e.target.value)}.`,
-                          );
-                        }
-                      }}
-                    />
+                  </label>
+
+                  {/* Unambiguous Vietnamese Date Selector (5A) */}
+                  <div className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                    <span>Ngày khởi hành (Ngày/Tháng/Năm)</span>
+                    <label className="v2j-vi-date-control" data-v2j-vi-date-display>
+                      <span className="truncate font-medium text-[var(--v2j-ink)]">
+                        {formatUnambiguousViDate(startIso)}
+                      </span>
+                      <Calendar className="size-4 shrink-0 text-[var(--v2j-gold)]" aria-hidden="true" />
+                      <input
+                        type="date"
+                        value={startIso}
+                        disabled={mutating}
+                        aria-label="Chọn ngày khởi hành"
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            void mutateWorkspace(
+                              { start_date: e.target.value },
+                              `Đã đổi ngày khởi hành sang ${formatUnambiguousViDate(e.target.value)}.`,
+                            );
+                          }
+                        }}
+                        className="v2j-vi-date-native"
+                        data-v2j-date-input
+                      />
+                    </label>
                   </div>
                 </div>
               </section>
 
-              {/* Day-by-Day Timeline */}
-              {comp ? (
+              {/* Distinctive Day Chapters */}
+              {comp && comp.days.length > 0 ? (
                 <div className="v2j-timeline" data-v2j-timeline>
-                  {comp.days.map((day, dayIdx) => {
-                    const sched = comp.composition?.days[dayIdx];
+                  {comp.days.map((day, dIdx) => {
+                    const schedDay = smartComp?.days[dIdx];
+                    const dayLegs = (smartComp?.local_legs ?? []).filter(
+                      (l) => l.day === day.day,
+                    );
+                    const dayAreaLabel = customerAreaLabel(
+                      day.area,
+                      day.day,
+                      day.visits.length > 0,
+                    );
+                    const chapterPhoto =
+                      cluster === "dalat"
+                        ? DALAT_CHAPTER_IMAGES[dIdx % DALAT_CHAPTER_IMAGES.length]
+                        : null;
+
                     return (
-                      <article
+                      <section
                         key={day.day}
-                        className="v2j-day-block"
+                        id={`v2j-day-chapter-${day.day}`}
+                        className="v2j-journal-chapter"
                         data-v2j-day={day.day}
                       >
-                        <div className="v2j-day-head">
-                          <div>
-                            <span className="v2j-eyebrow v2j-eyebrow--sage">
-                              Ngày {String(day.day).padStart(2, "0")} ·{" "}
-                              {AREA_VI[day.area] ?? day.area}
-                            </span>
-                            <h3 className="v2j-serif mt-1 text-3xl">
-                              {sched ? travelDate(sched.date) : `Ngày ${day.day}`}
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div className="max-w-2xl">
+                            <p className="v2j-eyebrow v2j-eyebrow--sage">
+                              Chương {String(day.day).padStart(2, "0")} ·{" "}
+                              {schedDay?.date
+                                ? formatUnambiguousViDate(schedDay.date)
+                                : `Ngày ${day.day}`}
+                            </p>
+                            <h3 className="v2j-serif mt-1.5 text-[clamp(1.6rem,2.6vw,2.2rem)] leading-snug text-[var(--v2j-ink)]">
+                              {dayAreaLabel}
                             </h3>
+                            <p className="mt-1.5 text-sm leading-6 text-[var(--v2j-ink-muted)]">
+                              {chapterSummaryVi(day.day, day.area, day.visits.length)}
+                            </p>
                           </div>
-                          {sched ? (
-                            <span className="v2j-pill">
-                              Khung rảnh {clock(sched.free_from_minute)} –{" "}
-                              {clock(sched.free_until_minute)} · Nghỉ {sched.rest_minutes}p
+
+                          {schedDay ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--v2j-ink-muted)]">
+                              <Clock className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
+                              Khung trống {clock(schedDay.free_from_minute)} –{" "}
+                              {clock(schedDay.free_until_minute)}
                             </span>
                           ) : null}
                         </div>
 
-                        {!day.visits.length ? (
-                          <div className="v2j-dossier-card v2j-dossier-card--ivory text-sm text-[var(--v2j-ink-muted)]">
-                            Ngày này dành trọn cho chặng di chuyển đến/đi hoặc khoảng nghỉ tự do vì khung giờ còn lại không đủ ghép thêm điểm có nguồn — ADORA không tự thêm hoạt động giả.
-                          </div>
-                        ) : (
-                          <div className="v2j-stops-rail">
+                        {/* Verified Da Lat Atmospheric Chapter Plate (ONLY for Da Lat!) */}
+                        {chapterPhoto && day.visits.length > 0 ? (
+                          <figure className="relative mt-4 h-36 w-full overflow-hidden bg-[#101d18] sm:h-44">
+                            <Image
+                              src={chapterPhoto.src}
+                              alt={chapterPhoto.caption}
+                              fill
+                              sizes="(max-width: 768px) 100vw, 720px"
+                              className="object-cover opacity-85"
+                            />
+                            <figcaption
+                              className="pointer-events-none absolute right-2.5 bottom-2.5 px-2 py-0.5 text-[10px] tracking-[0.1em] uppercase"
+                              style={{
+                                background: "rgba(9, 17, 14, 0.72)",
+                                color: "#e6decb",
+                              }}
+                            >
+                              {chapterPhoto.caption}
+                            </figcaption>
+                          </figure>
+                        ) : null}
+
+                        {day.visits.length > 0 ? (
+                          <div className="v2j-stops-rail mt-5">
                             {day.visits.map((visit, vIdx) => {
-                              const slot = sched?.visits.find(
-                                (s) => s.reference_id === visit.place.id,
-                              );
-                              const canMoveUp = vIdx > 0;
-                              const canMoveDown = vIdx + 1 < day.visits.length;
-                              const isReplacing = replacingStopId === visit.place.id;
+                              const timed = schedDay?.visits[vIdx];
+                              const stopId = visit.place.id;
+                              const isEditing = editingStopId === stopId;
+                              const isReplacing = replacingStopId === stopId;
+                              const transferLeg = dayLegs[vIdx];
 
                               return (
-                                <div key={visit.place.id} className="grid gap-2">
-                                  {vIdx > 0 && visit.geodesic_from_previous_km != null ? (
-                                    <div>
-                                      <span className="v2j-transfer-pill">
-                                        Di chuyển nội vùng · ~
-                                        {visit.geodesic_from_previous_km.toFixed(1)} km (đường chim bay tham chiếu)
+                                <div key={`${day.day}-${stopId}`} className="grid gap-2.5">
+                                  {vIdx === 1 && schedDay && schedDay.rest_minutes > 0 ? (
+                                    <div className="v2j-interlude-band">
+                                      <Coffee
+                                        className="size-4 shrink-0 text-[var(--v2j-gold)]"
+                                        aria-hidden="true"
+                                      />
+                                      <span>
+                                        Khoảng nghỉ giữa ngày · dự trù {schedDay.rest_minutes} phút
+                                        dùng bữa và thư giãn tự do (chi phí ăn uống tự túc).
                                       </span>
                                     </div>
                                   ) : null}
 
-                                  <div
-                                    className="v2j-stop-card"
-                                    data-v2j-stop={visit.place.id}
-                                  >
+                                  <article className="v2j-moment-card" data-v2j-stop={stopId}>
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                       <div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          {slot ? (
-                                            <span className="text-xs font-bold tracking-[0.08em] text-[var(--v2j-gold)]">
-                                              {clock(slot.start_minute)} – {clock(slot.end_minute)}
-                                            </span>
-                                          ) : null}
-                                          <span className="v2j-pill">
-                                            {visit.place.taxonomy} · ~{visit.estimated_visit_minutes} phút
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--v2j-ink-muted)]">
+                                          <span className="font-semibold text-[#87652c]">
+                                            {timed
+                                              ? `${clock(timed.start_minute)} – ${clock(timed.end_minute)}`
+                                              : `Điểm ${vIdx + 1}`}
+                                          </span>
+                                          <span>·</span>
+                                          <span>
+                                            {visit.place.taxonomy} · ~
+                                            {visit.estimated_visit_minutes} phút
                                           </span>
                                         </div>
-                                        <h4 className="v2j-serif mt-2 text-2xl text-[var(--v2j-ink)]">
+
+                                        <h4 className="v2j-serif mt-1 text-2xl text-[var(--v2j-ink)]">
                                           {visit.place.name}
                                         </h4>
-                                        <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                                          Ước tính tham quan · Giờ mở cửa, giá vé và tình trạng tiếp cận cần xác nhận trực tiếp.
+                                        <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink-muted)]">
+                                          Điểm tham chiếu có nguồn · Giờ mở cửa, giá vé và điều kiện
+                                          tiếp cận cần tự xác nhận trực tiếp.
                                         </p>
                                       </div>
 
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        {canMoveUp ? (
+                                      {/* Contextual Edit Trigger (reveals reorder / replace / remove cleanly on demand) */}
+                                      <button
+                                        type="button"
+                                        className="inline-flex min-h-8 items-center gap-1.5 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-3 text-xs font-semibold text-[var(--v2j-forest)] hover:border-[var(--v2j-forest)]"
+                                        aria-expanded={isEditing || isReplacing}
+                                        data-v2j-edit-stop-toggle={stopId}
+                                        onClick={() => {
+                                          if (isEditing || isReplacing) {
+                                            setEditingStopId(null);
+                                            setReplacingStopId(null);
+                                          } else {
+                                            setEditingStopId(stopId);
+                                            setReplacingStopId(null);
+                                          }
+                                        }}
+                                      >
+                                        <SlidersHorizontal className="size-3" aria-hidden="true" />
+                                        {isEditing || isReplacing ? "Đóng" : "Tuỳ chỉnh"}
+                                      </button>
+                                    </div>
+
+                                    {/* Contextual Controls Strip */}
+                                    {isEditing || isReplacing ? (
+                                      <div
+                                        className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-[var(--v2j-hairline)] pt-3"
+                                        data-v2j-stop-actions={stopId}
+                                      >
+                                        {day.visits.length >= 2 && vIdx > 0 ? (
                                           <button
                                             type="button"
                                             className="v2j-btn-secondary v2j-btn-sm"
                                             disabled={mutating}
-                                            title="Đưa lên trước"
-                                            data-v2j-move-up={visit.place.id}
+                                            data-v2j-move-up={stopId}
                                             onClick={() => {
-                                              const ids = day.visits.map((x) => x.place.id);
-                                              [ids[vIdx - 1], ids[vIdx]] = [
-                                                ids[vIdx]!,
-                                                ids[vIdx - 1]!,
-                                              ];
+                                              const ids = day.visits.map((v) => v.place.id);
+                                              const prev = ids[vIdx - 1];
+                                              const curr = ids[vIdx];
+                                              if (!prev || !curr) return;
+                                              ids[vIdx - 1] = curr;
+                                              ids[vIdx] = prev;
                                               void mutateWorkspace(
                                                 {
                                                   reorder_day: {
@@ -761,26 +1029,29 @@ export function PersonalJourneyWorkspace({
                                                     ordered_place_ids: ids,
                                                   },
                                                 },
-                                                `Đã sắp xếp lại thứ tự điểm ngày ${day.day}.`,
+                                                `Đã sắp xếp lại thứ tự điểm trong Ngày ${day.day}.`,
                                               );
                                             }}
                                           >
                                             <ArrowUp className="size-3.5" aria-hidden="true" />
+                                            Lên trước
                                           </button>
                                         ) : null}
-                                        {canMoveDown ? (
+
+                                        {day.visits.length >= 2 &&
+                                        vIdx < day.visits.length - 1 ? (
                                           <button
                                             type="button"
                                             className="v2j-btn-secondary v2j-btn-sm"
                                             disabled={mutating}
-                                            title="Đưa xuống sau"
-                                            data-v2j-move-down={visit.place.id}
+                                            data-v2j-move-down={stopId}
                                             onClick={() => {
-                                              const ids = day.visits.map((x) => x.place.id);
-                                              [ids[vIdx], ids[vIdx + 1]] = [
-                                                ids[vIdx + 1]!,
-                                                ids[vIdx]!,
-                                              ];
+                                              const ids = day.visits.map((v) => v.place.id);
+                                              const curr = ids[vIdx];
+                                              const next = ids[vIdx + 1];
+                                              if (!curr || !next) return;
+                                              ids[vIdx] = next;
+                                              ids[vIdx + 1] = curr;
                                               void mutateWorkspace(
                                                 {
                                                   reorder_day: {
@@ -788,172 +1059,248 @@ export function PersonalJourneyWorkspace({
                                                     ordered_place_ids: ids,
                                                   },
                                                 },
-                                                `Đã sắp xếp lại thứ tự điểm ngày ${day.day}.`,
+                                                `Đã sắp xếp lại thứ tự điểm trong Ngày ${day.day}.`,
                                               );
                                             }}
                                           >
                                             <ArrowDown className="size-3.5" aria-hidden="true" />
+                                            Xuống sau
                                           </button>
                                         ) : null}
+
                                         <button
                                           type="button"
                                           className="v2j-btn-secondary v2j-btn-sm"
                                           disabled={mutating || alternatives.length === 0}
-                                          data-v2j-replace-toggle={visit.place.id}
+                                          data-v2j-replace-toggle={stopId}
                                           onClick={() =>
-                                            setReplacingStopId(isReplacing ? null : visit.place.id)
+                                            setReplacingStopId(isReplacing ? null : stopId)
                                           }
                                         >
-                                          <Replace className="size-3.5" aria-hidden="true" />
-                                          Đổi điểm
+                                          <RefreshCw className="size-3.5" aria-hidden="true" />
+                                          Đổi điểm khác có nguồn
                                         </button>
+
                                         <button
                                           type="button"
                                           className="v2j-btn-secondary v2j-btn-sm"
                                           disabled={mutating}
-                                          data-v2j-remove-stop={visit.place.id}
+                                          data-v2j-remove-stop={stopId}
                                           onClick={() =>
                                             void mutateWorkspace(
-                                              { remove_activity_id: visit.place.id },
-                                              `Đã bỏ “${visit.place.name}” và ghép lại lịch trình.`,
+                                              { remove_activity_id: stopId },
+                                              `Đã bỏ "${visit.place.name}" và ghép lại khung giờ hợp lệ.`,
                                             )
                                           }
                                         >
                                           <Trash2 className="size-3.5" aria-hidden="true" />
-                                          Bỏ
+                                          Bỏ điểm này
                                         </button>
                                       </div>
-                                    </div>
+                                    ) : null}
 
-                                    {/* Inline Eligible Alternative Picker */}
+                                    {/* Grounded Replacement Picker */}
                                     {isReplacing ? (
                                       <div
-                                        className="mt-4 border-t border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] p-3.5"
-                                        data-v2j-replace-picker
+                                        className="mt-3.5 border border-[var(--v2j-gold)] bg-[#fdfaf3] p-4"
+                                        data-v2j-replace-picker={stopId}
                                       >
-                                        <p className="mb-2.5 text-xs font-bold tracking-[0.12em] uppercase text-[#466057]">
-                                          Chọn điểm thay thế có nguồn cùng cụm ({alternatives.length})
+                                        <p className="text-xs font-semibold text-[#755723]">
+                                          Chọn điểm thay thế đủ điều kiện trong cùng cụm:
                                         </p>
-                                        <div className="grid gap-2 sm:grid-cols-2">
+                                        <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                                           {alternatives.slice(0, 6).map((alt) => (
                                             <button
                                               key={alt.id}
                                               type="button"
                                               disabled={mutating}
+                                              className="flex items-center justify-between gap-2 border border-[var(--v2j-hairline)] bg-white px-3 py-2 text-left text-xs hover:border-[var(--v2j-forest)]"
                                               data-v2j-replace-choice={alt.id}
-                                              className="flex items-center justify-between gap-2 border border-[var(--v2j-hairline)] bg-white p-2.5 text-left hover:border-[var(--v2j-ink)]"
                                               onClick={() =>
                                                 void mutateWorkspace(
                                                   {
                                                     replace_activity: {
-                                                      old_id: visit.place.id,
+                                                      old_id: stopId,
                                                       new_id: alt.id,
                                                     },
                                                   },
-                                                  `Đã thay bằng “${alt.display_name}”.`,
+                                                  `Đã thay "${visit.place.name}" bằng "${alt.display_name}".`,
                                                 )
                                               }
                                             >
-                                              <div>
-                                                <p className="text-xs font-semibold text-[var(--v2j-ink)]">
+                                              <span>
+                                                <strong className="block text-[var(--v2j-ink)]">
                                                   {alt.display_name}
-                                                </p>
-                                                <p className="text-[0.7rem] text-[var(--v2j-ink-muted)]">
-                                                  {alt.taxonomy} · ~{alt.estimated_visit_minutes}p ·{" "}
-                                                  {alt.quality}
-                                                </p>
-                                              </div>
-                                              <span className="text-xs font-bold text-[var(--v2j-gold)]">
-                                                Chọn →
+                                                </strong>
+                                                <span className="text-[var(--v2j-ink-muted)]">
+                                                  {alt.taxonomy} · ~{alt.estimated_visit_minutes}p
+                                                </span>
                                               </span>
+                                              <Check
+                                                className="size-3.5 shrink-0 text-[var(--v2j-gold)]"
+                                                aria-hidden="true"
+                                              />
                                             </button>
                                           ))}
                                         </div>
                                       </div>
                                     ) : null}
+                                  </article>
 
-                                    <details className="mt-3 text-xs text-[var(--v2j-ink-muted)]">
-                                      <summary className="cursor-pointer">
-                                        Nguồn đối chiếu ({visit.place.quality})
-                                      </summary>
-                                      <p className="mt-1.5">
-                                        Mã nguồn: <code>{visit.place.id}</code> · Toạ độ{" "}
-                                        {visit.place.latitude.toFixed(4)},{" "}
-                                        {visit.place.longitude.toFixed(4)} · Giấy phép:{" "}
-                                        {visit.place.licenses.join(", ")}.
-                                      </p>
-                                    </details>
-                                  </div>
+                                  {transferLeg ? (
+                                    <div>
+                                      <span className="v2j-transfer-pill">
+                                        <Car className="size-3.5" aria-hidden="true" />
+                                        Chặng di chuyển ước tính: ~{transferLeg.estimated_minutes}{" "}
+                                        phút · {formatVnd(transferLeg.illustrative_cost_vnd)} (nội
+                                        vùng)
+                                      </span>
+                                    </div>
+                                  ) : null}
                                 </div>
                               );
                             })}
                           </div>
+                        ) : (
+                          <div className="v2j-interlude-band mt-4">
+                            <Clock className="size-4 shrink-0 text-[var(--v2j-gold)]" aria-hidden="true" />
+                            <span>
+                              {day.day === 1
+                                ? "Ngày đến — chưa bố trí hoạt động tham quan do giới hạn thời gian di chuyển. Không tự chèn điểm giả."
+                                : "Chưa bố trí điểm dừng cố định trong ngày này. Bạn có thể bấm “Tinh chỉnh cùng AI” để mở rộng thêm."}
+                            </span>
+                          </div>
                         )}
-                      </article>
+                      </section>
                     );
                   })}
                 </div>
-              ) : null}
+              ) : (
+                <div className="v2j-alert">
+                  Chưa có lịch trình ngày. Hãy bấm <strong>Tinh chỉnh cùng AI</strong> để bắt đầu.
+                </div>
+              )}
             </div>
           ) : null}
 
-          {/* TAB 3: TRANSPORTATION EXPERIENCE */}
+          {/* TAB 3: TRANSPORTATION EXPERIENCE (Modeled City Hubs for Coach + Overnight Clarity!) */}
           {activeTab === "transport" ? (
             <div className="v2j-panel-enter grid gap-6" data-v2j-panel="transport">
-              <section className="v2j-dossier-card">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="v2j-eyebrow v2j-eyebrow--sage">
-                      Phương tiện khứ hồi & chuyển tiếp
-                    </p>
-                    <h2 className="v2j-serif mt-2 text-3xl">So sánh phương án di chuyển</h2>
-                  </div>
-                  <span className="v2j-pill v2j-pill--discovery">DEMO — NOT VALID FOR TRAVEL</span>
-                </div>
+              <section className="v2j-journal-cover">
+                <p className="v2j-eyebrow v2j-eyebrow--sage">
+                  Phương tiện liên tỉnh &amp; nội vùng · Mô phỏng
+                </p>
+                <h2 className="v2j-serif mt-2 text-3xl">Chọn cách di chuyển phù hợp nhịp đi</h2>
+                <p className="mt-2 text-sm leading-7 text-[var(--v2j-ink-muted)]">
+                  Đổi phương tiện sẽ tự động tính lại thời gian đến, khung giờ trống từng ngày và
+                  chặng về (bao gồm cảnh báo minh bạch nếu chuyến về chạy xuyên đêm).
+                </p>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="v2j-field">
-                    <label htmlFor="ws-origin">Điểm xuất phát</label>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                    Thành phố khởi hành
                     <select
-                      id="ws-origin"
                       value={prefs.origin ?? "SGN"}
                       disabled={mutating}
-                      data-v2j-origin-select
                       onChange={(e) =>
                         void mutateWorkspace(
                           { origin: e.target.value },
-                          `Đã đổi điểm xuất phát sang ${ORIGIN_VI[e.target.value] ?? e.target.value} và tính lại lịch trình.`,
+                          `Đã đổi điểm xuất phát sang ${ORIGIN_VI[e.target.value] ?? e.target.value}.`,
                         )
                       }
+                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm"
+                      data-v2j-origin-select
                     >
-                      <option value="SGN">TP. Hồ Chí Minh (SGN)</option>
-                      <option value="HAN">Hà Nội (HAN)</option>
-                      <option value="DAD">Đà Nẵng (DAD)</option>
+                      <option value="SGN">TP. Hồ Chí Minh</option>
+                      <option value="HAN">Hà Nội</option>
+                      <option value="DAD">Đà Nẵng</option>
                     </select>
-                  </div>
-                  <div className="v2j-field">
-                    <label htmlFor="ws-mobility">Di chuyển nội vùng tại điểm đến</label>
+                  </label>
+
+                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                    Di chuyển tại điểm đến
                     <select
-                      id="ws-mobility"
                       value={prefs.mobility}
                       disabled={mutating}
-                      data-v2j-mobility-select
                       onChange={(e) =>
                         void mutateWorkspace(
                           { mobility: e.target.value },
-                          `Đã đổi phương tiện nội vùng sang ${e.target.value === "minibus" ? "Xe 8 chỗ / Minibus" : "Xe 4 chỗ riêng"}.`,
+                          "Đã cập nhật phương tiện nội vùng và ước tính di chuyển.",
                         )
                       }
+                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm"
+                      data-v2j-mobility-select
                     >
-                      <option value="car">Xe 4 chỗ riêng (ước tính)</option>
-                      <option value="minibus">Xe 8 chỗ / Minibus (ước tính)</option>
+                      <option value="car">Xe 4 chỗ riêng (mô phỏng)</option>
+                      <option value="minibus">Xe 8 chỗ / Minibus (mô phỏng)</option>
                     </select>
-                  </div>
+                  </label>
                 </div>
 
-                <div className="v2j-transport-grid mt-6">
+                {/* Selected Leg Detail with Modeled City Hubs for Coach (5C) */}
+                {smartComp?.inbound && smartComp?.outbound ? (
+                  <div
+                    className="mt-5 grid gap-3 border-y border-[var(--v2j-hairline)] py-4 sm:grid-cols-2"
+                    data-v2j-selected-legs
+                  >
+                    <div>
+                      <p className="text-xs font-semibold tracking-[0.1em] uppercase text-[#466057]">
+                        Lượt đi ({MODE_VI[smartComp.inbound.mode] ?? smartComp.inbound.mode})
+                      </p>
+                      <p className="mt-1 text-sm font-medium text-[var(--v2j-ink)]">
+                        {tripSpan?.inbound_origin_label ??
+                          formatHubForMode(
+                            smartComp.inbound.origin_hub,
+                            smartComp.inbound.mode,
+                            hubLookup,
+                          )}{" "}
+                        →{" "}
+                        {tripSpan?.inbound_destination_label ??
+                          formatHubForMode(
+                            smartComp.inbound.destination_hub,
+                            smartComp.inbound.mode,
+                            hubLookup,
+                          )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
+                        {travelDate(smartComp.inbound.departure)} →{" "}
+                        {travelDate(smartComp.inbound.arrival)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold tracking-[0.1em] uppercase text-[#466057]">
+                        Lượt về ({MODE_VI[smartComp.outbound.mode] ?? smartComp.outbound.mode})
+                      </p>
+                      <p className="mt-1 text-sm font-medium text-[var(--v2j-ink)]">
+                        {tripSpan?.outbound_origin_label ??
+                          formatHubForMode(
+                            smartComp.outbound.origin_hub,
+                            smartComp.outbound.mode,
+                            hubLookup,
+                          )}{" "}
+                        →{" "}
+                        {tripSpan?.outbound_destination_label ??
+                          formatHubForMode(
+                            smartComp.outbound.destination_hub,
+                            smartComp.outbound.mode,
+                            hubLookup,
+                          )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
+                        {travelDate(smartComp.outbound.departure)} →{" "}
+                        {travelDate(smartComp.outbound.arrival)}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Comparison Options */}
+                <div className="v2j-transport-grid mt-5">
                   {canvas.transport_options.map((opt) => {
                     const isSelected = canvas.selected_transport?.id === opt.id;
+                    const originText = formatHubForMode(opt.origin_hub, opt.mode, hubLookup);
+                    const destText = formatHubForMode(opt.destination_hub, opt.mode, hubLookup);
+
                     return (
                       <div
                         key={opt.id}
@@ -961,74 +1308,76 @@ export function PersonalJourneyWorkspace({
                         data-selected={isSelected}
                         data-v2j-transport-option={opt.mode}
                       >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <TrainFront className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
-                            <span className="font-semibold text-[var(--v2j-ink)]">
-                              {MODE_VI[opt.mode] ?? opt.mode} · {opt.carrier}
-                            </span>
-                            {isSelected ? (
-                              <span className="v2j-pill v2j-pill--pilot">Đang chọn</span>
-                            ) : null}
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-base font-semibold text-[var(--v2j-ink)]">
+                                {MODE_VI[opt.mode] ?? opt.mode} · {opt.carrier}
+                              </span>
+                              {isSelected ? (
+                                <span className="v2j-pill v2j-pill--pilot">Đang áp dụng</span>
+                              ) : null}
+                            </div>
+                            <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                              {originText} → {destText}
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                              Cửa-tới-cửa ước tính:{" "}
+                              <strong>{formatMinutes(opt.estimated_door_to_door_minutes)}</strong> ·
+                              Chặng chính: {formatMinutes(opt.estimated_minutes)}
+                            </p>
                           </div>
-                          <p className="mt-2 text-xs text-[var(--v2j-ink-muted)]">
-                            Chặng: <strong>{opt.origin_hub}</strong> →{" "}
-                            <strong>{opt.destination_hub}</strong> · Khởi hành mô phỏng:{" "}
-                            <strong>{opt.departure.slice(11, 16)}</strong> → Đến:{" "}
-                            <strong>{opt.arrival.slice(11, 16)}</strong>
-                          </p>
-                          <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                            Thời gian chặng: {formatMinutes(opt.estimated_minutes)} · Tổng cửa-tới-cửa (gồm trung chuyển ước tính):{" "}
-                            <strong>{formatMinutes(opt.estimated_door_to_door_minutes)}</strong>
-                          </p>
-                          <p className="mt-2 text-xs italic text-[#466057]">{opt.explanation}</p>
-                        </div>
 
-                        <div className="flex flex-col items-start gap-2 sm:items-end">
                           <div className="text-right">
-                            <p className="v2j-serif text-2xl text-[var(--v2j-forest)]">
+                            <p className="text-lg font-bold text-[var(--v2j-ink)]">
                               {formatVnd(opt.illustrative_fare_vnd)}
                             </p>
-                            <p className="text-[0.7rem] text-[var(--v2j-ink-muted)]">
-                              Minh hoạ / khách / 1 chiều · Không đặt vé thật
+                            <p className="text-[11px] text-[var(--v2j-ink-muted)]">
+                              / khách / chiều (mô phỏng)
                             </p>
+                            {!isSelected ? (
+                              <button
+                                type="button"
+                                className="v2j-btn-primary v2j-btn-sm mt-2.5"
+                                disabled={mutating}
+                                data-v2j-select-transport={opt.mode}
+                                onClick={() =>
+                                  void mutateWorkspace(
+                                    {
+                                      transport_id: opt.id,
+                                      preferred_transport_mode: opt.mode,
+                                      avoid_flight: opt.mode === "coach",
+                                    },
+                                    `Đã chuyển phương tiện sang ${MODE_VI[opt.mode] ?? opt.mode} và cập nhật khung giờ.`,
+                                  )
+                                }
+                              >
+                                Chọn phương án này
+                              </button>
+                            ) : null}
                           </div>
-                          <button
-                            type="button"
-                            className={isSelected ? "v2j-btn-secondary v2j-btn-sm" : "v2j-btn-primary v2j-btn-sm"}
-                            disabled={mutating || isSelected}
-                            data-v2j-select-transport={opt.mode}
-                            onClick={() =>
-                              void mutateWorkspace(
-                                { transport_id: opt.id },
-                                `Đã chuyển phương tiện sang ${MODE_VI[opt.mode] ?? opt.mode} và cập nhật khung giờ các ngày.`,
-                              )
-                            }
-                          >
-                            {isSelected ? "Đang áp dụng" : "Chọn phương án này"}
-                          </button>
                         </div>
                       </div>
                     );
                   })}
                 </div>
 
-                <div className="v2j-alert mt-6">
-                  <strong>Lưu ý minh bạch:</strong> Mọi lịch khởi hành, thời gian cửa-tới-cửa và mức giá di chuyển đều là <em>mạng lưới mô phỏng nội bộ</em> để tính khung giờ khả thi; không phải vé hãng thật, không có tồn kho thực tế và không thu tiền trên ADORA. Khi bạn đổi phương tiện, máy chủ sẽ tự động ghép lại khung giờ ngày đến/ngày về.
-                </div>
+                <p className="mt-5 text-xs leading-6 text-[var(--v2j-ink-muted)]">
+                  Mọi lịch trình, điểm đón/trả nội đô xe khách và mức giá di chuyển đều là mô phỏng
+                  nội bộ (DEMO — NOT VALID FOR TRAVEL); không phải bến xe xác minh, vé thật hay xác
+                  nhận hãng.
+                </p>
               </section>
             </div>
           ) : null}
 
-          {/* TAB 4: ACCOMMODATION EXPERIENCE */}
+          {/* TAB 4: ACCOMMODATION GUIDANCE */}
           {activeTab === "accommodation" ? (
             <div className="v2j-panel-enter grid gap-6" data-v2j-panel="accommodation">
-              <section className="v2j-dossier-card">
+              <section className="v2j-journal-cover">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="v2j-eyebrow v2j-eyebrow--sage">
-                      Định hướng khu vực lưu trú biên tập
-                    </p>
+                    <p className="v2j-eyebrow v2j-eyebrow--sage">Định hướng khu vực lưu trú</p>
                     <h2 className="v2j-serif mt-2 text-3xl">Gợi ý khu vực nghỉ chân phù hợp</h2>
                   </div>
                   <span className="v2j-pill v2j-pill--discovery">
@@ -1037,8 +1386,8 @@ export function PersonalJourneyWorkspace({
                 </div>
 
                 {canvas.accommodation_area ? (
-                  <div className="mt-5 border border-[var(--v2j-gold)] bg-[#fdfaf3] p-5">
-                    <div className="flex items-center gap-2 text-xs font-bold tracking-[0.12em] uppercase text-[#775924]">
+                  <div className="mt-5 border-l-2 border-[var(--v2j-gold)] bg-[var(--v2j-paper)] p-5">
+                    <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.1em] uppercase text-[#775924]">
                       <BedDouble className="size-4" aria-hidden="true" />
                       Khu vực ưu tiên cho lịch trình hiện tại
                     </div>
@@ -1051,23 +1400,26 @@ export function PersonalJourneyWorkspace({
                       <strong>
                         {prefs.mobility === "minibus" ? "Xe 8 chỗ / Minibus" : "Xe 4 chỗ riêng"}
                       </strong>
-                      , giúp hạn chế di chuyển ngược chiều.
+                      , giúp giảm di chuyển ngược chiều.
                     </p>
                   </div>
                 ) : null}
 
                 {cluster && CLUSTER_ACCOMMODATION_ALTS[cluster]?.length ? (
                   <div className="mt-6">
-                    <p className="text-xs font-bold tracking-[0.14em] uppercase text-[#466057]">
+                    <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
                       Cân nhắc khu vực theo gu trải nghiệm
                     </p>
                     <ul className="mt-3 grid gap-3">
                       {CLUSTER_ACCOMMODATION_ALTS[cluster].map((note) => (
                         <li
                           key={note}
-                          className="flex gap-3 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] p-4 text-sm leading-6"
+                          className="flex gap-3 border-b border-[var(--v2j-hairline)] pb-3 text-sm leading-6 text-[var(--v2j-ink-muted)]"
                         >
-                          <MapPin className="mt-1 size-4 shrink-0 text-[var(--v2j-gold)]" aria-hidden="true" />
+                          <MapPin
+                            className="mt-1 size-4 shrink-0 text-[var(--v2j-gold)]"
+                            aria-hidden="true"
+                          />
                           <span>{note}</span>
                         </li>
                       ))}
@@ -1076,31 +1428,24 @@ export function PersonalJourneyWorkspace({
                 ) : null}
 
                 <div className="v2j-alert mt-6">
-                  <strong>Giới hạn trung thực:</strong> ADORA hiện cung cấp định hướng khu vực địa lý biên tập cho 3 cụm hỗ trợ và <em>không</em> gợi ý tên khách sạn giả, hạng sao, giá phòng hay tình trạng còn phòng.
+                  <strong>Giới hạn trung thực:</strong> ADORA hiện cung cấp định hướng khu vực địa
+                  lý biên tập cho 3 cụm hỗ trợ và <em>không</em> gợi ý tên khách sạn giả, hạng sao,
+                  giá phòng hay tình trạng còn phòng.
                 </div>
               </section>
-
-              {schematicPoints.length ? (
-                <SchematicRouteMap
-                  points={schematicPoints}
-                  areaLabel={canvas.accommodation_area?.label}
-                />
-              ) : null}
             </div>
           ) : null}
 
-          {/* TAB 5: JOURNEY BUDGET EXPERIENCE */}
+          {/* TAB 5: TRANSPARENT BUDGET LEDGER */}
           {activeTab === "budget" ? (
             <div className="v2j-panel-enter grid gap-6" data-v2j-panel="budget">
-              <section className="v2j-dossier-card" data-v2j-budget-breakdown>
+              <section className="v2j-journal-cover" data-v2j-budget-breakdown>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="v2j-eyebrow v2j-eyebrow--sage">Phân tách ngân sách minh bạch</p>
                     <h2 className="v2j-serif mt-2 text-3xl">Tổng quan chi phí chuyến đi</h2>
                   </div>
-                  <span className="v2j-pill v2j-pill--discovery">
-                    Tổng chuyến đi: Chưa biết
-                  </span>
+                  <span className="v2j-pill v2j-pill--discovery">Tổng chuyến đi: Chưa biết</span>
                 </div>
 
                 <div className="mt-5">
@@ -1154,7 +1499,7 @@ export function PersonalJourneyWorkspace({
 
                   <div className="v2j-budget-row">
                     <div>
-                      <p className="font-semibold">4. Vé tham quan & hoạt động</p>
+                      <p className="font-semibold">4. Vé tham quan &amp; hoạt động</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
                         Giá vé vào cửa và lịch mở cửa cần tự xác nhận trực tiếp tại điểm đến.
                       </p>
@@ -1166,9 +1511,9 @@ export function PersonalJourneyWorkspace({
 
                   <div className="v2j-budget-row">
                     <div>
-                      <p className="font-semibold">5. Ăn uống & chi phí phát sinh khác</p>
+                      <p className="font-semibold">5. Ăn uống &amp; chi tiêu cá nhân</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Tuỳ chọn thực tế của đoàn — không ước đoán thiếu căn cứ.
+                        Phụ thuộc hoàn toàn vào lựa chọn thực tế của du khách.
                       </p>
                     </div>
                     <div className="text-right">
@@ -1176,89 +1521,126 @@ export function PersonalJourneyWorkspace({
                     </div>
                   </div>
 
-                  <div className="v2j-budget-row bg-[var(--v2j-ivory)] px-4">
+                  <div className="v2j-budget-row bg-[#faf6ee] px-3">
                     <div>
-                      <p className="flex items-center gap-2 font-bold text-[var(--v2j-forest)]">
-                        <Wallet className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
-                        6. Phí dịch vụ ADORA Travel Dossier (Demo)
+                      <p className="font-semibold text-[var(--v2j-forest)]">
+                        6. Phí dịch vụ ADORA Travel Planning (Tách biệt · Demo)
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Hạng mục duy nhất do máy chủ ADORA định giá cho bộ Hồ sơ Hành trình PDF mô phỏng — không bao gồm vé di chuyển hay phòng khách sạn.
+                        Phí lập hồ sơ Travel Dossier mô phỏng do máy chủ định giá — không bao gồm
+                        vé, phòng hay chi phí vận hành chuyến đi.
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="v2j-serif text-2xl font-bold text-[var(--v2j-forest)]">
-                        {formatVnd(adoraServiceFeeVnd)}
-                      </p>
-                      <span className="v2j-pill v2j-pill--pilot mt-1">Thanh toán Demo</span>
+                      <p className="font-bold text-[var(--v2j-forest)]">100.000 đ</p>
+                      <span className="v2j-pill v2j-pill--pilot mt-1">Phí riêng ADORA</span>
                     </div>
                   </div>
                 </div>
 
-                {knownTransportSubtotal !== null ? (
-                  <div className="mt-5 grid gap-2 border-t border-[var(--v2j-hairline)] pt-4 text-sm sm:grid-cols-2">
-                    <div className="v2j-metric">
-                      <span className="v2j-metric-label">
-                        Tạm tính di chuyển (Đoàn {travelers} khách)
-                      </span>
-                      <span className="v2j-metric-value">{formatVnd(knownTransportSubtotal)}</span>
-                    </div>
-                    <div className="v2j-metric">
-                      <span className="v2j-metric-label">Bình quân di chuyển / khách (Mô phỏng)</span>
-                      <span className="v2j-metric-value">
-                        {formatVnd(Math.round(knownTransportSubtotal / Math.max(1, travelers)))}
-                      </span>
-                    </div>
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t-2 border-[var(--v2j-obsidian)] pt-4">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
+                    <span className="text-sm font-semibold">Tạm tính phần di chuyển mô phỏng</span>
                   </div>
-                ) : null}
-
-                <div className="v2j-alert mt-5">
-                  <strong>Vì sao tổng chuyến đi ghi “Chưa biết”?</strong> Vì chi phí lưu trú, vé tham quan và ăn uống chưa có nguồn xác thực. ADORA tuyệt đối không cộng gộp thành một con số giả làm sai lệch kế hoạch tài chính của bạn.
+                  <span className="v2j-serif text-3xl text-[var(--v2j-ink)]">
+                    {transportSubtotal !== null ? formatVnd(transportSubtotal) : "Chưa tính"}
+                  </span>
                 </div>
               </section>
             </div>
           ) : null}
         </div>
 
-        {/* Right Sticky Dossier Sidebar: Save & Auth Handoff + Quick AI Concierge Resume */}
-        <aside className="v2j-sidebar">
+        {/* Right Calm Sidebar: Save & Checkout Handoff + Secondary Technical Disclosure */}
+        <aside className="grid gap-5">
           <AuthHandoffCard
             conversation={conversation}
             customer={customer}
-            returnTo={`/journey/${conversation.id}`}
-            onCustomerChange={(next) => {
-              setCustomer(next);
-              if (!next) void loadWorkspace();
-            }}
+            onCustomerChange={setCustomer}
             onConversationChange={(updated) => {
               setConversation(updated);
               notifyConversationUpdated();
             }}
+            returnTo={`/journey/${conversation.id}`}
           />
 
-          <section className="v2j-dossier-card">
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Đồng bộ hai chiều cùng AI</p>
+          <section className="border-t border-[var(--v2j-hairline)] pt-5">
+            <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
+              Trò chuyện nối tiếp cùng AI
+            </p>
             <p className="mt-2 text-xs leading-6 text-[var(--v2j-ink-muted)]">
-              Mọi chỉnh sửa bạn thực hiện tại Workspace (phiên bản <strong>#{conversation.revision}</strong>) đều được ghi nhận ngay cho cuộc trò chuyện AI Concierge tương ứng.
+              Mọi chỉnh sửa tại Nhật ký Hành trình được đồng bộ hai chiều với AI Travel Concierge để
+              bạn tiếp tục tinh chỉnh tự nhiên trên đúng hành trình này.
             </p>
             <button
               type="button"
-              className="v2j-btn-secondary v2j-btn-sm mt-4 w-full"
+              className="v2j-btn-secondary v2j-btn-sm mt-3 w-full"
               onClick={(e) =>
-                openWithContext(e.currentTarget, { conversationId: conversation.id })
+                openWithContext(e.currentTarget, {
+                  conversationId: conversation.id,
+                  prompt:
+                    "Giải thích giúp mình trạng thái hành trình hiện tại sau các chỉnh sửa vừa rồi nhé.",
+                })
               }
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              Mở lại hội thoại Concierge
+              Hỏi AI về hành trình này
             </button>
-            <Link
-              href="/destinations"
-              className="v2j-btn-secondary v2j-btn-sm mt-2 w-full"
-            >
-              <Compass className="size-3.5" aria-hidden="true" />
-              Khám phá thêm điểm đến
-            </Link>
           </section>
+
+          {/* Secondary Technical & Provenance Disclosure (hidden from primary luxury hierarchy!) */}
+          <details className="border-t border-[var(--v2j-hairline)] pt-4 text-xs text-[var(--v2j-ink-muted)]">
+            <summary className="cursor-pointer font-medium text-[var(--v2j-ink)] select-none">
+              Thông số đối chiếu &amp; đồng bộ nguồn
+            </summary>
+            <div className="mt-3 grid gap-2 leading-5">
+              <p className="m-0">
+                Phiên bản đồng bộ:{" "}
+                <strong data-v2j-revision-badge>Phiên bản #{conversation.revision}</strong>
+              </p>
+              <p className="m-0">
+                Trạng thái ghép khung:{" "}
+                <strong>
+                  {smartComp?.status === "complete"
+                    ? "Đủ khung dự kiến"
+                    : smartComp?.status === "partial"
+                      ? "Phác thảo một phần"
+                      : "Đang phác thảo"}
+                </strong>
+              </p>
+              <p className="m-0">
+                Mã hội thoại: <code className="break-all">{conversation.id}</code>
+              </p>
+              {tripSpan?.transport_hub_overlay_version ? (
+                <p className="m-0">
+                  Lớp điểm đón xe khách: <code>{tripSpan.transport_hub_overlay_version}</code>
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="mt-1 inline-flex items-center gap-1.5 text-left font-semibold text-[var(--v2j-forest)] hover:underline"
+                disabled={mutating}
+                onClick={() => void loadWorkspace()}
+              >
+                <RefreshCw className="size-3" aria-hidden="true" />
+                Làm mới trạng thái từ máy chủ
+              </button>
+            </div>
+          </details>
+
+          {smartComp?.status === "partial" ? (
+            <div className="v2j-alert">
+              <p className="m-0 flex items-center gap-1.5 text-xs font-semibold">
+                <AlertTriangle className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
+                Phác thảo một phần trung thực
+              </p>
+              <p className="mt-1 m-0 text-xs leading-5 text-[var(--v2j-ink-muted)]">
+                Một số ngày có thể ít hoạt động do thời gian di chuyển. ADORA không tự thêm điểm
+                tham quan giả để lấp lịch.
+              </p>
+            </div>
+          ) : null}
         </aside>
       </div>
     </div>
