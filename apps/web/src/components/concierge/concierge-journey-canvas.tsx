@@ -424,6 +424,19 @@ export function ConciergeJourneyCanvas({
           </span>
         </div>
 
+        {canvas.composition && conversation ? (
+          <div className="v2-action-row" style={{ marginBottom: "0.85rem" }}>
+            <Link
+              href={`/journey/${conversation.id}`}
+              className="v2-canvas-cta"
+              data-v2-open-workspace
+              onClick={() => onNavigateAway?.()}
+            >
+              Mở Không gian Hành trình →
+            </Link>
+          </div>
+        ) : null}
+
         {!customer ? (
           <>
             <p className="v2-canvas-note" style={{ marginTop: 0 }}>

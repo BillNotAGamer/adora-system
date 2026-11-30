@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -29,6 +30,11 @@ type CloseOptions = {
   navigating?: boolean;
 };
 
+type OpenContextOptions = {
+  conversationId?: string;
+  prompt?: string;
+};
+
 type Context = {
   referenceDraft: ReferenceDraft;
   setReferenceDraft: Dispatch<SetStateAction<ReferenceDraft>>;
@@ -37,6 +43,13 @@ type Context = {
   isOpen: boolean;
   isMinimized: boolean;
   open: (origin: HTMLElement) => void;
+  openWithContext: (origin: HTMLElement, options?: OpenContextOptions) => void;
+  preferredConversationId: string | null;
+  setPreferredConversationId: (id: string | null) => void;
+  pendingPrompt: string | null;
+  consumePendingPrompt: () => string | null;
+  syncVersion: number;
+  notifyConversationUpdated: () => void;
   minimize: (summaryTitle?: string) => void;
   restoreFromMinimize: () => void;
   close: (restore?: boolean, options?: CloseOptions) => void;
@@ -101,6 +114,14 @@ function withoutOverlayHistoryFlag(rawState: unknown): Record<string, unknown> {
   return copy;
 }
 
+function PathnameObserver({ onChange }: Readonly<{ onChange: (pathname: string) => void }>) {
+  const pathname = usePathname();
+  useEffect(() => {
+    onChange(pathname);
+  }, [pathname, onChange]);
+  return null;
+}
+
 export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }>) {
   const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft>(INITIAL_REFERENCE_DRAFT);
   useEffect(() => {
@@ -119,11 +140,26 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
   const [loadError, setLoadError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cinematicMovement, setCinematicMovement] = useState<CinematicMovementId | null>(null);
+  const [preferredConversationId, setPreferredConversationId] = useState<string | null>(null);
+  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
+  const pendingPromptRef = useRef<string | null>(null);
+  const [syncVersion, setSyncVersion] = useState(0);
+
+  const notifyConversationUpdated = useCallback(() => {
+    setSyncVersion((v) => v + 1);
+  }, []);
+
+  const consumePendingPrompt = useCallback(() => {
+    const val = pendingPromptRef.current;
+    pendingPromptRef.current = null;
+    setPendingPrompt(null);
+    return val;
+  }, []);
 
   const origin = useRef<HTMLElement | null>(null);
   const originWasFloating = useRef(false);
   const originWasMobileMenu = useRef(false);
-  const path = usePathname();
+  const [path, setPath] = useState<string>("/");
   const previousPath = useRef(path);
   const isOpenRef = useRef(isOpen);
   const handledPopFromCloseRef = useRef(false);
@@ -346,6 +382,25 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
     [ensureConciergeHostLoaded, path],
   );
 
+  const openWithContext = useCallback(
+    (element: HTMLElement, options?: OpenContextOptions) => {
+      if (options?.conversationId) {
+        setPreferredConversationId(options.conversationId);
+        try {
+          window.sessionStorage.setItem("adora.v2.activeConversationId", options.conversationId);
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      if (options?.prompt) {
+        pendingPromptRef.current = options.prompt;
+        setPendingPrompt(options.prompt);
+      }
+      open(element);
+    },
+    [open],
+  );
+
   return (
     <ConciergeContext
       value={{
@@ -363,8 +418,18 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
         restoreFromMinimize,
         close,
         open,
+        openWithContext,
+        preferredConversationId,
+        setPreferredConversationId,
+        pendingPrompt,
+        consumePendingPrompt,
+        syncVersion,
+        notifyConversationUpdated,
       }}
     >
+      <Suspense fallback={null}>
+        <PathnameObserver onChange={setPath} />
+      </Suspense>
       {children}
       {isOpen && path !== "/ai-planner" ? (
         ConciergeModalHost ? (

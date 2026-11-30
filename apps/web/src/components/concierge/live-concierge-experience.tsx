@@ -7,12 +7,13 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
   type RefObject,
 } from "react";
 
 import "@/components/concierge/concierge-v2.css";
 import { ConciergeJourneyCanvas } from "@/components/concierge/concierge-journey-canvas";
+import { useConcierge } from "@/components/concierge/concierge-provider";
+import { SafeMarkdown } from "@/lib/safe-markdown";
 import {
   ACTIVE_CONVERSATION_STORAGE_KEY,
   STARTER_PROMPTS,
@@ -77,16 +78,6 @@ const EMPTY_CANVAS: JourneyCanvasState = {
   updated_sections: [],
 };
 
-function renderFormattedBody(text: string): ReactNode {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((segment, idx) => {
-    if (segment.startsWith("**") && segment.endsWith("**") && segment.length > 4) {
-      return <strong key={idx}>{segment.slice(2, -2)}</strong>;
-    }
-    return segment;
-  });
-}
-
 async function fetchCustomerSession(): Promise<Customer | null> {
   const resp = await fetch("/api/customer", { cache: "no-store" });
   if (!resp.ok) return null;
@@ -112,6 +103,13 @@ export function LiveConciergeExperience({
   onNavigateAway,
 }: Readonly<LiveConciergeExperienceProps>) {
   const isModal = variant === "modal";
+  const {
+    preferredConversationId,
+    setPreferredConversationId,
+    consumePendingPrompt,
+    syncVersion,
+    notifyConversationUpdated,
+  } = useConcierge();
   const [statusInfo, setStatusInfo] = useState<ConciergeStatus | null>(null);
   const [conversation, setConversation] = useState<ConciergeConversation | null>(null);
   const [historyList, setHistoryList] = useState<ConciergeConversationSummary[]>([]);
@@ -205,11 +203,13 @@ export function LiveConciergeExperience({
         const items = await refreshList();
         if (!active) return;
 
-        let remembered: string | null = null;
-        try {
-          remembered = window.sessionStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY);
-        } catch {
-          remembered = null;
+        let remembered: string | null = preferredConversationId;
+        if (!remembered) {
+          try {
+            remembered = window.sessionStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY);
+          } catch {
+            remembered = null;
+          }
         }
         let loaded = remembered ? await loadConversationById(remembered) : null;
         if (!loaded && items[0]?.id && items[0].id !== remembered) {
@@ -217,6 +217,14 @@ export function LiveConciergeExperience({
         }
         if (!loaded && remembered) {
           rememberActiveId(null);
+        }
+        if (preferredConversationId) {
+          setPreferredConversationId(null);
+        }
+        const queuedPrompt = consumePendingPrompt();
+        if (queuedPrompt && active) {
+          setDraft(queuedPrompt);
+          requestAnimationFrame(() => composerRef.current?.focus());
         }
       } catch {
         if (active) {
@@ -230,7 +238,25 @@ export function LiveConciergeExperience({
       active = false;
       abortRef.current?.abort();
     };
-  }, [loadConversationById, refreshList, rememberActiveId]);
+  }, [
+    consumePendingPrompt,
+    loadConversationById,
+    preferredConversationId,
+    refreshList,
+    rememberActiveId,
+    setPreferredConversationId,
+  ]);
+
+  useEffect(() => {
+    if (syncVersion > 0 && conversation?.id && !sending) {
+      const targetId = conversation.id;
+      const timer = window.setTimeout(() => {
+        void loadConversationById(targetId);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [conversation?.id, loadConversationById, sending, syncVersion]);
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = threadRef.current;
@@ -414,8 +440,10 @@ export function LiveConciergeExperience({
           rememberActiveId(finishedConv.id);
           void refreshList();
           void refreshStatus();
+          notifyConversationUpdated();
         } else {
           await loadConversationById(activeConv.id);
+          notifyConversationUpdated();
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
@@ -446,6 +474,7 @@ export function LiveConciergeExperience({
       customer,
       ensureConversation,
       loadConversationById,
+      notifyConversationUpdated,
       refreshList,
       refreshStatus,
       rememberActiveId,
@@ -949,7 +978,13 @@ export function LiveConciergeExperience({
                             </span>
                           ) : null}
                         </div>
-                        <p className="v2-msg-body">{renderFormattedBody(msg.content)}</p>
+                        <div className="v2-msg-body">
+                          {msg.role === "assistant" ? (
+                            <SafeMarkdown content={msg.content} />
+                          ) : (
+                            <p className="v2-md-p">{msg.content}</p>
+                          )}
+                        </div>
 
                         {msg.redaction_notices.length > 0 ? (
                           <p className="v2-composer-foot" style={{ margin: 0 }}>
@@ -1057,12 +1092,16 @@ export function LiveConciergeExperience({
                               ))}
                             </div>
                           ) : null}
-                          <p className="v2-msg-body">
-                            {streamingText
-                              ? renderFormattedBody(streamingText)
-                              : "Đang lắng nghe yêu cầu và đối chiếu dữ liệu hành trình ADORA…"}
+                          <div className="v2-msg-body">
+                            {streamingText ? (
+                              <SafeMarkdown content={streamingText} />
+                            ) : (
+                              <p className="v2-md-p">
+                                Đang lắng nghe yêu cầu và đối chiếu dữ liệu hành trình ADORA…
+                              </p>
+                            )}
                             <span className="v2-stream-cursor" aria-hidden="true" />
-                          </p>
+                          </div>
                         </article>
                       </>
                     ) : null}

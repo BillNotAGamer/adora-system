@@ -1609,3 +1609,66 @@ dialog.v2-concierge-dialog::backdrop {
     transform: none !important;
   }
 }
+
+/* Safe Markdown Editorial Typography (V2-02 Section 6A) */
+.v2-md-root {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.v2-md-p {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.v2-md-h4,
+.v2-md-h5 {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-editorial, Georgia, serif);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: inherit;
+}
+
+.v2-md-h4 {
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+
+.v2-md-h5 {
+  font-size: 0.96rem;
+  line-height: 1.35;
+}
+
+.v2-md-list {
+  margin: 0.15rem 0 0.2rem;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.35rem;
+  line-height: 1.6;
+}
+
+.v2-md-list--ordered {
+  list-style: decimal;
+}
+
+.v2-md-hr {
+  border: 0;
+  border-top: 1px solid rgba(16, 26, 22, 0.14);
+  margin: 0.45rem 0;
+}
+
+.v2-md-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  padding: 0.08rem 0.32rem;
+  border-radius: 3px;
+  background: rgba(16, 26, 22, 0.07);
+}
+
+.v2-md-link {
+  color: #193b2e;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+}

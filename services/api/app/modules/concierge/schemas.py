@@ -355,3 +355,53 @@ class ToolExecutionOutput(ConciergeDTO):
     # Compact, non-PII, opaque-reference signal safe to return to the model
     model_signal: dict[str, Any] = Field(default_factory=dict)
     error_code: str | None = None
+
+
+class ReplaceActivityInput(ConciergeDTO):
+    old_id: str = Field(min_length=3, max_length=120)
+    new_id: str = Field(min_length=3, max_length=120)
+
+
+class ReorderDayInput(ConciergeDTO):
+    day: int = Field(ge=1, le=7)
+    ordered_place_ids: list[str] = Field(min_length=2, max_length=6)
+
+
+class WorkspaceMutationRequest(ConciergeDTO):
+    expected_revision: int = Field(ge=0)
+    destination_cluster: Literal["hanoi", "dalat", "danang-hoian"] | None = None
+    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
+    days: int | None = Field(default=None, ge=2, le=7)
+    travelers: int | None = Field(default=None, ge=1, le=12)
+    pace: Literal["slow", "balanced", "active"] | None = None
+    budget: Literal["low", "balanced", "comfortable"] | None = None
+    transport_id: str | None = Field(default=None, max_length=80)
+    preferred_transport_mode: Literal["flight", "coach", "local"] | None = None
+    avoid_flight: bool | None = None
+    mobility: Literal["car", "minibus"] | None = None
+    remove_activity_id: str | None = Field(default=None, max_length=120)
+    restore_excluded_id: str | None = Field(default=None, max_length=120)
+    replace_activity: ReplaceActivityInput | None = None
+    reorder_day: ReorderDayInput | None = None
+
+
+class EligibleAlternativePlace(ConciergeDTO):
+    id: str
+    display_name: str
+    source_name: str
+    area: str
+    taxonomy: str
+    topics: list[str]
+    quality: str
+    estimated_visit_minutes: int
+    latitude: float
+    longitude: float
+    editorial_note: str | None = None
+
+
+class WorkspaceAlternativesResponse(ConciergeDTO):
+    conversation_id: UUID
+    cluster: str | None
+    revision: int
+    alternatives: list[EligibleAlternativePlace] = Field(default_factory=list)

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useConcierge } from "@/components/concierge/concierge-provider";
 import { ConciergeTrigger } from "@/components/concierge/concierge-trigger";
 
-export type NavSection = "destinations" | "experiences" | "trips";
+export type NavSection = "destinations" | "journey" | "experiences" | "trips";
 
 const navigation: { href: string; label: string; section?: NavSection }[] = [
   { href: "/destinations", label: "Điểm đến", section: "destinations" },
+  { href: "/journey", label: "Hành trình", section: "journey" },
   { href: "/experiences", label: "Trải nghiệm", section: "experiences" },
   { href: "/trips", label: "Chuyến đi mẫu", section: "trips" },
   { href: "/#how-it-works", label: "Cách hoạt động" },

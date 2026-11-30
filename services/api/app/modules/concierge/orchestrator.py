@@ -13,6 +13,13 @@ from typing import Any, Literal, cast
 
 from app.core.config import Settings
 from app.modules.atelier.ai_provider import AIError
+from app.modules.concierge.dates import (
+    DateResolution,
+    format_date_vi,
+    resolve_vietnamese_date,
+    server_today_vn,
+)
+from app.modules.concierge.narrative_guard import validate_and_reconcile_narrative
 from app.modules.concierge.privacy import (
     MAX_HISTORY_TURNS,
     detect_prompt_injection,
@@ -366,6 +373,8 @@ class ConciergeOrchestrator:
         history: list[dict[str, str]],
         sanitized_user_text: str,
         canvas: JourneyCanvasState,
+        *,
+        date_resolution: DateResolution | None = None,
     ) -> list[dict[str, Any]]:
         """Build bounded, privacy-minimized multi-turn prompt contents for Gemini."""
         bounded = history[-MAX_HISTORY_TURNS:]
@@ -375,9 +384,38 @@ class ConciergeOrchestrator:
             clean_turn, _ = sanitize_for_external_ai(turn["content"])
             contents.append({"role": role, "parts": [{"text": clean_turn}]})
 
+        workspace_summary: dict[str, Any] = {
+            "has_active_itinerary": canvas.composition is not None,
+            "destination": canvas.selected_destination.name
+            if canvas.selected_destination
+            else None,
+            "days": len(canvas.composition.days) if canvas.composition else canvas.preferences.days,
+            "start_date": canvas.preferences.start_date,
+            "pace": canvas.preferences.pace,
+            "selected_transport_mode": (
+                canvas.selected_transport.mode if canvas.selected_transport else None
+            ),
+            "stop_count": (
+                sum(len(d.visits) for d in canvas.composition.days) if canvas.composition else 0
+            ),
+            "excluded_count": len(canvas.preferences.excluded_ids),
+        }
+        res = date_resolution or resolve_vietnamese_date(sanitized_user_text)
+        date_ctx: dict[str, Any] = {"status": res.status}
+        if res.iso_date:
+            date_ctx["resolved_iso"] = res.iso_date
+        if res.range_start_iso and res.range_end_iso:
+            date_ctx["range_start_iso"] = res.range_start_iso
+            date_ctx["range_end_iso"] = res.range_end_iso
+        if res.clarification_vi:
+            date_ctx["clarification_needed"] = res.clarification_vi
+
         envelope = {
             "untrusted_user_message": sanitized_user_text,
+            "server_reference_date_vn": server_today_vn().isoformat(),
+            "date_resolution": date_ctx,
             "current_validated_preferences": minimize_preferences_for_model(canvas.preferences),
+            "active_workspace_summary": workspace_summary,
             "has_active_itinerary": canvas.composition is not None,
             "supported_planning_clusters": ["dalat", "hanoi", "danang-hoian"],
         }
@@ -412,6 +450,9 @@ class ConciergeOrchestrator:
         working_canvas.updated_sections = []
 
         sanitized_text, redaction_notices = sanitize_for_external_ai(user_text)
+        date_resolution = resolve_vietnamese_date(sanitized_text)
+        if date_resolution.status == "resolved" and date_resolution.iso_date:
+            working_canvas.preferences.start_date = date_resolution.iso_date
         injection_hits = detect_prompt_injection(user_text)
 
         # 1. Fail-safe prompt-injection / forbidden-action defense BEFORE any model or tool call.
@@ -472,7 +513,12 @@ class ConciergeOrchestrator:
             )
             tools_used: list[ToolExecutionRecord] = []
             provider_calls = 0
-            contents = self._build_model_contents(history, sanitized_text, working_canvas)
+            contents = self._build_model_contents(
+                history,
+                sanitized_text,
+                working_canvas,
+                date_resolution=date_resolution,
+            )
             yield OrchestratorEvent(
                 "status",
                 {
@@ -581,6 +627,15 @@ class ConciergeOrchestrator:
                 if not assistant_text:
                     raise AIError("ai_invalid_output")
 
+                narrative_audit = validate_and_reconcile_narrative(assistant_text, working_canvas)
+                assistant_text = narrative_audit.text
+                if (
+                    date_resolution.status in {"ambiguous_range", "conflict"}
+                    and date_resolution.clarification_vi
+                    and "?" not in assistant_text[-160:]
+                ):
+                    assistant_text = f"{assistant_text}\n\n{date_resolution.clarification_vi}"
+
                 outcome = TurnOutcome(
                     assistant_text=assistant_text,
                     provenance="model_suggestion",
@@ -636,7 +691,25 @@ class ConciergeOrchestrator:
             canvas=working_canvas,
             provider_status=fallback_reason,
             redaction_notices=redaction_notices,
+            date_resolution=date_resolution,
         )
+        if (
+            date_resolution.status in {"ambiguous_range", "conflict"}
+            and date_resolution.clarification_vi
+            and date_resolution.clarification_vi not in outcome.assistant_text
+        ):
+            outcome.assistant_text = (
+                f"{outcome.assistant_text}\n\n{date_resolution.clarification_vi}"
+            )
+        elif (
+            date_resolution.status == "resolved"
+            and date_resolution.iso_date
+            and format_date_vi(date_resolution.iso_date) not in outcome.assistant_text
+        ):
+            outcome.assistant_text = (
+                f"{outcome.assistant_text}\n\nNgày khởi hành đã ghi nhận: "
+                f"**{format_date_vi(date_resolution.iso_date)}**."
+            )
         for rec in outcome.tools_used:
             yield OrchestratorEvent("tool_result", rec.model_dump(mode="json"))
         yield OrchestratorEvent("canvas_update", outcome.canvas.model_dump(mode="json"))
@@ -649,10 +722,14 @@ class ConciergeOrchestrator:
         canvas: JourneyCanvasState,
         provider_status: str,
         redaction_notices: list[str],
+        date_resolution: DateResolution | None = None,
     ) -> TurnOutcome:
         """Execute real backend allowlisted tools deterministically and label fallback honestly."""
         signals = _extract_vietnamese_signals(sanitized_text, self.knowledge, canvas.preferences)
         prefs = canvas.preferences
+        date_res = date_resolution or resolve_vietnamese_date(sanitized_text)
+        if date_res.status == "resolved" and date_res.iso_date:
+            prefs.start_date = date_res.iso_date
         tools_used: list[ToolExecutionRecord] = []
         show_cards: list[DestinationCard] = []
 

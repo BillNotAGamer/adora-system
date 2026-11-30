@@ -223,6 +223,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/concierge/destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Editorial Destinations
+         * @description Return the 170-entry / 34-province national catalog enriched with versioned editorial metadata.
+         */
+        get: operations["list_editorial_destinations_api_v1_concierge_destinations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/destinations/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Editorial Destination
+         * @description Return editorial destination detail for a pilot cluster or any national discovery entry.
+         */
+        get: operations["read_editorial_destination_api_v1_concierge_destinations__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace Alternatives */
+        get: operations["get_workspace_alternatives_api_v1_concierge_conversations__conversation_id__alternatives_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/concierge/conversations/{conversation_id}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mutate Journey Workspace
+         * @description Validate and apply an interactive Personal Journey Workspace edit with optimistic concurrency.
+         */
+        post: operations["mutate_journey_workspace_api_v1_concierge_conversations__conversation_id__workspace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/service-commerce/orders/{identifier}/travel-pack": {
         parameters: {
             query?: never;
@@ -1534,6 +1611,31 @@ export interface components {
             /** Status */
             status?: ("active" | "hidden") | null;
         };
+        /** EligibleAlternativePlace */
+        EligibleAlternativePlace: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Source Name */
+            source_name: string;
+            /** Area */
+            area: string;
+            /** Taxonomy */
+            taxonomy: string;
+            /** Topics */
+            topics: string[];
+            /** Quality */
+            quality: string;
+            /** Estimated Visit Minutes */
+            estimated_visit_minutes: number;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Editorial Note */
+            editorial_note?: string | null;
+        };
         /** Evidence */
         Evidence: {
             /** Source Id */
@@ -2632,6 +2734,20 @@ export interface components {
         RegistrationResponse: {
             user: components["schemas"]["UserResponse"];
         };
+        /** ReorderDayInput */
+        ReorderDayInput: {
+            /** Day */
+            day: number;
+            /** Ordered Place Ids */
+            ordered_place_ids: string[];
+        };
+        /** ReplaceActivityInput */
+        ReplaceActivityInput: {
+            /** Old Id */
+            old_id: string;
+            /** New Id */
+            new_id: string;
+        };
         /** SaveFromConversationRequest */
         SaveFromConversationRequest: {
             /** Title */
@@ -3146,6 +3262,53 @@ export interface components {
             /** Corrective Action */
             corrective_action: string;
         };
+        /** WorkspaceAlternativesResponse */
+        WorkspaceAlternativesResponse: {
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Cluster */
+            cluster: string | null;
+            /** Revision */
+            revision: number;
+            /** Alternatives */
+            alternatives?: components["schemas"]["EligibleAlternativePlace"][];
+        };
+        /** WorkspaceMutationRequest */
+        WorkspaceMutationRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Destination Cluster */
+            destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
+            /** Origin */
+            origin?: ("SGN" | "HAN" | "DAD") | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Days */
+            days?: number | null;
+            /** Travelers */
+            travelers?: number | null;
+            /** Pace */
+            pace?: ("slow" | "balanced" | "active") | null;
+            /** Budget */
+            budget?: ("low" | "balanced" | "comfortable") | null;
+            /** Transport Id */
+            transport_id?: string | null;
+            /** Preferred Transport Mode */
+            preferred_transport_mode?: ("flight" | "coach" | "local") | null;
+            /** Avoid Flight */
+            avoid_flight?: boolean | null;
+            /** Mobility */
+            mobility?: ("car" | "minibus") | null;
+            /** Remove Activity Id */
+            remove_activity_id?: string | null;
+            /** Restore Excluded Id */
+            restore_excluded_id?: string | null;
+            replace_activity?: components["schemas"]["ReplaceActivityInput"] | null;
+            reorder_day?: components["schemas"]["ReorderDayInput"] | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -3602,6 +3765,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SaveFromConversationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_editorial_destinations_api_v1_concierge_destinations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    read_editorial_destination_api_v1_concierge_destinations__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_alternatives_api_v1_concierge_conversations__conversation_id__alternatives_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAlternativesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mutate_journey_workspace_api_v1_concierge_conversations__conversation_id__workspace_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
                 };
             };
             /** @description Validation Error */

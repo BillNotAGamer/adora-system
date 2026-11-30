@@ -24,6 +24,10 @@ from app.infrastructure.rate_limit import (
     RateLimitExceeded,
     RateLimitUnavailable,
 )
+from app.modules.concierge.editorial_catalog import (
+    build_editorial_catalog,
+    get_destination_detail,
+)
 from app.modules.concierge.orchestrator import ConciergeOrchestrator, TurnOutcome
 from app.modules.concierge.privacy import (
     CONCIERGE_ALLOWED_TRANSFER_FIELDS,
@@ -45,6 +49,13 @@ from app.modules.concierge.schemas import (
     SendMessageRequest,
     ToolExecutionRecord,
     UpdateConsentRequest,
+    WorkspaceAlternativesResponse,
+    WorkspaceMutationRequest,
+)
+from app.modules.concierge.workspace import (
+    WorkspaceValidationError,
+    apply_workspace_mutation,
+    list_eligible_alternatives,
 )
 from app.modules.demo_planning.journeys import (
     SaveJourney,
@@ -342,9 +353,7 @@ def get_concierge_status(knowledge: KnowledgeDep) -> ConciergeStatusResponse:
         max(0, auth.max_calls - auth.calls_used) if auth.max_calls is not None else None
     )
     expires_at = (
-        datetime.fromtimestamp(auth.expires_unix, tz=UTC)
-        if auth.expires_unix is not None
-        else None
+        datetime.fromtimestamp(auth.expires_unix, tz=UTC) if auth.expires_unix is not None else None
     )
     return ConciergeStatusResponse(
         runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
@@ -811,6 +820,89 @@ async def save_journey_from_conversation(
         mode=result.mode,
         created_at=saved_row.created_at,
     )
+
+
+@router.get("/destinations")
+def list_editorial_destinations(knowledge: KnowledgeDep) -> dict[str, Any]:
+    """Return the 170-entry / 34-province catalog with versioned editorial metadata."""
+    return build_editorial_catalog(knowledge)
+
+
+@router.get("/destinations/{slug}")
+def read_editorial_destination(slug: str, knowledge: KnowledgeDep) -> dict[str, Any]:
+    """Return editorial destination detail for a pilot cluster or any national discovery entry."""
+    detail = get_destination_detail(knowledge, slug)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Destination unavailable")
+    return detail
+
+
+@router.get(
+    "/conversations/{conversation_id}/alternatives",
+    response_model=WorkspaceAlternativesResponse,
+)
+async def get_workspace_alternatives(
+    conversation_id: UUID,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    principal: OptionalPrincipalDep = None,
+    guest_token: GuestHeader = None,
+) -> WorkspaceAlternativesResponse:
+    async with session.begin():
+        row = await _load_owned_conversation(session, conversation_id, principal, guest_token)
+        canvas = JourneyCanvasState.model_validate(row.preferences.get("canvas") or {})
+        revision = int(row.preferences.get("revision") or 0)
+    return WorkspaceAlternativesResponse(
+        conversation_id=row.id,
+        cluster=canvas.preferences.destination_cluster,
+        revision=revision,
+        alternatives=list_eligible_alternatives(canvas, knowledge),
+    )
+
+
+@router.post(
+    "/conversations/{conversation_id}/workspace",
+    response_model=ConciergeConversationView,
+)
+async def mutate_journey_workspace(
+    conversation_id: UUID,
+    body: WorkspaceMutationRequest,
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    principal: OptionalPrincipalDep = None,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    """Validate and apply an interactive Workspace edit with optimistic concurrency."""
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        doc = dict(row.preferences)
+        current_revision = int(doc.get("revision") or 0)
+        if body.expected_revision != current_revision:
+            raise HTTPException(
+                status_code=409,
+                detail="Journey revision has changed; reload the latest revision before editing.",
+            )
+        canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+        try:
+            updated_canvas, edit_summary = await apply_workspace_mutation(canvas, body, knowledge)
+        except WorkspaceValidationError as exc:
+            raise HTTPException(status_code=422, detail=exc.message) from None
+
+        now = datetime.now(UTC)
+        doc["revision"] = current_revision + 1
+        doc["canvas"] = updated_canvas.model_dump(mode="json")
+        doc["title"] = _derive_title(
+            updated_canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
+        )
+        doc["last_workspace_edit"] = edit_summary
+        row.preferences = doc
+        row.phase = "refinement" if updated_canvas.composition is not None else row.phase
+        row.updated_at = now
+        messages = await _load_messages(session, row.id)
+
+    return _build_conversation_view(row, messages, get_settings())
 
 
 @router.delete("/conversations/{conversation_id}", status_code=204)

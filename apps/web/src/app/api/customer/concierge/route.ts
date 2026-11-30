@@ -47,6 +47,41 @@ function cookieSecurity(origin: string) {
   return parsed.protocol === "https:" || !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
 }
 
+interface GuestTokenBag {
+  latest: string | null;
+  byId: Record<string, string>;
+}
+
+function parseGuestBag(raw?: string): GuestTokenBag {
+  if (!raw) return { latest: null, byId: {} };
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw) as { latest?: unknown; byId?: unknown };
+      const byId: Record<string, string> = {};
+      if (parsed.byId && typeof parsed.byId === "object") {
+        for (const [k, v] of Object.entries(parsed.byId as Record<string, unknown>)) {
+          if (UUID_PATTERN.test(k) && typeof v === "string" && v.length > 0 && v.length <= 200) {
+            byId[k] = v;
+          }
+        }
+      }
+      const latest = typeof parsed.latest === "string" && parsed.latest.length > 0 ? parsed.latest : null;
+      return { latest, byId };
+    } catch {
+      return { latest: null, byId: {} };
+    }
+  }
+  return { latest: raw, byId: {} };
+}
+
+function serializeGuestBag(bag: GuestTokenBag): string {
+  const entries = Object.entries(bag.byId).slice(-8);
+  return JSON.stringify({
+    latest: bag.latest,
+    byId: Object.fromEntries(entries),
+  });
+}
+
 async function handle(request: Request) {
   try {
     const jar = await cookies();
@@ -64,7 +99,8 @@ async function handle(request: Request) {
     }
 
     const access = jar.get(ACCESS)?.value;
-    const guest = jar.get(GUEST)?.value;
+    const guestBag = parseGuestBag(jar.get(GUEST)?.value);
+    const guest = (id ? guestBag.byId[id] : undefined) ?? guestBag.latest;
 
     const upstreamHeaders: Record<string, string> = {};
     if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
@@ -89,12 +125,24 @@ async function handle(request: Request) {
 
     if (action === "status" && request.method === "GET") {
       upstreamPath = "/api/v1/concierge/status";
+    } else if (action === "destinations" && request.method === "GET") {
+      upstreamPath = "/api/v1/concierge/destinations";
+    } else if (action === "destination-detail" && request.method === "GET") {
+      const slug = query.get("slug") ?? "";
+      if (!/^[a-z0-9-]{2,80}$/.test(slug)) {
+        return fail(422, "Mã điểm đến không hợp lệ.");
+      }
+      upstreamPath = `/api/v1/concierge/destinations/${slug}`;
     } else if (action === "list" && request.method === "GET") {
       upstreamPath = "/api/v1/concierge/conversations";
     } else if (action === "get" && request.method === "GET" && id) {
       upstreamPath = `/api/v1/concierge/conversations/${id}`;
+    } else if (action === "alternatives" && request.method === "GET" && id) {
+      upstreamPath = `/api/v1/concierge/conversations/${id}/alternatives`;
     } else if (action === "create" && request.method === "POST") {
       upstreamPath = "/api/v1/concierge/conversations";
+    } else if (action === "workspace" && request.method === "POST" && id) {
+      upstreamPath = `/api/v1/concierge/conversations/${id}/workspace`;
     } else if (action === "consent" && request.method === "POST" && id) {
       upstreamPath = `/api/v1/concierge/conversations/${id}/consent`;
     } else if (action === "message" && request.method === "POST" && id) {
@@ -132,7 +180,27 @@ async function handle(request: Request) {
     });
 
     if (!upstream.ok) {
-      return fail(upstream.status);
+      let detailMsg: string | undefined;
+      if (upstream.status === 422 || upstream.status === 409) {
+        try {
+          const parsed = (await upstream.json()) as {
+            detail?: string;
+            error?: { message?: string };
+          };
+          const candidate =
+            typeof parsed.detail === "string"
+              ? parsed.detail
+              : typeof parsed.error?.message === "string"
+                ? parsed.error.message
+                : undefined;
+          if (candidate && candidate.length <= 240) {
+            detailMsg = candidate;
+          }
+        } catch {
+          // ignore non-JSON upstream error body
+        }
+      }
+      return fail(upstream.status, detailMsg);
     }
 
     if (isStream) {
@@ -174,16 +242,39 @@ async function handle(request: Request) {
     };
 
     if (issuedGuestToken) {
-      response.cookies.set(GUEST, issuedGuestToken, {
+      const createdId = typeof payload.id === "string" ? payload.id : null;
+      const nextBag: GuestTokenBag = {
+        latest: issuedGuestToken,
+        byId: { ...guestBag.byId },
+      };
+      if (createdId && UUID_PATTERN.test(createdId)) {
+        nextBag.byId[createdId] = issuedGuestToken;
+      }
+      response.cookies.set(GUEST, serializeGuestBag(nextBag), {
         ...guestCookieOptions,
         maxAge: 86400 * 7,
       });
     } else if (action === "attach") {
-      // Clear anonymous cookie once ownership is attached to an authenticated account
-      response.cookies.set(GUEST, "", {
-        ...guestCookieOptions,
-        maxAge: 0,
-      });
+      // Remove attached conversation token from anonymous cookie bag
+      const nextById = { ...guestBag.byId };
+      const removed = id ? nextById[id] : undefined;
+      if (id) delete nextById[id];
+      const remaining = Object.values(nextById);
+      const nextLatest =
+        guestBag.latest && guestBag.latest !== removed
+          ? guestBag.latest
+          : (remaining[remaining.length - 1] ?? null);
+      if (nextLatest || remaining.length > 0) {
+        response.cookies.set(GUEST, serializeGuestBag({ latest: nextLatest, byId: nextById }), {
+          ...guestCookieOptions,
+          maxAge: 86400 * 7,
+        });
+      } else {
+        response.cookies.set(GUEST, "", {
+          ...guestCookieOptions,
+          maxAge: 0,
+        });
+      }
     }
 
     return response;
