@@ -40,6 +40,7 @@ def snapshot_hash(data: dict[str, object]) -> str:
 def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     from string import Template
 
+    from app.modules.concierge.editorial_catalog import EDITORIAL_LABEL_REFINEMENTS
     from app.modules.concierge.trip_semantics import (
         compute_trip_span_semantics,
         customer_day_area_label,
@@ -85,6 +86,22 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     }
     hub_lookup = {hub.id: (hub.name, hub.code) for hub in composition.hubs}
     places = {v.place.id: v.place for day in result.days for v in day.visits}
+
+    def display_place_name(place_id: str, fallback: str) -> str:
+        refined = EDITORIAL_LABEL_REFINEMENTS.get(place_id)
+        return refined[0] if refined else fallback
+
+    def human_ref_label(ref_id: str) -> str:
+        if ref_id in places:
+            p = places[ref_id]
+            return f"{display_place_name(p.id, p.name)} ({ref_id})"
+        if ref_id in hub_lookup:
+            hub_name, hub_code = hub_lookup[ref_id]
+            return f"{hub_name} ({hub_code} · {ref_id})"
+        if ref_id == composition.accommodation.anchor_source_id:
+            return f"{composition.accommodation.label} ({ref_id})"
+        return ref_id
+
     sections = []
     sources = []
     for day in composition.days:
@@ -98,16 +115,17 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
         )
         for stop in day.visits:
             place = places[stop.reference_id]
+            refined_name = display_place_name(place.id, place.name)
             sections.append(
                 f'<article class="timeline-stop"><span class="time">'
                 f"{clock(stop.start_minute)} - {clock(stop.end_minute)}</span><div>"
-                f"<h3>{esc(place.name)}</h3>"
+                f"<h3>{esc(refined_name)}</h3>"
                 "<p>Thời lượng gợi ý; giờ mở cửa và quyền tiếp cận chưa xác minh. "
                 "Vị trí tham chiếu, không phải lối vào đã xác minh.</p>"
                 "</div></article>"
             )
             sources.append(
-                f'<article class="source-entry"><strong>{esc(place.name)}</strong><br>'
+                f'<article class="source-entry"><strong>{esc(refined_name)}</strong><br>'
                 f"{esc(place.id)} · {esc(place.source_url)}<br>"
                 f"{esc(', '.join(place.licenses))} · {esc(place.quality)} · "
                 f"{esc(place.geometry_method)}</article>"
@@ -156,9 +174,11 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     leg_references = []
     for leg in composition.local_legs:
         grouped[(leg.kind, leg.estimated_minutes, leg.illustrative_cost_vnd)].append(leg.day)
+        from_lbl = esc(human_ref_label(leg.from_reference))
+        to_lbl = esc(human_ref_label(leg.to_reference))
         leg_references.append(
             f"<li>Ngày {leg.day} · {esc(leg_names.get(leg.kind, leg.kind))}: "
-            f"{esc(leg.from_reference)} → {esc(leg.to_reference)} · "
+            f"{from_lbl} → {to_lbl} · "
             f"{leg.estimated_minutes} phút · {leg.illustrative_cost_vnd:,} VND.</li>"
         )
     legs = "".join(

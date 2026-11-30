@@ -29,6 +29,7 @@ from app.infrastructure.rate_limit import (
 from app.modules.admin.runtime_catalog import load_published_runtime_overlay
 from app.modules.concierge.editorial_catalog import (
     build_editorial_catalog,
+    get_cached_knowledge,
     get_destination_detail,
 )
 from app.modules.concierge.orchestrator import ConciergeOrchestrator, TurnOutcome
@@ -69,7 +70,6 @@ from app.modules.demo_planning.journeys import (
 )
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.local_safety import local_customer_target
-from app.modules.demo_planning.router import get_knowledge
 from app.modules.demo_planning.smart import discovery as smart_discovery
 from app.modules.identity.dependencies import (
     CurrentPrincipal,
@@ -178,9 +178,9 @@ def _build_conversation_view(
             ConciergeMessageView(
                 id=msg.id,
                 seq_no=msg.seq_no,
-                role=msg.role,  # type: ignore[arg-type]
+                role=msg.role,
                 content=msg.content,
-                provenance=msg.provenance,  # type: ignore[arg-type]
+                provenance=msg.provenance,
                 created_at=msg.created_at,
                 mode=m_meta.get("mode"),
                 provider_status=m_meta.get("provider_status"),
@@ -342,7 +342,7 @@ def _apply_turn_to_session(
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-KnowledgeDep = Annotated[Knowledge, Depends(get_knowledge)]
+KnowledgeDep = Annotated[Knowledge, Depends(get_cached_knowledge)]
 OptionalPrincipalDep = Annotated[CurrentPrincipal | None, Depends(optional_principal)]
 PrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
 LimiterDep = Annotated[AuthRateLimiter, Depends(get_concierge_rate_limiter)]
@@ -924,7 +924,7 @@ async def read_published_media_asset(
         content=file_path.read_bytes(),
         media_type=asset.mime_type,
         headers={
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
     )
@@ -978,8 +978,11 @@ async def mutate_journey_workspace(
                 detail="Journey revision has changed; reload the latest revision before editing.",
             )
         canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+        overlay = await load_published_runtime_overlay(session)
         try:
-            updated_canvas, edit_summary = await apply_workspace_mutation(canvas, body, knowledge)
+            updated_canvas, edit_summary = await apply_workspace_mutation(
+                canvas, body, knowledge, overlay=overlay
+            )
         except WorkspaceValidationError as exc:
             raise HTTPException(status_code=422, detail=exc.message) from None
 

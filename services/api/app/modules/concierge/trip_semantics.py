@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from app.modules.concierge.dates import format_date_vi
 from app.modules.concierge.schemas import JourneyCanvasState, TripSpanSemantics
-from app.modules.demo_planning.schemas import Composition
+from app.modules.demo_planning.smart_schemas import Composition
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 COACH_HUB_OVERLAY_VERSION = "adora-coach-hub-overlay-v1"

@@ -325,6 +325,7 @@ export function NationalDestinationDiscovery() {
                           alt={`Rừng thông và cao nguyên ${primaryCluster.name}`}
                           fill
                           priority
+                          unoptimized={primaryCluster.hero_image.startsWith("/api/")}
                           sizes="(max-width: 960px) 100vw, 58vw"
                           className="object-cover"
                         />
@@ -420,12 +421,23 @@ export function NationalDestinationDiscovery() {
                     data-v2j-pilot-card={item.slug}
                   >
                     <div className="relative aspect-[16/9] w-full overflow-hidden">
-                      <EditorialDestinationArt
-                        title={item.name}
-                        regionLabel={item.region_label}
-                        motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
-                        caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
-                      />
+                      {item.hero_image ? (
+                        <Image
+                          src={item.hero_image}
+                          alt={item.name}
+                          fill
+                          unoptimized={item.hero_image.startsWith("/api/")}
+                          sizes="(max-width: 960px) 100vw, 48vw"
+                          className="object-cover"
+                        />
+                      ) : (
+                        <EditorialDestinationArt
+                          title={item.name}
+                          regionLabel={item.region_label}
+                          motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
+                          caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
+                        />
+                      )}
                     </div>
 
                     <div className="flex flex-1 flex-col justify-between p-6 sm:p-7">

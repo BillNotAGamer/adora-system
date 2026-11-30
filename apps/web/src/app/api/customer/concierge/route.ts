@@ -144,7 +144,7 @@ async function handle(request: Request) {
         headers: {
           "Content-Type": mime,
           "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "public, max-age=300",
+          "Cache-Control": "no-store",
         },
       });
     } else if (action === "destination-detail" && request.method === "GET") {

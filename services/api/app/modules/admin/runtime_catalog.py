@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models.admin_ops import (
@@ -20,6 +20,7 @@ from app.domain.models.admin_ops import (
     CmsMediaAsset,
     CmsTransportTemplate,
 )
+from app.domain.models.base import SCHEMA_NAME
 
 
 @dataclass(frozen=True)
@@ -34,28 +35,107 @@ class PublishedRuntimeOverlay:
     ai_force_fallback_only: bool = False
     ai_max_calls_cap: int = 40
     ai_prompt_version: int | None = None
+    watermark: str = "none"
 
 
-_CACHE_GENERATION: int = 0
-_CACHED_OVERLAY: tuple[int, PublishedRuntimeOverlay] | None = None
+_WATERMARK_QUERY = text(
+    f"""
+    SELECT
+      COALESCE(
+        (SELECT version_no::text || ':' || snapshot_sha256
+           FROM {SCHEMA_NAME}.cms_catalog_publications
+          WHERE status = 'published'
+          ORDER BY version_no DESC
+          LIMIT 1),
+        'none'
+      ) AS pub_wm,
+      COALESCE(
+        (SELECT md5(
+                  string_agg(
+                    id::text || ':' || display_order::text || ':'
+                    || extract(epoch FROM updated_at)::text,
+                    ',' ORDER BY id
+                  )
+                )
+           FROM {SCHEMA_NAME}.cms_media_assets
+          WHERE status = 'published' AND allowed_scope = 'customer_presentation'),
+        'none'
+      ) AS media_wm,
+      COALESCE(
+        (SELECT md5(
+                  string_agg(
+                    id::text || ':' || enabled::text || ':'
+                    || extract(epoch FROM updated_at)::text,
+                    ',' ORDER BY id
+                  )
+                )
+           FROM {SCHEMA_NAME}.cms_transport_templates
+          WHERE status = 'published'),
+        'none'
+      ) AS tr_wm,
+      COALESCE(
+        (SELECT md5(
+                  string_agg(
+                    id::text || ':' || extract(epoch FROM updated_at)::text,
+                    ',' ORDER BY id
+                  )
+                )
+           FROM {SCHEMA_NAME}.cms_accommodation_areas
+          WHERE status = 'published'),
+        'none'
+      ) AS ac_wm,
+      COALESCE(
+        (SELECT version_no::text || ':' || force_fallback_only::text || ':'
+                || max_calls_cap::text
+           FROM {SCHEMA_NAME}.admin_ai_configs
+          WHERE status = 'active'
+          ORDER BY version_no DESC
+          LIMIT 1),
+        'none'
+      ) AS ai_wm,
+      COALESCE(
+        (SELECT extract(epoch FROM updated_at)::text || ':' || value_json::text
+           FROM {SCHEMA_NAME}.admin_system_settings
+          WHERE setting_key = 'ai.runtime_kill_switch'
+          LIMIT 1),
+        'none'
+      ) AS kill_wm
+    """
+)
+
+_CACHED_OVERLAY: tuple[str, PublishedRuntimeOverlay] | None = None
 
 
 def invalidate_runtime_overlay_cache() -> None:
-    """Immediately invalidate the in-process runtime overlay cache after any publication."""
-    global _CACHE_GENERATION, _CACHED_OVERLAY
-    _CACHE_GENERATION += 1
+    """Clear the process-local cache entry; authoritative state is verified via DB watermark."""
+    global _CACHED_OVERLAY
     _CACHED_OVERLAY = None
 
 
-async def load_published_runtime_overlay(session: AsyncSession) -> PublishedRuntimeOverlay:
-    """Load active published CMS catalog, media, transport, accommodation & AI guard."""
+async def _fetch_runtime_watermark(session: AsyncSession) -> str:
+    row = (await session.execute(_WATERMARK_QUERY)).one()
+    return "|".join(str(part) for part in row)
+
+
+async def load_published_runtime_overlay(
+    session: AsyncSession,
+    *,
+    force_refresh: bool = False,
+) -> PublishedRuntimeOverlay:
+    """Load active published CMS catalog, media, transport, accommodation & AI guard.
+
+    Uses a single PostgreSQL-authoritative watermark query so separate uvicorn worker
+    processes immediately detect publications, rollbacks, media withdrawals, transport/
+    accommodation updates, and AI kill-switch changes without stale cross-worker reads.
+    """
     global _CACHED_OVERLAY
-    if _CACHED_OVERLAY is not None and _CACHED_OVERLAY[0] == _CACHE_GENERATION:
-        return _CACHED_OVERLAY[1]
 
-    gen = _CACHE_GENERATION
+    async def _resolve() -> PublishedRuntimeOverlay:
+        global _CACHED_OVERLAY
+        watermark = await _fetch_runtime_watermark(session)
+        if not force_refresh and _CACHED_OVERLAY is not None and _CACHED_OVERLAY[0] == watermark:
+            return _CACHED_OVERLAY[1]
 
-    async def _query() -> PublishedRuntimeOverlay:
         pub = await session.scalar(
             select(CmsCatalogPublication)
             .where(CmsCatalogPublication.status == "published")
@@ -177,7 +257,7 @@ async def load_published_runtime_overlay(session: AsyncSession) -> PublishedRunt
             and kill_setting.value_json.get("force_fallback_only") is True
         )
 
-        return PublishedRuntimeOverlay(
+        overlay = PublishedRuntimeOverlay(
             publication_version=pub.version_no if pub else None,
             publication_sha256=pub.snapshot_sha256 if pub else None,
             entries_by_source_id=entries_map,
@@ -188,13 +268,12 @@ async def load_published_runtime_overlay(session: AsyncSession) -> PublishedRunt
             ai_force_fallback_only=kill_switch or bool(ai_cfg and ai_cfg.force_fallback_only),
             ai_max_calls_cap=ai_cfg.max_calls_cap if ai_cfg else 40,
             ai_prompt_version=ai_cfg.version_no if ai_cfg else None,
+            watermark=watermark,
         )
+        _CACHED_OVERLAY = (watermark, overlay)
+        return overlay
 
     if session.in_transaction():
-        overlay = await _query()
-    else:
-        async with session.begin():
-            overlay = await _query()
-
-    _CACHED_OVERLAY = (gen, overlay)
-    return overlay
+        return await _resolve()
+    async with session.begin():
+        return await _resolve()

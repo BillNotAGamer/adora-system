@@ -946,7 +946,9 @@ class ConciergeToolRegistry:
         )
         canvas.transport_options = options
         canvas.selected_transport = (
-            result.composition.inbound if result.composition else selected_transport
+            selected_transport
+            if selected_transport and selected_transport.id.startswith("cms:")
+            else (result.composition.inbound if result.composition else selected_transport)
         )
         accom = result.composition.accommodation if result.composition else None
         if accom is not None and self.overlay is not None:

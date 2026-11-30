@@ -29,6 +29,33 @@ interface BaselineEntry {
   intent_tags: string[];
 }
 
+interface PilotPlaceEntry {
+  id: string;
+  name: string;
+  source_name: string;
+  cluster: string;
+  area: string;
+  taxonomy: string;
+  quality: string;
+  cms_overlaid: boolean;
+}
+
+interface ProvinceSummary {
+  code: string;
+  name: string;
+  entry_count?: number;
+}
+
+interface CoverageSummary {
+  province_count: number;
+  national_discovery_total: number;
+  settlement_anchor_count: number;
+  attraction_reference_count: number;
+  pilot_cluster_count: number;
+  pilot_eligible_activity_total: number;
+  active_publication_version: number | null;
+}
+
 interface EditorialRevision {
   id: string;
   source_entry_id: string;
@@ -63,9 +90,19 @@ function KnowledgeCmsWorkspace() {
   const canEdit = hasPermission(staff, "knowledge.edit");
   const canPublish = hasPermission(staff, "knowledge.publish");
 
-  const [tab, setTab] = useState<"revisions" | "catalog" | "publications">("revisions");
+  const [tab, setTab] = useState<"revisions" | "catalog" | "pilot" | "publications">("revisions");
   const [clusters, setClusters] = useState<BaselineCluster[]>([]);
   const [baselineEntries, setBaselineEntries] = useState<BaselineEntry[]>([]);
+  const [baselineTotal, setBaselineTotal] = useState(0);
+  const [catalogOffset, setCatalogOffset] = useState(0);
+  const [provinceFilter, setProvinceFilter] = useState("");
+  const [provinces, setProvinces] = useState<ProvinceSummary[]>([]);
+  const [coverage, setCoverage] = useState<CoverageSummary | null>(null);
+  const [pilotPlaces, setPilotPlaces] = useState<PilotPlaceEntry[]>([]);
+  const [pilotTotal, setPilotTotal] = useState(0);
+  const [pilotCluster, setPilotCluster] = useState<"all" | "hanoi" | "dalat" | "danang-hoian">("all");
+  const [pilotSearchQ, setPilotSearchQ] = useState("");
+  const [pilotOffset, setPilotOffset] = useState(0);
   const [revisions, setRevisions] = useState<EditorialRevision[]>([]);
   const [publications, setPublications] = useState<PublicationRow[]>([]);
   const [searchQ, setSearchQ] = useState("");
@@ -92,7 +129,8 @@ function KnowledgeCmsWorkspace() {
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [cat, revs, pubs] = await Promise.all([
+      const [cov, cat, pilot, revs, pubs] = await Promise.all([
+        adminFetch<CoverageSummary>("knowledge/coverage"),
         adminFetch<{
           featured_clusters?: Array<{
             cluster: string;
@@ -102,6 +140,8 @@ function KnowledgeCmsWorkspace() {
             story: string;
             planning_eligible: boolean;
           }>;
+          provinces?: ProvinceSummary[];
+          total?: number;
           items?: Array<{
             id: string;
             display_name?: string;
@@ -112,10 +152,31 @@ function KnowledgeCmsWorkspace() {
             planning_eligible: boolean;
             intents?: string[];
           }>;
-        }>("knowledge/catalog", { query: { q: searchQ.trim() || undefined, limit: 60 } }),
+        }>("knowledge/catalog", {
+          query: {
+            q: searchQ.trim() || undefined,
+            province_code: provinceFilter || undefined,
+            limit: 50,
+            offset: catalogOffset,
+          },
+        }),
+        adminFetch<{
+          items?: PilotPlaceEntry[];
+          total?: number;
+        }>("knowledge/pilot-places", {
+          query: {
+            cluster: pilotCluster,
+            q: pilotSearchQ.trim() || undefined,
+            limit: 40,
+            offset: pilotOffset,
+          },
+        }),
         adminFetch<{ items?: EditorialRevision[] }>("knowledge/entries"),
         adminFetch<{ items?: PublicationRow[] }>("knowledge/publications"),
       ]);
+      setCoverage(cov);
+      setProvinces(cat.provinces ?? []);
+      setBaselineTotal(cat.total ?? 0);
       setClusters(
         (cat.featured_clusters ?? []).map((c) => ({
           source_entry_id: `cluster:${c.cluster}`,
@@ -137,12 +198,14 @@ function KnowledgeCmsWorkspace() {
           intent_tags: e.intents ?? [],
         })),
       );
+      setPilotPlaces(pilot.items ?? []);
+      setPilotTotal(pilot.total ?? 0);
       setRevisions(revs.items ?? []);
       setPublications(pubs.items ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải dữ liệu Travel Knowledge CMS.");
     }
-  }, [searchQ]);
+  }, [searchQ, provinceFilter, catalogOffset, pilotCluster, pilotSearchQ, pilotOffset]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -152,7 +215,7 @@ function KnowledgeCmsWorkspace() {
   }, [loadAll]);
 
   const openDraftFor = (
-    nextScope: "pilot_cluster" | "discovery_entry",
+    nextScope: "pilot_cluster" | "discovery_entry" | "poi",
     srcId: string,
     name: string,
     defaultSummary: string,
@@ -323,7 +386,16 @@ function KnowledgeCmsWorkspace() {
           data-active={tab === "catalog" ? "true" : "false"}
           onClick={() => setTab("catalog")}
         >
-          Danh mục nguồn Baseline ({clusters.length} cụm · {baselineEntries.length} điểm)
+          Danh mục Baseline ({coverage?.pilot_cluster_count ?? clusters.length} cụm ·{" "}
+          {coverage?.national_discovery_total ?? baselineTotal} điểm / {coverage?.province_count ?? 34} tỉnh)
+        </button>
+        <button
+          type="button"
+          className="ops-tab"
+          data-active={tab === "pilot" ? "true" : "false"}
+          onClick={() => setTab("pilot")}
+        >
+          Hoạt động thí điểm ({coverage?.pilot_eligible_activity_total ?? pilotTotal})
         </button>
         <button
           type="button"
@@ -488,15 +560,43 @@ function KnowledgeCmsWorkspace() {
 
           <div className="ops-card">
             <div className="ops-card-header">
-              <h2 className="ops-card-title">Danh mục 170 điểm tham chiếu địa lý (Baseline bất biến)</h2>
+              <div>
+                <h2 className="ops-card-title">
+                  Danh mục {coverage?.national_discovery_total ?? 170} điểm tham chiếu địa lý ({coverage?.province_count ?? 34} tỉnh/đơn vị)
+                </h2>
+                <div className="ops-kpi-meta">
+                  Hiển thị {baselineEntries.length} / {baselineTotal} mục khớp bộ lọc (
+                  {coverage?.settlement_anchor_count ?? 44} điểm neo đô thị · {coverage?.attraction_reference_count ?? 126} điểm tham quan)
+                </div>
+              </div>
               <div className="ops-actions-row">
+                <select
+                  aria-label="Lọc theo tỉnh thành"
+                  className="ops-select"
+                  style={{ width: 200 }}
+                  value={provinceFilter}
+                  onChange={(e) => {
+                    setProvinceFilter(e.target.value);
+                    setCatalogOffset(0);
+                  }}
+                >
+                  <option value="">Tất cả {provinces.length || 34} tỉnh/đơn vị</option>
+                  {provinces.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
                 <input
                   type="search"
                   className="ops-input"
-                  style={{ width: 260 }}
-                  placeholder="Lọc theo tên điểm hoặc tỉnh…"
+                  style={{ width: 220 }}
+                  placeholder="Lọc theo tên điểm hoặc mã…"
                   value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQ(e.target.value);
+                    setCatalogOffset(0);
+                  }}
                 />
                 <button type="button" className="ops-btn ops-btn-secondary ops-btn-sm" onClick={() => void loadAll()}>
                   Tìm
@@ -515,7 +615,7 @@ function KnowledgeCmsWorkspace() {
                   </tr>
                 </thead>
                 <tbody>
-                  {baselineEntries.slice(0, 40).map((e) => (
+                  {baselineEntries.map((e) => (
                     <tr key={e.source_entry_id}>
                       <td className="ops-mono">{e.source_entry_id}</td>
                       <td style={{ fontWeight: 600 }}>{e.name}</td>
@@ -548,6 +648,145 @@ function KnowledgeCmsWorkspace() {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="ops-actions-row" style={{ marginTop: 12, justifyContent: "space-between" }}>
+              <span className="ops-kpi-meta">
+                Trang {Math.floor(catalogOffset / 50) + 1} / {Math.max(1, Math.ceil(baselineTotal / 50))}
+              </span>
+              <div className="ops-actions-row">
+                <button
+                  type="button"
+                  className="ops-btn ops-btn-secondary ops-btn-sm"
+                  disabled={catalogOffset === 0}
+                  onClick={() => setCatalogOffset((prev) => Math.max(0, prev - 50))}
+                >
+                  ← Trang trước
+                </button>
+                <button
+                  type="button"
+                  className="ops-btn ops-btn-secondary ops-btn-sm"
+                  disabled={catalogOffset + 50 >= baselineTotal}
+                  onClick={() => setCatalogOffset((prev) => prev + 50)}
+                >
+                  Trang sau →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "pilot" && (
+        <div className="ops-card">
+          <div className="ops-card-header">
+            <div>
+              <h2 className="ops-card-title">
+                Kho {coverage?.pilot_eligible_activity_total ?? 407} hoạt động thí điểm (3 cụm ghép lịch trình)
+              </h2>
+              <div className="ops-kpi-meta">
+                Hiển thị {pilotPlaces.length} / {pilotTotal} hoạt động khớp bộ lọc · Cho phép biên tập lớp phủ CMS (giữ nguyên nguồn ODbL gốc).
+              </div>
+            </div>
+            <div className="ops-actions-row">
+              <select
+                aria-label="Lọc theo cụm thí điểm"
+                className="ops-select"
+                style={{ width: 190 }}
+                value={pilotCluster}
+                onChange={(e) => {
+                  setPilotCluster(e.target.value as "all" | "hanoi" | "dalat" | "danang-hoian");
+                  setPilotOffset(0);
+                }}
+              >
+                <option value="all">Tất cả 3 cụm</option>
+                <option value="hanoi">Hà Nội</option>
+                <option value="dalat">Đà Lạt</option>
+                <option value="danang-hoian">Đà Nẵng – Hội An</option>
+              </select>
+              <input
+                type="search"
+                className="ops-input"
+                style={{ width: 220 }}
+                placeholder="Tìm tên hoạt động hoặc khu vực…"
+                value={pilotSearchQ}
+                onChange={(e) => {
+                  setPilotSearchQ(e.target.value);
+                  setPilotOffset(0);
+                }}
+              />
+            </div>
+          </div>
+          <div className="ops-table-wrap">
+            <table className="ops-table">
+              <thead>
+                <tr>
+                  <th>Mã nguồn OSM</th>
+                  <th>Tên hoạt động</th>
+                  <th>Cụm / Khu vực</th>
+                  <th>Phân loại</th>
+                  <th>Chất lượng</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pilotPlaces.map((p) => (
+                  <tr key={p.id}>
+                    <td className="ops-mono">{p.id}</td>
+                    <td style={{ fontWeight: 600 }}>{p.name}</td>
+                    <td>
+                      {p.cluster} · {p.area}
+                    </td>
+                    <td>{p.taxonomy}</td>
+                    <td>
+                      <StatusBadge
+                        status={p.cms_overlaid ? "published" : "neutral"}
+                        label={p.cms_overlaid ? `${p.quality} · CMS` : p.quality}
+                      />
+                    </td>
+                    <td>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="ops-btn ops-btn-secondary ops-btn-sm"
+                          onClick={() =>
+                            openDraftFor(
+                              "poi",
+                              p.id,
+                              p.name,
+                              `Biên tập tên hiển thị và mô tả tiếng Việt cho ${p.source_name} (${p.area}).`,
+                            )
+                          }
+                        >
+                          Biên tập POI
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="ops-actions-row" style={{ marginTop: 12, justifyContent: "space-between" }}>
+            <span className="ops-kpi-meta">
+              Trang {Math.floor(pilotOffset / 40) + 1} / {Math.max(1, Math.ceil(pilotTotal / 40))}
+            </span>
+            <div className="ops-actions-row">
+              <button
+                type="button"
+                className="ops-btn ops-btn-secondary ops-btn-sm"
+                disabled={pilotOffset === 0}
+                onClick={() => setPilotOffset((prev) => Math.max(0, prev - 40))}
+              >
+                ← Trang trước
+              </button>
+              <button
+                type="button"
+                className="ops-btn ops-btn-secondary ops-btn-sm"
+                disabled={pilotOffset + 40 >= pilotTotal}
+                onClick={() => setPilotOffset((prev) => prev + 40)}
+              >
+                Trang sau →
+              </button>
             </div>
           </div>
         </div>

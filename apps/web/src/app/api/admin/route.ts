@@ -41,6 +41,8 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
     "staff",
     "roles",
     "knowledge/catalog",
+    "knowledge/coverage",
+    "knowledge/pilot-places",
     "knowledge/entries",
     "knowledge/publications",
     "knowledge/publish",

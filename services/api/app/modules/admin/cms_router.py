@@ -39,10 +39,10 @@ from app.modules.admin.runtime_catalog import (
 from app.modules.concierge.editorial_catalog import (
     PILOT_CLUSTER_METADATA,
     build_editorial_catalog,
+    get_cached_knowledge,
 )
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.local_safety import local_customer_target
-from app.modules.demo_planning.router import get_knowledge
 
 router = APIRouter(
     prefix="/admin",
@@ -51,7 +51,7 @@ router = APIRouter(
 )
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-KnowledgeDep = Annotated[Knowledge, Depends(get_knowledge)]
+KnowledgeDep = Annotated[Knowledge, Depends(get_cached_knowledge)]
 
 MAX_MEDIA_BYTES = 5 * 1024 * 1024  # 5 MB
 ALLOWED_INTENTS = frozenset(
@@ -395,6 +395,102 @@ async def get_knowledge_catalog(
     }
 
 
+@router.get("/knowledge/coverage")
+async def get_knowledge_coverage(
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("knowledge.read"))],
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+) -> dict[str, Any]:
+    """Reconcile authoritative baseline counts with active CMS manageability coverage."""
+    del admin
+    overlay = await load_published_runtime_overlay(session)
+    catalog = build_editorial_catalog(knowledge, overlay=overlay)
+    places_by_cluster: dict[str, int] = {}
+    for place in knowledge.places.values():
+        places_by_cluster[place.cluster] = places_by_cluster.get(place.cluster, 0) + 1
+    async with session.begin():
+        total_revisions = int(
+            (await session.scalar(select(func.count()).select_from(CmsEditorialEntry))) or 0
+        )
+        total_publications = int(
+            (await session.scalar(select(func.count()).select_from(CmsCatalogPublication))) or 0
+        )
+    return {
+        "province_count": catalog["province_count"],
+        "national_discovery_total": catalog["total_entries"],
+        "settlement_anchor_count": catalog["settlement_anchor_count"],
+        "attraction_reference_count": catalog["attraction_reference_count"],
+        "pilot_cluster_count": len(PILOT_CLUSTER_METADATA),
+        "pilot_eligible_activity_total": len(knowledge.places),
+        "pilot_activities_by_cluster": places_by_cluster,
+        "cms_manageable_discovery_entries": catalog["total_entries"],
+        "cms_manageable_pilot_clusters": len(PILOT_CLUSTER_METADATA),
+        "cms_manageable_pilot_activities": len(knowledge.places),
+        "active_publication_version": overlay.publication_version,
+        "active_publication_sha256": overlay.publication_sha256,
+        "runtime_watermark": overlay.watermark,
+        "editorial_revision_count": total_revisions,
+        "publication_count": total_publications,
+        "source_catalog_sha256": catalog["source_catalog_sha256"],
+    }
+
+
+@router.get("/knowledge/pilot-places")
+async def list_pilot_places(
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("knowledge.read"))],
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    cluster: Literal["all", "hanoi", "dalat", "danang-hoian"] = Query(default="all"),
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=40, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    """Browse all 407 baseline pilot activity references with published CMS overlay status."""
+    del admin
+    overlay = await load_published_runtime_overlay(session)
+    places = list(knowledge.places.values())
+    if cluster != "all":
+        places = [p for p in places if p.cluster == cluster]
+    if q and q.strip():
+        needle = q.strip().lower()
+        places = [
+            p
+            for p in places
+            if needle in p.name.lower()
+            or needle in p.id.lower()
+            or needle in p.area.lower()
+            or needle in p.taxonomy.lower()
+        ]
+    places.sort(key=lambda p: (p.cluster, p.area, p.name))
+    total = len(places)
+    page = places[offset : offset + limit]
+    items = []
+    for p in page:
+        cms_entry = overlay.entries_by_source_id.get(p.id)
+        items.append(
+            {
+                "id": p.id,
+                "name": str(cms_entry.get("display_name") or p.name) if cms_entry else p.name,
+                "source_name": p.name,
+                "cluster": p.cluster,
+                "area": p.area,
+                "taxonomy": p.taxonomy,
+                "topics": list(p.topics),
+                "quality": p.quality,
+                "latitude": p.latitude,
+                "longitude": p.longitude,
+                "cms_overlaid": cms_entry is not None,
+            }
+        )
+    return {
+        "items": items,
+        "total": total,
+        "total_pilot_places": len(knowledge.places),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
 @router.get("/knowledge/entries")
 async def list_editorial_entries(
     admin: Annotated[AdminPrincipal, Depends(require_admin_permission("knowledge.read"))],
@@ -457,9 +553,16 @@ async def create_editorial_draft(
                 ),
             )
     else:
-        # New editorial POI requires explicit provenance source_name & license_code
-        prov = payload.source_provenance
-        if not prov.get("source_name") or not prov.get("license_code"):
+        # Allow overlaying any of the 407 baseline pilot places (auto-inheriting ODbL provenance),
+        # while brand-new editorial POI records still require explicit source_name & license_code.
+        prov = dict(payload.source_provenance)
+        baseline_place = knowledge.places.get(payload.source_entry_id)
+        if baseline_place is not None:
+            prov.setdefault("source_name", "OpenStreetMap Contributors (Vietnam Pilot Clusters)")
+            prov.setdefault("license_code", "ODbL-1.0")
+            prov.setdefault("baseline_cluster", baseline_place.cluster)
+            prov.setdefault("baseline_quality", baseline_place.quality)
+        elif not prov.get("source_name") or not prov.get("license_code"):
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -467,6 +570,7 @@ async def create_editorial_draft(
                     "source_provenance.source_name and license_code"
                 ),
             )
+        payload.source_provenance = prov
 
     now = datetime.now(UTC)
     async with session.begin():

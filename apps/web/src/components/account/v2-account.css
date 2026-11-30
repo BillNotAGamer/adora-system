@@ -571,3 +571,20 @@
   color: #f4efe6;
   font-weight: 600;
 }
+
+@media (max-width: 639px) {
+  .v2a-chip-btn {
+    min-height: 2.15rem;
+    padding: 0.3rem 0.7rem;
+    font-size: 0.76rem;
+  }
+
+  .v2a-stat-card {
+    padding: 0.75rem 0.85rem;
+  }
+
+  .v2a-nav-link {
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8rem;
+  }
+}

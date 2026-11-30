@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.modules.admin.runtime_catalog import PublishedRuntimeOverlay
 from app.modules.concierge.editorial_catalog import EDITORIAL_LABEL_REFINEMENTS
 from app.modules.concierge.schemas import (
     EligibleAlternativePlace,
@@ -16,13 +17,12 @@ from app.modules.concierge.tools import (
     ConciergeToolRegistry,
     _build_smart_request,
     _select_transport_option,
+    _transport_options_with_overlay,
 )
 from app.modules.demo_planning import editorial
 from app.modules.demo_planning.journeys import receipt as build_receipt
 from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.schemas import ReferenceDay, ReferenceVisit
-from app.modules.demo_planning.smart import CLUSTER_HUB
-from app.modules.demo_planning.smart import transport_options as smart_transport_options
 from app.modules.demo_planning.smart_schemas import ScheduleDay, TimedStop
 
 
@@ -150,6 +150,8 @@ async def apply_workspace_mutation(
     canvas: JourneyCanvasState,
     body: WorkspaceMutationRequest,
     knowledge: Knowledge,
+    *,
+    overlay: PublishedRuntimeOverlay | None = None,
 ) -> tuple[JourneyCanvasState, str]:
     """Validate and apply a structured Workspace edit via authoritative backend composition."""
     working = canvas.model_copy(deep=True)
@@ -231,7 +233,7 @@ async def apply_workspace_mutation(
         cluster = prefs.destination_cluster
         dest_id = prefs.destination_id or CLUSTER_ANCHOR_PREFERENCE[cluster]
         probe_req = _build_smart_request(prefs, dest_id, include_transport=False)
-        valid_options = smart_transport_options(probe_req, CLUSTER_HUB[cluster])
+        valid_options = _transport_options_with_overlay(probe_req, cluster, overlay)
         matched = next((o for o in valid_options if o.id == body.transport_id), None)
         if matched is None:
             raise WorkspaceValidationError(
@@ -372,7 +374,7 @@ async def apply_workspace_mutation(
         working.updated_sections = list(dict.fromkeys(updated_sections))
         return working, "; ".join(summary_parts)
 
-    registry = ConciergeToolRegistry(knowledge)
+    registry = ConciergeToolRegistry(knowledge, overlay=overlay)
     compose_args: dict[str, Any] = {
         "destination_id_or_cluster": prefs.destination_cluster,
         "origin": prefs.origin or "SGN",

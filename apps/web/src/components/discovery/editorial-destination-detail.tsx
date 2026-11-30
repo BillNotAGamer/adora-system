@@ -72,6 +72,14 @@ interface DestinationDetailPayload {
   reference_kind: string;
   intents: string[];
   hero_image: string | null;
+  governed_media?: Array<{
+    id: string;
+    url: string;
+    alt_text?: string;
+    caption?: string;
+    attribution_text?: string;
+    license_code?: string;
+  }>;
   latitude?: number;
   longitude?: number;
   quality?: string;
@@ -232,9 +240,10 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
           <>
             <Image
               src={detail.hero_image}
-              alt={detail.name}
+              alt={detail.governed_media?.[0]?.alt_text || detail.name}
               fill
               priority
+              unoptimized={detail.hero_image.startsWith("/api/")}
               sizes="100vw"
               className="object-cover opacity-50"
             />
@@ -253,7 +262,9 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 border: "1px solid rgba(244, 238, 228, 0.16)",
               }}
             >
-              Ảnh tư liệu {detail.name} · ADORA
+              {detail.governed_media?.[0]?.attribution_text
+                ? `Ảnh tư liệu ${detail.name} · ${detail.governed_media[0].attribution_text}`
+                : `Ảnh tư liệu ${detail.name} · ADORA`}
             </span>
           </>
         ) : (

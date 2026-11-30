@@ -297,12 +297,61 @@ def overlay_digest() -> str:
     ).hexdigest()
 
 
+_KNOWLEDGE_CACHE: tuple[str, int, Knowledge] | None = None
+_CATALOG_CACHE: tuple[str, str, dict[str, Any]] | None = None
+
+
+def get_cached_knowledge() -> Knowledge:
+    """Return pinned Knowledge snapshot cached by (workspace path, manifest mtime_ns).
+
+    Eliminates per-request disk I/O & SHA-256 rehashing while preserving full
+    integrity validation via demo_planning.router.get_knowledge on cold load or
+    whenever the workspace path/manifest changes.
+    """
+    global _KNOWLEDGE_CACHE
+    from app.core.config import get_settings
+    from app.modules.demo_planning.router import get_knowledge
+
+    settings = get_settings()
+    workspace = settings.demo_knowledge_workspace
+    if workspace is None or not settings.demo_reference_enabled:
+        return get_knowledge()
+    resolved = str(workspace.resolve())
+    manifest_path = workspace / "manifests" / "pilot_manifest.json"
+    try:
+        mtime_ns = manifest_path.stat().st_mtime_ns if manifest_path.is_file() else 0
+    except OSError:
+        mtime_ns = 0
+    if (
+        _KNOWLEDGE_CACHE is not None
+        and _KNOWLEDGE_CACHE[0] == resolved
+        and _KNOWLEDGE_CACHE[1] == mtime_ns
+    ):
+        return _KNOWLEDGE_CACHE[2]
+    loaded = get_knowledge()
+    _KNOWLEDGE_CACHE = (resolved, mtime_ns, loaded)
+    return loaded
+
+
 def build_editorial_catalog(
     knowledge: Knowledge,
     *,
     overlay: PublishedRuntimeOverlay | None = None,
 ) -> dict[str, Any]:
     """Build enriched customer-facing catalog preserving exact 170/170 & 34-province accounting."""
+    global _CATALOG_CACHE
+    wm_key = (
+        f"{overlay.watermark}:{overlay.publication_version}:{overlay.publication_sha256}"
+        if overlay is not None
+        else "none"
+    )
+    if (
+        _CATALOG_CACHE is not None
+        and _CATALOG_CACHE[0] == knowledge.manifest_sha256
+        and _CATALOG_CACHE[1] == wm_key
+    ):
+        return _CATALOG_CACHE[2]
+
     raw = smart_discovery(knowledge)
     province_map = {p["code"]: p["name"] for p in raw["provinces"]}
     cms_entries = overlay.entries_by_source_id if overlay else {}
@@ -453,7 +502,7 @@ def build_editorial_catalog(
         else OVERLAY_VERSION
     )
 
-    return {
+    result = {
         "overlay_version": effective_overlay_version,
         "publication_version": overlay.publication_version if overlay else None,
         "overlay_sha256": (
@@ -473,6 +522,8 @@ def build_editorial_catalog(
         "featured_clusters": featured_clusters,
         "entries": enriched_entries,
     }
+    _CATALOG_CACHE = (knowledge.manifest_sha256, wm_key, result)
+    return result
 
 
 def get_destination_detail(
