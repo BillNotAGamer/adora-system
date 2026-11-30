@@ -44,6 +44,7 @@ from app.modules.concierge.schemas import (
     CreateConversationRequest,
     DestinationCard,
     JourneyCanvasState,
+    RenameConversationRequest,
     SaveFromConversationRequest,
     SaveFromConversationResponse,
     SendMessageRequest,
@@ -326,9 +327,10 @@ def _apply_turn_to_session(
         int(doc.get("provider_calls_used") or 0) + outcome.provider_calls_increment
     )
     doc["canvas"] = outcome.canvas.model_dump(mode="json")
-    doc["title"] = _derive_title(
-        outcome.canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
-    )
+    if not doc.get("custom_title"):
+        doc["title"] = _derive_title(
+            outcome.canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
+        )
     doc["message_meta"] = meta_map
     row.preferences = doc
     row.phase = "refinement" if outcome.canvas.composition is not None else "discovery"
@@ -893,15 +895,39 @@ async def mutate_journey_workspace(
         now = datetime.now(UTC)
         doc["revision"] = current_revision + 1
         doc["canvas"] = updated_canvas.model_dump(mode="json")
-        doc["title"] = _derive_title(
-            updated_canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
-        )
+        if not doc.get("custom_title"):
+            doc["title"] = _derive_title(
+                updated_canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
+            )
         doc["last_workspace_edit"] = edit_summary
         row.preferences = doc
         row.phase = "refinement" if updated_canvas.composition is not None else row.phase
         row.updated_at = now
         messages = await _load_messages(session, row.id)
 
+    return _build_conversation_view(row, messages, get_settings())
+
+
+@router.patch("/conversations/{conversation_id}", response_model=ConciergeConversationView)
+async def rename_conversation(
+    conversation_id: UUID,
+    body: RenameConversationRequest,
+    session: SessionDep,
+    principal: OptionalPrincipalDep,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    now = datetime.now(UTC)
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        doc = dict(row.preferences)
+        doc["title"] = body.title
+        doc["custom_title"] = True
+        doc["revision"] = int(doc.get("revision") or 0) + 1
+        row.preferences = doc
+        row.updated_at = now
+        messages = await _load_messages(session, row.id)
     return _build_conversation_view(row, messages, get_settings())
 
 

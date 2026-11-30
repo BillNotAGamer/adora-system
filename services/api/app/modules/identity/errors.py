@@ -23,3 +23,11 @@ class InvalidRefreshTokenError(IdentityError):
 
 class InvalidAccessTokenError(IdentityError):
     pass
+
+
+class InvalidActionTokenError(IdentityError):
+    pass
+
+
+class PasswordUnchangedError(IdentityError):
+    pass

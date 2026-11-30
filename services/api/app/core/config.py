@@ -78,7 +78,14 @@ class Settings(BaseSettings):
     login_rate_limit: int = Field(default=5, ge=1, le=100)
     register_rate_limit: int = Field(default=5, ge=1, le=100)
     refresh_rate_limit: int = Field(default=20, ge=1, le=200)
+    verification_rate_limit: int = Field(default=5, ge=1, le=100)
+    password_reset_rate_limit: int = Field(default=5, ge=1, le=100)
     auth_rate_window_seconds: int = Field(default=60, ge=10, le=3600)
+    email_delivery_mode: Literal["local_sink", "disabled"] = "local_sink"
+    email_sink_dir: Path | None = None
+    public_web_origin: str = "http://127.0.0.1:3000"
+    email_verification_ttl_minutes: int = Field(default=60, ge=5, le=1440)
+    password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
@@ -91,6 +98,17 @@ class Settings(BaseSettings):
                 raise ValueError("Secure refresh cookies are required outside local environments")
         if "*" in self.cors_origins:
             raise ValueError("Wildcard CORS origins are forbidden for credentialed requests")
+        self.public_web_origin = self.public_web_origin.rstrip("/")
+        if not (
+            self.public_web_origin.startswith("http://")
+            or self.public_web_origin.startswith("https://")
+        ):
+            raise ValueError("public_web_origin must be an http(s) origin")
+        if self.email_sink_dir is not None:
+            resolved_sink = self.email_sink_dir.resolve()
+            resolved_repo = REPOSITORY_ROOT.resolve()
+            if resolved_sink == resolved_repo or resolved_repo in resolved_sink.parents:
+                raise ValueError("email_sink_dir must be outside the Git repository")
         return self
 
 

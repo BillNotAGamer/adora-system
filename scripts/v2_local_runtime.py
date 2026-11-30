@@ -1,0 +1,797 @@
+"""Repository-owned reproducible local runtime CLI for ADORA V2.
+
+Zero dependency on agent scratch/brain directories. All runtime state, secrets,
+PID files, logs, and local email sink envelopes stay strictly inside a dedicated
+external directory outside the Git repository.
+
+Commands:
+  prepare  Provision disposable local PostgreSQL + Redis, migrate to Alembic head
+           (0006_customer_account_lifecycle), audit schema, and write runtime metadata.
+  start    Ensure containers are running, start FastAPI + Next.js production server,
+           and wait for full health readiness.
+  check    Verify PostgreSQL, Redis, Alembic revision, API health, Web routes,
+           email sink configuration, and Gemini disabled default.
+  stop     Stop API + Web processes (optionally also stop containers without deleting
+           volumes so restart persistence works cleanly).
+  status   Show live container/process/port status without exposing secrets.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+API_DIR = ROOT / "services" / "api"
+WEB_DIR = ROOT / "apps" / "web"
+PYTHON = API_DIR / ".venv" / "Scripts" / "python.exe"
+DEFAULT_WORKSPACE = ROOT.parent / "adora-data-workspace"
+DEFAULT_CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
+EXPECTED_REVISION = "0006_customer_account_lifecycle"
+LABEL_KEY = "adora.v2-runtime.owner"
+HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+sys.path.insert(0, str(API_DIR))
+from app.infrastructure.database_safety import validate_local_target
+
+
+def _ensure_external_dir(path: Path) -> Path:
+    resolved = path.resolve()
+    repo_root = ROOT.resolve()
+    if (
+        resolved == repo_root
+        or repo_root in resolved.parents
+        or resolved == repo_root.parent
+        or resolved == Path(resolved.anchor)
+    ):
+        raise ValueError(
+            "Runtime directory must be a dedicated external directory outside the Git repository"
+        )
+    return resolved
+
+
+def _check_port_free(port: int) -> None:
+    if not 1024 <= port <= 65535:
+        raise ValueError(f"Unprivileged port required (1024..65535), got {port}")
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError as exc:
+            raise ValueError(f"Port 127.0.0.1:{port} is already in use") from exc
+
+
+def _port_listening(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.4)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _run_cmd(
+    args: list[str],
+    run_dir: Path,
+    *,
+    env: dict[str, str] | None = None,
+    cwd: Path = ROOT,
+    input_text: str | None = None,
+    timeout: int = 240,
+) -> str:
+    result = subprocess.run(
+        args,
+        check=False,
+        cwd=cwd,
+        env=env,
+        input=input_text,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        creationflags=HIDDEN,
+        timeout=timeout,
+    )
+    with (run_dir / "commands.log").open("a", encoding="utf-8") as log:
+        log.write(f"\n[{datetime.now(UTC).isoformat()}] CMD: {' '.join(args)}\n")
+        if result.stdout:
+            log.write(result.stdout)
+        if result.stderr:
+            log.write(result.stderr)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"Command failed (exit {result.returncode}): {args[0]} — inspect {run_dir / 'commands.log'}"
+        )
+    return result.stdout
+
+
+def _http_get(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    timeout: float = 4.0,
+) -> tuple[int, str]:
+    req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return int(resp.status), resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), exc.read().decode("utf-8", errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return 0, ""
+
+
+def _wait_http(
+    url: str,
+    *,
+    expected_status: int = 200,
+    headers: dict[str, str] | None = None,
+    timeout_seconds: int = 45,
+) -> bool:
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        code, _ = _http_get(url, headers=headers, timeout=3.0)
+        if code == expected_status:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _load_state(run_dir: Path) -> dict[str, Any]:
+    resolved = _ensure_external_dir(run_dir)
+    state_file = resolved / "v2-runtime.json"
+    if not state_file.is_file():
+        raise FileNotFoundError(f"Runtime metadata not found at {state_file}; run 'prepare' first")
+    data: dict[str, Any] = json.loads(state_file.read_text(encoding="utf-8"))
+    validate_local_target(data["environment"]["DATABASE_URL"])
+    return data
+
+
+def _pid_alive(pid: int | None) -> bool:
+    if not pid or pid <= 0:
+        return False
+    if os.name == "nt":
+        proc = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            check=False,
+            capture_output=True,
+            text=True,
+            creationflags=HIDDEN,
+        )
+        return str(pid) in proc.stdout
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _kill_pid_tree(pid: int | None) -> None:
+    if not pid or pid <= 0:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            check=False,
+            capture_output=True,
+            creationflags=HIDDEN,
+        )
+    else:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+
+
+def _spawn_detached(
+    args: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    stdout_file: Any,
+    stderr_file: Any,
+) -> subprocess.Popen[bytes]:
+    if os.name == "nt":
+        breakaway = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB
+        base_flags = HIDDEN | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        try:
+            return subprocess.Popen(
+                args,
+                cwd=cwd,
+                env=env,
+                stdout=stdout_file,
+                stderr=stderr_file,
+                creationflags=base_flags | breakaway,
+            )
+        except OSError:
+            return subprocess.Popen(
+                args,
+                cwd=cwd,
+                env=env,
+                stdout=stdout_file,
+                stderr=stderr_file,
+                creationflags=base_flags,
+            )
+    return subprocess.Popen(
+        args,
+        cwd=cwd,
+        env=env,
+        stdout=stdout_file,
+        stderr=stderr_file,
+        start_new_session=True,
+    )
+
+
+def _listener_pid(port: int) -> int | None:
+    if os.name != "nt":
+        return None
+    cmd = (
+        f"$c = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort {port} "
+        "-State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; "
+        "if ($c) { $c.OwningProcess }"
+    )
+    proc = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", cmd],
+        check=False,
+        capture_output=True,
+        text=True,
+        creationflags=HIDDEN,
+    )
+    raw = proc.stdout.strip()
+    return int(raw) if raw.isdigit() else None
+
+
+def cmd_prepare(args: argparse.Namespace) -> None:
+    run_dir = _ensure_external_dir(Path(args.run))
+    if run_dir.exists():
+        raise ValueError(f"Target directory already exists: {run_dir}. Choose a fresh path.")
+    ports: list[int] = args.ports
+    if len(set(ports)) != 4:
+        raise ValueError("Four distinct ports required: <pg> <redis> <api> <web>")
+    for port in ports:
+        _check_port_free(port)
+
+    pg_port, redis_port, api_port, web_port = ports
+    workspace = Path(args.workspace).resolve()
+    if not workspace.is_dir():
+        raise ValueError(f"Data workspace directory not found: {workspace}")
+    if not PYTHON.is_file():
+        raise ValueError(f"API Python venv not found: {PYTHON}")
+    if not shutil.which("docker") or not shutil.which("node"):
+        raise ValueError("Docker and Node.js must be installed on PATH")
+
+    run_dir.mkdir(parents=True)
+    email_sink_dir = run_dir / "email-sink"
+    documents_dir = run_dir / "documents"
+    logs_dir = run_dir / "logs"
+    email_sink_dir.mkdir()
+    documents_dir.mkdir()
+    logs_dir.mkdir()
+
+    owner = secrets.token_hex(12)
+    pg_password = secrets.token_hex(16)
+    disposable_token = secrets.token_hex(24)
+    local_attestation = disposable_token
+    jwt_key = secrets.token_hex(32)
+    db_name = f"adora_pe01_v2_{owner[:8]}"
+    pg_container = f"adora-v2-pg-{owner[:8]}"
+    redis_container = f"adora-v2-redis-{owner[:8]}"
+    catalog_file = run_dir / "illustrative-catalog.json"
+    shutil.copyfile(API_DIR / "tests" / "fixtures" / "demo_service_catalog.json", catalog_file)
+
+    pg_env_file = run_dir / ".postgres.env"
+    pg_env_file.write_text(
+        f"POSTGRES_USER=adora\nPOSTGRES_PASSWORD={pg_password}\nPOSTGRES_DB={db_name}\n",
+        encoding="utf-8",
+    )
+
+    _run_cmd(
+        [
+            "docker",
+            "run",
+            "--pull=never",
+            "-d",
+            "--name",
+            pg_container,
+            "--label",
+            f"{LABEL_KEY}={owner}",
+            "-p",
+            f"127.0.0.1:{pg_port}:5432",
+            "--env-file",
+            str(pg_env_file),
+            "postgis/postgis:17-3.5",
+        ],
+        run_dir,
+    )
+    _run_cmd(
+        [
+            "docker",
+            "run",
+            "--pull=never",
+            "-d",
+            "--name",
+            redis_container,
+            "--label",
+            f"{LABEL_KEY}={owner}",
+            "-p",
+            f"127.0.0.1:{redis_port}:6379",
+            "redis:7.4-alpine",
+        ],
+        run_dir,
+    )
+
+    for _ in range(45):
+        ready = subprocess.run(
+            ["docker", "exec", pg_container, "pg_isready", "-U", "adora", "-d", db_name],
+            check=False,
+            capture_output=True,
+            creationflags=HIDDEN,
+        )
+        if ready.returncode == 0:
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("Disposable PostgreSQL did not become ready in time")
+
+    _run_cmd(
+        [
+            "docker",
+            "exec",
+            "-i",
+            pg_container,
+            "psql",
+            "-U",
+            "adora",
+            "-d",
+            db_name,
+            "-v",
+            "ON_ERROR_STOP=1",
+        ],
+        run_dir,
+        input_text=f"COMMENT ON DATABASE {db_name} IS 'adora-pe01-disposable:{disposable_token}';",
+    )
+
+    db_url = f"postgresql+psycopg://adora:{pg_password}@127.0.0.1:{pg_port}/{db_name}"
+    redis_url = f"redis://127.0.0.1:{redis_port}/0"
+    web_origin = f"http://127.0.0.1:{web_port}"
+    api_base = f"http://127.0.0.1:{api_port}"
+
+    environment: dict[str, str] = {
+        "DATABASE_URL": db_url,
+        "REDIS_URL": redis_url,
+        "ADORA_DISPOSABLE_TOKEN": disposable_token,
+        "ADORA_CUSTOMER_LOCAL_ATTESTATION": local_attestation,
+        "ADORA_DEMO_API_BASE_URL": api_base,
+        "ADORA_DEMO_REFERENCE_ENABLED": "true",
+        "ADORA_DEMO_PAYMENT_ENABLED": "true",
+        "ADORA_DEMO_KNOWLEDGE_WORKSPACE": str(workspace),
+        "ADORA_DEMO_DOCUMENT_WORKSPACE": str(documents_dir),
+        "ADORA_DEMO_SERVICE_CATALOG_FILE": str(catalog_file),
+        "ADORA_DEMO_PDF_EXECUTABLE": str(DEFAULT_CHROME) if DEFAULT_CHROME.is_file() else "",
+        "ADORA_ENVIRONMENT": "test",
+        "ADORA_GEMINI_ENABLED": "false",
+        "ADORA_CONCIERGE_AI_ENABLED": "false",
+        "ADORA_REFERENCE_AI_ENABLED": "false",
+        "ADORA_INTENT_AI_ENABLED": "false",
+        "ADORA_EMAIL_DELIVERY_MODE": "local_sink",
+        "ADORA_EMAIL_SINK_DIR": str(email_sink_dir),
+        "ADORA_PUBLIC_WEB_ORIGIN": web_origin,
+        "ADORA_CORS_ORIGINS": json.dumps([web_origin, f"http://localhost:{web_port}"]),
+        "JWT_SIGNING_KEY": jwt_key,
+    }
+
+    proc_env = {**os.environ, **environment}
+    _run_cmd([str(PYTHON), "-m", "alembic", "upgrade", "head"], run_dir, env=proc_env, cwd=API_DIR)
+    _run_cmd([str(PYTHON), "-m", "alembic", "check"], run_dir, env=proc_env, cwd=API_DIR)
+    _run_cmd([str(PYTHON), "scripts/audit_schema.py"], run_dir, env=proc_env, cwd=API_DIR)
+
+    if not args.use_existing_build:
+        corepack = shutil.which("corepack.cmd") or shutil.which("corepack")
+        if not corepack:
+            raise RuntimeError("corepack not found on PATH")
+        _run_cmd(
+            [corepack, "pnpm@12.16.1", "--filter", "@adora/web", "build"],
+            run_dir,
+            env=proc_env,
+            timeout=300,
+        )
+    if not (WEB_DIR / ".next" / "BUILD_ID").is_file():
+        raise RuntimeError(
+            "apps/web/.next/BUILD_ID not found; run without --use-existing-build or build web first"
+        )
+
+    runtime_meta = {
+        "schema_version": "adora-v2-local-runtime-v1",
+        "created_at_utc": datetime.now(UTC).isoformat(),
+        "owner": owner,
+        "database": db_name,
+        "containers": {
+            "postgres": pg_container,
+            "redis": redis_container,
+        },
+        "ports": {
+            "postgres": pg_port,
+            "redis": redis_port,
+            "api": api_port,
+            "web": web_port,
+        },
+        "paths": {
+            "run_dir": str(run_dir),
+            "email_sink_dir": str(email_sink_dir),
+            "documents_dir": str(documents_dir),
+            "logs_dir": str(logs_dir),
+            "workspace": str(workspace),
+        },
+        "expected_alembic_revision": EXPECTED_REVISION,
+        "environment": environment,
+    }
+    _write_json(run_dir / "v2-runtime.json", runtime_meta)
+    # Also write pytest-compatible test environment JSON (leaving JWT_SIGNING_KEY & CORS out for pytest defaults)
+    pytest_env = {
+        k: v
+        for k, v in environment.items()
+        if k not in {"JWT_SIGNING_KEY", "ADORA_CORS_ORIGINS"}
+    }
+    _write_json(run_dir / "local-test-environment.json", pytest_env)
+
+    print(
+        json.dumps(
+            {
+                "status": "PREPARED",
+                "run_dir": str(run_dir),
+                "database": db_name,
+                "alembic_revision": EXPECTED_REVISION,
+                "ports": runtime_meta["ports"],
+                "email_sink_dir": str(email_sink_dir),
+                "gemini_enabled": False,
+                "cloud_access": False,
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_start(args: argparse.Namespace) -> None:
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    pg_container = state["containers"]["postgres"]
+    redis_container = state["containers"]["redis"]
+    api_port = int(state["ports"]["api"])
+    web_port = int(state["ports"]["web"])
+    env_map: dict[str, str] = dict(state["environment"])
+    # Enforce Gemini disabled by default unless caller explicitly opted in
+    env_map["ADORA_GEMINI_ENABLED"] = "false"
+    env_map["ADORA_CONCIERGE_AI_ENABLED"] = "false"
+
+    # Ensure Docker containers are running (supports stop-containers + restart persistence)
+    _run_cmd(["docker", "start", pg_container, redis_container], run_dir)
+    for _ in range(30):
+        ready = subprocess.run(
+            ["docker", "exec", pg_container, "pg_isready", "-U", "adora", "-d", state["database"]],
+            check=False,
+            capture_output=True,
+            creationflags=HIDDEN,
+        )
+        if ready.returncode == 0:
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("PostgreSQL container failed to become ready after start")
+
+    proc_env = {**os.environ, **env_map}
+    _run_cmd([str(PYTHON), "-m", "alembic", "upgrade", "head"], run_dir, env=proc_env, cwd=API_DIR)
+
+    logs_dir = Path(state["paths"]["logs_dir"])
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    proc_file = run_dir / "processes.json"
+    existing = json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+
+    api_pid = existing.get("api_pid")
+    if not (_pid_alive(api_pid) and _port_listening(api_port)):
+        if _port_listening(api_port):
+            raise RuntimeError(f"Port 127.0.0.1:{api_port} is occupied by another process")
+        api_out = (logs_dir / "api.stdout.log").open("ab")
+        api_err = (logs_dir / "api.stderr.log").open("ab")
+        api_proc = _spawn_detached(
+            [
+                str(PYTHON),
+                str(API_DIR / "scripts" / "run_server.py"),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(api_port),
+            ],
+            cwd=API_DIR,
+            env=proc_env,
+            stdout_file=api_out,
+            stderr_file=api_err,
+        )
+        api_pid = api_proc.pid
+
+    if not _wait_http(f"http://127.0.0.1:{api_port}/api/v1/health", timeout_seconds=35):
+        raise RuntimeError(
+            f"FastAPI did not become healthy on 127.0.0.1:{api_port}; inspect {logs_dir / 'api.stderr.log'}"
+        )
+
+    web_pid = existing.get("web_pid")
+    if not (_pid_alive(web_pid) and _port_listening(web_port)):
+        if _port_listening(web_port):
+            raise RuntimeError(f"Port 127.0.0.1:{web_port} is occupied by another process")
+        next_bin = WEB_DIR / "node_modules" / "next" / "dist" / "bin" / "next"
+        if not next_bin.is_file():
+            raise RuntimeError(f"Next.js binary not found at {next_bin}")
+        web_out = (logs_dir / "web.stdout.log").open("ab")
+        web_err = (logs_dir / "web.stderr.log").open("ab")
+        web_env = {**proc_env, "NODE_ENV": "production"}
+        web_proc = _spawn_detached(
+            ["node", str(next_bin), "start", "-H", "127.0.0.1", "-p", str(web_port)],
+            cwd=WEB_DIR,
+            env=web_env,
+            stdout_file=web_out,
+            stderr_file=web_err,
+        )
+        web_pid = web_proc.pid
+
+    if not _wait_http(f"http://127.0.0.1:{web_port}/login", timeout_seconds=35):
+        raise RuntimeError(
+            f"Next.js did not become ready on 127.0.0.1:{web_port}; inspect {logs_dir / 'web.stderr.log'}"
+        )
+
+    actual_api_pid = _listener_pid(api_port) or api_pid
+    actual_web_pid = _listener_pid(web_port) or web_pid
+    _write_json(
+        proc_file,
+        {
+            "started_at_utc": datetime.now(UTC).isoformat(),
+            "api_pid": actual_api_pid,
+            "api_launcher_pid": api_pid,
+            "web_pid": actual_web_pid,
+            "web_launcher_pid": web_pid,
+            "api_url": f"http://127.0.0.1:{api_port}",
+            "web_url": f"http://127.0.0.1:{web_port}",
+        },
+    )
+
+    print(
+        json.dumps(
+            {
+                "status": "RUNNING",
+                "api_url": f"http://127.0.0.1:{api_port}",
+                "web_url": f"http://127.0.0.1:{web_port}",
+                "api_pid": actual_api_pid,
+                "web_pid": actual_web_pid,
+                "email_sink_dir": state["paths"]["email_sink_dir"],
+                "gemini_enabled": False,
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_check(args: argparse.Namespace) -> None:
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    api_port = int(state["ports"]["api"])
+    web_port = int(state["ports"]["web"])
+    pg_container = state["containers"]["postgres"]
+    redis_container = state["containers"]["redis"]
+    attestation = state["environment"]["ADORA_CUSTOMER_LOCAL_ATTESTATION"]
+
+    pg_ok = (
+        subprocess.run(
+            ["docker", "exec", pg_container, "pg_isready", "-U", "adora", "-d", state["database"]],
+            check=False,
+            capture_output=True,
+            creationflags=HIDDEN,
+        ).returncode
+        == 0
+    )
+    redis_proc = subprocess.run(
+        ["docker", "exec", redis_container, "redis-cli", "PING"],
+        check=False,
+        capture_output=True,
+        text=True,
+        creationflags=HIDDEN,
+    )
+    redis_ok = redis_proc.returncode == 0 and "PONG" in redis_proc.stdout
+
+    proc_env = {**os.environ, **state["environment"]}
+    rev_out = _run_cmd(
+        [str(PYTHON), "-m", "alembic", "current"], run_dir, env=proc_env, cwd=API_DIR
+    ).strip()
+    revision_ok = EXPECTED_REVISION in rev_out
+
+    health_code, _ = _http_get(f"http://127.0.0.1:{api_port}/api/v1/health")
+    runtime_code, runtime_body = _http_get(
+        f"http://127.0.0.1:{api_port}/api/v1/demo-planning/runtime",
+        headers={"X-Adora-Local-Attestation": attestation},
+    )
+    runtime_ok = runtime_code == 200 and '"local_disposable":true' in runtime_body.replace(" ", "")
+
+    status_code, status_body = _http_get(f"http://127.0.0.1:{api_port}/api/v1/concierge/status")
+    gemini_disabled = status_code == 200 and '"live_ai_authorized":false' in status_body.replace(
+        " ", ""
+    )
+
+    web_home_code, _ = _http_get(f"http://127.0.0.1:{web_port}/")
+    web_login_code, _ = _http_get(f"http://127.0.0.1:{web_port}/login")
+    web_account_code, _ = _http_get(f"http://127.0.0.1:{web_port}/account")
+
+    sink_dir = Path(state["paths"]["email_sink_dir"])
+    sink_count = len(list(sink_dir.glob("*.json"))) if sink_dir.is_dir() else 0
+
+    all_ok = all(
+        [
+            pg_ok,
+            redis_ok,
+            revision_ok,
+            health_code == 200,
+            runtime_ok,
+            gemini_disabled,
+            web_home_code == 200,
+            web_login_code == 200,
+            web_account_code == 200,
+        ]
+    )
+    summary = {
+        "ok": all_ok,
+        "postgres_ready": pg_ok,
+        "redis_ready": redis_ok,
+        "alembic_current": rev_out,
+        "alembic_matches_expected": revision_ok,
+        "api_health_status": health_code,
+        "local_runtime_attested": runtime_ok,
+        "gemini_disabled_verified": gemini_disabled,
+        "web_home_status": web_home_code,
+        "web_login_status": web_login_code,
+        "web_account_status": web_account_code,
+        "email_sink_envelopes": sink_count,
+    }
+    print(json.dumps(summary, indent=2))
+    if not all_ok:
+        raise SystemExit(1)
+
+
+def cmd_stop(args: argparse.Namespace) -> None:
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    api_port = int(state["ports"]["api"])
+    web_port = int(state["ports"]["web"])
+    proc_file = run_dir / "processes.json"
+    pids: set[int] = set()
+    if proc_file.is_file():
+        data = json.loads(proc_file.read_text(encoding="utf-8"))
+        for key in ("api_pid", "api_launcher_pid", "web_pid", "web_launcher_pid"):
+            val = data.get(key)
+            if isinstance(val, int) and val > 0:
+                pids.add(val)
+    for port in (api_port, web_port):
+        lp = _listener_pid(port)
+        if lp:
+            pids.add(lp)
+
+    for pid in pids:
+        _kill_pid_tree(pid)
+
+    for _ in range(20):
+        if not _port_listening(api_port) and not _port_listening(web_port):
+            break
+        time.sleep(0.25)
+
+    if args.stop_containers:
+        _run_cmd(
+            ["docker", "stop", state["containers"]["postgres"], state["containers"]["redis"]],
+            run_dir,
+        )
+
+    if proc_file.is_file():
+        proc_file.unlink()
+
+    print(
+        json.dumps(
+            {
+                "status": "STOPPED",
+                "api_port_released": not _port_listening(api_port),
+                "web_port_released": not _port_listening(web_port),
+                "containers_stopped": bool(args.stop_containers),
+                "data_preserved": True,
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_status(args: argparse.Namespace) -> None:
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    api_port = int(state["ports"]["api"])
+    web_port = int(state["ports"]["web"])
+    proc_file = run_dir / "processes.json"
+    procs = json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    sink_dir = Path(state["paths"]["email_sink_dir"])
+    print(
+        json.dumps(
+            {
+                "run_dir": str(run_dir),
+                "database": state["database"],
+                "ports": state["ports"],
+                "api_listening": _port_listening(api_port),
+                "web_listening": _port_listening(web_port),
+                "api_pid": procs.get("api_pid"),
+                "web_pid": procs.get("web_pid"),
+                "email_sink_dir": str(sink_dir),
+                "email_sink_envelopes": len(list(sink_dir.glob("*.json")))
+                if sink_dir.is_dir()
+                else 0,
+            },
+            indent=2,
+        )
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="ADORA V2 reproducible local runtime CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_prep = sub.add_parser("prepare", help="Provision fresh local containers and migrate to head")
+    p_prep.add_argument("--run", required=True, help="Fresh external runtime directory")
+    p_prep.add_argument(
+        "--ports",
+        nargs=4,
+        type=int,
+        required=True,
+        metavar=("PG", "REDIS", "API", "WEB"),
+        help="Four distinct loopback ports",
+    )
+    p_prep.add_argument(
+        "--workspace",
+        default=str(DEFAULT_WORKSPACE),
+        help="Path to external adora-data-workspace",
+    )
+    p_prep.add_argument(
+        "--use-existing-build",
+        action="store_true",
+        help="Skip next build and reuse existing apps/web/.next",
+    )
+    p_prep.set_defaults(func=cmd_prepare)
+
+    p_start = sub.add_parser("start", help="Start containers, API, and Web production servers")
+    p_start.add_argument("--run", required=True)
+    p_start.set_defaults(func=cmd_start)
+
+    p_check = sub.add_parser("check", help="Run health, revision, and safety checks")
+    p_check.add_argument("--run", required=True)
+    p_check.set_defaults(func=cmd_check)
+
+    p_stop = sub.add_parser("stop", help="Stop API and Web servers (preserving DB data)")
+    p_stop.add_argument("--run", required=True)
+    p_stop.add_argument(
+        "--stop-containers",
+        action="store_true",
+        help="Also stop PostgreSQL and Redis containers without deleting data",
+    )
+    p_stop.set_defaults(func=cmd_stop)
+
+    p_status = sub.add_parser("status", help="Inspect runtime status")
+    p_status.add_argument("--run", required=True)
+    p_status.set_defaults(func=cmd_status)
+
+    parsed = parser.parse_args()
+    parsed.func(parsed)
+
+
+if __name__ == "__main__":
+    main()

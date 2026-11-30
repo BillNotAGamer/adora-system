@@ -6,7 +6,11 @@ export type Customer = ApiComponents["schemas"]["UserResponse"];
 export type Journey = ApiComponents["schemas"]["JourneyView"];
 export type SaveJourney = ApiComponents["schemas"]["SaveJourney"];
 export const sessionSchema = z.object({ user: z.object({ id: z.string().uuid(), email: z.string().email(),
-  display_name: z.string(), status: z.string(), roles: z.array(z.string()), email_verified: z.boolean() }).nullable(),
+  display_name: z.string(), status: z.string(), roles: z.array(z.string()), email_verified: z.boolean(),
+  email_verified_at: z.string().nullable().optional(),
+  preferred_language: z.enum(["vi", "en"]).default("vi"),
+  ai_consent_default: z.boolean().default(false),
+  created_at: z.string().nullable().optional() }).nullable(),
   can_restore: z.boolean() });
 const journeySchema = z.object({ id: z.string().uuid(), title: z.string(), revision: z.number().int().positive(),
   created_at: z.string(), updated_at: z.string(), retention_until: z.string(),

@@ -267,6 +267,18 @@ class UpdateConsentRequest(ConciergeDTO):
     ai_consent: bool
 
 
+class RenameConversationRequest(ConciergeDTO):
+    title: str = Field(min_length=1, max_length=120)
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value: str) -> str:
+        stripped = " ".join(value.strip().split())
+        if not stripped:
+            raise ValueError("Title cannot be blank")
+        return stripped
+
+
 class AttachConversationRequest(ConciergeDTO):
     confirm_attach: Literal[True]
 

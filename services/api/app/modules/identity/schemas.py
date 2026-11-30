@@ -9,6 +9,21 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 
 
+def validate_strong_password(value: SecretStr) -> SecretStr:
+    password = value.get_secret_value()
+    required = (
+        any(character.islower() for character in password),
+        any(character.isupper() for character in password),
+        any(character.isdigit() for character in password),
+        any(not character.isalnum() for character in password),
+    )
+    if not all(required):
+        raise ValueError(
+            "Password must include lowercase, uppercase, number, and symbol characters"
+        )
+    return value
+
+
 class StrictRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -34,18 +49,7 @@ class RegisterRequest(StrictRequest):
     @field_validator("password")
     @classmethod
     def enforce_password_policy(cls, value: SecretStr) -> SecretStr:
-        password = value.get_secret_value()
-        required = (
-            any(character.islower() for character in password),
-            any(character.isupper() for character in password),
-            any(character.isdigit() for character in password),
-            any(not character.isalnum() for character in password),
-        )
-        if not all(required):
-            raise ValueError(
-                "Password must include lowercase, uppercase, number, and symbol characters"
-            )
-        return value
+        return validate_strong_password(value)
 
 
 class LoginRequest(StrictRequest):
@@ -68,6 +72,52 @@ class LogoutRequest(StrictRequest):
     refresh_token: SecretStr | None = None
 
 
+class VerifyEmailRequest(StrictRequest):
+    token: SecretStr = Field(min_length=16, max_length=256)
+
+
+class ResendVerificationRequest(StrictRequest):
+    email: EmailStr | None = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip().lower()
+            return stripped or None
+        return value
+
+
+class ForgotPasswordRequest(StrictRequest):
+    email: EmailStr
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+
+class ResetPasswordRequest(StrictRequest):
+    token: SecretStr = Field(min_length=16, max_length=256)
+    new_password: SecretStr = Field(min_length=12, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def enforce_password_policy(cls, value: SecretStr) -> SecretStr:
+        return validate_strong_password(value)
+
+
+class ChangePasswordRequest(StrictRequest):
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+    new_password: SecretStr = Field(min_length=12, max_length=128)
+    client_type: Literal["web", "mobile"] = "web"
+
+    @field_validator("new_password")
+    @classmethod
+    def enforce_password_policy(cls, value: SecretStr) -> SecretStr:
+        return validate_strong_password(value)
+
+
 class UserResponse(BaseModel):
     id: UUID
     email: EmailStr
@@ -75,10 +125,15 @@ class UserResponse(BaseModel):
     status: str
     roles: list[str]
     email_verified: bool
+    email_verified_at: datetime | None = None
+    preferred_language: Literal["vi", "en"] = "vi"
+    ai_consent_default: bool = False
+    created_at: datetime | None = None
 
 
 class RegistrationResponse(BaseModel):
     user: UserResponse
+    verification_dispatched: bool = False
 
 
 class TokenResponse(BaseModel):
@@ -87,6 +142,16 @@ class TokenResponse(BaseModel):
     expires_in: int
     refresh_token: str | None = None
     user: UserResponse
+
+
+class VerifyEmailResponse(BaseModel):
+    verified: bool
+    email_verified_at: datetime
+    message: str
+
+
+class GenericAuthNoticeResponse(BaseModel):
+    message: str
 
 
 class AuthorizationScope(BaseModel):

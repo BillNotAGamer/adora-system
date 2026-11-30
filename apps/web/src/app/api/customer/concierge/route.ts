@@ -156,6 +156,9 @@ async function handle(request: Request) {
     } else if (action === "save-journey" && request.method === "POST" && id) {
       if (!access) return fail(401);
       upstreamPath = `/api/v1/concierge/conversations/${id}/save-journey`;
+    } else if (action === "rename" && request.method === "PATCH" && id) {
+      upstreamPath = `/api/v1/concierge/conversations/${id}`;
+      upstreamMethod = "PATCH";
     } else if (action === "delete" && request.method === "DELETE" && id) {
       upstreamPath = `/api/v1/concierge/conversations/${id}`;
       upstreamMethod = "DELETE";
@@ -164,7 +167,7 @@ async function handle(request: Request) {
     }
 
     let bodyText: string | undefined;
-    if (upstreamMethod === "POST") {
+    if (upstreamMethod === "POST" || upstreamMethod === "PATCH") {
       bodyText = await request.text();
       if (bodyText.length > 8000) return fail(413, "Nội dung vượt quá giới hạn cho phép.");
       upstreamHeaders["Content-Type"] = "application/json";
@@ -288,4 +291,5 @@ async function handle(request: Request) {
 
 export const GET = handle;
 export const POST = handle;
+export const PATCH = handle;
 export const DELETE = handle;

@@ -15,8 +15,9 @@ from app.infrastructure.schema_audit import audit_schema
 
 
 def test_all_baseline_and_additive_tables_are_mapped() -> None:
-    assert len(Base.metadata.tables) == 34
+    assert len(Base.metadata.tables) == 35
     assert {table.name for table in Base.metadata.tables.values()} == {
+        "auth_action_tokens",
         "service_order_journeys",
         "service_orders",
         "service_payment_attempts",
@@ -87,9 +88,9 @@ async def test_live_schema_has_zero_meaningful_drift(
     database_connection: AsyncConnection,
 ) -> None:
     result = await audit_schema(database_connection)
-    assert result.table_count == 34
-    assert result.revision == "0005_travel_pack"
-    assert result.checked_columns == 317
+    assert result.table_count == 35
+    assert result.revision == "0006_customer_account_lifecycle"
+    assert result.checked_columns == 332
     assert result.checked_foreign_keys == 9
 
 

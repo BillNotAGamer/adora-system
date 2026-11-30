@@ -122,7 +122,8 @@ export interface paths {
         delete: operations["delete_conversation_api_v1_concierge_conversations__conversation_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename Conversation */
+        patch: operations["rename_conversation_api_v1_concierge_conversations__conversation_id__patch"];
         trace?: never;
     };
     "/api/v1/concierge/conversations/{conversation_id}/consent": {
@@ -719,6 +720,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Email */
+        post: operations["verify_email_api_v1_auth_verify_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend Verification */
+        post: operations["resend_verification_api_v1_auth_resend_verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forgot Password */
+        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Password */
+        post: operations["reset_password_api_v1_auth_reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password */
+        post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -728,6 +814,178 @@ export interface paths {
         };
         /** Me */
         get: operations["me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Account Overview */
+        get: operations["get_account_overview_api_v1_account_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Account Profile */
+        get: operations["get_account_profile_api_v1_account_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Account Profile */
+        patch: operations["update_account_profile_api_v1_account_profile_patch"];
+        trace?: never;
+    };
+    "/api/v1/account/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Sessions */
+        get: operations["list_account_sessions_api_v1_account_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Account Session */
+        delete: operations["revoke_account_session_api_v1_account_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/sessions/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke Other Sessions */
+        post: operations["revoke_other_sessions_api_v1_account_sessions_revoke_others_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Journeys */
+        get: operations["list_account_journeys_api_v1_account_journeys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/journeys/{journey_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Or Archive Account Journey */
+        delete: operations["delete_or_archive_account_journey_api_v1_account_journeys__journey_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Account Journey */
+        patch: operations["rename_account_journey_api_v1_account_journeys__journey_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/account/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Conversations */
+        get: operations["list_account_conversations_api_v1_account_conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Orders */
+        get: operations["list_account_orders_api_v1_account_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Documents */
+        get: operations["list_account_documents_api_v1_account_documents_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1131,6 +1389,380 @@ export interface components {
              */
             provider_confirmed: false;
         };
+        /** AccountConversationItem */
+        AccountConversationItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Revision */
+            revision: number;
+            /** Destination Name */
+            destination_name?: string | null;
+            /** Cluster */
+            cluster?: string | null;
+            /** Days */
+            days?: number | null;
+            /**
+             * Message Count
+             * @default 0
+             */
+            message_count: number;
+            /**
+             * Has Itinerary
+             * @default false
+             */
+            has_itinerary: boolean;
+            /**
+             * Mode
+             * @default fallback
+             * @enum {string}
+             */
+            mode: "live-ai" | "fallback";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** AccountConversationsPage */
+        AccountConversationsPage: {
+            /** Items */
+            items: components["schemas"]["AccountConversationItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** AccountDocumentItem */
+        AccountDocumentItem: {
+            /**
+             * Document Type
+             * @enum {string}
+             */
+            document_type: "travel_dossier" | "demo_receipt";
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Attempt Id */
+            attempt_id?: string | null;
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /** Journey Title */
+            journey_title: string;
+            /** Destination Label */
+            destination_label: string;
+            /** Service Name */
+            service_name: string;
+            /** Amount Vnd */
+            amount_vnd: number;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /**
+             * Pdf Cached
+             * @default false
+             */
+            pdf_cached: boolean;
+            /** Sha256 Prefix */
+            sha256_prefix?: string | null;
+            /** Disclaimer */
+            disclaimer: string;
+        };
+        /** AccountDocumentsPage */
+        AccountDocumentsPage: {
+            /** Items */
+            items: components["schemas"]["AccountDocumentItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** AccountJourneyItem */
+        AccountJourneyItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "saved" | "draft";
+            /** Title */
+            title: string;
+            /** Destination Label */
+            destination_label: string;
+            /** Cluster */
+            cluster?: string | null;
+            /** Days */
+            days?: number | null;
+            /**
+             * Stop Count
+             * @default 0
+             */
+            stop_count: number;
+            /** Revision */
+            revision: number;
+            /** Mode */
+            mode: string;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Archived At */
+            archived_at?: string | null;
+            /**
+             * Has Orders
+             * @default false
+             */
+            has_orders: boolean;
+            /**
+             * Order Count
+             * @default 0
+             */
+            order_count: number;
+            /** Latest Order Id */
+            latest_order_id?: string | null;
+            /** Latest Order Status */
+            latest_order_status?: string | null;
+            /**
+             * Can Open Workspace
+             * @default false
+             */
+            can_open_workspace: boolean;
+            /**
+             * Can Checkout
+             * @default false
+             */
+            can_checkout: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Retention Until
+             * Format: date-time
+             */
+            retention_until: string;
+        };
+        /** AccountJourneysPage */
+        AccountJourneysPage: {
+            /** Items */
+            items: components["schemas"]["AccountJourneyItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** AccountOrderItem */
+        AccountOrderItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /** Journey Title */
+            journey_title: string;
+            /** Destination Label */
+            destination_label: string;
+            /** Journey Revision */
+            journey_revision: number;
+            /** Service Sku */
+            service_sku: string;
+            /** Service Name */
+            service_name: string;
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Currency */
+            currency: string;
+            /** Status */
+            status: string;
+            /**
+             * Has Travel Pack
+             * @default false
+             */
+            has_travel_pack: boolean;
+            /** Latest Attempt Id */
+            latest_attempt_id?: string | null;
+            /** Latest Attempt Status */
+            latest_attempt_status?: string | null;
+            /**
+             * Receipt Available
+             * @default false
+             */
+            receipt_available: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Disclaimer */
+            disclaimer: string;
+        };
+        /** AccountOrdersPage */
+        AccountOrdersPage: {
+            /** Items */
+            items: components["schemas"]["AccountOrderItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** AccountOverviewCounts */
+        AccountOverviewCounts: {
+            /** Saved Journeys */
+            saved_journeys: number;
+            /** Active Drafts */
+            active_drafts: number;
+            /** Conversations */
+            conversations: number;
+            /** Orders */
+            orders: number;
+            /** Paid Orders */
+            paid_orders: number;
+            /** Documents */
+            documents: number;
+        };
+        /** AccountOverviewResponse */
+        AccountOverviewResponse: {
+            profile: components["schemas"]["AccountProfileView"];
+            counts: components["schemas"]["AccountOverviewCounts"];
+            featured_journey?: components["schemas"]["AccountJourneyItem"] | null;
+            /** Recent Journeys */
+            recent_journeys: components["schemas"]["AccountJourneyItem"][];
+            /** Recent Conversations */
+            recent_conversations: components["schemas"]["AccountConversationItem"][];
+            /** Recent Orders */
+            recent_orders: components["schemas"]["AccountOrderItem"][];
+            /** Recent Documents */
+            recent_documents: components["schemas"]["AccountDocumentItem"][];
+        };
+        /** AccountProfileView */
+        AccountProfileView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Display Name */
+            display_name: string;
+            /** Status */
+            status: string;
+            /** Roles */
+            roles: string[];
+            /** Email Verified */
+            email_verified: boolean;
+            /** Email Verified At */
+            email_verified_at?: string | null;
+            /**
+             * Preferred Language
+             * @default vi
+             * @enum {string}
+             */
+            preferred_language: "vi" | "en";
+            travel_preferences?: components["schemas"]["app__modules__account__schemas__TravelPreferences"];
+            /**
+             * Ai Consent Default
+             * @default false
+             */
+            ai_consent_default: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ActiveSessionView */
+        ActiveSessionView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Client Label */
+            client_label: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Is Current
+             * @default false
+             */
+            is_current: boolean;
+        };
+        /** ActiveSessionsResponse */
+        ActiveSessionsResponse: {
+            /** Sessions */
+            sessions: components["schemas"]["ActiveSessionView"][];
+            /** Total Active */
+            total_active: number;
+        };
         /** AttachConversationRequest */
         AttachConversationRequest: {
             /**
@@ -1219,6 +1851,25 @@ export interface components {
             tax_status: "undetermined";
             /** Configuration Sha256 */
             configuration_sha256: string;
+        };
+        /** ChangePasswordRequest */
+        ChangePasswordRequest: {
+            /**
+             * Current Password
+             * Format: password
+             */
+            current_password: string;
+            /**
+             * New Password
+             * Format: password
+             */
+            new_password: string;
+            /**
+             * Client Type
+             * @default web
+             * @enum {string}
+             */
+            client_type: "web" | "mobile";
         };
         /** CheckoutRequest */
         CheckoutRequest: {
@@ -1501,6 +2152,21 @@ export interface components {
             /** Client Request Key */
             client_request_key?: string | null;
         };
+        /** DeleteJourneyResult */
+        DeleteJourneyResult: {
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "deleted" | "archived";
+            /** Message */
+            message: string;
+        };
         /** DependencyStatus */
         DependencyStatus: {
             /**
@@ -1666,6 +2332,19 @@ export interface components {
             /** Update Time */
             update_time: string | null;
         };
+        /** ForgotPasswordRequest */
+        ForgotPasswordRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /** GenericAuthNoticeResponse */
+        GenericAuthNoticeResponse: {
+            /** Message */
+            message: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1762,7 +2441,7 @@ export interface components {
             selected_destination?: components["schemas"]["DestinationCard"] | null;
             /** Recommendations */
             recommendations?: components["schemas"]["DestinationCard"][];
-            preferences?: components["schemas"]["TravelPreferences"];
+            preferences?: components["schemas"]["app__modules__concierge__schemas__TravelPreferences"];
             /** Transport Options */
             transport_options?: components["schemas"]["TransportOption"][];
             selected_transport?: components["schemas"]["TransportOption"] | null;
@@ -2734,6 +3413,21 @@ export interface components {
         /** RegistrationResponse */
         RegistrationResponse: {
             user: components["schemas"]["UserResponse"];
+            /**
+             * Verification Dispatched
+             * @default false
+             */
+            verification_dispatched: boolean;
+        };
+        /** RenameConversationRequest */
+        RenameConversationRequest: {
+            /** Title */
+            title: string;
+        };
+        /** RenameJourneyRequest */
+        RenameJourneyRequest: {
+            /** Title */
+            title: string;
         };
         /** ReorderDayInput */
         ReorderDayInput: {
@@ -2748,6 +3442,41 @@ export interface components {
             old_id: string;
             /** New Id */
             new_id: string;
+        };
+        /** ResendVerificationRequest */
+        ResendVerificationRequest: {
+            /** Email */
+            email?: string | null;
+        };
+        /** ResetPasswordRequest */
+        ResetPasswordRequest: {
+            /**
+             * Token
+             * Format: password
+             */
+            token: string;
+            /**
+             * New Password
+             * Format: password
+             */
+            new_password: string;
+        };
+        /** RevokeOtherSessionsResponse */
+        RevokeOtherSessionsResponse: {
+            /** Revoked Count */
+            revoked_count: number;
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            /** Expires In */
+            expires_in: number;
+            /** Message */
+            message: string;
         };
         /** SaveFromConversationRequest */
         SaveFromConversationRequest: {
@@ -3126,53 +3855,23 @@ export interface components {
             explanation: string;
         };
         /** TravelPreferences */
-        TravelPreferences: {
-            /** Origin */
-            origin?: ("SGN" | "HAN" | "DAD") | null;
-            /** Destination Id */
-            destination_id?: string | null;
-            /** Destination Cluster */
-            destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
-            /** Destination Name */
-            destination_name?: string | null;
-            /** Requested Unsupported Destination */
-            requested_unsupported_destination?: string | null;
-            /** Start Date */
-            start_date?: string | null;
-            /** Days */
-            days?: number | null;
+        "TravelPreferences-Input": {
+            /** Preferred Pace */
+            preferred_pace?: ("slow" | "balanced" | "active") | null;
+            /** Budget Tier */
+            budget_tier?: ("low" | "balanced" | "comfortable") | null;
             /** Interests */
-            interests?: ("relaxation" | "nature" | "culture" | "discovery" | "adventure" | "family" | "wellness" | "entertainment" | "food" | "romantic")[];
-            /** Budget */
-            budget?: ("low" | "balanced" | "comfortable") | null;
-            /** Pace */
-            pace?: ("slow" | "balanced" | "active") | null;
-            /** Travelers */
-            travelers?: number | null;
+            interests?: string[];
             /**
              * Avoid Flight
              * @default false
              */
             avoid_flight: boolean;
-            /** Preferred Transport Mode */
-            preferred_transport_mode?: ("flight" | "coach" | "local") | null;
-            /** Transport Id */
-            transport_id?: string | null;
             /**
-             * Mobility
-             * @default car
-             * @enum {string}
-             */
-            mobility: "car" | "minibus";
-            /** Excluded Ids */
-            excluded_ids?: string[];
-            /** Crowd Preference */
-            crowd_preference?: ("quiet" | "balanced" | "lively") | null;
-            /**
-             * Strict Total Days
+             * Opt In Concierge Defaults
              * @default false
              */
-            strict_total_days: boolean;
+            opt_in_concierge_defaults: boolean;
         };
         /** TripSpanSemantics */
         TripSpanSemantics: {
@@ -3235,6 +3934,21 @@ export interface components {
             text: string;
             confirmed?: components["schemas"]["Preferences"];
         };
+        /** UpdateAccountProfileRequest */
+        UpdateAccountProfileRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Preferred Language */
+            preferred_language?: ("vi" | "en") | null;
+            travel_preferences?: components["schemas"]["TravelPreferences-Input"] | null;
+            /** Ai Consent Default */
+            ai_consent_default?: boolean | null;
+            /**
+             * Clear Travel Preferences
+             * @default false
+             */
+            clear_travel_preferences: boolean;
+        };
         /** UpdateConsentRequest */
         UpdateConsentRequest: {
             /** Ai Consent */
@@ -3260,6 +3974,21 @@ export interface components {
             roles: string[];
             /** Email Verified */
             email_verified: boolean;
+            /** Email Verified At */
+            email_verified_at?: string | null;
+            /**
+             * Preferred Language
+             * @default vi
+             * @enum {string}
+             */
+            preferred_language: "vi" | "en";
+            /**
+             * Ai Consent Default
+             * @default false
+             */
+            ai_consent_default: boolean;
+            /** Created At */
+            created_at?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3297,6 +4026,26 @@ export interface components {
             uncertainty: string;
             /** Artifact Sha256 */
             artifact_sha256: string;
+        };
+        /** VerifyEmailRequest */
+        VerifyEmailRequest: {
+            /**
+             * Token
+             * Format: password
+             */
+            token: string;
+        };
+        /** VerifyEmailResponse */
+        VerifyEmailResponse: {
+            /** Verified */
+            verified: boolean;
+            /**
+             * Email Verified At
+             * Format: date-time
+             */
+            email_verified_at: string;
+            /** Message */
+            message: string;
         };
         /** Violation */
         Violation: {
@@ -3362,6 +4111,74 @@ export interface components {
             restore_excluded_id?: string | null;
             replace_activity?: components["schemas"]["ReplaceActivityInput"] | null;
             reorder_day?: components["schemas"]["ReorderDayInput"] | null;
+        };
+        /** TravelPreferences */
+        app__modules__account__schemas__TravelPreferences: {
+            /** Preferred Pace */
+            preferred_pace?: ("slow" | "balanced" | "active") | null;
+            /** Budget Tier */
+            budget_tier?: ("low" | "balanced" | "comfortable") | null;
+            /** Interests */
+            interests?: string[];
+            /**
+             * Avoid Flight
+             * @default false
+             */
+            avoid_flight: boolean;
+            /**
+             * Opt In Concierge Defaults
+             * @default false
+             */
+            opt_in_concierge_defaults: boolean;
+        };
+        /** TravelPreferences */
+        app__modules__concierge__schemas__TravelPreferences: {
+            /** Origin */
+            origin?: ("SGN" | "HAN" | "DAD") | null;
+            /** Destination Id */
+            destination_id?: string | null;
+            /** Destination Cluster */
+            destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
+            /** Destination Name */
+            destination_name?: string | null;
+            /** Requested Unsupported Destination */
+            requested_unsupported_destination?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Days */
+            days?: number | null;
+            /** Interests */
+            interests?: ("relaxation" | "nature" | "culture" | "discovery" | "adventure" | "family" | "wellness" | "entertainment" | "food" | "romantic")[];
+            /** Budget */
+            budget?: ("low" | "balanced" | "comfortable") | null;
+            /** Pace */
+            pace?: ("slow" | "balanced" | "active") | null;
+            /** Travelers */
+            travelers?: number | null;
+            /**
+             * Avoid Flight
+             * @default false
+             */
+            avoid_flight: boolean;
+            /** Preferred Transport Mode */
+            preferred_transport_mode?: ("flight" | "coach" | "local") | null;
+            /** Transport Id */
+            transport_id?: string | null;
+            /**
+             * Mobility
+             * @default car
+             * @enum {string}
+             */
+            mobility: "car" | "minibus";
+            /** Excluded Ids */
+            excluded_ids?: string[];
+            /** Crowd Preference */
+            crowd_preference?: ("quiet" | "balanced" | "lively") | null;
+            /**
+             * Strict Total Days
+             * @default false
+             */
+            strict_total_days: boolean;
         };
     };
     responses: never;
@@ -3635,6 +4452,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_conversation_api_v1_concierge_conversations__conversation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Concierge-Guest"?: string | null;
+            };
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConciergeConversationView"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -4826,6 +5680,171 @@ export interface operations {
             };
         };
     };
+    verify_email_api_v1_auth_verify_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifyEmailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_verification_api_v1_auth_resend_verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericAuthNoticeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forgot_password_api_v1_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericAuthNoticeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_v1_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenericAuthNoticeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     me_api_v1_auth_me_get: {
         parameters: {
             query?: never;
@@ -4842,6 +5861,369 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+        };
+    };
+    get_account_overview_api_v1_account_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOverviewResponse"];
+                };
+            };
+        };
+    };
+    get_account_profile_api_v1_account_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountProfileView"];
+                };
+            };
+        };
+    };
+    update_account_profile_api_v1_account_profile_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccountProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountProfileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_account_sessions_api_v1_account_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Current-Session-Hash"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveSessionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_account_session_api_v1_account_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_other_sessions_api_v1_account_sessions_revoke_others_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Adora-Current-Session-Hash"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeOtherSessionsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_account_journeys_api_v1_account_journeys_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                kind?: "all" | "saved" | "draft" | "ordered" | "archived";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountJourneysPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_or_archive_account_journey_api_v1_account_journeys__journey_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journey_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteJourneyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_account_journey_api_v1_account_journeys__journey_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                journey_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameJourneyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountJourneyItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_account_conversations_api_v1_account_conversations_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountConversationsPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_account_orders_api_v1_account_orders_get: {
+        parameters: {
+            query?: {
+                status?: "all" | "pending_payment" | "paid_demo" | "cancelled";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOrdersPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_account_documents_api_v1_account_documents_get: {
+        parameters: {
+            query?: {
+                type?: "all" | "travel_dossier" | "demo_receipt";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDocumentsPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

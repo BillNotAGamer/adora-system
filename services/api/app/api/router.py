@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.routes.health import router as health_router
 from app.api.routes.readiness import router as readiness_router
+from app.modules.account.router import router as account_router
 from app.modules.atelier.router import router as atelier_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.concierge.router import router as concierge_router
@@ -30,6 +31,7 @@ api_router.include_router(atelier_router)
 api_router.include_router(health_router)
 api_router.include_router(readiness_router)
 api_router.include_router(identity_router)
+api_router.include_router(account_router)
 # Register the static nearby route before the parameterized /places/{place_id} route.
 api_router.include_router(geospatial_router)
 api_router.include_router(catalog_router)

@@ -18,7 +18,7 @@ from app.domain.models.booking import (
 )
 from app.domain.models.catalog import Destination, Place, PlaceMedia, ServiceOffer
 from app.domain.models.governance import AuditLog, IdempotencyRequest, OutboxEvent
-from app.domain.models.identity import RefreshSession, User, UserRole
+from app.domain.models.identity import AuthActionToken, RefreshSession, User, UserRole
 from app.domain.models.inventory import InventorySlot
 from app.domain.models.itinerary import AIGenerationLog, Itinerary, ItineraryItem
 from app.domain.models.order_journey import ServiceOrderJourney
@@ -40,6 +40,7 @@ __all__ = [
     "PricingProfile",
     "AIGenerationLog",
     "AuditLog",
+    "AuthActionToken",
     "Base",
     "Booking",
     "BookingItem",

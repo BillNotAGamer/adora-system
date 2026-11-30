@@ -3,11 +3,12 @@
 import { ArrowUpRight, CheckCircle2, FileText, Lock, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { buildAuthHref } from "@/lib/account-client";
 import { formatVnd } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 import { travelDate } from "@/lib/travel-presentation";
@@ -56,7 +57,6 @@ function CheckoutStartInner() {
   const [quoting, setQuoting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
 
   const fetchQuoteFor = async (cust: Customer, jId: string) => {
     setQuoting(true);
@@ -137,29 +137,7 @@ function CheckoutStartInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [validJourneyId]);
 
-  const handleSignIn = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setAuthBusy(true);
-    setErrorMsg("");
-    const data = new FormData(event.currentTarget);
-    try {
-      const resp = await fetch("/api/customer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "login",
-          email: String(data.get("email") ?? "").trim(),
-          password: String(data.get("password") ?? ""),
-        }),
-      });
-      if (!resp.ok) throw new Error("Đăng nhập không thành công. Kiểm tra email và mật khẩu.");
-      await hydrate();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Đăng nhập thất bại.");
-    } finally {
-      setAuthBusy(false);
-    }
-  };
+  const checkoutReturnTo = validJourneyId ? `/checkout?journey=${validJourneyId}` : "/checkout";
 
   const handleCreateOrder = async () => {
     if (!customer || !quote || !confirmOrder || creating) return;
@@ -241,29 +219,28 @@ function CheckoutStartInner() {
             <p className="text-sm text-[var(--v2j-ink-muted)]">Đang xác thực phiên và tải báo giá…</p>
           </div>
         ) : !customer ? (
-          <section className="v2j-dossier-card mt-8 max-w-lg">
+          <section className="v2j-dossier-card mt-8 max-w-lg" data-v2j-checkout-auth-handoff>
             <p className="v2j-eyebrow v2j-eyebrow--sage">Yêu cầu đăng nhập</p>
             <h2 className="v2j-serif mt-2 text-2xl">Đăng nhập để tạo báo giá cho hành trình của bạn</h2>
-            <form onSubmit={handleSignIn} className="mt-5 grid gap-3">
-              <div className="v2j-field">
-                <label htmlFor="co-email">Email</label>
-                <input id="co-email" name="email" type="email" required autoComplete="username" />
-              </div>
-              <div className="v2j-field">
-                <label htmlFor="co-pass">Mật khẩu</label>
-                <input
-                  id="co-pass"
-                  name="password"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                />
-              </div>
-              <button type="submit" className="v2j-btn-primary mt-2" disabled={authBusy}>
+            <p className="mt-3 text-sm leading-6 text-[var(--v2j-ink-muted)]">
+              Sau khi đăng nhập hoặc tạo tài khoản trên trang riêng, bạn sẽ quay lại đúng trang Checkout này để nhận báo giá từ máy chủ ADORA.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link
+                href={buildAuthHref("/login", { returnTo: checkoutReturnTo })}
+                className="v2j-btn-primary"
+                data-v2j-checkout-login-link
+              >
                 <Lock className="size-4" aria-hidden="true" />
-                {authBusy ? "Đang xác thực…" : "Đăng nhập & Tiếp tục"}
-              </button>
-            </form>
+                Đăng nhập & Tiếp tục
+              </Link>
+              <Link
+                href={buildAuthHref("/register", { returnTo: checkoutReturnTo })}
+                className="v2j-btn-ghost"
+              >
+                Tạo tài khoản mới
+              </Link>
+            </div>
           </section>
         ) : (
           <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(19rem,0.8fr)]">

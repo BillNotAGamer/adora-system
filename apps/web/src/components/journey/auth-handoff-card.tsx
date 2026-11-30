@@ -1,12 +1,16 @@
 "use client";
 
-import { ArrowUpRight, BookmarkCheck, Lock, LogOut, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, BookmarkCheck, Lock, LogOut, ShieldCheck, User, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 
+import {
+  broadcastCustomerAuthChange,
+  buildAuthHref,
+  sanitizeAuthReturnPath,
+} from "@/lib/account-client";
 import type { ConciergeConversation } from "@/lib/concierge-v2";
-import { sessionSchema, type Customer } from "@/lib/customer-contract";
-import { sanitizeReturnPath } from "@/lib/safe-markdown-parser";
+import type { Customer } from "@/lib/customer-contract";
 
 export interface AuthHandoffCardProps {
   conversation: ConciergeConversation;
@@ -18,9 +22,9 @@ export interface AuthHandoffCardProps {
 }
 
 /**
- * Decoupled Authentication, Ownership Attachment & Save-Journey Handoff card.
- * Preserves anonymous drafts safely and establishes a clean relative `returnTo` contract
- * compatible with future V2-03 standalone `/login` & `/register` routes.
+ * Standalone-Route Authentication, Explicit Ownership Attachment & Save-Journey Handoff card.
+ * Replaces transitional embedded auth forms with dedicated `/login` and `/register` routes
+ * while preserving anonymous drafts and requiring explicit user confirmation before attach.
  */
 export function AuthHandoffCard({
   conversation,
@@ -30,9 +34,7 @@ export function AuthHandoffCard({
   onConversationChange,
   onJourneySaved,
 }: Readonly<AuthHandoffCardProps>) {
-  const safeReturnTo = sanitizeReturnPath(returnTo, `/journey/${conversation.id}`);
-  const [showAuthForm, setShowAuthForm] = useState(false);
-  const [registering, setRegistering] = useState(false);
+  const safeReturnTo = sanitizeAuthReturnPath(returnTo, `/journey/${conversation.id}`);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -44,52 +46,8 @@ export function AuthHandoffCard({
   const [confirmSave, setConfirmSave] = useState(false);
   const [savedJourneyId, setSavedJourneyId] = useState<string | null>(null);
 
-  const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
-    setErrorMsg("");
-    setStatusMsg("");
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const email = String(data.get("email") ?? "").trim();
-    const password = String(data.get("password") ?? "");
-    const displayName = String(data.get("display_name") ?? "").trim();
-
-    try {
-      const resp = await fetch("/api/customer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: registering ? "register" : "login",
-          email,
-          password,
-          ...(registering ? { display_name: displayName } : {}),
-        }),
-      });
-      if (!resp.ok) {
-        throw new Error(
-          resp.status === 429
-            ? "Quá nhiều lần thử. Vui lòng đợi vài giây rồi thử lại."
-            : "Không thể xác thực tài khoản. Kiểm tra lại email và mật khẩu.",
-        );
-      }
-      if (registering) {
-        setStatusMsg("Đã tạo tài khoản thành công. Đăng nhập ngay để gắn và lưu hành trình.");
-        setRegistering(false);
-        form.reset();
-      } else {
-        const parsed = sessionSchema.parse(await resp.json());
-        onCustomerChange(parsed.user);
-        setShowAuthForm(false);
-        setStatusMsg("Đã đăng nhập thành công. Hành trình ẩn danh của bạn vẫn được giữ nguyên.");
-        form.reset();
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Xác thực thất bại.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const loginHref = buildAuthHref("/login", { returnTo: safeReturnTo, handoff: "attach" });
+  const registerHref = buildAuthHref("/register", { returnTo: safeReturnTo, handoff: "attach" });
 
   const handleLogout = async () => {
     setBusy(true);
@@ -104,6 +62,7 @@ export function AuthHandoffCard({
       onCustomerChange(null);
       setSavedJourneyId(null);
       setConfirmSave(false);
+      broadcastCustomerAuthChange();
       setStatusMsg("Đã đăng xuất an toàn và xoá trạng thái tài khoản trên trình duyệt.");
     } finally {
       setBusy(false);
@@ -186,87 +145,36 @@ export function AuthHandoffCard({
       {!customer ? (
         <div className="mt-4 grid gap-3">
           <p className="text-xs leading-6 text-[#cfc8ba]">
-            Hành trình ẩn danh đang được bảo lưu an toàn theo phiên trình duyệt (tối đa 7 ngày). Đăng nhập hoặc tạo tài khoản để lưu vĩnh viễn và mở trang Thanh toán Travel Dossier.
+            Hành trình ẩn danh đang được bảo lưu an toàn theo phiên trình duyệt (tối đa 7 ngày). Đăng nhập hoặc tạo tài khoản trên trang riêng để gắn bản nháp, lưu hành trình và mở Checkout Travel Dossier.
           </p>
-          {!showAuthForm ? (
-            <button
-              type="button"
-              className="v2j-btn-gold w-full"
-              data-v2j-open-auth
-              onClick={() => setShowAuthForm(true)}
-            >
-              <Lock className="size-3.5" aria-hidden="true" />
-              Đăng nhập / Tạo tài khoản để lưu
-            </button>
-          ) : (
-            <form onSubmit={handleAuth} className="grid gap-3" data-v2j-auth-form>
-              <label className="grid gap-1 text-xs text-[#e8e0d2]">
-                Email
-                <input
-                  name="email"
-                  type="email"
-                  required
-                  maxLength={254}
-                  autoComplete="username"
-                  className="min-h-10 border border-white/25 bg-[#09110e] px-3 text-sm text-white"
-                />
-              </label>
-              {registering ? (
-                <label className="grid gap-1 text-xs text-[#e8e0d2]">
-                  Tên hiển thị
-                  <input
-                    name="display_name"
-                    type="text"
-                    required
-                    maxLength={120}
-                    autoComplete="nickname"
-                    className="min-h-10 border border-white/25 bg-[#09110e] px-3 text-sm text-white"
-                  />
-                </label>
-              ) : null}
-              <label className="grid gap-1 text-xs text-[#e8e0d2]">
-                Mật khẩu
-                <input
-                  name="password"
-                  type="password"
-                  required
-                  minLength={registering ? 12 : 1}
-                  maxLength={128}
-                  autoComplete={registering ? "new-password" : "current-password"}
-                  className="min-h-10 border border-white/25 bg-[#09110e] px-3 text-sm text-white"
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="submit"
-                  className="v2j-btn-gold v2j-btn-sm flex-1"
-                  disabled={busy}
-                  data-v2j-auth-submit
-                >
-                  {registering ? "Tạo tài khoản" : "Đăng nhập"}
-                </button>
-                <button
-                  type="button"
-                  className="v2j-btn-ghost v2j-btn-sm"
-                  disabled={busy}
-                  data-v2j-auth-toggle
-                  onClick={() => setRegistering((v) => !v)}
-                >
-                  {registering ? "Đã có tài khoản" : "Tạo tài khoản mới"}
-                </button>
-              </div>
-            </form>
-          )}
+          <Link href={loginHref} className="v2j-btn-gold w-full" data-v2j-open-auth>
+            <Lock className="size-3.5" aria-hidden="true" />
+            Đăng nhập để lưu hành trình
+          </Link>
+          <Link href={registerHref} className="v2j-btn-ghost w-full" data-v2j-open-register>
+            <UserPlus className="size-3.5" aria-hidden="true" />
+            Tạo tài khoản thành viên mới
+          </Link>
         </div>
       ) : (
         <div className="mt-4 grid gap-3.5">
           <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-3">
-            <span className="truncate text-xs text-[#dfd7c8]" data-v2j-signed-in-email>
-              {customer.email}
-            </span>
+            <div className="min-w-0">
+              <span className="block truncate text-xs text-[#dfd7c8]" data-v2j-signed-in-email>
+                {customer.email}
+              </span>
+              <Link
+                href="/account"
+                className="mt-1 inline-flex items-center gap-1 text-[0.72rem] text-[#d8b878] underline underline-offset-4 hover:text-white"
+                data-v2j-account-link
+              >
+                <User className="size-3" aria-hidden="true" />
+                Mở Tài khoản cá nhân
+              </Link>
+            </div>
             <button
               type="button"
-              className="v2j-btn-ghost v2j-btn-sm"
+              className="v2j-btn-ghost v2j-btn-sm shrink-0"
               disabled={busy}
               onClick={handleLogout}
               data-v2j-logout-btn
@@ -277,16 +185,25 @@ export function AuthHandoffCard({
           </div>
 
           {conversation.owner_scope === "anonymous" ? (
-            <button
-              type="button"
-              className="v2j-btn-gold w-full"
-              disabled={busy}
-              onClick={handleAttach}
-              data-v2j-attach-btn
+            <div
+              className="grid gap-2.5 border border-[#b89352]/40 bg-[#b89352]/10 p-3"
+              data-v2j-attach-prompt
             >
-              <ShieldCheck className="size-4" aria-hidden="true" />
-              Gắn hành trình này vào tài khoản
-            </button>
+              <p className="text-xs leading-5 text-[#f0e6d2]">
+                Bản nháp ẩn danh này vẫn tách biệt cho tới khi bạn xác nhận gắn vào tài khoản{" "}
+                <strong>{customer.display_name}</strong>.
+              </p>
+              <button
+                type="button"
+                className="v2j-btn-gold w-full"
+                disabled={busy}
+                onClick={handleAttach}
+                data-v2j-attach-btn
+              >
+                <ShieldCheck className="size-4" aria-hidden="true" />
+                {busy ? "Đang gắn bản nháp…" : "Xác nhận gắn hành trình vào tài khoản"}
+              </button>
+            </div>
           ) : null}
 
           {conversation.canvas.can_save_journey ? (
@@ -335,7 +252,7 @@ export function AuthHandoffCard({
           )}
 
           {savedJourneyId ? (
-            <div className="border-t border-white/15 pt-3" data-v2j-saved-ready={savedJourneyId}>
+            <div className="grid gap-2 border-t border-white/15 pt-3" data-v2j-saved-ready={savedJourneyId}>
               <Link
                 href={`/checkout?journey=${savedJourneyId}`}
                 className="v2j-btn-gold w-full"
@@ -343,6 +260,9 @@ export function AuthHandoffCard({
               >
                 Tiếp tục Checkout · Travel Dossier
                 <ArrowUpRight className="size-4" aria-hidden="true" />
+              </Link>
+              <Link href="/account/journeys" className="v2j-btn-ghost w-full">
+                Xem Bộ sưu tập Hành trình
               </Link>
             </div>
           ) : null}

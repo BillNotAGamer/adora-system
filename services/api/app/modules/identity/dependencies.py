@@ -54,11 +54,30 @@ async def get_current_principal(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token")
     if user.status != "active":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is not active")
+    if (
+        user.tokens_valid_after is not None
+        and claims.issued_at is not None
+        and claims.issued_at < user.tokens_valid_after
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token revoked",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return CurrentPrincipal(
         user=user,
         roles=frozenset(role.role for role in user.roles),
         claims=claims,
     )
+
+
+async def get_optional_principal(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CurrentPrincipal | None:
+    if credentials is None:
+        return None
+    return await get_current_principal(credentials, session)
 
 
 def require_roles(*required_roles: str):  # type: ignore[no-untyped-def]

@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 
+import { buildAuthHref } from "@/lib/account-client";
 import {
   BUDGET_VI,
   INTEREST_VI,
@@ -25,7 +26,7 @@ export interface ConciergeJourneyCanvasProps {
   customer: Customer | null;
   authBusy: boolean;
   authMessage: string;
-  onAuthSubmit: (action: "login" | "register", email: string, password: string, displayName?: string) => Promise<void>;
+  onAuthSubmit?: (action: "login" | "register", email: string, password: string, displayName?: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onAttachConversation: () => Promise<void>;
   onSaveJourney: (title: string) => Promise<{ journey_id: string } | null>;
@@ -52,15 +53,12 @@ export function ConciergeJourneyCanvas({
   customer,
   authBusy,
   authMessage,
-  onAuthSubmit,
   onLogout,
   onAttachConversation,
   onSaveJourney,
   onQuickPrompt,
   onNavigateAway,
 }: Readonly<ConciergeJourneyCanvasProps>) {
-  const [showAuth, setShowAuth] = useState(false);
-  const [registering, setRegistering] = useState(false);
   const [saveTitle, setSaveTitle] = useState("");
   const [confirmSave, setConfirmSave] = useState(false);
   const [saveStatus, setSaveStatus] = useState("");
@@ -81,17 +79,16 @@ export function ConciergeJourneyCanvas({
     canvas.selected_destination?.story ??
     "Mọi sở thích, phương tiện và điểm dừng có nguồn sẽ tự động cập nhật tại đây theo cuộc trò chuyện của bạn.";
 
-  const handleAuthForm = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const email = String(data.get("email") ?? "").trim();
-    const password = String(data.get("password") ?? "");
-    const displayName = String(data.get("display_name") ?? "").trim();
-    await onAuthSubmit(registering ? "register" : "login", email, password, displayName);
-    form.reset();
-    if (registering) setRegistering(false);
-  };
+  const handoffReturnPath =
+    canvas.composition && conversation ? `/journey/${conversation.id}` : "/ai-planner";
+  const loginHandoffHref = buildAuthHref("/login", {
+    returnTo: handoffReturnPath,
+    handoff: "attach",
+  });
+  const registerHandoffHref = buildAuthHref("/register", {
+    returnTo: handoffReturnPath,
+    handoff: "attach",
+  });
 
   const handleSave = async () => {
     if (!confirmSave || !canvas.can_save_journey || !customer) return;
@@ -451,58 +448,26 @@ export function ConciergeJourneyCanvas({
         {!customer ? (
           <>
             <p className="v2-canvas-note" style={{ marginTop: 0 }}>
-              Bạn đang trò chuyện ẩn danh (tự động lưu trong phiên trình duyệt tối đa 7 ngày). Đăng nhập để gắn hội thoại này vào tài khoản và lưu hành trình.
+              Bạn đang trò chuyện ẩn danh (tự động bảo lưu trong phiên trình duyệt tối đa 7 ngày). Đăng nhập hoặc tạo tài khoản trên trang riêng để gắn bản nháp và lưu hành trình.
             </p>
-            {!showAuth ? (
-              <div className="v2-action-row" style={{ marginTop: "0.75rem" }}>
-                <button
-                  type="button"
-                  className="v2-canvas-cta"
-                  data-v2-open-auth
-                  onClick={() => setShowAuth(true)}
-                >
-                  Đăng nhập / Tạo tài khoản để lưu
-                </button>
-              </div>
-            ) : (
-              <form className="v2-handoff-form" style={{ marginTop: "0.75rem" }} onSubmit={handleAuthForm} data-v2-auth-form>
-                <label>
-                  Email
-                  <input name="email" type="email" required autoComplete="username" maxLength={254} />
-                </label>
-                {registering ? (
-                  <label>
-                    Tên hiển thị
-                    <input name="display_name" type="text" required autoComplete="nickname" maxLength={120} />
-                  </label>
-                ) : null}
-                <label>
-                  Mật khẩu
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minLength={registering ? 12 : 1}
-                    maxLength={128}
-                    autoComplete={registering ? "new-password" : "current-password"}
-                  />
-                </label>
-                <div className="v2-action-row">
-                  <button type="submit" className="v2-canvas-cta" disabled={authBusy} data-v2-auth-submit>
-                    {registering ? "Tạo tài khoản" : "Đăng nhập"}
-                  </button>
-                  <button
-                    type="button"
-                    className="v2-canvas-ghost"
-                    disabled={authBusy}
-                    data-v2-auth-toggle
-                    onClick={() => setRegistering((v) => !v)}
-                  >
-                    {registering ? "Đã có tài khoản?" : "Tạo tài khoản mới"}
-                  </button>
-                </div>
-              </form>
-            )}
+            <div className="v2-action-row" style={{ marginTop: "0.75rem" }}>
+              <Link
+                href={loginHandoffHref}
+                className="v2-canvas-cta"
+                data-v2-open-auth
+                onClick={() => onNavigateAway?.()}
+              >
+                Đăng nhập để lưu hành trình →
+              </Link>
+              <Link
+                href={registerHandoffHref}
+                className="v2-canvas-ghost"
+                data-v2-open-register
+                onClick={() => onNavigateAway?.()}
+              >
+                Tạo tài khoản mới
+              </Link>
+            </div>
           </>
         ) : (
           <div className="v2-handoff-form">
@@ -562,11 +527,11 @@ export function ConciergeJourneyCanvas({
                     {saving ? "Đang lưu…" : "Lưu hành trình"}
                   </button>
                   <Link
-                    href="/ai-planner?mode=smart#customer-journeys"
+                    href="/account/journeys"
                     className="v2-canvas-ghost"
                     onClick={() => onNavigateAway?.()}
                   >
-                    Mở Hành trình đã lưu & Thanh toán demo ↗
+                    Mở Bộ sưu tập & Tài khoản ↗
                   </Link>
                 </div>
               </>

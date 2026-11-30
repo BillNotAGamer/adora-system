@@ -4,18 +4,43 @@ import { loopbackPreviewUrl } from "@/lib/reference-planning";
 
 const ACCESS = "adora_customer_access";
 const REFRESH = "adora_customer_refresh";
-const headers = { "Cache-Control": "no-store" };
-const fail = (status: number) => NextResponse.json({ message: status === 401 ? "Phiên đã hết hạn. Vui lòng đăng nhập." : "Không thể hoàn tất yêu cầu. Kiểm tra thông tin hoặc thử lại sau." }, { status, headers });
+const NO_STORE = { "Cache-Control": "no-store" };
+
+function fail(status: number, message?: string) {
+  const defaultMsg =
+    status === 401
+      ? "Phiên đã hết hạn hoặc thông tin đăng nhập không đúng."
+      : status === 429
+        ? "Bạn thao tác hơi nhanh. Vui lòng đợi một lát rồi thử lại."
+        : status === 400
+          ? "Liên kết không hợp lệ hoặc đã hết hạn."
+          : "Không thể hoàn tất yêu cầu. Kiểm tra thông tin hoặc thử lại sau.";
+  return NextResponse.json({ message: message ?? defaultMsg }, { status, headers: NO_STORE });
+}
 
 async function backend(request: Request) {
   const target = new URL(loopbackPreviewUrl(process.env.ADORA_DEMO_API_BASE_URL)).origin;
   const token = process.env.ADORA_CUSTOMER_LOCAL_ATTESTATION;
   if (!token) throw new Error("Local customer runtime not configured");
-  const proof = await fetch(`${target}/api/v1/demo-planning/runtime`, { cache: "no-store",
-    headers: { "X-Adora-Local-Attestation": token }, signal: AbortSignal.timeout(3000) });
-  if (!proof.ok || (await proof.json()).local_disposable !== true) throw new Error("Local runtime rejected");
-  const origin = new URL(request.url); origin.host = request.headers.get("host") ?? origin.host;
+  const proof = await fetch(`${target}/api/v1/demo-planning/runtime`, {
+    cache: "no-store",
+    headers: { "X-Adora-Local-Attestation": token },
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!proof.ok || (await proof.json()).local_disposable !== true) {
+    throw new Error("Local runtime rejected");
+  }
+  const origin = new URL(request.url);
+  origin.host = request.headers.get("host") ?? origin.host;
   return { target, origin: origin.origin };
+}
+
+function cookieOptionsFor(origin: string) {
+  const parsed = new URL(origin);
+  const secure =
+    parsed.protocol === "https:" ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
+  return { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/customer" };
 }
 
 async function handle(request: Request) {
@@ -27,11 +52,20 @@ async function handle(request: Request) {
     const id = query.get("id");
     if (id && !/^[0-9a-f-]{36}$/.test(id)) return fail(422);
     const resource = query.get("resource");
-    const options = { cache: "no-store" as const, redirect: "error" as const, signal: AbortSignal.timeout(query.get("action") === "travel-pack" ? 30000 : 8000) };
+    const options = {
+      cache: "no-store" as const,
+      redirect: "error" as const,
+      signal: AbortSignal.timeout(query.get("action") === "travel-pack" ? 30000 : 8000),
+    };
     const access = jar.get(ACCESS)?.value;
+    const clientUa = request.headers.get("user-agent") ?? "";
+
     if (resource === "journeys" || resource === "commerce") {
       if (!access) return fail(401);
-      const identity = await fetch(`${target}/api/v1/auth/me`, { ...options, headers: { Authorization: `Bearer ${access}` } });
+      const identity = await fetch(`${target}/api/v1/auth/me`, {
+        ...options,
+        headers: { Authorization: `Bearer ${access}` },
+      });
       if (!identity.ok) return fail(identity.status);
       const actualCustomer = await identity.json();
       // This header is a stale-tab guard, never an authorization claim; FastAPI still filters ownership.
@@ -39,73 +73,288 @@ async function handle(request: Request) {
       let resourcePath = `/reference-journeys${id ? `/${id}` : ""}`;
       if (resource === "commerce") {
         const action = query.get("action");
-        if (action === "catalog" && request.method === "GET" && !id) resourcePath = "/service-commerce/catalog";
-        else if (action === "quotes" && request.method === "POST" && !id) resourcePath = "/service-commerce/quotes";
-        else if (action === "orders" && ["GET", "POST"].includes(request.method) && !(id && request.method === "POST")) resourcePath = `/service-commerce/orders${id ? `/${id}` : ""}`;
-        else if (action === "cancel" && request.method === "POST" && id) resourcePath = `/service-commerce/orders/${id}/cancel`;
-        else if (action === "simulations" && ["GET", "POST"].includes(request.method) && id) resourcePath = `/service-commerce/orders/${id}/simulations`;
-        else if (action === "complete-simulation" && request.method === "POST" && id) resourcePath = `/service-commerce/simulations/${id}/complete`;
-        else if (action === "receipt" && request.method === "GET" && id) resourcePath = `/service-commerce/simulations/${id}/receipt`;
-        else if (action === "travel-pack" && request.method === "GET" && id) resourcePath = `/service-commerce/orders/${id}/travel-pack`;
-        else return fail(405);
+        if (action === "catalog" && request.method === "GET" && !id) {
+          resourcePath = "/service-commerce/catalog";
+        } else if (action === "quotes" && request.method === "POST" && !id) {
+          resourcePath = "/service-commerce/quotes";
+        } else if (
+          action === "orders" &&
+          ["GET", "POST"].includes(request.method) &&
+          !(id && request.method === "POST")
+        ) {
+          resourcePath = `/service-commerce/orders${id ? `/${id}` : ""}`;
+        } else if (action === "cancel" && request.method === "POST" && id) {
+          resourcePath = `/service-commerce/orders/${id}/cancel`;
+        } else if (action === "simulations" && ["GET", "POST"].includes(request.method) && id) {
+          resourcePath = `/service-commerce/orders/${id}/simulations`;
+        } else if (action === "complete-simulation" && request.method === "POST" && id) {
+          resourcePath = `/service-commerce/simulations/${id}/complete`;
+        } else if (action === "receipt" && request.method === "GET" && id) {
+          resourcePath = `/service-commerce/simulations/${id}/receipt`;
+        } else if (action === "travel-pack" && request.method === "GET" && id) {
+          resourcePath = `/service-commerce/orders/${id}/travel-pack`;
+        } else {
+          return fail(405);
+        }
       }
       if (!["GET", "POST", "PUT", "DELETE"].includes(request.method)) return fail(405);
       const body = ["POST", "PUT"].includes(request.method) ? await request.text() : undefined;
       if (body && body.length > 18000) return fail(413);
       const upstream = await fetch(`${target}/api/v1${resourcePath}`, {
-        ...options, method: request.method, headers: { "Authorization": `Bearer ${access}`, "Content-Type": "application/json" }, body,
+        ...options,
+        method: request.method,
+        headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+        body,
       });
       if (!upstream.ok) return fail(upstream.status);
       if (resource === "commerce" && ["receipt", "travel-pack"].includes(query.get("action") ?? "")) {
         if (!upstream.headers.get("Content-Type")?.startsWith("application/pdf")) return fail(502);
         const pdf = await upstream.arrayBuffer();
-        if (pdf.byteLength > (query.get("action") === "travel-pack" ? 2097152 : 64000)) return fail(502);
-        return new NextResponse(pdf, { headers: { ...headers, "Content-Type": "application/pdf",
-          "X-Content-Type-Options": "nosniff", "Content-Disposition": `attachment; filename="${query.get("action") === "travel-pack" ? "ADORA-Travel-Pack-DEMO" : "adora-demo"}-${id}.pdf"` } });
+        if (pdf.byteLength > (query.get("action") === "travel-pack" ? 2097152 : 64000)) {
+          return fail(502);
+        }
+        return new NextResponse(pdf, {
+          headers: {
+            ...NO_STORE,
+            "Content-Type": "application/pdf",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": `attachment; filename="${query.get("action") === "travel-pack" ? "ADORA-Travel-Pack-DEMO" : "adora-demo"}-${id}.pdf"`,
+          },
+        });
       }
-      return new NextResponse(upstream.status === 204 ? null : await upstream.text(), { status: upstream.status,
-        headers: { ...headers, "Content-Type": "application/json" } });
+      return new NextResponse(upstream.status === 204 ? null : await upstream.text(), {
+        status: upstream.status,
+        headers: { ...NO_STORE, "Content-Type": "application/json" },
+      });
     }
+
     if (request.method === "GET") {
-      if (!access) return NextResponse.json({ user: null, can_restore: Boolean(jar.get(REFRESH)?.value) }, { headers });
-      const profile = await fetch(`${target}/api/v1/auth/me`, { ...options, headers: { Authorization: `Bearer ${access}` } });
-      if (profile.status === 401) return NextResponse.json({ user: null, can_restore: Boolean(jar.get(REFRESH)?.value) }, { headers });
-      return profile.ok ? NextResponse.json({ user: await profile.json(), can_restore: false }, { headers }) : fail(profile.status);
+      if (!access) {
+        return NextResponse.json(
+          { user: null, can_restore: Boolean(jar.get(REFRESH)?.value) },
+          { headers: NO_STORE },
+        );
+      }
+      const profile = await fetch(`${target}/api/v1/auth/me`, {
+        ...options,
+        headers: { Authorization: `Bearer ${access}` },
+      });
+      if (profile.status === 401) {
+        return NextResponse.json(
+          { user: null, can_restore: Boolean(jar.get(REFRESH)?.value) },
+          { headers: NO_STORE },
+        );
+      }
+      return profile.ok
+        ? NextResponse.json({ user: await profile.json(), can_restore: false }, { headers: NO_STORE })
+        : fail(profile.status);
     }
+
     if (request.method !== "POST") return fail(405);
     const raw = await request.text();
     if (raw.length > 8000) return fail(413);
-    const body = JSON.parse(raw);
-    if (!["register", "login", "restore", "logout"].includes(body.action)) return fail(422);
-    if (Object.keys(body).some(key => !["action", "email", "password", "display_name"].includes(key))) return fail(422);
+    const body = JSON.parse(raw) as Record<string, unknown>;
+    const allowedActions = [
+      "register",
+      "login",
+      "restore",
+      "logout",
+      "verify-email",
+      "resend-verification",
+      "forgot-password",
+      "reset-password",
+      "change-password",
+    ];
+    if (typeof body.action !== "string" || !allowedActions.includes(body.action)) return fail(422);
+
+    const allowedKeys = new Set([
+      "action",
+      "email",
+      "password",
+      "display_name",
+      "token",
+      "current_password",
+      "new_password",
+    ]);
+    if (Object.keys(body).some((key) => !allowedKeys.has(key))) return fail(422);
+
+    const cookieOptions = cookieOptionsFor(origin);
     const refresh = jar.get(REFRESH)?.value;
-    if (["restore", "logout"].includes(body.action) && !refresh) return fail(401);
+
+    // Account verification & password recovery endpoints (never return credentials/tokens)
+    if (body.action === "verify-email") {
+      const upstream = await fetch(`${target}/api/v1/auth/verify-email`, {
+        ...options,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: body.token }),
+      });
+      if (!upstream.ok) return fail(upstream.status);
+      return NextResponse.json(await upstream.json(), { status: 200, headers: NO_STORE });
+    }
+
+    if (body.action === "resend-verification") {
+      const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
+      const upstream = await fetch(`${target}/api/v1/auth/resend-verification`, {
+        ...options,
+        method: "POST",
+        headers: upstreamHeaders,
+        body: JSON.stringify(body.email ? { email: body.email } : {}),
+      });
+      if (!upstream.ok) return fail(upstream.status);
+      return NextResponse.json(await upstream.json(), { status: 202, headers: NO_STORE });
+    }
+
+    if (body.action === "forgot-password") {
+      const upstream = await fetch(`${target}/api/v1/auth/forgot-password`, {
+        ...options,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: body.email }),
+      });
+      if (!upstream.ok) return fail(upstream.status);
+      return NextResponse.json(await upstream.json(), { status: 202, headers: NO_STORE });
+    }
+
+    if (body.action === "reset-password") {
+      const upstream = await fetch(`${target}/api/v1/auth/reset-password`, {
+        ...options,
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: body.token, new_password: body.new_password }),
+      });
+      if (!upstream.ok) return fail(upstream.status);
+      const response = NextResponse.json(await upstream.json(), { status: 200, headers: NO_STORE });
+      response.cookies.set(ACCESS, "", { ...cookieOptions, maxAge: 0 });
+      response.cookies.set(REFRESH, "", { ...cookieOptions, maxAge: 0 });
+      return response;
+    }
+
+    if (body.action === "change-password") {
+      if (!access) return fail(401);
+      const expectedCustomer = request.headers.get("x-adora-expected-customer");
+      if (expectedCustomer) {
+        const identity = await fetch(`${target}/api/v1/auth/me`, {
+          ...options,
+          headers: { Authorization: `Bearer ${access}` },
+        });
+        if (!identity.ok) return fail(401);
+        const actual = (await identity.json()) as { id?: string };
+        if (actual.id !== expectedCustomer) return fail(401);
+      }
+      const upstream = await fetch(`${target}/api/v1/auth/change-password`, {
+        ...options,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${access}`,
+          Origin: origin,
+          ...(clientUa ? { "X-Adora-Client-UA": clientUa } : {}),
+        },
+        body: JSON.stringify({
+          current_password: body.current_password,
+          new_password: body.new_password,
+          client_type: "web",
+        }),
+      });
+      if (!upstream.ok) {
+        if (upstream.status === 401) {
+          return fail(401, "Mật khẩu hiện tại không chính xác.");
+        }
+        if (upstream.status === 422) {
+          return fail(422, "Mật khẩu mới phải khác mật khẩu hiện tại và đạt tiêu chuẩn bảo mật.");
+        }
+        return fail(upstream.status);
+      }
+      const auth = await upstream.json();
+      const response = NextResponse.json(
+        {
+          user: auth.user,
+          can_restore: false,
+          message: "Đã đổi mật khẩu và thu hồi toàn bộ phiên trên các thiết bị khác.",
+        },
+        { headers: NO_STORE },
+      );
+      response.cookies.set(ACCESS, auth.access_token, { ...cookieOptions, maxAge: auth.expires_in });
+      const refreshCookie = upstream.headers
+        .getSetCookie()
+        .find((value) => value.startsWith("adora_refresh="));
+      if (!refreshCookie) return fail(502);
+      response.cookies.set(
+        REFRESH,
+        refreshCookie.slice("adora_refresh=".length).split(";")[0]!,
+        { ...cookieOptions, maxAge: 86400 * 7 },
+      );
+      return response;
+    }
+
+    if (body.action === "restore" && !refresh) return fail(401);
+    if (body.action === "logout" && !refresh) {
+      const response = NextResponse.json({ user: null, can_restore: false }, { headers: NO_STORE });
+      response.cookies.set(ACCESS, "", { ...cookieOptions, maxAge: 0 });
+      response.cookies.set(REFRESH, "", { ...cookieOptions, maxAge: 0 });
+      return response;
+    }
+
     const action = body.action === "restore" ? "refresh" : body.action;
-    const payload = action === "register" ? { email: body.email, password: body.password, display_name: body.display_name }
-      : action === "login" ? { email: body.email, password: body.password, client_type: "web" }
-      : action === "refresh" ? { client_type: "web" } : {};
-    const upstream = await fetch(`${target}/api/v1/auth/${action}`, { ...options, method: "POST",
-      headers: { "Content-Type": "application/json", Origin: origin,
-        ...(refresh ? { Cookie: `adora_refresh=${refresh}` } : {}) }, body: JSON.stringify(payload) });
+    const payload =
+      action === "register"
+        ? { email: body.email, password: body.password, display_name: body.display_name }
+        : action === "login"
+          ? { email: body.email, password: body.password, client_type: "web" }
+          : action === "refresh"
+            ? { client_type: "web" }
+            : {};
+
+    const upstream = await fetch(`${target}/api/v1/auth/${action}`, {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        ...(clientUa ? { "X-Adora-Client-UA": clientUa } : {}),
+        ...(refresh ? { Cookie: `adora_refresh=${refresh}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+
     // Keep the established internal API contract; hide account-existence differences at the customer boundary.
-    if (action === "register" && [201, 409].includes(upstream.status))
-      return NextResponse.json({ message: "Yêu cầu đã được tiếp nhận. Hãy đăng nhập để tiếp tục." }, { status: 202, headers });
+    if (action === "register" && [201, 409].includes(upstream.status)) {
+      return NextResponse.json(
+        {
+          message:
+            "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn xác minh tài khoản — bạn có thể đăng nhập ngay để tiếp tục.",
+        },
+        { status: 202, headers: NO_STORE },
+      );
+    }
     if (!upstream.ok) return fail(upstream.status);
+
     const auth = action === "logout" ? null : await upstream.json();
-    const response = NextResponse.json({ user: action === "logout" ? null : auth.user, can_restore: false }, { headers });
-    const secure = new URL(origin).protocol === "https:" || !["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname);
-    const cookieOptions = { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/customer" };
+    const response = NextResponse.json(
+      { user: action === "logout" ? null : auth.user, can_restore: false },
+      { headers: NO_STORE },
+    );
     if (action === "logout") {
       response.cookies.set(ACCESS, "", { ...cookieOptions, maxAge: 0 });
       response.cookies.set(REFRESH, "", { ...cookieOptions, maxAge: 0 });
     } else {
       response.cookies.set(ACCESS, auth.access_token, { ...cookieOptions, maxAge: auth.expires_in });
-      const refreshCookie = upstream.headers.getSetCookie().find(value => value.startsWith("adora_refresh="));
+      const refreshCookie = upstream.headers
+        .getSetCookie()
+        .find((value) => value.startsWith("adora_refresh="));
       if (!refreshCookie) return fail(502);
-      response.cookies.set(REFRESH, refreshCookie.slice("adora_refresh=".length).split(";")[0]!, { ...cookieOptions, maxAge: 86400 * 7 });
+      response.cookies.set(
+        REFRESH,
+        refreshCookie.slice("adora_refresh=".length).split(";")[0]!,
+        { ...cookieOptions, maxAge: 86400 * 7 },
+      );
     }
     return response;
-  } catch { return fail(503); }
+  } catch {
+    return fail(503);
+  }
 }
 
 export const GET = handle;
