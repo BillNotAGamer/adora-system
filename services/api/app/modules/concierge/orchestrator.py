@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 import unicodedata
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -23,6 +24,7 @@ from app.modules.concierge.dates import (
 from app.modules.concierge.narrative_guard import validate_and_reconcile_narrative
 from app.modules.concierge.privacy import (
     MAX_HISTORY_TURNS,
+    calculate_cost_usd,
     detect_prompt_injection,
     evaluate_live_authorization,
     minimize_preferences_for_model,
@@ -77,6 +79,13 @@ class TurnOutcome:
     provider_calls_increment: int = 0
     canvas: JourneyCanvasState = field(default_factory=JourneyCanvasState)
     streamed: bool = False
+    input_tokens: int = 0
+    output_tokens: int = 0
+    estimated_cost_microusd: int = 0
+    runtime_model: str = ""
+    first_token_ms: int | None = None
+    provider_latency_ms: int = 0
+    tool_latency_ms: int = 0
 
 
 def _context_suggestions(canvas: JourneyCanvasState) -> list[str]:
@@ -547,6 +556,13 @@ class ConciergeOrchestrator:
             and self.injected_provider is None
         ):
             fallback_reason = "admin-kill-switch-active"
+        elif (
+            self.overlay is not None
+            and self.injected_provider is None
+            and auth.authorized
+            and auth.calls_used >= self.overlay.ai_max_calls_cap
+        ):
+            fallback_reason = "admin-calls-cap-reached"
         elif not ai_consent_granted:
             fallback_reason = "consent-not-given"
         elif self.injected_provider is not None or auth.authorized:
@@ -583,6 +599,15 @@ class ConciergeOrchestrator:
             try:
                 final_chunks: list[str] = []
                 streamed_any = False
+                turn_started = time.perf_counter()
+                first_token_ms: int | None = None
+                total_input_tokens = 0
+                total_output_tokens = 0
+                total_provider_latency_ms = 0
+                total_tool_latency_ms = 0
+                observed_model = (
+                    auth.runtime_model or self.settings.gemini_planner_model or "unconfigured"
+                )
                 for round_idx in range(MAX_TOOL_ROUNDS + 1):
                     round_text: list[str] = []
                     round_calls: list[ProviderFunctionCall] = []
@@ -594,11 +619,21 @@ class ConciergeOrchestrator:
                         continuation_round=round_idx,
                     ):
                         if chunk.kind == "text_delta" and chunk.text:
+                            if first_token_ms is None:
+                                first_token_ms = max(
+                                    0, int((time.perf_counter() - turn_started) * 1000)
+                                )
                             round_text.append(chunk.text)
                             streamed_any = True
                             yield OrchestratorEvent("delta", {"text": chunk.text})
                         elif chunk.kind == "function_call" and chunk.function_call is not None:
                             round_calls.append(chunk.function_call)
+                        elif chunk.kind == "complete" and chunk.usage is not None:
+                            total_input_tokens += max(0, int(chunk.usage.input_tokens or 0))
+                            total_output_tokens += max(0, int(chunk.usage.output_tokens or 0))
+                            total_provider_latency_ms += max(0, int(chunk.usage.latency_ms or 0))
+                            if chunk.usage.model:
+                                observed_model = chunk.usage.model
 
                     if not round_calls:
                         final_chunks.extend(round_text)
@@ -637,6 +672,7 @@ class ConciergeOrchestrator:
                             tool_out, record, working_canvas = await self.tools.execute(
                                 fc.name, fc.args, working_canvas
                             )
+                            total_tool_latency_ms += max(0, int(record.duration_ms or 0))
                             tools_used.append(record)
                             yield OrchestratorEvent("tool_result", record.model_dump(mode="json"))
                             yield OrchestratorEvent(
@@ -688,6 +724,11 @@ class ConciergeOrchestrator:
                 ):
                     assistant_text = f"{assistant_text}\n\n{date_resolution.clarification_vi}"
 
+                estimated_usd = calculate_cost_usd(
+                    observed_model, total_input_tokens, total_output_tokens
+                )
+                estimated_cost_microusd = max(0, int(round((estimated_usd or 0.0) * 1_000_000)))
+
                 outcome = TurnOutcome(
                     assistant_text=assistant_text,
                     provenance="model_suggestion",
@@ -707,6 +748,13 @@ class ConciergeOrchestrator:
                     provider_calls_increment=provider_calls,
                     canvas=working_canvas,
                     streamed=streamed_any,
+                    input_tokens=total_input_tokens,
+                    output_tokens=total_output_tokens,
+                    estimated_cost_microusd=estimated_cost_microusd,
+                    runtime_model=observed_model,
+                    first_token_ms=first_token_ms,
+                    provider_latency_ms=total_provider_latency_ms,
+                    tool_latency_ms=total_tool_latency_ms,
                 )
                 yield OrchestratorEvent("done", {"outcome": outcome})
                 return

@@ -16,10 +16,14 @@ interface AiOverviewPayload {
     historical_ledger: {
       calls_used: number;
       max_calls: number | null;
+      remaining_calls?: number | null;
       cumulative_input_tokens: number;
+      max_cumulative_input_tokens?: number | null;
       cumulative_output_tokens: number;
+      max_cumulative_output_tokens?: number | null;
       estimated_cost_usd: number;
       max_cost_usd: number | null;
+      expires_unix?: number | null;
     };
     governance_note: string;
   };
@@ -43,6 +47,9 @@ interface AiOverviewPayload {
     provider_status: string;
     model_name: string;
     latency_ms: number;
+    input_tokens?: number;
+    output_tokens?: number;
+    estimated_cost_microusd?: number;
     fallback_reason: string | null;
     occurred_at: string;
   }>;
@@ -141,7 +148,11 @@ function AiOpsWorkspace() {
             <div className="ops-card">
               <div className="ops-kpi-label">Trạng thái AI ngoài</div>
               <div className="ops-kpi-value" style={{ fontSize: 20 }}>
-                {data.policy.deployment_gemini_enabled ? "Bật triển khai" : "Đã khoá (0 spend)"}
+                {data.policy.external_ai_spend_authorized
+                  ? "Đã cấp phép live"
+                  : data.policy.deployment_gemini_enabled
+                    ? "Chờ xác thực / Ngắt"
+                    : "Đã khoá (0 spend)"}
               </div>
               <div className="ops-kpi-meta">Model: {data.policy.runtime_model}</div>
             </div>
@@ -153,10 +164,17 @@ function AiOpsWorkspace() {
               <div className="ops-kpi-meta">Giới hạn tối đa: {data.policy.effective_max_calls_cap} lượt</div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Sổ cái lịch sử V2-01C/02C</div>
-              <div className="ops-kpi-value">{data.policy.historical_ledger.calls_used}</div>
+              <div className="ops-kpi-label">Sổ cái ngân sách AI</div>
+              <div className="ops-kpi-value">
+                {data.policy.historical_ledger.calls_used}
+                {data.policy.historical_ledger.max_calls !== null
+                  ? ` / ${data.policy.historical_ledger.max_calls}`
+                  : ""}
+              </div>
               <div className="ops-kpi-meta">
-                Ước tính chi phí lịch sử: ${data.policy.historical_ledger.estimated_cost_usd.toFixed(4)}
+                Token: {data.policy.historical_ledger.cumulative_input_tokens.toLocaleString("en-US")} in ·{" "}
+                {data.policy.historical_ledger.cumulative_output_tokens.toLocaleString("en-US")} out · $
+                {data.policy.historical_ledger.estimated_cost_usd.toFixed(4)}
               </div>
             </div>
             <div className="ops-card">
@@ -257,7 +275,9 @@ function AiOpsWorkspace() {
                   <tr>
                     <th>Sự kiện</th>
                     <th>Chế độ</th>
-                    <th>Trạng thái nhà cung cấp</th>
+                    <th>Model &amp; Trạng thái</th>
+                    <th>Tokens (in / out)</th>
+                    <th>Chi phí (USD)</th>
                     <th>Độ trễ</th>
                     <th>Thời điểm</th>
                   </tr>
@@ -265,7 +285,7 @@ function AiOpsWorkspace() {
                 <tbody>
                   {data.telemetry.length === 0 ? (
                     <tr>
-                      <td colSpan={5}>Chưa có lượt Concierge mới ghi nhận.</td>
+                      <td colSpan={7}>Chưa có lượt Concierge mới ghi nhận.</td>
                     </tr>
                   ) : (
                     data.telemetry.map((t) => (
@@ -274,7 +294,16 @@ function AiOpsWorkspace() {
                         <td>
                           <StatusBadge status={t.mode === "live-ai" ? "active" : "info"} label={t.mode} />
                         </td>
-                        <td className="ops-mono">{t.provider_status}</td>
+                        <td className="ops-mono">
+                          <div>{t.model_name}</div>
+                          <div className="ops-kpi-meta">{t.provider_status}</div>
+                        </td>
+                        <td className="ops-mono">
+                          {(t.input_tokens ?? 0).toLocaleString("en-US")} / {(t.output_tokens ?? 0).toLocaleString("en-US")}
+                        </td>
+                        <td className="ops-mono">
+                          ${((t.estimated_cost_microusd ?? 0) / 1_000_000).toFixed(5)}
+                        </td>
                         <td>{t.latency_ms} ms</td>
                         <td>{formatAdminDate(t.occurred_at)}</td>
                       </tr>

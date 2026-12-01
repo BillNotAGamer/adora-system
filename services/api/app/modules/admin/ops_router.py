@@ -758,6 +758,10 @@ class UpdateRolePermissionsRequest(StrictAdminModel):
 
 
 async def _count_other_active_super_admins(session: AsyncSession, exclude_user_id: UUID) -> int:
+    # Serialize concurrent Super Admin demotion/suspension checks to prevent zero-admin lockout.
+    await session.scalar(
+        select(AdminRole.code).where(AdminRole.code == "super_admin").with_for_update()
+    )
     return int(
         await session.scalar(
             select(func.count(func.distinct(StaffRoleAssignment.user_id)))
@@ -1218,7 +1222,9 @@ async def get_ai_operations_overview(
 
     return {
         "policy": {
-            "external_ai_spend_authorized": False,
+            "external_ai_spend_authorized": bool(
+                auth.authorized and not overlay.ai_force_fallback_only
+            ),
             "deployment_gemini_enabled": settings.gemini_enabled,
             "deployment_concierge_ai_enabled": settings.concierge_ai_enabled,
             "runtime_model": auth.runtime_model or settings.gemini_planner_model or "unconfigured",
@@ -1232,10 +1238,18 @@ async def get_ai_operations_overview(
             "historical_ledger": {
                 "calls_used": auth.calls_used,
                 "max_calls": auth.max_calls,
+                "remaining_calls": (
+                    max(0, auth.max_calls - auth.calls_used)
+                    if auth.max_calls is not None
+                    else None
+                ),
                 "cumulative_input_tokens": auth.cumulative_input_tokens_used,
+                "max_cumulative_input_tokens": auth.max_cumulative_input_tokens,
                 "cumulative_output_tokens": auth.cumulative_output_tokens_used,
+                "max_cumulative_output_tokens": auth.max_cumulative_output_tokens,
                 "estimated_cost_usd": auth.estimated_cost_usd,
                 "max_cost_usd": auth.max_cost_usd,
+                "expires_unix": auth.expires_unix,
             },
             "governance_note": (
                 "Admin AI controls can enforce stricter safety caps and fallback kill-switch only; "

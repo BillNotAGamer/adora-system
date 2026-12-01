@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { useConcierge } from "@/components/concierge/concierge-provider";
+import { JourneyWorkspaceSkeleton } from "@/components/journey/personal-journey-workspace";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import type { ConciergeConversationSummary } from "@/lib/concierge-v2";
@@ -133,10 +134,26 @@ function JourneyHubInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
+  const destParam = params.get("destination");
+  const isAutoLaunchingCluster =
+    destParam === "dalat" || destParam === "hanoi" || destParam === "danang-hoian";
+
+  if ((isAutoLaunchingCluster || creating) && !error) {
+    return (
+      <div className="v2j-page">
+        <SiteHeader tone="solid" current="journey" />
+        <main id="main-content" className="min-h-[100dvh] overflow-x-clip" data-v2j-journey-hub>
+          <JourneyWorkspaceSkeleton label="Đang khởi tạo Không gian Hành trình Cá nhân" />
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
   return (
     <div className="v2j-page">
       <SiteHeader tone="solid" current="journey" />
-      <main id="main-content" className="v2j-container py-14 sm:py-20" data-v2j-journey-hub>
+      <main id="main-content" className="v2j-container min-h-[100dvh] py-14 sm:py-20" data-v2j-journey-hub>
         <div className="flex flex-wrap items-end justify-between gap-6 border-b border-[var(--v2j-hairline)] pb-8">
           <div>
             <p className="v2j-eyebrow v2j-eyebrow--sage">Không gian Hành trình Cá nhân</p>
@@ -284,7 +301,17 @@ function JourneyHubInner() {
 
 export default function JourneyHubPage() {
   return (
-    <Suspense fallback={<div className="v2j-page" />}>
+    <Suspense
+      fallback={
+        <div className="v2j-page">
+          <SiteHeader tone="solid" current="journey" />
+          <main id="main-content" className="min-h-[100dvh] overflow-x-clip">
+            <JourneyWorkspaceSkeleton />
+          </main>
+          <SiteFooter />
+        </div>
+      }
+    >
       <JourneyHubInner />
     </Suspense>
   );

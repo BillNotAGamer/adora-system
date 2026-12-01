@@ -8,7 +8,7 @@ import secrets
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -178,9 +178,12 @@ def _build_conversation_view(
             ConciergeMessageView(
                 id=msg.id,
                 seq_no=msg.seq_no,
-                role=msg.role,
+                role=cast(Literal["user", "assistant", "system"], msg.role),
                 content=msg.content,
-                provenance=msg.provenance,
+                provenance=cast(
+                    Literal["user_input", "deterministic", "model_suggestion", "fallback"],
+                    msg.provenance,
+                ),
                 created_at=msg.created_at,
                 mode=m_meta.get("mode"),
                 provider_status=m_meta.get("provider_status"),
@@ -454,8 +457,15 @@ async def create_conversation(
                         event_kind="concierge_initial_turn",
                         mode=outcome.mode,
                         provider_status=outcome.provider_status,
-                        model_name=settings.gemini_planner_model or "unconfigured",
+                        model_name=(
+                            outcome.runtime_model
+                            or settings.gemini_planner_model
+                            or "unconfigured"
+                        ),
                         latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                        input_tokens=max(0, int(outcome.input_tokens)),
+                        output_tokens=max(0, int(outcome.output_tokens)),
+                        estimated_cost_microusd=max(0, int(outcome.estimated_cost_microusd)),
                         fallback_reason=outcome.provider_status
                         if outcome.mode == "fallback"
                         else None,
@@ -612,8 +622,13 @@ async def send_message(
                 event_kind="concierge_message_turn",
                 mode=outcome.mode,
                 provider_status=outcome.provider_status,
-                model_name=settings.gemini_planner_model or "unconfigured",
+                model_name=(
+                    outcome.runtime_model or settings.gemini_planner_model or "unconfigured"
+                ),
                 latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                input_tokens=max(0, int(outcome.input_tokens)),
+                output_tokens=max(0, int(outcome.output_tokens)),
+                estimated_cost_microusd=max(0, int(outcome.estimated_cost_microusd)),
                 fallback_reason=outcome.provider_status if outcome.mode == "fallback" else None,
             )
         )
@@ -732,8 +747,15 @@ async def stream_message(
                             event_kind="concierge_stream_turn",
                             mode=outcome.mode,
                             provider_status=outcome.provider_status,
-                            model_name=settings.gemini_planner_model or "unconfigured",
+                            model_name=(
+                                outcome.runtime_model
+                                or settings.gemini_planner_model
+                                or "unconfigured"
+                            ),
                             latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                            input_tokens=max(0, int(outcome.input_tokens)),
+                            output_tokens=max(0, int(outcome.output_tokens)),
+                            estimated_cost_microusd=max(0, int(outcome.estimated_cost_microusd)),
                             fallback_reason=(
                                 outcome.provider_status if outcome.mode == "fallback" else None
                             ),

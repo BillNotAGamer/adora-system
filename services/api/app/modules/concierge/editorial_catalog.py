@@ -16,9 +16,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from app.modules.demo_planning import editorial as core_editorial
+from app.modules.demo_planning.knowledge import BATCH as PILOT_BATCH
 from app.modules.demo_planning.knowledge import Knowledge
 
 if TYPE_CHECKING:
@@ -297,16 +300,83 @@ def overlay_digest() -> str:
     ).hexdigest()
 
 
-_KNOWLEDGE_CACHE: tuple[str, int, Knowledge] | None = None
-_CATALOG_CACHE: tuple[str, str, dict[str, Any]] | None = None
+_FileStatTuple = tuple[str, int, int, int, int]
+_CACHE_LOCK = threading.RLock()
+_KNOWLEDGE_CACHE: tuple[str, str, tuple[_FileStatTuple, ...], Knowledge] | None = None
+_CATALOG_CACHE: tuple[str, str, tuple[_FileStatTuple, ...], dict[str, Any]] | None = None
+
+_PINNED_BATCH_FILES: tuple[str, ...] = (
+    "manifests/batch.json",
+    "curated/entities.json",
+    "curated/review-queue.json",
+    "normalized/records.json",
+)
+_REPO_ROOT = Path(__file__).resolve().parents[5]
+_DISCOVERY_FIXTURE_FILES: tuple[str, ...] = (
+    "data/demo05/discovery.json",
+    "data/demo05/discovery-review.json",
+)
+
+
+def reset_catalog_caches() -> None:
+    """Clear in-process knowledge and editorial catalog caches (used by tests)."""
+    global _KNOWLEDGE_CACHE, _CATALOG_CACHE
+    with _CACHE_LOCK:
+        _KNOWLEDGE_CACHE = None
+        _CATALOG_CACHE = None
+
+
+def _stat_tuple(label: str, path: Path) -> _FileStatTuple | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (label, st.st_mtime_ns, st.st_ctime_ns, st.st_size, int(getattr(st, "st_ino", 0)))
+
+
+def _knowledge_stat_fingerprint(
+    workspace: Path, parent_batch_id: str | None
+) -> tuple[_FileStatTuple, ...] | None:
+    batch_dir = workspace / PILOT_BATCH
+    entries: list[_FileStatTuple] = []
+    for rel in _PINNED_BATCH_FILES:
+        item = _stat_tuple(rel, batch_dir / rel)
+        if item is None:
+            return None
+        entries.append(item)
+    if parent_batch_id:
+        parent_rel = f"{parent_batch_id}/manifests/batch.json"
+        parent_item = _stat_tuple(parent_rel, workspace / parent_rel)
+        if parent_item is None:
+            return None
+        entries.append(parent_item)
+    return tuple(entries)
+
+
+def _discovery_stat_fingerprint() -> tuple[_FileStatTuple, ...]:
+    entries: list[_FileStatTuple] = []
+    for rel in _DISCOVERY_FIXTURE_FILES:
+        item = _stat_tuple(rel, _REPO_ROOT / rel)
+        entries.append(item if item is not None else (rel, 0, 0, -1, 0))
+    return tuple(entries)
+
+
+def _read_parent_batch_id(workspace: Path) -> str:
+    manifest_path = workspace / PILOT_BATCH / "manifests/batch.json"
+    try:
+        doc = json.loads(manifest_path.read_bytes())
+        return str((doc.get("parent") or {}).get("id") or "")
+    except (OSError, ValueError, TypeError):
+        return ""
 
 
 def get_cached_knowledge() -> Knowledge:
-    """Return pinned Knowledge snapshot cached by (workspace path, manifest mtime_ns).
+    """Return pinned Knowledge snapshot cached by workspace path and multi-file stat fingerprint.
 
-    Eliminates per-request disk I/O & SHA-256 rehashing while preserving full
-    integrity validation via demo_planning.router.get_knowledge on cold load or
-    whenever the workspace path/manifest changes.
+    Tracks `(mtime_ns, ctime_ns, size, ino)` across `manifests/batch.json`, all pinned
+    curated/normalized JSON files, and the parent batch manifest. Any modification,
+    deletion, or atomic replacement of any underlying pinned file invalidates the cache
+    immediately and delegates to fail-closed SHA-256 verification via `get_knowledge()`.
     """
     global _KNOWLEDGE_CACHE
     from app.core.config import get_settings
@@ -316,20 +386,35 @@ def get_cached_knowledge() -> Knowledge:
     workspace = settings.demo_knowledge_workspace
     if workspace is None or not settings.demo_reference_enabled:
         return get_knowledge()
-    resolved = str(workspace.resolve())
-    manifest_path = workspace / "manifests" / "pilot_manifest.json"
     try:
-        mtime_ns = manifest_path.stat().st_mtime_ns if manifest_path.is_file() else 0
+        resolved_path = workspace.resolve(strict=True)
     except OSError:
-        mtime_ns = 0
-    if (
-        _KNOWLEDGE_CACHE is not None
-        and _KNOWLEDGE_CACHE[0] == resolved
-        and _KNOWLEDGE_CACHE[1] == mtime_ns
-    ):
-        return _KNOWLEDGE_CACHE[2]
-    loaded = get_knowledge()
-    _KNOWLEDGE_CACHE = (resolved, mtime_ns, loaded)
+        with _CACHE_LOCK:
+            _KNOWLEDGE_CACHE = None
+        return get_knowledge()
+    resolved = str(resolved_path)
+
+    with _CACHE_LOCK:
+        cached = _KNOWLEDGE_CACHE
+        if cached is not None and cached[0] == resolved:
+            current_fp = _knowledge_stat_fingerprint(resolved_path, cached[1] or None)
+            if current_fp is not None and current_fp == cached[2]:
+                return cached[3]
+            _KNOWLEDGE_CACHE = None
+
+    # Miss or fingerprint change: perform fail-closed SHA-256 verification.
+    try:
+        loaded = get_knowledge()
+    except Exception:
+        with _CACHE_LOCK:
+            _KNOWLEDGE_CACHE = None
+        raise
+
+    parent_id = _read_parent_batch_id(resolved_path)
+    fresh_fp = _knowledge_stat_fingerprint(resolved_path, parent_id or None)
+    if fresh_fp is not None:
+        with _CACHE_LOCK:
+            _KNOWLEDGE_CACHE = (resolved, parent_id, fresh_fp, loaded)
     return loaded
 
 
@@ -345,12 +430,15 @@ def build_editorial_catalog(
         if overlay is not None
         else "none"
     )
-    if (
-        _CATALOG_CACHE is not None
-        and _CATALOG_CACHE[0] == knowledge.manifest_sha256
-        and _CATALOG_CACHE[1] == wm_key
-    ):
-        return _CATALOG_CACHE[2]
+    disc_fp = _discovery_stat_fingerprint()
+    with _CACHE_LOCK:
+        if (
+            _CATALOG_CACHE is not None
+            and _CATALOG_CACHE[0] == knowledge.manifest_sha256
+            and _CATALOG_CACHE[1] == wm_key
+            and _CATALOG_CACHE[2] == disc_fp
+        ):
+            return _CATALOG_CACHE[3]
 
     raw = smart_discovery(knowledge)
     province_map = {p["code"]: p["name"] for p in raw["provinces"]}
@@ -522,7 +610,8 @@ def build_editorial_catalog(
         "featured_clusters": featured_clusters,
         "entries": enriched_entries,
     }
-    _CATALOG_CACHE = (knowledge.manifest_sha256, wm_key, result)
+    with _CACHE_LOCK:
+        _CATALOG_CACHE = (knowledge.manifest_sha256, wm_key, disc_fp, result)
     return result
 
 

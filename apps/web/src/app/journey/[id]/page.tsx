@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { PersonalJourneyWorkspace } from "@/components/journey/personal-journey-workspace";
+import {
+  JourneyWorkspaceSkeleton,
+  PersonalJourneyWorkspace,
+} from "@/components/journey/personal-journey-workspace";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
@@ -22,18 +25,8 @@ export default function JourneyWorkspaceDetailPage({ params }: PageProps) {
   return (
     <div className="v2j-page">
       <SiteHeader tone="solid" current="journey" />
-      <main id="main-content" className="overflow-x-clip">
-        <Suspense
-          fallback={
-            <div className="v2j-shell" style={{ paddingTop: "3rem" }}>
-              <div className="v2j-card">
-                <p style={{ margin: 0, color: "var(--v2j-ink-soft)" }}>
-                  Đang mở Không gian Hành trình Cá nhân ADORA…
-                </p>
-              </div>
-            </div>
-          }
-        >
+      <main id="main-content" className="min-h-[100dvh] overflow-x-clip">
+        <Suspense fallback={<JourneyWorkspaceSkeleton />}>
           <JourneyWorkspaceLoader params={params} />
         </Suspense>
       </main>

@@ -185,6 +185,47 @@ async function loadCustomer(): Promise<Customer | null> {
   return parsed.user;
 }
 
+export function JourneyWorkspaceSkeleton({ label }: Readonly<{ label?: string }>) {
+  return (
+    <div aria-busy="true" aria-label={label || "Đang mở Không gian Hành trình Cá nhân"}>
+      <section className="v2j-ws-hero">
+        <div className="v2j-container v2j-ws-hero-inner">
+          <div className="grid gap-3">
+            <div className="h-4 w-56 animate-pulse bg-white/10" />
+            <div className="h-14 w-64 animate-pulse bg-white/15 sm:h-16 sm:w-80" />
+            <div className="h-5 w-full max-w-xl animate-pulse bg-white/10" />
+            <div className="h-4 w-72 animate-pulse bg-white/10" />
+          </div>
+          <div className="flex flex-wrap gap-2.5 sm:flex-col sm:items-end">
+            <div className="h-11 w-48 animate-pulse bg-[var(--v2j-gold)]/30" />
+            <div className="h-11 w-48 animate-pulse bg-white/10" />
+          </div>
+        </div>
+      </section>
+      <div className="v2j-ws-tabs-bar border-b border-[var(--v2j-hairline)]">
+        <div className="v2j-container flex h-14 items-center gap-6">
+          <div className="h-4 w-24 animate-pulse bg-[#dfd8cb]" />
+          <div className="h-4 w-28 animate-pulse bg-[#e6dfd3]" />
+          <div className="h-4 w-24 animate-pulse bg-[#e6dfd3]" />
+          <div className="h-4 w-24 animate-pulse bg-[#e6dfd3]" />
+        </div>
+      </div>
+      <section className="v2j-container py-10">
+        <div className="grid min-h-[38rem] gap-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(19rem,0.75fr)]">
+          <div className="grid content-start gap-6">
+            <div className="h-64 animate-pulse bg-[#e6dfd3]" />
+            <div className="h-56 animate-pulse bg-[#ece6db]" />
+          </div>
+          <div className="grid content-start gap-6">
+            <div className="h-72 animate-pulse bg-[#182620]/90" />
+            <div className="h-48 animate-pulse bg-[#ece6db]" />
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function PersonalJourneyWorkspace({
   conversationId,
 }: Readonly<{ conversationId: string }>) {
@@ -330,11 +371,7 @@ export function PersonalJourneyWorkspace({
   }, [conversation]);
 
   if (loading) {
-    return (
-      <div className="v2j-container py-16">
-        <div className="h-80 animate-pulse bg-[#e6dfd3]" />
-      </div>
-    );
+    return <JourneyWorkspaceSkeleton />;
   }
 
   if (!conversation) {

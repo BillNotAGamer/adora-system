@@ -146,6 +146,39 @@ function inferMotif(detail: DestinationDetailPayload): EditorialMotif {
   return "discovery";
 }
 
+export function DestinationDetailSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải hồ sơ điểm đến">
+      <section className="v2j-ws-hero">
+        <div className="v2j-container v2j-ws-hero-inner">
+          <div className="grid gap-3">
+            <div className="h-4 w-44 animate-pulse bg-white/10" />
+            <div className="h-4 w-64 animate-pulse bg-white/10" />
+            <div className="h-14 w-72 animate-pulse bg-white/15 sm:h-16 sm:w-96" />
+            <div className="h-5 w-full max-w-xl animate-pulse bg-white/10" />
+          </div>
+          <div className="flex flex-wrap gap-2.5 sm:flex-col sm:items-end">
+            <div className="h-11 w-56 animate-pulse bg-[var(--v2j-gold)]/30" />
+            <div className="h-11 w-56 animate-pulse bg-white/10" />
+          </div>
+        </div>
+      </section>
+      <section className="v2j-container py-12 sm:py-16">
+        <div className="grid min-h-[36rem] gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(19rem,0.75fr)]">
+          <div className="grid content-start gap-6">
+            <div className="h-64 animate-pulse bg-[#e6dfd3]" />
+            <div className="h-56 animate-pulse bg-[#ece6db]" />
+          </div>
+          <div className="grid content-start gap-6">
+            <div className="h-80 animate-pulse bg-[#182620]/90" />
+            <div className="h-48 animate-pulse bg-[#ece6db]" />
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>) {
   const { openWithContext } = useConcierge();
   const [detail, setDetail] = useState<DestinationDetailPayload | null>(null);
@@ -180,11 +213,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
   }, [slug]);
 
   if (loading) {
-    return (
-      <div className="v2j-container py-16">
-        <div className="h-80 animate-pulse bg-[#e6dfd3]" />
-      </div>
-    );
+    return <DestinationDetailSkeleton />;
   }
 
   if (notFound || !detail) {

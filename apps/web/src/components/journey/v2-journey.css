@@ -320,8 +320,13 @@
    Personal Journey Workspace (/journey & /journey/[id])
    ========================================================================== */
 
+.v2j-page > main {
+  min-height: 100dvh;
+}
+
 .v2j-ws-hero {
   position: relative;
+  min-height: clamp(19.5rem, 34vw, 23.5rem);
   background: var(--v2j-obsidian);
   color: #f4eee4;
   border-bottom: 1px solid var(--v2j-hairline-dark);
