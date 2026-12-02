@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -300,13 +303,94 @@ def audit_outbound_payload(contents: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+CONSERVATIVE_BYTES_PER_TOKEN = 3.7
+PROVIDER_REQUEST_FRAMING_TOKENS = 150
+TOOL_TURN_OVERHEAD_TOKENS = 32
+CONTINUATION_ROUND_OVERHEAD_TOKENS = 32
+LEDGER_LOCK_TIMEOUT_SECONDS = 2.0
+LEDGER_LOCK_RETRY_SECONDS = 0.015
+
+
+def estimate_conservative_input_tokens(
+    *,
+    system_instruction: str,
+    tools_payload: Any,
+    contents: list[dict[str, Any]],
+    payload_audit: dict[str, Any] | None = None,
+    continuation_round: int = 0,
+) -> tuple[int, dict[str, Any]]:
+    """Compute a documented conservative local upper-bound estimate of prompt input tokens.
+
+    NOTE: Local estimation is NOT an exact provider tokenizer count. It deliberately errs on
+    the high side across system instructions, tool declarations/schemas, conversation history,
+    workspace summaries, function calls/responses, and provider request framing.
+    """
+    sys_bytes = len(system_instruction.encode("utf-8"))
+    if isinstance(tools_payload, str):
+        tools_bytes = len(tools_payload.encode("utf-8"))
+    else:
+        tools_bytes = len(
+            json.dumps(tools_payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        )
+    if payload_audit is not None and isinstance(payload_audit.get("bytes"), int):
+        contents_bytes = int(payload_audit["bytes"])
+        fn_calls = int(payload_audit.get("function_call_count") or 0)
+        fn_responses = int(payload_audit.get("function_response_count") or 0)
+    else:
+        scannable = _strip_signatures_for_scan(contents)
+        contents_bytes = len(
+            json.dumps(scannable, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        )
+        fn_calls = sum(
+            1
+            for turn in scannable
+            for part in turn.get("parts", [])
+            if "function_call" in part
+        )
+        fn_responses = sum(
+            1
+            for turn in scannable
+            for part in turn.get("parts", [])
+            if "function_response" in part
+        )
+
+    total_bytes = sys_bytes + tools_bytes + contents_bytes
+    overhead_tokens = (
+        PROVIDER_REQUEST_FRAMING_TOKENS
+        + TOOL_TURN_OVERHEAD_TOKENS * (fn_calls + fn_responses)
+        + CONTINUATION_ROUND_OVERHEAD_TOKENS * max(0, continuation_round)
+    )
+    estimated = math.ceil(total_bytes / CONSERVATIVE_BYTES_PER_TOKEN) + overhead_tokens
+    breakdown = {
+        "estimation_basis": "conservative_byte_upper_bound_not_exact_tokenizer",
+        "bytes_per_token_divisor": CONSERVATIVE_BYTES_PER_TOKEN,
+        "system_instruction_bytes": sys_bytes,
+        "tool_declarations_bytes": tools_bytes,
+        "contents_bytes": contents_bytes,
+        "total_request_bytes": total_bytes,
+        "function_call_count": fn_calls,
+        "function_response_count": fn_responses,
+        "continuation_round": max(0, continuation_round),
+        "overhead_tokens": overhead_tokens,
+        "estimated_input_tokens": estimated,
+    }
+    return estimated, breakdown
+
+
 def _ledger_effective_totals(calls: list[dict[str, Any]]) -> tuple[int, int, float]:
-    """Sum reconciled actuals for completed calls and worst-case for pending/unknown."""
+    """Sum measured actuals for reconciled calls and conservative worst-case for unknown/pending."""
     total_in = 0
     total_out = 0
     total_cost = 0.0
     for item in calls:
-        if item.get("status") == "completed" and item.get("actual_input_tokens") is not None:
+        status_val = str(item.get("status") or "")
+        if status_val == "released_pre_transport_error":
+            continue
+        if (
+            status_val
+            in {"completed", "cancelled_with_measured_usage", "failed_with_measured_usage"}
+            and item.get("actual_input_tokens") is not None
+        ):
             total_in += int(item["actual_input_tokens"])
             total_out += int(item.get("actual_output_tokens") or 0)
             total_cost += float(item.get("actual_cost_usd") or 0.0)
@@ -315,6 +399,13 @@ def _ledger_effective_totals(calls: list[dict[str, Any]]) -> tuple[int, int, flo
             total_out += int(item.get("reserved_output_tokens") or 0)
             total_cost += float(item.get("reserved_cost_usd") or 0.0)
     return total_in, total_out, round(total_cost, 8)
+
+
+def _ledger_billable_call_count(calls: list[dict[str, Any]]) -> int:
+    """Count all invocations except pre-transport errors that never reached the provider."""
+    return sum(
+        1 for item in calls if str(item.get("status") or "") != "released_pre_transport_error"
+    )
 
 
 def evaluate_live_authorization(settings: Settings) -> AuthorizationStatus:
@@ -417,7 +508,7 @@ def evaluate_live_authorization(settings: Settings) -> AuthorizationStatus:
                     reason="v2_01_ledger_integrity_invalid",
                     runtime_model=runtime_model,
                 )
-            calls_used = len(ledger_data["calls"])
+            calls_used = _ledger_billable_call_count(ledger_data["calls"])
             cum_in, cum_out, cum_cost = _ledger_effective_totals(ledger_data["calls"])
             # Also honor legacy estimated_cost_usd field if explicitly set higher in fixtures
             cum_cost = max(cum_cost, float(ledger_data.get("estimated_cost_usd") or 0.0))
@@ -471,12 +562,36 @@ def evaluate_live_authorization(settings: Settings) -> AuthorizationStatus:
 
 
 def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
-    pending = Path(f"{path}.pending")
+    pending = Path(f"{path}.{os.getpid()}.{time.time_ns()}.pending")
     with pending.open("x", encoding="utf-8") as handle:
         handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(pending, path)
+
+
+@contextmanager
+def _acquire_ledger_lock(ledger_path: Path) -> Iterator[None]:
+    """Cross-process exclusive lock file with bounded wait for concurrent workers."""
+    lock = Path(f"{ledger_path}.lock")
+    deadline = time.monotonic() + LEDGER_LOCK_TIMEOUT_SECONDS
+    acquired = False
+    while True:
+        try:
+            with lock.open("x", encoding="utf-8") as fh:
+                fh.write(f"{os.getpid()}:{time.time()}\n")
+            acquired = True
+            break
+        except FileExistsError:
+            if time.monotonic() >= deadline:
+                raise AIError("concierge_ledger_unavailable_or_exhausted") from None
+            time.sleep(LEDGER_LOCK_RETRY_SECONDS)
+    try:
+        yield
+    finally:
+        if acquired and lock.exists():
+            with suppress(OSError):
+                lock.unlink()
 
 
 def reserve_concierge_call(
@@ -487,6 +602,8 @@ def reserve_concierge_call(
     turn_seq: int,
     continuation_round: int = 0,
     estimated_input_tokens: int = 1200,
+    reservation_breakdown: dict[str, Any] | None = None,
+    correlation_id: str | None = None,
 ) -> tuple[int, AuthorizationStatus]:
     """Atomically reserve one call + conservative worst-case token/cost budget before Gemini."""
     status = evaluate_live_authorization(settings)
@@ -508,28 +625,31 @@ def reserve_concierge_call(
 
     per_call_in_cap = status.max_input_tokens or settings.concierge_max_input_tokens
     per_call_out_cap = status.max_output_tokens or settings.concierge_max_output_tokens
-    reserved_in = min(per_call_in_cap, max(500, estimated_input_tokens))
-    # Reserve output cap + thinking budget conservatively (capped at remaining ceiling check below)
-    reserved_out = min(
-        status.max_cumulative_output_tokens,
-        per_call_out_cap + MAX_THINKING_BUDGET_TOKENS,
-    )
+    if estimated_input_tokens <= 0:
+        raise AIError("concierge_input_budget_exceeded")
+    # Fail closed if the conservative input estimate exceeds the authorized per-call cap
+    # (never silently clamp down an oversized prompt!).
+    if estimated_input_tokens > per_call_in_cap:
+        raise AIError("concierge_input_budget_exceeded")
+    reserved_in = max(500, int(estimated_input_tokens))
+    # Reserve full output cap + thinking budget conservatively (never clamped below per-call cap!)
+    reserved_out = per_call_out_cap + MAX_THINKING_BUDGET_TOKENS
     reserved_cost = calculate_cost_usd(status.runtime_model, reserved_in, reserved_out)
 
-    lock = Path(f"{ledger_path}.lock")
     try:
-        with lock.open("x", encoding="utf-8"):
-            pass
-        try:
+        with _acquire_ledger_lock(ledger_path):
             if not ledger_path.exists():
                 raise ValueError("Initialized ledger file required")
+            # Re-verify expiry inside the atomic lock to prevent TOCTOU across expired windows
+            if status.expires_unix is not None and status.expires_unix <= time.time():
+                raise AIError("concierge_authorization_required")
             data = json.loads(ledger_path.read_text(encoding="utf-8"))
             if (
                 data.get("contract") != CONCIERGE_OPERATION
                 or data.get("model") != status.runtime_model
                 or int(data.get("maximum_calls", 0)) != status.max_calls
                 or not isinstance(data.get("calls"), list)
-                or len(data["calls"]) >= status.max_calls
+                or _ledger_billable_call_count(data["calls"]) >= status.max_calls
             ):
                 raise AIError("concierge_budget_exhausted")
 
@@ -544,10 +664,13 @@ def reserve_concierge_call(
                 raise AIError("concierge_cost_ceiling_reached")
 
             reservation_no = len(data["calls"]) + 1
+            corr = correlation_id or f"{conversation_id}:t{turn_seq}:r{continuation_round}"
             data["calls"].append(
                 {
                     "reservation": reservation_no,
+                    "correlation_id": corr,
                     "status": "reserved",
+                    "usage_accounting_basis": "reserved_conservative",
                     "model": status.runtime_model,
                     "conversation_id": conversation_id,
                     "turn_seq": turn_seq,
@@ -557,11 +680,13 @@ def reserve_concierge_call(
                     "reserved_input_tokens": reserved_in,
                     "reserved_output_tokens": reserved_out,
                     "reserved_cost_usd": reserved_cost,
+                    "reservation_breakdown": reservation_breakdown,
                     "actual_input_tokens": None,
                     "actual_output_tokens": None,
                     "actual_candidates_tokens": None,
                     "actual_thoughts_tokens": None,
                     "actual_cost_usd": None,
+                    "actual_exceeded_estimate": None,
                     "http_status": None,
                     "latency_ms": None,
                     "payload_audit": payload_digest_input.get("payload_audit"),
@@ -579,9 +704,6 @@ def reserve_concierge_call(
             data["estimated_cost_usd"] = new_cost
             _atomic_write_json(ledger_path, data)
             return reservation_no, status
-        finally:
-            if lock.exists():
-                lock.unlink()
     except AIError:
         raise
     except (OSError, ValueError, KeyError, TypeError):
@@ -599,54 +721,86 @@ def reconcile_concierge_call(
     http_status: int | None = None,
     latency_ms: int | None = None,
     error_code: str | None = None,
-) -> None:
-    """Reconcile measured token/cost usage after invocation; retains worst-case if missing."""
+    stage: str | None = None,
+) -> dict[str, Any] | None:
+    """Reconcile measured usage after invocation; retains conservative worst-case if unknown.
+
+    Idempotent if invoked more than once for the same finalized reservation.
+    Releases reservation ONLY if an error occurred strictly before transport
+    (`request_configuration` with `http_status is None`).
+    """
     ledger_path = settings.concierge_ledger_file
     if ledger_path is None or not ledger_path.exists():
-        return
-    lock = Path(f"{ledger_path}.lock")
+        return None
     try:
-        with lock.open("x", encoding="utf-8"):
-            pass
-        try:
+        with _acquire_ledger_lock(ledger_path):
             data = json.loads(ledger_path.read_text(encoding="utf-8"))
             calls = data.get("calls")
             if not isinstance(calls, list) or not (1 <= reservation_no <= len(calls)):
-                return
+                return None
             entry = calls[reservation_no - 1]
+            # Idempotent duplicate reconciliation guard
+            if entry.get("status") != "reserved" and entry.get("completed_unix") is not None:
+                return dict(entry)
+
             model = str(entry.get("model") or "")
             entry["completed_unix"] = time.time()
             entry["http_status"] = http_status
             entry["latency_ms"] = latency_ms
             entry["error_code"] = error_code
+            entry["stage"] = stage
 
-            if prompt_tokens is not None and (
+            has_measured = prompt_tokens is not None and (
                 candidates_tokens is not None or thoughts_tokens is not None
-            ):
-                actual_in = max(0, int(prompt_tokens)) + max(0, int(tool_use_prompt_tokens or 0))
+            )
+            if has_measured:
+                actual_in = max(0, int(prompt_tokens or 0)) + max(
+                    0, int(tool_use_prompt_tokens or 0)
+                )
                 cand = max(0, int(candidates_tokens or 0))
                 thoughts = max(0, int(thoughts_tokens or 0))
                 actual_out = cand + thoughts
                 actual_cost = calculate_cost_usd(model, actual_in, actual_out)
-                entry["status"] = "completed"
+                reserved_in = int(entry.get("reserved_input_tokens") or 0)
+                reserved_out = int(entry.get("reserved_output_tokens") or 0)
+                if error_code == "cancelled":
+                    entry["status"] = "cancelled_with_measured_usage"
+                elif error_code:
+                    entry["status"] = "failed_with_measured_usage"
+                else:
+                    entry["status"] = "completed"
+                entry["usage_accounting_basis"] = "measured"
                 entry["actual_input_tokens"] = actual_in
                 entry["actual_candidates_tokens"] = cand
                 entry["actual_thoughts_tokens"] = thoughts
                 entry["actual_output_tokens"] = actual_out
                 entry["actual_cost_usd"] = actual_cost
+                entry["actual_exceeded_estimate"] = (
+                    actual_in > reserved_in or actual_out > reserved_out
+                )
+            elif error_code and http_status is None and stage == "request_configuration":
+                entry["status"] = "released_pre_transport_error"
+                entry["usage_accounting_basis"] = "released_pre_transport"
+                entry["actual_input_tokens"] = 0
+                entry["actual_output_tokens"] = 0
+                entry["actual_cost_usd"] = 0.0
+                entry["actual_exceeded_estimate"] = False
+            elif error_code == "cancelled":
+                entry["status"] = "cancelled_usage_unknown_retained_worst_case"
+                entry["usage_accounting_basis"] = "reserved_conservative"
             elif error_code:
                 entry["status"] = "failed_retained_worst_case"
+                entry["usage_accounting_basis"] = "reserved_conservative"
             else:
                 entry["status"] = "missing_usage_retained_worst_case"
+                entry["usage_accounting_basis"] = "reserved_conservative"
 
             new_in, new_out, new_cost = _ledger_effective_totals(calls)
             data["cumulative_input_tokens"] = new_in
             data["cumulative_output_tokens"] = new_out
             data["estimated_cost_usd"] = new_cost
             _atomic_write_json(ledger_path, data)
-        finally:
-            if lock.exists():
-                lock.unlink()
+            return dict(entry)
     except (OSError, ValueError, KeyError, TypeError, AIError):
         # Conservative worst-case reservation already persisted before call
-        return
+        return None

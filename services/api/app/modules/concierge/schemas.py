@@ -104,6 +104,12 @@ class ToolExecutionRecord(ConciergeDTO):
     summary: str
     duration_ms: int = Field(ge=0)
     grounded_refs: list[str] = Field(default_factory=list)
+    correlation_id: str | None = None
+    published_catalog_revision: int | None = None
+    journey_revision: int | None = None
+    execution_outcome: (
+        Literal["succeeded", "validation_error", "runtime_error", "blocked"] | None
+    ) = None
 
 
 class BudgetEstimateItem(ConciergeDTO):
@@ -182,6 +188,9 @@ class ConciergeMessageView(ConciergeDTO):
     destination_cards: list[DestinationCard] = Field(default_factory=list)
     quick_suggestions: list[str] = Field(default_factory=list)
     redaction_notices: list[str] = Field(default_factory=list)
+    correlation_id: str | None = None
+    published_catalog_revision: int | None = None
+    journey_revision: int | None = None
 
 
 class ConciergeConversationSummary(ConciergeDTO):

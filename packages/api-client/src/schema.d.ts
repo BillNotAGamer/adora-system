@@ -1472,7 +1472,7 @@ export interface paths {
         put?: never;
         /**
          * Update Customer Status
-         * @description Suspend or reactivate a customer account. Suspension immediately revokes sessions & JWTs.
+         * @description Suspend or reactivate a customer account. Restricted to Super Admin & Operations Manager.
          */
         post: operations["update_customer_status_api_v1_admin_customers__customer_id__status_post"];
         delete?: never;
@@ -3023,6 +3023,12 @@ export interface components {
             quick_suggestions?: string[];
             /** Redaction Notices */
             redaction_notices?: string[];
+            /** Correlation Id */
+            correlation_id?: string | null;
+            /** Published Catalog Revision */
+            published_catalog_revision?: number | null;
+            /** Journey Revision */
+            journey_revision?: number | null;
         };
         /** ConciergeStatusResponse */
         ConciergeStatusResponse: {
@@ -5015,6 +5021,14 @@ export interface components {
             duration_ms: number;
             /** Grounded Refs */
             grounded_refs?: string[];
+            /** Correlation Id */
+            correlation_id?: string | null;
+            /** Published Catalog Revision */
+            published_catalog_revision?: number | null;
+            /** Journey Revision */
+            journey_revision?: number | null;
+            /** Execution Outcome */
+            execution_outcome?: ("succeeded" | "validation_error" | "runtime_error" | "blocked") | null;
         };
         /** TransportOption */
         TransportOption: {

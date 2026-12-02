@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.domain.models.admin_ops import AdminAiTelemetry, CmsMediaAsset
 from app.domain.models.atelier import AtelierMessage, AtelierSession
-from app.infrastructure.database import get_session
+from app.infrastructure.database import AsyncSessionFactory, get_session
 from app.infrastructure.rate_limit import (
     AuthRateLimiter,
     RateLimitExceeded,
@@ -38,6 +38,7 @@ from app.modules.concierge.privacy import (
     PROPOSED_MAX_CALLS_CEILING,
     evaluate_live_authorization,
 )
+from app.modules.concierge.provider import ProviderInvocationRecord
 from app.modules.concierge.schemas import (
     CONCIERGE_CONTRACT,
     AttachConversationRequest,
@@ -195,6 +196,9 @@ def _build_conversation_view(
                 ],
                 quick_suggestions=[str(s) for s in m_meta.get("quick_suggestions", [])],
                 redaction_notices=[str(r) for r in m_meta.get("redaction_notices", [])],
+                correlation_id=m_meta.get("correlation_id"),
+                published_catalog_revision=m_meta.get("published_catalog_revision"),
+                journey_revision=m_meta.get("journey_revision"),
             )
         )
 
@@ -325,6 +329,9 @@ def _apply_turn_to_session(
         "destination_cards": [c.model_dump(mode="json") for c in outcome.destination_cards],
         "quick_suggestions": outcome.quick_suggestions,
         "redaction_notices": outcome.redaction_notices,
+        "correlation_id": outcome.correlation_id,
+        "published_catalog_revision": outcome.published_catalog_revision,
+        "journey_revision": outcome.journey_revision,
     }
     doc["revision"] = int(doc.get("revision") or 0) + 1
     doc["mode"] = outcome.mode
@@ -342,6 +349,77 @@ def _apply_turn_to_session(
     row.phase = "refinement" if outcome.canvas.composition is not None else "discovery"
     row.updated_at = now
     return user_msg, assistant_msg
+
+
+def _add_provider_invocation_telemetry(
+    session: AsyncSession,
+    invocations: list[ProviderInvocationRecord],
+    persisted_keys: set[tuple[str, int | None]],
+) -> int:
+    """Persist one deduplicated AdminAiTelemetry row per provider invocation (zero PII)."""
+    added = 0
+    for inv in invocations:
+        dedup_key = (inv.correlation_id, inv.reservation_no)
+        if dedup_key in persisted_keys:
+            continue
+        persisted_keys.add(dedup_key)
+        res_tag = str(inv.reservation_no) if inv.reservation_no is not None else "mock"
+        err_tag = f";err={inv.error_code}" if inv.error_code else ""
+        session.add(
+            AdminAiTelemetry(
+                event_kind=f"provider_invocation:{inv.outcome}",
+                mode="live-ai",
+                provider_status=f"live-gemini:{inv.outcome}:{inv.usage_basis}",
+                model_name=inv.model_name or "unconfigured",
+                latency_ms=max(0, int(inv.latency_ms)),
+                input_tokens=max(0, int(inv.input_tokens)),
+                output_tokens=max(0, int(inv.output_tokens)),
+                estimated_cost_microusd=max(0, int(inv.estimated_cost_microusd)),
+                fallback_reason=f"corr={inv.correlation_id};res={res_tag}{err_tag}",
+            )
+        )
+        added += 1
+    return added
+
+
+def _add_turn_summary_telemetry(
+    session: AsyncSession,
+    *,
+    outcome: TurnOutcome,
+    settings: Settings,
+    elapsed_ms: int,
+    invocations_recorded: int,
+) -> None:
+    """Record turn-level lifecycle telemetry without double-counting provider invocation tokens."""
+    turn_event_kind = (
+        "turn:completed" if outcome.mode == "live-ai" else "turn:fallback"
+    )
+    # When per-invocation rows already carry token/cost totals, keep turn-summary tokens at 0
+    # so aggregate queries never double-count; direct turns without invocation rows retain totals.
+    tokens_in = 0 if invocations_recorded > 0 else max(0, int(outcome.input_tokens))
+    tokens_out = 0 if invocations_recorded > 0 else max(0, int(outcome.output_tokens))
+    cost_micro = 0 if invocations_recorded > 0 else max(0, int(outcome.estimated_cost_microusd))
+    corr_note = f"corr={outcome.correlation_id}" if outcome.correlation_id else None
+    fb_reason = (
+        f"{outcome.provider_status};{corr_note}"
+        if outcome.mode == "fallback" and corr_note
+        else (outcome.provider_status if outcome.mode == "fallback" else corr_note)
+    )
+    session.add(
+        AdminAiTelemetry(
+            event_kind=turn_event_kind,
+            mode=outcome.mode,
+            provider_status=outcome.provider_status,
+            model_name=(
+                outcome.runtime_model or settings.gemini_planner_model or "unconfigured"
+            ),
+            latency_ms=max(0, int(elapsed_ms)),
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
+            estimated_cost_microusd=cost_micro,
+            fallback_reason=fb_reason,
+        )
+    )
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -435,6 +513,7 @@ async def create_conversation(
             overlay = await load_published_runtime_overlay(session)
             t0 = time.perf_counter()
             orchestrator = ConciergeOrchestrator(settings, knowledge, overlay=overlay)
+            persisted_inv_keys: set[tuple[str, int | None]] = set()
             outcome: TurnOutcome | None = None
             async for ev in orchestrator.run_turn_stream(
                 conversation_id=str(row.id),
@@ -443,33 +522,25 @@ async def create_conversation(
                 history=[],
                 canvas=JourneyCanvasState(),
                 ai_consent_granted=body.ai_consent,
+                journey_revision=0,
             ):
                 if ev.event == "done":
                     outcome = ev.data["outcome"]
+            inv_added = _add_provider_invocation_telemetry(
+                session, orchestrator.recorded_invocations, persisted_inv_keys
+            )
             if outcome is not None:
                 req_key = body.client_request_key or f"init-{secrets.token_hex(8)}"
                 u_msg, a_msg = _apply_turn_to_session(
                     row, [], body.initial_message.strip(), req_key, outcome
                 )
                 session.add_all([u_msg, a_msg])
-                session.add(
-                    AdminAiTelemetry(
-                        event_kind="concierge_initial_turn",
-                        mode=outcome.mode,
-                        provider_status=outcome.provider_status,
-                        model_name=(
-                            outcome.runtime_model
-                            or settings.gemini_planner_model
-                            or "unconfigured"
-                        ),
-                        latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
-                        input_tokens=max(0, int(outcome.input_tokens)),
-                        output_tokens=max(0, int(outcome.output_tokens)),
-                        estimated_cost_microusd=max(0, int(outcome.estimated_cost_microusd)),
-                        fallback_reason=outcome.provider_status
-                        if outcome.mode == "fallback"
-                        else None,
-                    )
+                _add_turn_summary_telemetry(
+                    session,
+                    outcome=outcome,
+                    settings=settings,
+                    elapsed_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                    invocations_recorded=inv_added,
                 )
                 await session.flush()
                 messages = [u_msg, a_msg]
@@ -598,6 +669,7 @@ async def send_message(
         orchestrator = ConciergeOrchestrator(settings, knowledge, overlay=overlay)
 
         turn_seq_no = (messages[-1].seq_no + 1) if messages else 1
+        persisted_inv_keys: set[tuple[str, int | None]] = set()
         outcome: TurnOutcome | None = None
         async for ev in orchestrator.run_turn_stream(
             conversation_id=str(row.id),
@@ -606,10 +678,14 @@ async def send_message(
             history=history,
             canvas=canvas,
             ai_consent_granted=bool(doc.get("ai_consent_granted", False)),
+            journey_revision=current_revision,
         ):
             if ev.event == "done":
                 outcome = ev.data["outcome"]
 
+        inv_added = _add_provider_invocation_telemetry(
+            session, orchestrator.recorded_invocations, persisted_inv_keys
+        )
         if outcome is None:
             raise HTTPException(status_code=503, detail="Concierge turn failed to complete")
 
@@ -617,20 +693,12 @@ async def send_message(
             row, messages, body.content, body.client_request_key, outcome
         )
         session.add_all([u_msg, a_msg])
-        session.add(
-            AdminAiTelemetry(
-                event_kind="concierge_message_turn",
-                mode=outcome.mode,
-                provider_status=outcome.provider_status,
-                model_name=(
-                    outcome.runtime_model or settings.gemini_planner_model or "unconfigured"
-                ),
-                latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
-                input_tokens=max(0, int(outcome.input_tokens)),
-                output_tokens=max(0, int(outcome.output_tokens)),
-                estimated_cost_microusd=max(0, int(outcome.estimated_cost_microusd)),
-                fallback_reason=outcome.provider_status if outcome.mode == "fallback" else None,
-            )
+        _add_turn_summary_telemetry(
+            session,
+            outcome=outcome,
+            settings=settings,
+            elapsed_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+            invocations_recorded=inv_added,
         )
         await session.flush()
         messages.extend([u_msg, a_msg])
@@ -690,6 +758,9 @@ async def stream_message(
 
         t0 = time.perf_counter()
         orchestrator = ConciergeOrchestrator(settings, knowledge, overlay=overlay_snapshot)
+        persisted_inv_keys: set[tuple[str, int | None]] = set()
+        turn_persisted = False
+        cancelled_or_disconnected = False
         outcome: TurnOutcome | None = None
         try:
             async for ev in orchestrator.run_turn_stream(
@@ -699,8 +770,10 @@ async def stream_message(
                 history=history_snapshot,
                 canvas=canvas_snapshot,
                 ai_consent_granted=consent_flag,
+                journey_revision=current_revision,
             ):
                 if await request.is_disconnected():
+                    cancelled_or_disconnected = True
                     return
                 if ev.event == "done":
                     outcome = ev.data["outcome"]
@@ -720,8 +793,12 @@ async def stream_message(
                     session, conversation_id, principal, guest_token, for_update=True
                 )
                 fresh_messages = await _load_messages(session, locked.id)
+                inv_added = _add_provider_invocation_telemetry(
+                    session, orchestrator.recorded_invocations, persisted_inv_keys
+                )
                 if any(m.request_key == body.client_request_key for m in fresh_messages):
                     final_view = _build_conversation_view(locked, fresh_messages, settings)
+                    turn_persisted = True
                 else:
                     locked_doc = dict(locked.preferences)
                     if int(locked_doc.get("revision") or 0) != current_revision:
@@ -742,38 +819,76 @@ async def stream_message(
                         locked, fresh_messages, body.content, body.client_request_key, outcome
                     )
                     session.add_all([u_msg, a_msg])
-                    session.add(
-                        AdminAiTelemetry(
-                            event_kind="concierge_stream_turn",
-                            mode=outcome.mode,
-                            provider_status=outcome.provider_status,
-                            model_name=(
-                                outcome.runtime_model
-                                or settings.gemini_planner_model
-                                or "unconfigured"
-                            ),
-                            latency_ms=max(0, int((time.perf_counter() - t0) * 1000)),
-                            input_tokens=max(0, int(outcome.input_tokens)),
-                            output_tokens=max(0, int(outcome.output_tokens)),
-                            estimated_cost_microusd=max(0, int(outcome.estimated_cost_microusd)),
-                            fallback_reason=(
-                                outcome.provider_status if outcome.mode == "fallback" else None
-                            ),
-                        )
+                    _add_turn_summary_telemetry(
+                        session,
+                        outcome=outcome,
+                        settings=settings,
+                        elapsed_ms=max(0, int((time.perf_counter() - t0) * 1000)),
+                        invocations_recorded=inv_added,
                     )
                     await session.flush()
                     fresh_messages.extend([u_msg, a_msg])
                     final_view = _build_conversation_view(locked, fresh_messages, settings)
+                    turn_persisted = True
 
             yield sse("done", {"conversation": final_view.model_dump(mode="json")})
-        except Exception:
-            yield sse(
-                "error",
-                {
-                    "code": "stream_interrupted",
-                    "message": "Kết nối bị gián đoạn. Vui lòng thử gửi lại.",
-                },
-            )
+        except BaseException as exc:
+            if isinstance(exc, Exception):
+                yield sse(
+                    "error",
+                    {
+                        "code": "stream_interrupted",
+                        "message": "Kết nối bị gián đoạn. Vui lòng thử gửi lại.",
+                    },
+                )
+            else:
+                cancelled_or_disconnected = True
+                raise
+        finally:
+            # Always persist incurred provider invocations & cancellation/interruption telemetry
+            # even when a client disconnects or cancels mid-stream.
+            pending_invs = [
+                inv
+                for inv in orchestrator.recorded_invocations
+                if (inv.correlation_id, inv.reservation_no) not in persisted_inv_keys
+            ]
+            should_record_cancelled = cancelled_or_disconnected and not turn_persisted
+            if pending_invs or should_record_cancelled:
+                elapsed_ms = max(0, int((time.perf_counter() - t0) * 1000))
+                turn_corr = f"{conversation_id}:t{next_turn_seq}"
+
+                async def _flush_to(target_session: AsyncSession) -> None:
+                    async with target_session.begin():
+                        _add_provider_invocation_telemetry(
+                            target_session, pending_invs, persisted_inv_keys
+                        )
+                        if should_record_cancelled:
+                            target_session.add(
+                                AdminAiTelemetry(
+                                    event_kind="turn:cancelled",
+                                    mode="live-ai" if pending_invs else "fallback",
+                                    provider_status="stream-cancelled-or-disconnected",
+                                    model_name=(
+                                        pending_invs[-1].model_name
+                                        if pending_invs
+                                        else (settings.gemini_planner_model or "unconfigured")
+                                    ),
+                                    latency_ms=elapsed_ms,
+                                    input_tokens=0,
+                                    output_tokens=0,
+                                    estimated_cost_microusd=0,
+                                    fallback_reason=f"corr={turn_corr};cancelled_mid_stream",
+                                )
+                            )
+
+                try:
+                    await _flush_to(session)
+                except Exception:
+                    try:
+                        async with AsyncSessionFactory() as fallback_session:
+                            await _flush_to(fallback_session)
+                    except Exception:
+                        pass
 
     return StreamingResponse(
         event_generator(),

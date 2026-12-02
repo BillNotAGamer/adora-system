@@ -6,7 +6,7 @@ external directory outside the Git repository.
 
 Commands:
   prepare  Provision disposable local PostgreSQL + Redis, migrate to Alembic head
-           (0006_customer_account_lifecycle), audit schema, and write runtime metadata.
+           (0007_admin_operations), audit schema, and write runtime metadata.
   start    Ensure containers are running, start FastAPI + Next.js production server,
            and wait for full health readiness.
   check    Verify PostgreSQL, Redis, Alembic revision, API health, Web routes,
@@ -124,8 +124,10 @@ def _http_get(
     timeout: float = 4.0,
 ) -> tuple[int, str]:
     req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    # Loopback health probes must bypass any host HTTP_PROXY / HTTPS_PROXY.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return int(resp.status), resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return int(exc.code), exc.read().decode("utf-8", errors="replace")
@@ -774,8 +776,9 @@ def cmd_bootstrap_admin(args: argparse.Namespace) -> None:
     if not email or "@" not in email or len(display_name) < 2:
         raise ValueError("Valid email and display_name (>= 2 chars) required")
 
-    from sqlalchemy import create_engine, text as sa_text
     from app.modules.identity.security import hash_password
+    from sqlalchemy import create_engine
+    from sqlalchemy import text as sa_text
 
     pw_hash = hash_password(raw_pw)
     engine = create_engine(state["environment"]["DATABASE_URL"])

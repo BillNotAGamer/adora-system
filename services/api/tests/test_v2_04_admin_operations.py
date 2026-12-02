@@ -290,9 +290,18 @@ async def test_admin_auth_isolation_and_rbac_hard_gates(
             await api_client.get("/api/v1/auth/me", headers=_bearer(cust_live_jwt))
         ).status_code == 200
 
-        susp_resp = await api_client.post(
+        # Customer Support is denied destructive suspension under release least-privilege policy
+        support_susp = await api_client.post(
             f"/api/v1/admin/customers/{cust_id}/status",
             headers=_bearer(support_tokens["access_token"]),
+            json={"status": "suspended", "reason": "Must be denied for customer_support"},
+        )
+        assert support_susp.status_code == 403
+
+        # Super Admin / Operations Manager can suspend & reactivate customers
+        susp_resp = await api_client.post(
+            f"/api/v1/admin/customers/{cust_id}/status",
+            headers=_bearer(super_tokens["access_token"]),
             json={"status": "suspended", "reason": "Automated security verification test"},
         )
         assert susp_resp.status_code == 200
@@ -304,7 +313,7 @@ async def test_admin_auth_isolation_and_rbac_hard_gates(
         # Reactivate customer — old revoked sessions must NOT be restored
         react_resp = await api_client.post(
             f"/api/v1/admin/customers/{cust_id}/status",
-            headers=_bearer(support_tokens["access_token"]),
+            headers=_bearer(super_tokens["access_token"]),
             json={"status": "active", "reason": "Reactivating after security check"},
         )
         assert react_resp.status_code == 200

@@ -49,7 +49,7 @@ credentials*.json
 # Generated API contract (the generated TypeScript client is committed)
 services/api/openapi.json
 
-# V2-01 through V2-05C untracked review evidence binaries, screenshots, recordings, logs, and ZIP
+# V2-01 through V2-RELEASE untracked review evidence binaries, screenshots, recordings, logs, and ZIP
 docs/reports/evidence/V2-01/
 docs/reports/evidence/V2-01C/
 docs/reports/evidence/V2-02/
@@ -58,4 +58,5 @@ docs/reports/evidence/V2-03/
 docs/reports/evidence/V2-04/
 docs/reports/evidence/V2-05/
 docs/reports/evidence/V2-05C/
+docs/reports/evidence/V2-RELEASE/
 

@@ -5,14 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import REPOSITORY_ROOT, get_settings
@@ -639,14 +639,22 @@ async def update_editorial_draft(
                     "create a new revision"
                 ),
             )
-        if (
-            payload.expected_updated_at is not None
-            and abs((row.updated_at - payload.expected_updated_at).total_seconds()) > 1
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="Editorial revision was modified concurrently; reload before saving",
+        if payload.expected_updated_at is not None:
+            expected_utc = (
+                payload.expected_updated_at.astimezone(UTC)
+                if payload.expected_updated_at.tzinfo is not None
+                else payload.expected_updated_at.replace(tzinfo=UTC)
             )
+            current_utc = (
+                row.updated_at.astimezone(UTC)
+                if row.updated_at.tzinfo is not None
+                else row.updated_at.replace(tzinfo=UTC)
+            )
+            if current_utc != expected_utc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Editorial revision was modified concurrently; reload before saving",
+                )
         before = {"display_name": row.display_name, "status": row.status}
         if payload.display_name is not None:
             row.display_name = payload.display_name
@@ -663,7 +671,12 @@ async def update_editorial_draft(
         if payload.editorial_weight is not None:
             row.editorial_weight = payload.editorial_weight
         row.status = "draft"
-        row.updated_at = now
+        prev_updated = (
+            row.updated_at.astimezone(UTC)
+            if row.updated_at.tzinfo is not None
+            else row.updated_at.replace(tzinfo=UTC)
+        )
+        row.updated_at = max(now, prev_updated + timedelta(microseconds=1))
         record_admin_audit(
             session,
             admin,
@@ -768,6 +781,8 @@ async def publish_catalog_release(
     """Transactionally publish all approved editorial entries into a new immutable snapshot."""
     now = datetime.now(UTC)
     async with session.begin():
+        # Serialize concurrent CMS publications transactionally (safe even when table is empty)
+        await session.execute(text("SELECT pg_advisory_xact_lock(72041001)"))
         prev_pub = await session.scalar(
             select(CmsCatalogPublication)
             .where(CmsCatalogPublication.status == "published")
@@ -928,6 +943,8 @@ async def rollback_catalog_publication(
     """Safe rollback via a NEW publication revision restoring a prior snapshot (or baseline v0)."""
     now = datetime.now(UTC)
     async with session.begin():
+        # Serialize concurrent CMS publications transactionally (safe even when table is empty)
+        await session.execute(text("SELECT pg_advisory_xact_lock(72041001)"))
         prev_pub = await session.scalar(
             select(CmsCatalogPublication)
             .where(CmsCatalogPublication.status == "published")

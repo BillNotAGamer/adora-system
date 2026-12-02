@@ -27,6 +27,33 @@ interface AiOverviewPayload {
     };
     governance_note: string;
   };
+  telemetry_aggregates?: {
+    provider_invocations: {
+      scope: string;
+      total_count: number;
+      completed_count: number;
+      continuation_count: number;
+      cancelled_count: number;
+      failed_count: number;
+      measured_input_tokens: number;
+      measured_output_tokens: number;
+      conservative_reserved_input_tokens: number;
+      conservative_reserved_output_tokens: number;
+      total_input_tokens: number;
+      total_output_tokens: number;
+      total_estimated_cost_usd: number;
+    };
+    customer_turns: {
+      scope: string;
+      completed_live_turns: number;
+      cancelled_turns: number;
+      fallback_turns: number;
+      legacy_turn_rows_preserved: number;
+      legacy_turn_input_tokens: number;
+      legacy_turn_output_tokens: number;
+    };
+    reconciliation_policy: string;
+  };
   configs: Array<{
     id: string;
     version_no: number;
@@ -164,7 +191,7 @@ function AiOpsWorkspace() {
               <div className="ops-kpi-meta">Giới hạn tối đa: {data.policy.effective_max_calls_cap} lượt</div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Sổ cái ngân sách AI</div>
+              <div className="ops-kpi-label">Sổ cái ngân sách (Authoritative Ledger)</div>
               <div className="ops-kpi-value">
                 {data.policy.historical_ledger.calls_used}
                 {data.policy.historical_ledger.max_calls !== null
@@ -172,15 +199,21 @@ function AiOpsWorkspace() {
                   : ""}
               </div>
               <div className="ops-kpi-meta">
-                Token: {data.policy.historical_ledger.cumulative_input_tokens.toLocaleString("en-US")} in ·{" "}
+                Token sổ cái: {data.policy.historical_ledger.cumulative_input_tokens.toLocaleString("en-US")} in ·{" "}
                 {data.policy.historical_ledger.cumulative_output_tokens.toLocaleString("en-US")} out · $
                 {data.policy.historical_ledger.estimated_cost_usd.toFixed(4)}
               </div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Telemetry gần nhất</div>
-              <div className="ops-kpi-value">{data.telemetry.length}</div>
-              <div className="ops-kpi-meta">Không lưu nội dung hội thoại cá nhân (PII-free)</div>
+              <div className="ops-kpi-label">Telemetry vận hành (Tách phạm vi)</div>
+              <div className="ops-kpi-value">
+                {data.telemetry_aggregates
+                  ? `${data.telemetry_aggregates.provider_invocations.total_count} gọi / ${data.telemetry_aggregates.customer_turns.completed_live_turns + data.telemetry_aggregates.customer_turns.fallback_turns + data.telemetry_aggregates.customer_turns.cancelled_turns} lượt`
+                  : data.telemetry.length}
+              </div>
+              <div className="ops-kpi-meta">
+                Tách riêng Provider Invocations (đo thực tế vs giữ chỗ) &amp; Customer Turns · PII-free
+              </div>
             </div>
           </div>
 

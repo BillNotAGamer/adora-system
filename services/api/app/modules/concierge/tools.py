@@ -389,8 +389,12 @@ class ConciergeToolRegistry:
         tool_name: str,
         raw_args: dict[str, Any],
         canvas: JourneyCanvasState,
+        *,
+        correlation_id: str | None = None,
+        journey_revision: int | None = None,
     ) -> tuple[ToolExecutionOutput, ToolExecutionRecord, JourneyCanvasState]:
         started = time.perf_counter()
+        pub_rev = self.overlay.publication_version if self.overlay is not None else None
         if tool_name not in ALLOWED_TOOL_NAMES:
             record = ToolExecutionRecord(
                 tool_name=tool_name[:60],
@@ -398,6 +402,10 @@ class ConciergeToolRegistry:
                 summary="Công cụ không nằm trong danh sách được phép của ADORA.",
                 duration_ms=0,
                 grounded_refs=[],
+                correlation_id=correlation_id,
+                published_catalog_revision=pub_rev,
+                journey_revision=journey_revision,
+                execution_outcome="blocked",
             )
             raise ToolNotAllowedError(f"Tool '{tool_name}' is not allowlisted")
 
@@ -452,6 +460,10 @@ class ConciergeToolRegistry:
                 summary=output.summary,
                 duration_ms=elapsed,
                 grounded_refs=output.grounded_refs[:12],
+                correlation_id=correlation_id,
+                published_catalog_revision=pub_rev,
+                journey_revision=journey_revision,
+                execution_outcome="succeeded" if output.ok else "runtime_error",
             )
             return output, record, canvas
         except ValidationError:
@@ -469,6 +481,10 @@ class ConciergeToolRegistry:
                 summary=output.summary,
                 duration_ms=elapsed,
                 grounded_refs=[],
+                correlation_id=correlation_id,
+                published_catalog_revision=pub_rev,
+                journey_revision=journey_revision,
+                execution_outcome="validation_error",
             )
             return output, record, canvas
         except ValueError as exc:
@@ -486,6 +502,10 @@ class ConciergeToolRegistry:
                 summary=output.summary,
                 duration_ms=elapsed,
                 grounded_refs=[],
+                correlation_id=correlation_id,
+                published_catalog_revision=pub_rev,
+                journey_revision=journey_revision,
+                execution_outcome="runtime_error",
             )
             return output, record, canvas
 

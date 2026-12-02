@@ -611,7 +611,7 @@ def test_budget_cumulative_tokens_thoughts_reconciliation_and_unknown_pricing(
     assert st.cumulative_output_tokens_used == 350
     assert st.estimated_cost_usd == calculate_cost_usd("gemini-3.8-flash", 1000, 350)
 
-    # Next reservation fails closed if remaining output ceiling would be exceeded
+    # Duplicate reconciliation of an already-finalized reservation is idempotent (ignored)
     reconcile_concierge_call(
         settings,
         res_no,
@@ -620,9 +620,24 @@ def test_budget_cumulative_tokens_thoughts_reconciliation_and_unknown_pricing(
         thoughts_tokens=500,
         http_status=200,
     )
+    assert evaluate_live_authorization(settings).cumulative_output_tokens_used == 350
+
+    # Reserve a second call whose reconciled output pushes past the cumulative output ceiling
+    res_no2, _ = reserve_concierge_call(
+        settings, {"turn": 2}, conversation_id="c1", turn_seq=2, estimated_input_tokens=1500
+    )
+    reconcile_concierge_call(
+        settings,
+        res_no2,
+        prompt_tokens=1500,
+        candidates_tokens=1000,
+        thoughts_tokens=400,
+        http_status=200,
+    )
+    # Next reservation fails closed because remaining output ceiling would be exceeded
     with pytest.raises(AIError) as exc_out:
         reserve_concierge_call(
-            settings, {"turn": 2}, conversation_id="c1", turn_seq=2, estimated_input_tokens=1500
+            settings, {"turn": 3}, conversation_id="c1", turn_seq=3, estimated_input_tokens=1500
         )
     assert exc_out.value.code == "concierge_budget_exhausted"
 

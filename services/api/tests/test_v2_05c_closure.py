@@ -308,7 +308,8 @@ async def test_v2_05c_admin_mutation_authorization_matrix(
         sa2_tok = await _admin_login(client, sa2_email, pw)
         assert sa2_tok
 
-    # 5. Customer suspend / reactivate + session revocation
+    # 5. Customer suspend / reactivate + session revocation (V2-RELEASE least-privilege policy:
+    #    super_admin & operations_manager ALLOWED; customer_support & content_editor DENIED 403)
     r_ed_susp = await client.post(
         f"/api/v1/admin/customers/{cust_id}/status",
         headers=_bearer(ed_tok),
@@ -325,13 +326,26 @@ async def test_v2_05c_admin_mutation_authorization_matrix(
     r_sup_susp = await client.post(
         f"/api/v1/admin/customers/{cust_id}/status",
         headers=_bearer(sup_tok),
-        json={"status": "suspended", "reason": "V2-05C safety suspension test"},
+        json={"status": "suspended", "reason": "support least-privilege denial check"},
     )
     rec(
         "customer_status_mutation",
         "customer_support",
         "POST /admin/customers/{id}/status(suspend)",
         r_sup_susp.status_code,
+        403,
+    )
+
+    r_ops_susp = await client.post(
+        f"/api/v1/admin/customers/{cust_id}/status",
+        headers=_bearer(ops_tok),
+        json={"status": "suspended", "reason": "V2-RELEASE authorized suspension by ops_manager"},
+    )
+    rec(
+        "customer_status_mutation",
+        "operations_manager",
+        "POST /admin/customers/{id}/status(suspend)",
+        r_ops_susp.status_code,
         200,
     )
     r_cust_blocked = await client.get("/api/v1/account/overview", headers=_bearer(cust_tok))
@@ -343,16 +357,16 @@ async def test_v2_05c_admin_mutation_authorization_matrix(
         {401, 403},
     )
 
-    r_sup_react = await client.post(
+    r_ops_react = await client.post(
         f"/api/v1/admin/customers/{cust_id}/status",
-        headers=_bearer(sup_tok),
-        json={"status": "active", "reason": "V2-05C reactivation test"},
+        headers=_bearer(ops_tok),
+        json={"status": "active", "reason": "V2-RELEASE authorized reactivation by ops_manager"},
     )
     rec(
         "customer_status_mutation",
-        "customer_support",
+        "operations_manager",
         "POST /admin/customers/{id}/status(active)",
-        r_sup_react.status_code,
+        r_ops_react.status_code,
         200,
     )
     cust_tok = await _customer_login(client, cust_email, pw)

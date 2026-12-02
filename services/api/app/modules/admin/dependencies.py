@@ -16,7 +16,11 @@ from app.domain.models.admin_ops import AdminRole, StaffRoleAssignment
 from app.domain.models.governance import AuditLog
 from app.domain.models.identity import User
 from app.infrastructure.database import get_session
-from app.modules.admin.permissions import ALL_ADMIN_PERMISSION_SET, redact_audit_metadata
+from app.modules.admin.permissions import (
+    ALL_ADMIN_PERMISSION_SET,
+    effective_role_permissions,
+    redact_audit_metadata,
+)
 from app.modules.identity.dependencies import bearer_scheme
 from app.modules.identity.errors import InvalidAccessTokenError
 from app.modules.identity.repository import IdentityRepository
@@ -50,10 +54,11 @@ async def resolve_user_admin_roles_and_permissions(
     role_codes: list[str] = []
     perms: set[str] = set()
     for code, perm_list in rows:
-        role_codes.append(str(code))
+        code_str = str(code)
+        role_codes.append(code_str)
         if isinstance(perm_list, list):
-            for p in perm_list:
-                if isinstance(p, str) and p in ALL_ADMIN_PERMISSION_SET:
+            for p in effective_role_permissions(code_str, perm_list):
+                if p in ALL_ADMIN_PERMISSION_SET:
                     perms.add(p)
     return tuple(role_codes), frozenset(perms)
 

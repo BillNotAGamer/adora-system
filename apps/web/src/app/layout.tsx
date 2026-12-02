@@ -1,21 +1,8 @@
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, Playfair_Display } from "next/font/google";
 
 import { Providers } from "@/app/providers";
+import "@/app/fonts.css";
 import "@/app/globals.css";
-
-const bodyFont = Be_Vietnam_Pro({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-body",
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const displayFont = Playfair_Display({
-  subsets: ["latin", "vietnamese"],
-  variable: "--font-display",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -40,11 +27,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="vi"
-      className={`${bodyFont.variable} ${displayFont.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="vi" suppressHydrationWarning>
       <body>
         <a
           href="#main-content"

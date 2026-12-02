@@ -43,6 +43,35 @@ RESERVED_SUPER_ADMIN_PERMISSIONS: frozenset[str] = frozenset(
     }
 )
 
+# Conservative least-privilege release policy (V2-RELEASE Hard Gate D):
+# Customer suspension/reactivation (`customers.manage`) is restricted to
+# `super_admin` and `operations_manager`. `customer_support` retains customer
+# inspection (`customers.read`) and session assistance (`sessions.revoke`),
+# without customer account suspension/reactivation authority.
+ROLE_EXCLUDED_PERMISSIONS: dict[str, frozenset[str]] = {
+    "customer_support": frozenset({"customers.manage"}),
+    "content_editor": frozenset({"customers.manage", "sessions.revoke"}),
+}
+
+CUSTOMER_SUSPENSION_AUTHORIZED_ROLES: frozenset[str] = frozenset(
+    {"super_admin", "operations_manager"}
+)
+
+
+def effective_role_permissions(role_code: str, raw_permissions: list[Any] | None) -> list[str]:
+    """Resolve effective allowlisted permissions for a role after enforcing release policy."""
+    excluded = ROLE_EXCLUDED_PERMISSIONS.get(role_code, frozenset())
+    out: list[str] = []
+    for p in raw_permissions or []:
+        if (
+            isinstance(p, str)
+            and p in ALL_ADMIN_PERMISSION_SET
+            and p not in excluded
+            and p not in out
+        ):
+            out.append(p)
+    return out
+
 _HTML_TAG_RE = re.compile(
     r"<\s*/?\s*(?:script|iframe|object|embed|svg|style|form|input|link|meta)[^>]*>", re.IGNORECASE
 )

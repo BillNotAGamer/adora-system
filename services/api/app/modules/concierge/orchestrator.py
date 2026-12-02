@@ -34,6 +34,7 @@ from app.modules.concierge.provider import (
     ConciergeProvider,
     GeminiConciergeProvider,
     ProviderFunctionCall,
+    ProviderInvocationRecord,
 )
 from app.modules.concierge.schemas import (
     DestinationCard,
@@ -86,6 +87,10 @@ class TurnOutcome:
     first_token_ms: int | None = None
     provider_latency_ms: int = 0
     tool_latency_ms: int = 0
+    correlation_id: str | None = None
+    published_catalog_revision: int | None = None
+    journey_revision: int | None = None
+    provider_invocations: list[ProviderInvocationRecord] = field(default_factory=list)
 
 
 def _context_suggestions(canvas: JourneyCanvasState) -> list[str]:
@@ -379,6 +384,7 @@ class ConciergeOrchestrator:
         self.overlay = overlay
         self.tools = ConciergeToolRegistry(knowledge, overlay=overlay)
         self.injected_provider = provider
+        self.recorded_invocations: list[ProviderInvocationRecord] = []
 
     def _build_model_contents(
         self,
@@ -488,8 +494,12 @@ class ConciergeOrchestrator:
         history: list[dict[str, str]],
         canvas: JourneyCanvasState,
         ai_consent_granted: bool,
+        journey_revision: int = 0,
     ) -> AsyncIterator[OrchestratorEvent]:
         """Run one full conversation turn, yielding real-time SSE events and a final TurnOutcome."""
+        self.recorded_invocations = []
+        turn_correlation_id = f"{conversation_id}:t{turn_seq}"
+        pub_rev = self.overlay.publication_version if self.overlay is not None else None
         working_canvas = canvas.model_copy(deep=True)
         working_canvas.updated_sections = []
 
@@ -576,8 +586,11 @@ class ConciergeOrchestrator:
             }.get(auth.reason, "provider-authorization-required")
 
         if use_live:
+            def _record_inv(rec: ProviderInvocationRecord) -> None:
+                self.recorded_invocations.append(rec)
+
             provider: ConciergeProvider = self.injected_provider or GeminiConciergeProvider(
-                self.settings
+                self.settings, on_invocation=_record_inv
             )
             tools_used: list[ToolExecutionRecord] = []
             provider_calls = 0
@@ -594,6 +607,9 @@ class ConciergeOrchestrator:
                     "provider_status": "live-gemini-streaming",
                     "streaming_active": True,
                     "runtime_model": auth.runtime_model or self.settings.gemini_planner_model,
+                    "correlation_id": turn_correlation_id,
+                    "published_catalog_revision": pub_rev,
+                    "journey_revision": journey_revision,
                 },
             )
             try:
@@ -611,29 +627,114 @@ class ConciergeOrchestrator:
                 for round_idx in range(MAX_TOOL_ROUNDS + 1):
                     round_text: list[str] = []
                     round_calls: list[ProviderFunctionCall] = []
+                    round_corr_id = f"{conversation_id}:t{turn_seq}:r{round_idx}"
+                    round_started = time.perf_counter()
+                    inv_count_before = len(self.recorded_invocations)
+                    round_usage_in = 0
+                    round_usage_out = 0
+                    round_usage_lat = 0
+                    round_http_status: int | None = None
                     provider_calls += 1
-                    async for chunk in provider.stream_turn(
-                        contents=contents,
-                        conversation_id=conversation_id,
-                        turn_seq=turn_seq,
-                        continuation_round=round_idx,
-                    ):
-                        if chunk.kind == "text_delta" and chunk.text:
-                            if first_token_ms is None:
-                                first_token_ms = max(
-                                    0, int((time.perf_counter() - turn_started) * 1000)
+                    try:
+                        async for chunk in provider.stream_turn(
+                            contents=contents,
+                            conversation_id=conversation_id,
+                            turn_seq=turn_seq,
+                            continuation_round=round_idx,
+                        ):
+                            if chunk.kind == "text_delta" and chunk.text:
+                                if first_token_ms is None:
+                                    first_token_ms = max(
+                                        0, int((time.perf_counter() - turn_started) * 1000)
+                                    )
+                                round_text.append(chunk.text)
+                                streamed_any = True
+                                yield OrchestratorEvent("delta", {"text": chunk.text})
+                            elif chunk.kind == "function_call" and chunk.function_call is not None:
+                                round_calls.append(chunk.function_call)
+                            elif chunk.kind == "complete" and chunk.usage is not None:
+                                round_usage_in = max(0, int(chunk.usage.input_tokens or 0))
+                                round_usage_out = max(0, int(chunk.usage.output_tokens or 0))
+                                round_usage_lat = max(0, int(chunk.usage.latency_ms or 0))
+                                round_http_status = chunk.usage.http_status
+                                total_input_tokens += round_usage_in
+                                total_output_tokens += round_usage_out
+                                total_provider_latency_ms += round_usage_lat
+                                if chunk.usage.model:
+                                    observed_model = chunk.usage.model
+                        # Injected test/mock providers do not fire on_invocation callback
+                        if len(self.recorded_invocations) == inv_count_before:
+                            try:
+                                r_usd = calculate_cost_usd(
+                                    observed_model, round_usage_in, round_usage_out
                                 )
-                            round_text.append(chunk.text)
-                            streamed_any = True
-                            yield OrchestratorEvent("delta", {"text": chunk.text})
-                        elif chunk.kind == "function_call" and chunk.function_call is not None:
-                            round_calls.append(chunk.function_call)
-                        elif chunk.kind == "complete" and chunk.usage is not None:
-                            total_input_tokens += max(0, int(chunk.usage.input_tokens or 0))
-                            total_output_tokens += max(0, int(chunk.usage.output_tokens or 0))
-                            total_provider_latency_ms += max(0, int(chunk.usage.latency_ms or 0))
-                            if chunk.usage.model:
-                                observed_model = chunk.usage.model
+                            except AIError:
+                                r_usd = 0.0
+                            self.recorded_invocations.append(
+                                ProviderInvocationRecord(
+                                    correlation_id=round_corr_id,
+                                    conversation_id=conversation_id,
+                                    turn_seq=turn_seq,
+                                    continuation_round=round_idx,
+                                    reservation_no=None,
+                                    model_name=observed_model,
+                                    outcome="continuation" if round_idx > 0 else "completed",
+                                    usage_basis="measured",
+                                    input_tokens=round_usage_in,
+                                    output_tokens=round_usage_out,
+                                    estimated_cost_microusd=max(
+                                        0, int(round(r_usd * 1_000_000))
+                                    ),
+                                    latency_ms=round_usage_lat
+                                    or max(0, int((time.perf_counter() - round_started) * 1000)),
+                                    http_status=round_http_status,
+                                )
+                            )
+                    except asyncio.CancelledError:
+                        if len(self.recorded_invocations) == inv_count_before:
+                            self.recorded_invocations.append(
+                                ProviderInvocationRecord(
+                                    correlation_id=round_corr_id,
+                                    conversation_id=conversation_id,
+                                    turn_seq=turn_seq,
+                                    continuation_round=round_idx,
+                                    reservation_no=None,
+                                    model_name=observed_model,
+                                    outcome="cancelled_unknown",
+                                    usage_basis="reserved_conservative",
+                                    input_tokens=0,
+                                    output_tokens=0,
+                                    estimated_cost_microusd=0,
+                                    latency_ms=max(
+                                        0, int((time.perf_counter() - round_started) * 1000)
+                                    ),
+                                    error_code="cancelled",
+                                )
+                            )
+                        raise
+                    except AIError as round_exc:
+                        if len(self.recorded_invocations) == inv_count_before:
+                            self.recorded_invocations.append(
+                                ProviderInvocationRecord(
+                                    correlation_id=round_corr_id,
+                                    conversation_id=conversation_id,
+                                    turn_seq=turn_seq,
+                                    continuation_round=round_idx,
+                                    reservation_no=None,
+                                    model_name=observed_model,
+                                    outcome="failed_unknown",
+                                    usage_basis="reserved_conservative",
+                                    input_tokens=0,
+                                    output_tokens=0,
+                                    estimated_cost_microusd=0,
+                                    latency_ms=max(
+                                        0, int((time.perf_counter() - round_started) * 1000)
+                                    ),
+                                    http_status=round_exc.http_status,
+                                    error_code=round_exc.code,
+                                )
+                            )
+                        raise
 
                     if not round_calls:
                         final_chunks.extend(round_text)
@@ -670,7 +771,11 @@ class ConciergeOrchestrator:
                         yield OrchestratorEvent("tool_start", {"tool_name": fc.name})
                         try:
                             tool_out, record, working_canvas = await self.tools.execute(
-                                fc.name, fc.args, working_canvas
+                                fc.name,
+                                fc.args,
+                                working_canvas,
+                                correlation_id=round_corr_id,
+                                journey_revision=journey_revision,
                             )
                             total_tool_latency_ms += max(0, int(record.duration_ms or 0))
                             tools_used.append(record)
@@ -697,6 +802,10 @@ class ConciergeOrchestrator:
                                 ),
                                 duration_ms=0,
                                 grounded_refs=[],
+                                correlation_id=round_corr_id,
+                                published_catalog_revision=pub_rev,
+                                journey_revision=journey_revision,
+                                execution_outcome="blocked",
                             )
                             tools_used.append(blocked)
                             yield OrchestratorEvent("tool_result", blocked.model_dump(mode="json"))
@@ -755,6 +864,10 @@ class ConciergeOrchestrator:
                     first_token_ms=first_token_ms,
                     provider_latency_ms=total_provider_latency_ms,
                     tool_latency_ms=total_tool_latency_ms,
+                    correlation_id=turn_correlation_id,
+                    published_catalog_revision=pub_rev,
+                    journey_revision=journey_revision,
+                    provider_invocations=list(self.recorded_invocations),
                 )
                 yield OrchestratorEvent("done", {"outcome": outcome})
                 return
@@ -768,6 +881,7 @@ class ConciergeOrchestrator:
                     "ai_rate_limited": "provider-rate-limited",
                     "ai_privacy_payload_rejected": "privacy-guard-blocked",
                     "concierge_budget_exhausted": "budget-exhausted",
+                    "concierge_input_budget_exceeded": "budget-exhausted",
                     "concierge_cost_ceiling_reached": "budget-exhausted",
                     "concierge_unknown_model_pricing": "provider-pricing-unavailable",
                     "concierge_authorization_required": "provider-authorization-required",
@@ -793,6 +907,19 @@ class ConciergeOrchestrator:
             redaction_notices=redaction_notices,
             date_resolution=date_resolution,
         )
+        outcome.correlation_id = turn_correlation_id
+        outcome.published_catalog_revision = pub_rev
+        outcome.journey_revision = journey_revision
+        outcome.provider_invocations = list(self.recorded_invocations)
+        for rec in outcome.tools_used:
+            if rec.correlation_id is None:
+                rec.correlation_id = f"{turn_correlation_id}:fallback"
+            if rec.published_catalog_revision is None:
+                rec.published_catalog_revision = pub_rev
+            if rec.journey_revision is None:
+                rec.journey_revision = journey_revision
+            if rec.execution_outcome is None:
+                rec.execution_outcome = "succeeded" if rec.status == "ok" else "runtime_error"
         if (
             date_resolution.status in {"ambiguous_range", "conflict"}
             and date_resolution.clarification_vi

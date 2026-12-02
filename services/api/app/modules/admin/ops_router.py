@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -40,7 +40,10 @@ from app.modules.admin.dependencies import (
 from app.modules.admin.permissions import (
     ALL_ADMIN_PERMISSION_SET,
     ALL_ADMIN_PERMISSIONS,
+    CUSTOMER_SUSPENSION_AUTHORIZED_ROLES,
     RESERVED_SUPER_ADMIN_PERMISSIONS,
+    ROLE_EXCLUDED_PERMISSIONS,
+    effective_role_permissions,
     redact_audit_metadata,
     validate_safe_editorial_text,
 )
@@ -607,7 +610,12 @@ async def update_customer_status(
     admin: Annotated[AdminPrincipal, Depends(require_admin_permission("customers.manage"))],
     session: SessionDep,
 ) -> dict[str, Any]:
-    """Suspend or reactivate a customer account. Suspension immediately revokes sessions & JWTs."""
+    """Suspend or reactivate a customer account. Restricted to Super Admin & Operations Manager."""
+    if not (set(admin.admin_roles) & CUSTOMER_SUSPENSION_AUTHORIZED_ROLES):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Customer suspension/reactivation requires super_admin or operations_manager",
+        )
     now = datetime.now(UTC)
     reason = validate_safe_editorial_text(body.reason, "reason")
 
@@ -907,6 +915,9 @@ async def update_staff_roles(
     now = datetime.now(UTC)
 
     async with session.begin():
+        # Acquire transaction-scoped advisory lock BEFORE row-locking any user row to prevent
+        # cross-user FK ShareLock deadlocks during concurrent Super Admin demotion/suspension.
+        await session.execute(text("SELECT pg_advisory_xact_lock(72041002)"))
         target = await session.scalar(select(User).where(User.id == staff_id).with_for_update())
         if target is None:
             raise HTTPException(status_code=404, detail="Staff account not found")
@@ -1005,6 +1016,9 @@ async def update_staff_status(
 ) -> dict[str, Any]:
     now = datetime.now(UTC)
     async with session.begin():
+        # Acquire transaction-scoped advisory lock BEFORE row-locking any user row to prevent
+        # cross-user FK ShareLock deadlocks during concurrent Super Admin demotion/suspension.
+        await session.execute(text("SELECT pg_advisory_xact_lock(72041002)"))
         target = await session.scalar(select(User).where(User.id == staff_id).with_for_update())
         if target is None:
             raise HTTPException(status_code=404, detail="Staff account not found")
@@ -1060,6 +1074,9 @@ async def revoke_staff_sessions(
     now = datetime.now(UTC)
     reason = validate_safe_editorial_text(body.reason, "reason")
     async with session.begin():
+        # Acquire transaction-scoped advisory lock BEFORE row-locking any user row to prevent
+        # cross-user FK ShareLock deadlocks during concurrent Super Admin demotion/suspension.
+        await session.execute(text("SELECT pg_advisory_xact_lock(72041002)"))
         target = await session.scalar(select(User).where(User.id == staff_id).with_for_update())
         if target is None:
             raise HTTPException(status_code=404, detail="Staff account not found")
@@ -1110,7 +1127,7 @@ async def list_roles(
                 "display_name": r.display_name,
                 "description": r.description,
                 "is_system": r.is_system,
-                "permissions": list(r.permissions or []),
+                "permissions": effective_role_permissions(r.code, list(r.permissions or [])),
                 "active_members": int(counts.get(r.code, 0)),
                 "updated_at": r.updated_at.isoformat(),
             }
@@ -1143,6 +1160,16 @@ async def update_role_permissions(
         raise HTTPException(
             status_code=403,
             detail=f"Permissions reserved exclusively for super_admin: {', '.join(forbidden)}",
+        )
+    role_excluded = ROLE_EXCLUDED_PERMISSIONS.get(role_code, frozenset())
+    disallowed_for_role = [p for p in requested if p in role_excluded]
+    if disallowed_for_role:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Permissions disallowed by least-privilege policy for '{role_code}': "
+                f"{', '.join(disallowed_for_role)}"
+            ),
         )
 
     now = datetime.now(UTC)
@@ -1216,9 +1243,70 @@ async def get_ai_operations_overview(
         ).all()
         telemetry = (
             await session.scalars(
-                select(AdminAiTelemetry).order_by(AdminAiTelemetry.occurred_at.desc()).limit(40)
+                select(AdminAiTelemetry).order_by(AdminAiTelemetry.occurred_at.desc()).limit(60)
             )
         ).all()
+        all_telemetry = (await session.scalars(select(AdminAiTelemetry))).all()
+
+    inv_rows = [t for t in all_telemetry if t.event_kind.startswith("provider_invocation:")]
+    turn_rows = [t for t in all_telemetry if t.event_kind.startswith("turn:")]
+    legacy_rows = [
+        t
+        for t in all_telemetry
+        if not t.event_kind.startswith("provider_invocation:")
+        and not t.event_kind.startswith("turn:")
+    ]
+    measured_inv = [t for t in inv_rows if ":measured" in t.provider_status]
+    conservative_inv = [t for t in inv_rows if ":reserved_conservative" in t.provider_status]
+    telemetry_aggregates = {
+        "provider_invocations": {
+            "scope": (
+                "provider_invocation_records_including_continuations_cancellations_and_failures"
+            ),
+            "total_count": len(inv_rows),
+            "completed_count": sum(
+                1 for t in inv_rows if t.event_kind == "provider_invocation:completed"
+            ),
+            "continuation_count": sum(
+                1 for t in inv_rows if t.event_kind == "provider_invocation:continuation"
+            ),
+            "cancelled_count": sum(
+                1 for t in inv_rows if t.event_kind.startswith("provider_invocation:cancelled")
+            ),
+            "failed_count": sum(
+                1 for t in inv_rows if t.event_kind.startswith("provider_invocation:failed")
+            ),
+            "measured_input_tokens": sum(int(t.input_tokens) for t in measured_inv),
+            "measured_output_tokens": sum(int(t.output_tokens) for t in measured_inv),
+            "conservative_reserved_input_tokens": sum(
+                int(t.input_tokens) for t in conservative_inv
+            ),
+            "conservative_reserved_output_tokens": sum(
+                int(t.output_tokens) for t in conservative_inv
+            ),
+            "total_input_tokens": sum(int(t.input_tokens) for t in inv_rows),
+            "total_output_tokens": sum(int(t.output_tokens) for t in inv_rows),
+            "total_estimated_cost_usd": round(
+                sum(int(t.estimated_cost_microusd) for t in inv_rows) / 1_000_000.0, 6
+            ),
+        },
+        "customer_turns": {
+            "scope": "customer_conversation_turns_distinct_from_provider_invocation_budget",
+            "completed_live_turns": sum(1 for t in turn_rows if t.event_kind == "turn:completed"),
+            "cancelled_turns": sum(1 for t in turn_rows if t.event_kind == "turn:cancelled"),
+            "fallback_turns": sum(1 for t in turn_rows if t.event_kind == "turn:fallback"),
+            "legacy_turn_rows_preserved": len(legacy_rows),
+            "legacy_turn_input_tokens": sum(int(t.input_tokens) for t in legacy_rows),
+            "legacy_turn_output_tokens": sum(int(t.output_tokens) for t in legacy_rows),
+        },
+        "reconciliation_policy": (
+            "The external authorization ledger is the authoritative budget-consumption record. "
+            "Provider invocation telemetry tracks every provider call (including continuations, "
+            "cancellations, and failures) with explicit measured vs. conservative-reserved basis. "
+            "Customer turn rows measure conversation outcomes without duplicating provider "
+            "tokens; historical legacy turn rows are preserved intact without rewriting."
+        ),
+    }
 
     return {
         "policy": {
@@ -1256,6 +1344,7 @@ async def get_ai_operations_overview(
                 "external Gemini API spend cannot be enabled or raised from the Admin UI."
             ),
         },
+        "telemetry_aggregates": telemetry_aggregates,
         "configs": [
             {
                 "id": str(c.id),

@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.0.0",
+  "product": "ADORA",
+  "release_name": "ADORA V2 Internal Product Release",
+  "release_tag": "v2.0.0-internal.1",
+  "release_tier": "tier_1_internal_local_product",
+  "public_deployment_authorized": false,
+  "commerce_mode": "simulated_demo_only",
+  "demo_fee_vnd": 100000,
+  "branch": "feature/adora-v2-commercial-product",
+  "accepted_release_candidate_commit": "eec71e0dee7715acc1cffc0e042dbc63e1e563d9",
+  "accepted_release_candidate_parent": "5b7e6bc2c3e3e2f1eac2ee07d973b3df6d29a252",
+  "post_commit_git_state_artifact": "docs/reports/evidence/V2-RELEASE/final-git-state.json",
+  "release_tag_verification_artifact": "docs/reports/evidence/V2-RELEASE/release-tag-verification.json",
+  "owner_acceptance": {
+    "classification": "owner_reported_experiential_acceptance",
+    "date": "2026-12-03",
+    "result": "12/12 PASS",
+    "accepted_commit": "eec71e0dee7715acc1cffc0e042dbc63e1e563d9"
+  },
+  "external_ai_governance": {
+    "default_enabled": false,
+    "last_authorized_window_phase": "ADORA-V2-05C",
+    "last_authorized_window_expired_at": "2026-12-02T13:24:29+07:00",
+    "external_calls_made_during_release_closure": 0,
+    "historical_v2_05c_live_verification": {
+      "model": "gemini-3.5-flash-lite",
+      "calls_used": 13,
+      "calls_cap": 24,
+      "ledger_input_tokens": 40188,
+      "ledger_output_plus_thinking_tokens": 2811,
+      "ledger_estimated_cost_usd": 0.0191
+    }
+  },
+  "architecture_baseline": {
+    "alembic_head_revision": "0007_admin_operations",
+    "database_tables": 47,
+    "database_columns": 505,
+    "backend_modules": 10,
+    "backend_python_source_files": 114,
+    "web_routes": 64,
+    "catalog_provinces": 34,
+    "catalog_discovery_entries": 170,
+    "catalog_planning_clusters": 3,
+    "catalog_planning_activities": 407
+  },
+  "toolchain": {
+    "python": "3.12.3",
+    "node": "24.19.0",
+    "nextjs": "16.4.6",
+    "postgresql": "17.5",
+    "postgis": "3.5.2",
+    "redis": "7.4.12",
+    "docker_engine": "29.0.1"
+  },
+  "lockfile_digests_sha256": {
+    "pnpm-lock.yaml": "96a04c31c45b0f065dfd0f4997ef524c617e26891989b84e28bb595a6c08e7d3",
+    "services/api/requirements.lock": "8fc8a365bf82cfc0f664dfeaa412697df7f12506ac0a1724edc6a92e4d0cffdf",
+    "services/api/pyproject.toml": "f6175134a10263ea05bac60cce120688af5f763c02a17a2857bac52f63fdca6a",
+    "package.json": "f06c92432d8fc17a870972aae014239c147a1f6028d68bc759c5f3a6e21103fc"
+  },
+  "protected_archive": {
+    "path": "docs/reports/assets/unrestricted-creative.zip",
+    "sha256": "ab9bcd436ee8e65b314927da3d822519279fda9b2d5a69220881731efe00408b",
+    "untouched_and_untracked": true
+  },
+  "external_data_workspace_manifests": {
+    "export_manifest_rel": "data01b01-provisional-export/export-manifest.json",
+    "export_manifest_sha256": "529d3fd89c38beebb17c66f5b42c5f860dbf89036124de73a1f3e6fdeb237ccc",
+    "batch_manifest_rel": "data01b01-provisional-export/batch-manifest.json",
+    "batch_manifest_sha256": "5127c7f729f6fcf84b9d2b606f8c7250ff8d17c8736e55a4d5b08ab20f30f246"
+  },
+  "verification_summary": {
+    "backend_ruff_exit": 0,
+    "backend_mypy_exit": 0,
+    "backend_pytest_release_hard_gates": "6 passed, 0 failed",
+    "backend_pytest_full": "547 passed, 15 skipped (A2 cloud-bootstrap gated), 0 failed",
+    "openapi_generate_exit": 0,
+    "api_client_build_exit": 0,
+    "web_typecheck_exit": 0,
+    "web_lint_exit": 0,
+    "web_unit_tests": "82 passed, 0 failed",
+    "web_production_build_exit": 0,
+    "runtime_reproducibility_lifecycle": "PASS",
+    "true_multi_transaction_concurrency": "PASS",
+    "two_process_media_withdrawal": "PASS",
+    "concise_browser_regression_recording": "PASS (1440x900, 30 FPS H.264, 0 console errors)",
+    "secret_hygiene_scan_hits": 0,
+    "python_pip_check_exit": 0,
+    "merge_readiness_vs_main": "CLEAN (39 ahead, 0 behind, 0 predicted conflicts; merge not executed)"
+  },
+  "hard_gates": {
+    "gate_a_gemini_budget_enforcement": "PASS",
+    "gate_b_ai_telemetry_reconciliation": "PASS",
+    "gate_c_cms_grounding_and_continuity": "PASS",
+    "gate_d_rbac_and_true_concurrency": "PASS"
+  },
+  "documents": [
+    "docs/releases/ADORA_V2_RELEASE_NOTES.md",
+    "docs/releases/ADORA_V2_RELEASE_MANIFEST.json",
+    "docs/releases/ADORA_V2_LOCAL_RUNBOOK.md",
+    "docs/releases/ADORA_V2_DEPLOYMENT_PREREQUISITES.md",
+    "docs/reports/ADORA_V2_TECHNICAL_CASE_STUDY_VI.md",
+    "docs/reports/ADORA_V2_FINAL_RELEASE_REPOSITORY_CLOSURE_REPORT.md"
+  ]
+}

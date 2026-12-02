@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Any, Literal, Protocol
@@ -19,6 +19,8 @@ from app.modules.atelier.ai_provider import AIError, Usage
 from app.modules.concierge.privacy import (
     CONCIERGE_ALLOWED_TRANSFER_FIELDS,
     audit_outbound_payload,
+    calculate_cost_usd,
+    estimate_conservative_input_tokens,
     reconcile_concierge_call,
     reserve_concierge_call,
 )
@@ -310,6 +312,34 @@ class ProviderTurnResult:
     streamed: bool = False
 
 
+@dataclass(frozen=True)
+class ProviderInvocationRecord:
+    """Privacy-safe per-invocation telemetry emitted even on cancel, error, or interruption."""
+
+    correlation_id: str
+    conversation_id: str
+    turn_seq: int
+    continuation_round: int
+    reservation_no: int | None
+    model_name: str
+    outcome: Literal[
+        "completed",
+        "continuation",
+        "cancelled_measured",
+        "cancelled_unknown",
+        "failed_measured",
+        "failed_unknown",
+        "released_pre_transport",
+    ]
+    usage_basis: Literal["measured", "reserved_conservative", "released_pre_transport"]
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_microusd: int
+    latency_ms: int
+    http_status: int | None = None
+    error_code: str | None = None
+
+
 @dataclass
 class ProviderStreamChunk:
     kind: Literal["text_delta", "function_call", "complete"]
@@ -371,10 +401,15 @@ class GeminiConciergeProvider:
     """Real google-genai 1.75.0 async streaming + tool-calling provider with fail-closed ledger."""
 
     def __init__(
-        self, settings: Settings, *, http_client_args: dict[str, Any] | None = None
+        self,
+        settings: Settings,
+        *,
+        http_client_args: dict[str, Any] | None = None,
+        on_invocation: Callable[[ProviderInvocationRecord], None] | None = None,
     ) -> None:
         self.settings = settings
         self.http_client_args = http_client_args or {}
+        self.on_invocation = on_invocation
 
     async def stream_turn(
         self,
@@ -390,10 +425,21 @@ class GeminiConciergeProvider:
         if len(encoded_check) > 32000:
             raise AIError("ai_input_limit")
 
-        # Conservative estimate of prompt tokens (system instruction + tool declarations + contents)
-        estimated_input_tokens = 1100 + max(100, payload_audit["bytes"] // 3)
+        tools_obj = build_concierge_tools()
+        tools_serialized = [t.model_dump(mode="json", exclude_none=True) for t in tools_obj]
+        correlation_id = f"{conversation_id}:t{turn_seq}:r{continuation_round}"
 
-        # 2. Atomic worst-case budget reservation BEFORE invoking Gemini
+        # Conservative local upper-bound estimate across system prompt, tool schemas,
+        # conversation history, workspace summary, function calls/responses, and framing.
+        estimated_input_tokens, reservation_breakdown = estimate_conservative_input_tokens(
+            system_instruction=CONCIERGE_SYSTEM_INSTRUCTION,
+            tools_payload=tools_serialized,
+            contents=contents,
+            payload_audit=payload_audit,
+            continuation_round=continuation_round,
+        )
+
+        # 2. Atomic conservative budget reservation BEFORE invoking Gemini
         reservation_no, auth = reserve_concierge_call(
             self.settings,
             {
@@ -406,6 +452,8 @@ class GeminiConciergeProvider:
             turn_seq=turn_seq,
             continuation_round=continuation_round,
             estimated_input_tokens=estimated_input_tokens,
+            reservation_breakdown=reservation_breakdown,
+            correlation_id=correlation_id,
         )
         assert self.settings.gemini_api_key is not None
         model = auth.runtime_model
@@ -448,7 +496,7 @@ class GeminiConciergeProvider:
             sdk_contents = _to_sdk_contents(contents)
             config = types.GenerateContentConfig(
                 system_instruction=CONCIERGE_SYSTEM_INSTRUCTION,
-                tools=build_concierge_tools(),
+                tools=tools_obj,
                 max_output_tokens=max_output,
                 temperature=0.3,
                 thinking_config=types.ThinkingConfig(
@@ -551,7 +599,8 @@ class GeminiConciergeProvider:
             error_code = "ai_unavailable"
             raise AIError(error_code, http_status, stage, type(error).__name__) from None
         finally:
-            reconcile_concierge_call(
+            final_latency_ms = max(0, int((perf_counter() - started) * 1000))
+            reconciled = reconcile_concierge_call(
                 self.settings,
                 reservation_no,
                 prompt_tokens=prompt_tokens,
@@ -559,6 +608,77 @@ class GeminiConciergeProvider:
                 candidates_tokens=output_tokens,
                 thoughts_tokens=thoughts_tokens,
                 http_status=http_status,
-                latency_ms=int((perf_counter() - started) * 1000),
+                latency_ms=final_latency_ms,
                 error_code=error_code,
+                stage=stage,
             )
+            if self.on_invocation is not None:
+                has_measured = prompt_tokens is not None and (
+                    output_tokens is not None or thoughts_tokens is not None
+                )
+                if (
+                    reconciled is not None
+                    and reconciled.get("status") == "released_pre_transport_error"
+                ):
+                    outcome_kind: Literal[
+                        "completed",
+                        "continuation",
+                        "cancelled_measured",
+                        "cancelled_unknown",
+                        "failed_measured",
+                        "failed_unknown",
+                        "released_pre_transport",
+                    ] = "released_pre_transport"
+                    basis: Literal[
+                        "measured", "reserved_conservative", "released_pre_transport"
+                    ] = "released_pre_transport"
+                    rec_in = 0
+                    rec_out = 0
+                    rec_cost_usd = 0.0
+                elif has_measured:
+                    rec_in = max(0, int(prompt_tokens or 0)) + max(
+                        0, int(tool_use_prompt_tokens or 0)
+                    )
+                    rec_out = max(0, int(output_tokens or 0)) + max(0, int(thoughts_tokens or 0))
+                    rec_cost_usd = calculate_cost_usd(model, rec_in, rec_out)
+                    basis = "measured"
+                    if error_code == "cancelled":
+                        outcome_kind = "cancelled_measured"
+                    elif error_code:
+                        outcome_kind = "failed_measured"
+                    elif continuation_round > 0:
+                        outcome_kind = "continuation"
+                    else:
+                        outcome_kind = "completed"
+                else:
+                    rec_in = int(
+                        (reconciled or {}).get("reserved_input_tokens") or estimated_input_tokens
+                    )
+                    rec_out = int((reconciled or {}).get("reserved_output_tokens") or max_output)
+                    rec_cost_usd = float(
+                        (reconciled or {}).get("reserved_cost_usd")
+                        or calculate_cost_usd(model, rec_in, rec_out)
+                    )
+                    basis = "reserved_conservative"
+                    outcome_kind = (
+                        "cancelled_unknown" if error_code == "cancelled" else "failed_unknown"
+                    )
+
+                self.on_invocation(
+                    ProviderInvocationRecord(
+                        correlation_id=correlation_id,
+                        conversation_id=conversation_id,
+                        turn_seq=turn_seq,
+                        continuation_round=continuation_round,
+                        reservation_no=reservation_no,
+                        model_name=model,
+                        outcome=outcome_kind,
+                        usage_basis=basis,
+                        input_tokens=rec_in,
+                        output_tokens=rec_out,
+                        estimated_cost_microusd=max(0, int(round(rec_cost_usd * 1_000_000))),
+                        latency_ms=final_latency_ms,
+                        http_status=http_status,
+                        error_code=error_code,
+                    )
+                )
