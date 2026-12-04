@@ -1,0 +1,54 @@
+"""Anonymous local research preview. No sessions, DB, AI clients or catalog mutation."""
+
+from collections import Counter
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.config import get_settings
+from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.local_safety import runtime_proof
+from app.modules.demo_planning.schemas import ReferenceRequest, ReferenceResult
+from app.modules.demo_planning.service import PreviewError
+
+router = APIRouter(prefix="/demo-planning", tags=["demo-planning"])
+router.add_api_route("/runtime", runtime_proof, methods=["GET"], include_in_schema=False)
+
+
+def get_knowledge() -> Knowledge:
+    settings = get_settings()
+    if not settings.demo_reference_enabled or settings.environment not in {"development", "test"}:
+        raise HTTPException(404, detail={"code": "reference_preview_disabled"})
+    if settings.demo_knowledge_workspace is None:
+        raise HTTPException(503, detail={"code": "reference_data_unavailable"})
+    try:
+        return load(settings.demo_knowledge_workspace)
+    except (ValueError, OSError, KeyError, TypeError):
+        raise HTTPException(503, detail={"code": "reference_data_integrity_unavailable"}) from None
+
+
+@router.post("/preview", response_model=ReferenceResult)
+async def preview(
+    body: ReferenceRequest, knowledge: Annotated[Knowledge, Depends(get_knowledge)]
+) -> ReferenceResult:
+    try:
+        from app.modules.demo_planning.journeys import receipt
+        from app.modules.demo_planning.orchestration import generate
+
+        result = await generate(knowledge, body)
+        result.generation_receipt = receipt(result)
+        return result
+    except PreviewError:
+        raise HTTPException(422, detail={"code": "reference_constraints_unsatisfied"}) from None
+
+
+@router.get("/coverage")
+def coverage(knowledge: Annotated[Knowledge, Depends(get_knowledge)]) -> dict[str, object]:
+    return {
+        "mode": "deterministic-preview",
+        "manifest_sha256": knowledge.manifest_sha256,
+        "suggestion_counts": dict(Counter(p.cluster for p in knowledge.places.values())),
+        "considered": len(knowledge.decisions),
+        "rejections": knowledge.rejection_counts(),
+        "live_provider_enabled": False,
+    }

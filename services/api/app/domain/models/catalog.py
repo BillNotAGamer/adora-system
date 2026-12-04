@@ -128,6 +128,10 @@ class PlaceMedia(Base):
         nullable=False,
     )
     media_key: Mapped[str] = mapped_column(Text, nullable=False)
+    license_code: Mapped[str | None] = mapped_column(Text)
+    attribution_text: Mapped[str | None] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    alt_text_vi: Mapped[str | None] = mapped_column(Text)
     media_kind: Mapped[str] = mapped_column(Text, nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(

@@ -1,0 +1,126 @@
+"""Source-reference contracts, deliberately separate from operational UUID itineraries."""
+
+from typing import Literal
+
+from pydantic import ConfigDict, Field
+
+from app.modules.atelier.schemas import DTO
+from app.modules.demo_planning.smart_schemas import Composition
+
+Cluster = Literal["hanoi", "dalat", "danang-hoian"]
+Interest = Literal["culture", "nature", "discovery"]
+
+
+class DemoDTO(DTO):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class ReferenceRequest(DemoDTO):
+    cluster: Cluster
+    days: int = Field(ge=1, le=7)
+    interests: list[Interest] = Field(min_length=1, max_length=3)
+    pace: Literal["slow", "balanced", "active"] = "balanced"
+    travelers: int = Field(default=2, ge=1, le=12)
+    require_verified_access: bool = False
+    require_verified_budget: bool = False
+    max_daily_geodesic_km: int = Field(default=15, ge=1, le=30)
+    notes: str = Field(default="", max_length=1000)
+
+
+class FieldLineage(DemoDTO):
+    provider: str | None
+    dataset: str | None
+    property: str | None
+    record_id: str | None
+    version: str | None
+    license: str | None
+    update_time: str | None
+
+
+class Verification(DemoDTO):
+    url: str
+    verified_fields: list[str]
+    reviewed_at: str
+    retrieved_at: str
+    independence: str
+    uncertainty: str
+    artifact_sha256: str
+
+
+class Evidence(DemoDTO):
+    source_id: str
+    snapshot: str
+    dataset: str
+    provider_fields: list[str]
+    lineage: list[FieldLineage]
+
+
+class ReferencePlace(DemoDTO):
+    id: str
+    name: str
+    cluster: Cluster
+    area: str
+    latitude: float
+    longitude: float
+    taxonomy: str
+    topics: list[Interest]
+    quality: Literal["R1", "R2"]
+    evidence_fields: list[str]
+    verification: list[Verification]
+    geometry_method: str
+    evidence: list[Evidence]
+    licenses: list[str]
+    source_url: str
+    price_vnd: None = None
+    opening_hours: None = None
+    availability: None = None
+    entrance_verified: Literal[False] = False
+    operationally_eligible: Literal[False] = False
+
+
+class Eligibility(DemoDTO):
+    id: str
+    cluster: str
+    reference_eligible: bool
+    suggestion_eligible: bool
+    reasons: list[str]
+
+
+class ReferenceStop(DemoDTO):
+    reference_id: str
+    day: int = Field(ge=1, le=7)
+
+
+class ReferenceProposal(DemoDTO):
+    stops: list[ReferenceStop] = Field(max_length=28)
+
+
+class ReferenceVisit(DemoDTO):
+    place: ReferencePlace
+    estimated_visit_minutes: int
+    duration_basis: Literal["planning-estimate"] = "planning-estimate"
+    geodesic_from_previous_km: float | None
+
+
+class ReferenceDay(DemoDTO):
+    day: int
+    area: str
+    visits: list[ReferenceVisit]
+
+
+class ReferenceResult(DemoDTO):
+    composition: Composition | None = None
+    mode: Literal["deterministic-preview", "live-ai"] = "deterministic-preview"
+    provider_status: str = "not-requested"
+    generation_receipt: str | None = None
+    status: Literal["complete", "partial", "unsupported"]
+    request: ReferenceRequest
+    batch: Literal["coverage-20261126-final-v2"] = "coverage-20261126-final-v2"
+    manifest_sha256: str
+    eligibility_version: Literal["demo01-reference-v1"] = "demo01-reference-v1"
+    considered: int
+    eligible: int
+    rejection_counts: dict[str, int]
+    days: list[ReferenceDay]
+    warnings: list[str]
+    total_price_vnd: None = None

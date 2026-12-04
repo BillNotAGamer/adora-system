@@ -169,14 +169,22 @@ export function ConciergeAtelierExperience({
             </p>
 
             <div className="cxp04-invitation-actions">
+              <Link href="/ai-planner?mode=smart" className="cxp04-primary-btn"
+                onClick={() => onNavigateAway?.()} data-smart-entry>
+                Thiết kế hành trình từ địa điểm thực ↗
+              </Link>
               <button
                 type="button"
-                className="cxp04-primary-btn"
+                className="cxp04-top-link"
                 onClick={() => dispatch({ type: "start" })}
                 data-cxp04-start-btn
               >
-                Bắt đầu phác thảo hành trình →
+                Kịch bản biên tập nội bộ →
               </button>
+              <Link href="/ai-planner?mode=reference" className="cxp04-top-link"
+                onClick={() => onNavigateAway?.()} data-reference-entry>
+                Bản tham chiếu trước đây (nội bộ) ↗
+              </Link>
             </div>
 
             <div className="cxp04-preset-wrap">

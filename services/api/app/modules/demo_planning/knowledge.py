@@ -1,0 +1,223 @@
+"""Read-only, checksum-pinned pilot adapter. No import, ORM, network or quality promotion."""
+
+import hashlib
+import json
+import math
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from app.modules.demo_planning.schemas import (
+    Eligibility,
+    Evidence,
+    FieldLineage,
+    Interest,
+    ReferencePlace,
+    Verification,
+)
+
+BATCH = "coverage-20261126-final-v2"
+MANIFEST_HASH = "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"
+AREAS = {"hanoi": {"hanoi"}, "dalat": {"dalat"}, "danang-hoian": {"danang", "hoian"}}
+
+
+def distance(a: ReferencePlace, b: ReferencePlace) -> float:
+    lat1, lat2 = math.radians(a.latitude), math.radians(b.latitude)
+    dlat, dlon = lat2 - lat1, math.radians(b.longitude - a.longitude)
+    value = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+    return 6371 * 2 * math.asin(min(1, math.sqrt(value)))
+
+
+def citation(identifier: str) -> str:
+    match = re.fullmatch(r"osm:(node|way|relation)/([0-9]+)", identifier)
+    if match:
+        return f"https://www.openstreetmap.org/{match[1]}/{match[2]}"
+    if re.fullmatch(r"overture:[a-f0-9-]{36}", identifier):
+        return "https://docs.overturemaps.org/guides/places/"
+    raise ValueError("unsupported_source_identity")
+
+
+def topics(taxonomy: str) -> list[Interest]:
+    if taxonomy in {"museum", "history_museum", "historic_site", "monument"}:
+        return ["culture", "discovery"]
+    if taxonomy in {"park", "viewpoint", "beach"}:
+        return ["nature", "discovery"]
+    return ["discovery"]  # No unsupported semantic inference from source prose/names.
+
+
+@dataclass
+class Knowledge:
+    places: dict[str, ReferencePlace]
+    decisions: list[Eligibility]
+    manifest_sha256: str = MANIFEST_HASH
+
+    def rejection_counts(self) -> dict[str, int]:
+        return dict(Counter(reason for d in self.decisions for reason in d.reasons))
+
+
+def load(workspace: Path) -> Knowledge:
+    workspace = workspace.resolve(strict=True)
+    repo = Path(__file__).resolve().parents[5]
+    if workspace.is_relative_to(repo):
+        raise ValueError("external_workspace_required")
+    batch = workspace / BATCH
+    raw = (batch / "manifests/batch.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != MANIFEST_HASH:
+        raise ValueError("pilot_manifest_mismatch")
+    manifest = json.loads(raw)
+    documents: dict[str, Any] = {}
+    for name in ["curated/entities.json", "curated/review-queue.json", "normalized/records.json"]:
+        path = (batch / name).resolve(strict=True)
+        if not path.is_relative_to(batch.resolve()) or path.stat().st_size > 8 * 1024**2:
+            raise ValueError("invalid_pilot_artifact")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != manifest["outputs"][name]["sha256"]:
+            raise ValueError("pilot_output_mismatch")
+        documents[name] = json.loads(data)
+    entities = documents["curated/entities.json"]
+    normalized = documents["normalized/records.json"]
+    if len(entities) != 1139 or len(normalized) != 1141:
+        raise ValueError("unexpected_pilot_size")
+    # Validate the accepted parent link without mutating/replaying a batch during HTTP requests.
+    parent = (workspace / manifest["parent"]["id"] / "manifests/batch.json").read_bytes()
+    if hashlib.sha256(parent).hexdigest() != manifest["parent"]["manifest_sha256"]:
+        raise ValueError("parent_manifest_mismatch")
+    ambiguous = {i for pair in documents["curated/review-queue.json"] for i in pair["ids"]}
+    identities = {row["external_id"] for row in normalized}
+    return adapt(entities, ambiguous, identities)
+
+
+def adapt(
+    entities: list[dict[str, Any]], ambiguous: set[str], normalized_ids: set[str]
+) -> Knowledge:
+    places: dict[str, ReferencePlace] = {}
+    decisions = []
+    identity_sets: dict[str, set[str]] = {}
+    for row in entities:
+        identifier, cluster = row["external_id"], row["cluster"]
+        members = row.get("members") or [row]
+        member_ids = {m["external_id"] for m in members}
+        reasons = []
+        if identifier in places or not member_ids <= normalized_ids:
+            raise ValueError("curated_identity_integrity")
+        if member_ids & ambiguous:
+            reasons.append("unresolved_identity_review")
+        if row["quality_level"] not in {"R1", "R2"} or row.get("quarantine_reasons"):
+            reasons.append("quarantined_or_unassessed")
+        if any(m.get("quality_level") == "R0" for m in members):
+            reasons.append("quarantined_member")
+        if (
+            not row.get("coordinate_valid")
+            or row.get("srid") != 4326
+            or not row.get("current_province_code")
+        ):
+            reasons.append("unresolved_geography")
+        lon, lat = row.get("longitude"), row.get("latitude")
+        if (
+            not isinstance(lon, (int, float))
+            or not isinstance(lat, (int, float))
+            or not math.isfinite(lon)
+            or not math.isfinite(lat)
+            or not (-180 <= lon <= 180 and -90 <= lat <= 90)
+        ):
+            reasons.append("invalid_coordinate")
+        if cluster not in AREAS or row.get("area") not in AREAS.get(cluster, set()):
+            reasons.append("unsupported_geographic_unit")
+        if not row.get("name", "").strip() or len(row["name"]) > 300:
+            reasons.append("invalid_identity_label")
+        if not row.get("license_eligible_internal") or not row.get("licenses"):
+            reasons.append("internal_license_not_evidenced")
+        if any(not m.get("source_release") for m in members):
+            reasons.append("snapshot_missing")
+        reference_eligible = not reasons
+        if row["record_type"] != "attraction":
+            reasons.append("not_activity_reference_no_operational_claim")
+        decision = Eligibility(
+            id=identifier,
+            cluster=cluster,
+            reference_eligible=reference_eligible,
+            suggestion_eligible=not reasons,
+            reasons=reasons,
+        )
+        decisions.append(decision)
+        if not decision.suggestion_eligible:
+            continue
+        evidence = [
+            Evidence(
+                source_id=m["external_id"],
+                snapshot=m["source_release"],
+                dataset=m["source"],
+                provider_fields=sorted(
+                    {
+                        "/".join(
+                            str(item.get(k) or "unspecified")
+                            for k in ("provider", "dataset", "property")
+                        )
+                        for item in m.get("lineage", [])
+                    }
+                ),
+                lineage=[
+                    FieldLineage.model_validate(
+                        {
+                            key: str(item[key]) if item.get(key) is not None else None
+                            for key in FieldLineage.model_fields
+                        }
+                    )
+                    for item in m.get("lineage", [])
+                ],
+            )
+            for m in members
+        ]
+        verification = [
+            Verification(
+                url=entry["url"],
+                verified_fields=entry["verified_fields"],
+                reviewed_at=entry["reviewed_at"],
+                retrieved_at=entry["retrieved_at"],
+                independence=entry["independence"],
+                uncertainty=entry["uncertainty"],
+                artifact_sha256=entry["sha256"],
+            )
+            for entry in row.get("evidence_scope", [])
+            if isinstance(entry, dict) and entry.get("decision") == "verified_identity"
+        ]
+        scopes = sorted({field for item in verification for field in item.verified_fields})
+        places[identifier] = ReferencePlace(
+            id=identifier,
+            name=unicodedata.normalize("NFC", row["name"]),
+            cluster=cluster,
+            area=row["area"],
+            latitude=float(row["latitude"]),
+            longitude=float(row["longitude"]),
+            taxonomy=row["taxonomy"],
+            topics=topics(row["taxonomy"]),
+            quality=row["quality_level"],
+            evidence_fields=scopes,
+            verification=verification,
+            geometry_method=row["geometry_method"],
+            evidence=evidence,
+            licenses=sorted(set(row["licenses"])),
+            source_url=citation(identifier),
+        )
+        identity_sets[identifier] = member_ids
+    # Conservative suggestion exclusion, not a change to curated entities or automatic merging.
+    excluded: set[str] = set()
+    keys = sorted(places)
+    for index, key in enumerate(keys):
+        a = places[key]
+        for other in keys[index + 1 :]:
+            b = places[other]
+            same_name = a.name.casefold() == b.name.casefold()
+            if identity_sets[key] & identity_sets[other] or (
+                a.cluster == b.cluster and same_name and distance(a, b) < 0.2
+            ):
+                excluded.update([key, other])
+    for decision in decisions:
+        if decision.id in excluded:
+            decision.suggestion_eligible = False
+            decision.reasons.append("possible_duplicate_reference")
+            places.pop(decision.id, None)
+    return Knowledge(places, decisions)

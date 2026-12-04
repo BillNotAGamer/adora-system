@@ -4,15 +4,40 @@ from fastapi import APIRouter
 
 from app.api.routes.health import router as health_router
 from app.api.routes.readiness import router as readiness_router
+from app.modules.account.router import router as account_router
+from app.modules.admin.auth_router import router as admin_auth_router
+from app.modules.admin.cms_router import router as admin_cms_router
+from app.modules.admin.ops_router import router as admin_ops_router
+from app.modules.atelier.router import router as atelier_router
 from app.modules.catalog.router import router as catalog_router
+from app.modules.concierge.router import router as concierge_router
+from app.modules.demo_planning.journeys import router as reference_journeys_router
+from app.modules.demo_planning.router import router as demo_planning_router
+from app.modules.demo_planning.smart import router as smart_router
 from app.modules.geospatial.router import router as geospatial_router
 from app.modules.identity.router import router as identity_router
 from app.modules.partner.router import router as partner_router
+from app.modules.service_commerce.router import router as commerce_router
+from app.modules.service_commerce.simulation import router as simulation_router
+from app.modules.service_commerce.travel_pack import router as pack_router
 
 api_router = APIRouter()
+
+api_router.include_router(smart_router)
+api_router.include_router(concierge_router)
+api_router.include_router(pack_router)
+api_router.include_router(simulation_router)
+api_router.include_router(commerce_router)
+api_router.include_router(demo_planning_router)
+api_router.include_router(reference_journeys_router)
+api_router.include_router(atelier_router)
 api_router.include_router(health_router)
 api_router.include_router(readiness_router)
 api_router.include_router(identity_router)
+api_router.include_router(account_router)
+api_router.include_router(admin_auth_router)
+api_router.include_router(admin_cms_router)
+api_router.include_router(admin_ops_router)
 # Register the static nearby route before the parameterized /places/{place_id} route.
 api_router.include_router(geospatial_router)
 api_router.include_router(catalog_router)

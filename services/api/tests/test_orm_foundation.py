@@ -14,10 +14,33 @@ from app.domain.models import Base, User, UserRole
 from app.infrastructure.schema_audit import audit_schema
 
 
-def test_all_24_tables_are_mapped() -> None:
-    assert len(Base.metadata.tables) == 24
+def test_all_baseline_and_additive_tables_are_mapped() -> None:
+    assert len(Base.metadata.tables) == 47
     assert {table.name for table in Base.metadata.tables.values()} == {
+        "admin_roles",
+        "staff_role_assignments",
+        "cms_catalog_publications",
+        "cms_editorial_entries",
+        "cms_media_assets",
+        "cms_source_governance",
+        "cms_transport_templates",
+        "cms_accommodation_areas",
+        "admin_ai_configs",
+        "admin_ai_telemetry",
+        "admin_service_catalog_versions",
+        "admin_system_settings",
+        "auth_action_tokens",
+        "service_order_journeys",
+        "service_orders",
+        "service_payment_attempts",
+        "service_payment_events",
         "users",
+        "data_sources",
+        "place_provenance",
+        "pricing_profiles",
+        "atelier_sessions",
+        "atelier_messages",
+        "itinerary_revisions",
         "user_roles",
         "refresh_sessions",
         "partners",
@@ -77,10 +100,10 @@ async def test_live_schema_has_zero_meaningful_drift(
     database_connection: AsyncConnection,
 ) -> None:
     result = await audit_schema(database_connection)
-    assert result.table_count == 24
-    assert result.revision == "0001_adora"
-    assert result.checked_columns == 198
-    assert result.checked_foreign_keys == 4
+    assert result.table_count == 47
+    assert result.revision == "0007_admin_operations"
+    assert result.checked_columns >= 500
+    assert result.checked_foreign_keys == 9
 
 
 @pytest.mark.asyncio

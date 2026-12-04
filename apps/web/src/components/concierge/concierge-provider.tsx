@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -19,6 +20,8 @@ import {
   type AtelierAction,
 } from "@/lib/concierge-atelier/engine";
 import type { AtelierState } from "@/lib/concierge-atelier/types";
+import { INITIAL_REFERENCE_DRAFT, type ReferenceDraft } from "@/lib/reference-session";
+import type { SetStateAction } from "react";
 
 export type CinematicMovementId = "01" | "02" | "03" | "04" | "05" | "06";
 
@@ -27,11 +30,28 @@ type CloseOptions = {
   navigating?: boolean;
 };
 
+type OpenContextOptions = {
+  conversationId?: string;
+  prompt?: string;
+};
+
 type Context = {
+  referenceDraft: ReferenceDraft;
+  setReferenceDraft: Dispatch<SetStateAction<ReferenceDraft>>;
   atelierState: AtelierState;
   atelierDispatch: Dispatch<AtelierAction>;
   isOpen: boolean;
+  isMinimized: boolean;
   open: (origin: HTMLElement) => void;
+  openWithContext: (origin: HTMLElement, options?: OpenContextOptions) => void;
+  preferredConversationId: string | null;
+  setPreferredConversationId: (id: string | null) => void;
+  pendingPrompt: string | null;
+  consumePendingPrompt: () => string | null;
+  syncVersion: number;
+  notifyConversationUpdated: () => void;
+  minimize: (summaryTitle?: string) => void;
+  restoreFromMinimize: () => void;
   close: (restore?: boolean, options?: CloseOptions) => void;
   menuOpen: boolean;
   setMenuOpen: (value: boolean) => void;
@@ -94,20 +114,52 @@ function withoutOverlayHistoryFlag(rawState: unknown): Record<string, unknown> {
   return copy;
 }
 
+function PathnameObserver({ onChange }: Readonly<{ onChange: (pathname: string) => void }>) {
+  const pathname = usePathname();
+  useEffect(() => {
+    onChange(pathname);
+  }, [pathname, onChange]);
+  return null;
+}
+
 export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft>(INITIAL_REFERENCE_DRAFT);
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("adora-customer-session");
+    channel.onmessage = () => setReferenceDraft(current => current.ownerId ? INITIAL_REFERENCE_DRAFT : current);
+    return () => channel.close();
+  }, []);
   const [atelierState, atelierDispatch] = useReducer(atelierReducer, initialAtelierState);
   const [isOpen, setOpen] = useState(false);
-  const [AtelierHost, setAtelierHost] = useState<
-    typeof import("./atelier-overlay-host").default | null
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [minimizedTitle, setMinimizedTitle] = useState("ADORA Travel Concierge");
+  const [ConciergeModalHost, setConciergeModalHost] = useState<
+    typeof import("./live-concierge-modal").default | null
   >(null);
   const [loadError, setLoadError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cinematicMovement, setCinematicMovement] = useState<CinematicMovementId | null>(null);
+  const [preferredConversationId, setPreferredConversationId] = useState<string | null>(null);
+  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
+  const pendingPromptRef = useRef<string | null>(null);
+  const [syncVersion, setSyncVersion] = useState(0);
+
+  const notifyConversationUpdated = useCallback(() => {
+    setSyncVersion((v) => v + 1);
+  }, []);
+
+  const consumePendingPrompt = useCallback(() => {
+    const val = pendingPromptRef.current;
+    pendingPromptRef.current = null;
+    setPendingPrompt(null);
+    return val;
+  }, []);
 
   const origin = useRef<HTMLElement | null>(null);
   const originWasFloating = useRef(false);
   const originWasMobileMenu = useRef(false);
-  const path = usePathname();
+  const [path, setPath] = useState<string>("/");
   const previousPath = useRef(path);
   const isOpenRef = useRef(isOpen);
   const handledPopFromCloseRef = useRef(false);
@@ -136,22 +188,23 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
     isOpenRef.current = isOpen;
   }, [isOpen]);
 
-  const ensureAtelierHostLoaded = useCallback(() => {
-    if (!AtelierHost) {
+  const ensureConciergeHostLoaded = useCallback(() => {
+    if (!ConciergeModalHost) {
       setLoadError(false);
-      void import("./atelier-overlay-host")
+      void import("./live-concierge-modal")
         .then((module) => {
-          if (mountedRef.current) setAtelierHost(() => module.default);
+          if (mountedRef.current) setConciergeModalHost(() => module.default);
         })
         .catch(() => {
           if (mountedRef.current) setLoadError(true);
         });
     }
-  }, [AtelierHost]);
+  }, [ConciergeModalHost]);
 
   const close = useCallback((restore = true, options?: CloseOptions) => {
     isOpenRef.current = false;
     setOpen(false);
+    setIsMinimized(false);
 
     if (options?.navigating) {
       closingForNavigationRef.current = true;
@@ -205,8 +258,9 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
       );
       const currentPathname = window.location.pathname;
       if (wantsOverlay && currentPathname !== "/ai-planner") {
-        ensureAtelierHostLoaded();
+        ensureConciergeHostLoaded();
         isOpenRef.current = true;
+        setIsMinimized(false);
         setOpen(true);
       } else if (isOpenRef.current) {
         close(true, { fromPopstate: true });
@@ -241,7 +295,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
       window.removeEventListener("hashchange", onHashchange);
       document.removeEventListener("click", onDocumentClick);
     };
-  }, [close, ensureAtelierHostLoaded]);
+  }, [close, ensureConciergeHostLoaded]);
 
   useEffect(() => {
     if (previousPath.current !== path) {
@@ -249,16 +303,51 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
       closingForNavigationRef.current = false;
       isOpenRef.current = false;
       setOpen(false);
+      setIsMinimized(false);
       setMenuOpen(false);
     }
   }, [path]);
+
+  const minimize = useCallback((summaryTitle?: string) => {
+    isOpenRef.current = false;
+    setOpen(false);
+    setMinimizedTitle(summaryTitle || "ADORA Travel Concierge");
+    setIsMinimized(true);
+    if (
+      typeof window !== "undefined" &&
+      (window.history.state as { adoraConciergeOverlay?: boolean } | null)?.adoraConciergeOverlay ===
+        true
+    ) {
+      handledPopFromCloseRef.current = true;
+      window.history.back();
+    }
+  }, []);
+
+  const restoreFromMinimize = useCallback(() => {
+    setIsMinimized(false);
+    isOpenRef.current = true;
+    setOpen(true);
+    if (
+      typeof window !== "undefined" &&
+      (window.history.state as { adoraConciergeOverlay?: boolean } | null)
+        ?.adoraConciergeOverlay !== true
+    ) {
+      const baseState = withoutOverlayHistoryFlag(window.history.state);
+      window.history.pushState(
+        { ...baseState, adoraConciergeOverlay: true },
+        "",
+        window.location.href,
+      );
+    }
+    ensureConciergeHostLoaded();
+  }, [ensureConciergeHostLoaded]);
 
   const open = useCallback(
     (element: HTMLElement) => {
       const currentPathname = typeof window !== "undefined" ? window.location.pathname : path;
       if (currentPathname === "/ai-planner") {
         const focusTarget = document.querySelector<HTMLElement>(
-          "#cxp04-composer-input, [data-cxp04-start-btn], main h1",
+          "[data-v2-composer-input], #cxp04-composer-input, [data-cxp04-start-btn], main h1",
         );
         focusTarget?.focus();
         return;
@@ -272,6 +361,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
 
       isOpenRef.current = true;
       setMenuOpen(false);
+      setIsMinimized(false);
       setOpen(true);
 
       if (
@@ -287,32 +377,66 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
         );
       }
 
-      ensureAtelierHostLoaded();
+      ensureConciergeHostLoaded();
     },
-    [ensureAtelierHostLoaded, path],
+    [ensureConciergeHostLoaded, path],
+  );
+
+  const openWithContext = useCallback(
+    (element: HTMLElement, options?: OpenContextOptions) => {
+      if (options?.conversationId) {
+        setPreferredConversationId(options.conversationId);
+        try {
+          window.sessionStorage.setItem("adora.v2.activeConversationId", options.conversationId);
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      if (options?.prompt) {
+        pendingPromptRef.current = options.prompt;
+        setPendingPrompt(options.prompt);
+      }
+      open(element);
+    },
+    [open],
   );
 
   return (
     <ConciergeContext
       value={{
+        referenceDraft,
+        setReferenceDraft,
         atelierState,
         atelierDispatch,
         isOpen,
+        isMinimized,
         menuOpen,
         setMenuOpen,
         cinematicMovement,
         setCinematicMovement,
+        minimize,
+        restoreFromMinimize,
         close,
         open,
+        openWithContext,
+        preferredConversationId,
+        setPreferredConversationId,
+        pendingPrompt,
+        consumePendingPrompt,
+        syncVersion,
+        notifyConversationUpdated,
       }}
     >
+      <Suspense fallback={null}>
+        <PathnameObserver onChange={setPath} />
+      </Suspense>
       {children}
       {isOpen && path !== "/ai-planner" ? (
-        AtelierHost ? (
-          <AtelierHost />
+        ConciergeModalHost ? (
+          <ConciergeModalHost />
         ) : (
           <div role="status" className="concierge-floating">
-            {loadError ? "Không mở được Atelier." : "Đang mở Personal Journey Atelier…"}{" "}
+            {loadError ? "Không mở được Concierge." : "Đang mở ADORA Travel Concierge…"}{" "}
             <a href="/ai-planner" onClick={() => close(false, { navigating: true })}>
               Mở trang đầy đủ
             </a>
@@ -321,6 +445,27 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
             </button>
           </div>
         )
+      ) : null}
+      {isMinimized && !isOpen && path !== "/ai-planner" ? (
+        <div className="v2-minimized-dock" role="region" aria-label="Tiếp tục ADORA Travel Concierge" data-v2-minimized-dock>
+          <button
+            type="button"
+            className="v2-minimized-resume"
+            onClick={restoreFromMinimize}
+            data-v2-resume-btn
+          >
+            <span aria-hidden="true">✧</span>
+            <span>Tiếp tục: {minimizedTitle}</span>
+          </button>
+          <button
+            type="button"
+            className="v2-minimized-close"
+            aria-label="Đóng thanh thu gọn"
+            onClick={() => setIsMinimized(false)}
+          >
+            ×
+          </button>
+        </div>
       ) : null}
     </ConciergeContext>
   );

@@ -1,14 +1,22 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { LogOut, Menu, User, X } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
 import { useConcierge } from "@/components/concierge/concierge-provider";
 import { ConciergeTrigger } from "@/components/concierge/concierge-trigger";
+import {
+  broadcastCustomerAuthChange,
+  loadCustomerSession,
+  type CustomerSessionUser,
+} from "@/lib/account-client";
 
-export type NavSection = "destinations" | "experiences" | "trips";
+export type NavSection = "destinations" | "journey" | "experiences" | "trips" | "account";
 
 const navigation: { href: string; label: string; section?: NavSection }[] = [
   { href: "/destinations", label: "Điểm đến", section: "destinations" },
+  { href: "/journey", label: "Hành trình", section: "journey" },
   { href: "/experiences", label: "Trải nghiệm", section: "experiences" },
   { href: "/trips", label: "Chuyến đi mẫu", section: "trips" },
   { href: "/#how-it-works", label: "Cách hoạt động" },
@@ -23,6 +31,57 @@ type SiteHeaderProps = {
 
 export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderProps>) {
   const { menuOpen: isOpen, setMenuOpen: updateMenu } = useConcierge();
+  const [member, setMember] = useState<CustomerSessionUser | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const syncMember = () => {
+      void loadCustomerSession()
+        .then((user) => {
+          if (active) setMember(user);
+        })
+        .catch(() => {
+          if (active) setMember(null);
+        });
+    };
+    syncMember();
+
+    const onCustom = () => syncMember();
+    window.addEventListener("adora:customer-auth-changed", onCustom);
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel("adora-customer-session");
+        channel.onmessage = () => syncMember();
+      } catch {
+        channel = null;
+      }
+    }
+    return () => {
+      active = false;
+      window.removeEventListener("adora:customer-auth-changed", onCustom);
+      channel?.close();
+    };
+  }, []);
+
+  const handleQuickLogout = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await fetch("/api/customer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "logout" }),
+      });
+      setMember(null);
+      updateMenu(false);
+      broadcastCustomerAuthChange();
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   const isOverlay = tone === "overlay";
   const isCinematic = tone === "cinematic";
   const isDark = isOverlay || isCinematic;
@@ -36,8 +95,11 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
     ? "text-xs font-semibold tracking-[0.08em] text-white/82 transition-colors hover:text-white"
     : "text-xs font-semibold tracking-[0.08em] text-[var(--adora-text-secondary)] transition-colors hover:text-[var(--adora-ink)]";
   const ctaClass = isDark
-    ? "inline-flex min-h-11 items-center border border-white/55 bg-[#080c0a]/35 px-5 text-xs font-bold tracking-[0.1em] transition-colors hover:bg-white hover:text-[var(--adora-ink)]"
-    : "inline-flex min-h-11 items-center border border-[var(--adora-ink)] px-5 text-xs font-bold tracking-[0.1em] transition-colors hover:bg-[var(--adora-ink)] hover:text-[var(--adora-paper)]";
+    ? "inline-flex min-h-11 items-center border border-white/55 bg-[#080c0a]/35 px-4 text-xs font-bold tracking-[0.1em] transition-colors hover:bg-white hover:text-[var(--adora-ink)]"
+    : "inline-flex min-h-11 items-center border border-[var(--adora-ink)] px-4 text-xs font-bold tracking-[0.1em] transition-colors hover:bg-[var(--adora-ink)] hover:text-[var(--adora-paper)]";
+  const memberBtnClass = isDark
+    ? "inline-flex min-h-11 items-center gap-2 border border-white/35 bg-white/8 px-3.5 text-xs font-semibold tracking-[0.05em] text-white transition-colors hover:bg-white hover:text-[var(--adora-ink)]"
+    : "inline-flex min-h-11 items-center gap-2 border border-[var(--adora-hairline)] bg-[var(--adora-ivory)] px-3.5 text-xs font-semibold tracking-[0.05em] text-[var(--adora-ink)] transition-colors hover:border-[var(--adora-ink)]";
   const toggleClass = isDark
     ? "inline-flex size-11 items-center justify-center border border-white/40 bg-[#080c0a]/35 lg:hidden"
     : "inline-flex size-11 items-center justify-center border border-[var(--adora-ink)]/40 lg:hidden";
@@ -65,7 +127,7 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
           ADORA
         </Link>
 
-        <nav aria-label="Điều hướng chính" className="hidden items-center gap-8 lg:flex">
+        <nav aria-label="Điều hướng chính" className="hidden items-center gap-6 xl:gap-7 lg:flex">
           {navigation.map((item) => {
             const isCurrent = item.section !== undefined && item.section === current;
             return (
@@ -79,6 +141,22 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
               </Link>
             );
           })}
+          {member ? (
+            <Link
+              href="/account"
+              aria-current={current === "account" ? "page" : undefined}
+              className={`${memberBtnClass} ${current === "account" ? "!border-[var(--adora-gold)]" : ""}`}
+              data-header-account-link
+            >
+              <User className="size-3.5" aria-hidden="true" />
+              <span className="max-w-[9rem] truncate">{member.display_name}</span>
+            </Link>
+          ) : (
+            <Link href="/login" className={memberBtnClass} data-header-login-link>
+              <User className="size-3.5" aria-hidden="true" />
+              <span>Đăng nhập</span>
+            </Link>
+          )}
           <ConciergeTrigger href="/ai-planner" className={ctaClass}>
             Travel Atelier
           </ConciergeTrigger>
@@ -115,6 +193,42 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
             </Link>
           );
         })}
+
+        {member ? (
+          <>
+            <Link
+              href="/account"
+              aria-current={current === "account" ? "page" : undefined}
+              className={`${panelLinkClass} flex min-h-12 items-center justify-between py-3 text-sm font-semibold`}
+              onClick={() => updateMenu(false)}
+              data-mobile-account-link
+            >
+              <span>Tài khoản · {member.display_name}</span>
+              <User className="size-4" aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => void handleQuickLogout()}
+              disabled={signingOut}
+              className={`${panelLinkClass} flex min-h-12 items-center justify-between py-3 text-left text-sm font-medium opacity-85`}
+              data-mobile-logout-btn
+            >
+              <span>{signingOut ? "Đang đăng xuất…" : "Đăng xuất"}</span>
+              <LogOut className="size-4" aria-hidden="true" />
+            </button>
+          </>
+        ) : (
+          <Link
+            href="/login"
+            className={`${panelLinkClass} flex min-h-12 items-center justify-between py-3 text-sm font-semibold`}
+            onClick={() => updateMenu(false)}
+            data-mobile-login-link
+          >
+            <span>Đăng nhập / Tài khoản</span>
+            <User className="size-4" aria-hidden="true" />
+          </Link>
+        )}
+
         <ConciergeTrigger
           href="/ai-planner"
           className={`${isDark ? "light-cta" : "dark-cta"} mt-6 inline-flex min-h-12 items-center justify-center px-5 text-xs font-bold tracking-[0.1em]`}

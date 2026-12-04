@@ -1,4 +1,4 @@
-"""FastAPI transport adapter for registration and session lifecycle."""
+"""FastAPI transport adapter for customer authentication, verification, and recovery."""
 
 from __future__ import annotations
 
@@ -14,22 +14,36 @@ from app.infrastructure.rate_limit import (
     RateLimitExceeded,
     RateLimitUnavailable,
 )
-from app.modules.identity.dependencies import CurrentPrincipal, get_current_principal
+from app.modules.identity.dependencies import (
+    CurrentPrincipal,
+    get_current_principal,
+    get_optional_principal,
+)
 from app.modules.identity.errors import (
     DuplicateEmailError,
     InactiveAccountError,
+    InvalidActionTokenError,
     InvalidCredentialsError,
     InvalidRefreshTokenError,
+    PasswordUnchangedError,
 )
 from app.modules.identity.schemas import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    GenericAuthNoticeResponse,
     LoginRequest,
     LogoutRequest,
     RefreshRequest,
     RegisterRequest,
     RegistrationResponse,
+    ResendVerificationRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserResponse,
+    VerifyEmailRequest,
+    VerifyEmailResponse,
 )
+from app.modules.identity.security import summarize_client_label
 from app.modules.identity.service import (
     AuthResult,
     IdentityService,
@@ -42,6 +56,12 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+def _client_label(request: Request, client_type: str) -> str:
+    # Allow trusted BFF to forward the browser's User-Agent honestly.
+    ua = request.headers.get("x-adora-client-ua") or request.headers.get("user-agent")
+    return summarize_client_label(ua, client_type)
 
 
 async def _enforce_rate_limit(
@@ -120,10 +140,15 @@ async def register(
     subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
     await _enforce_rate_limit("register", subject, settings.register_rate_limit, settings)
     try:
-        user = await IdentityService(session, settings).register(payload)
+        user = await IdentityService(session, settings).register(
+            payload, client_ip=_client_ip(request)
+        )
     except DuplicateEmailError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    return RegistrationResponse(user=user_response(user))
+    dispatched = (
+        settings.email_delivery_mode == "local_sink" and settings.email_sink_dir is not None
+    )
+    return RegistrationResponse(user=user_response(user), verification_dispatched=dispatched)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -137,7 +162,9 @@ async def login(
     subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
     await _enforce_rate_limit("login", subject, settings.login_rate_limit, settings)
     try:
-        result = await IdentityService(session, settings).login(payload)
+        result = await IdentityService(session, settings).login(
+            payload, client_label=_client_label(request, payload.client_type)
+        )
     except InvalidCredentialsError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     except InactiveAccountError as exc:
@@ -164,7 +191,9 @@ async def refresh(
         settings,
     )
     try:
-        result = await IdentityService(session, settings).refresh(token)
+        result = await IdentityService(session, settings).refresh(
+            token, client_label=_client_label(request, payload.client_type)
+        )
     except InvalidRefreshTokenError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     except InactiveAccountError as exc:
@@ -192,6 +221,163 @@ async def logout(
         httponly=True,
         samesite=settings.auth_cookie_samesite,
     )
+
+
+@router.post("/verify-email", response_model=VerifyEmailResponse)
+async def verify_email(
+    payload: VerifyEmailRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> VerifyEmailResponse:
+    settings = get_settings()
+    await _enforce_rate_limit(
+        "verify-email",
+        _client_ip(request),
+        settings.verification_rate_limit * 2,
+        settings,
+    )
+    try:
+        verified_at = await IdentityService(session, settings).verify_email(
+            payload.token.get_secret_value()
+        )
+    except InvalidActionTokenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except InactiveAccountError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return VerifyEmailResponse(
+        verified=True,
+        email_verified_at=verified_at,
+        message="Địa chỉ email của bạn đã được xác minh thành công.",
+    )
+
+
+@router.post(
+    "/resend-verification",
+    response_model=GenericAuthNoticeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def resend_verification(
+    payload: ResendVerificationRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    principal: Annotated[CurrentPrincipal | None, Depends(get_optional_principal)] = None,
+) -> GenericAuthNoticeResponse:
+    settings = get_settings()
+    target_email = (
+        str(payload.email) if payload.email else (principal.user.email if principal else "")
+    )
+    subject = privacy_preserving_login_subject(target_email or "anonymous", _client_ip(request))
+    await _enforce_rate_limit(
+        "resend-verification",
+        subject,
+        settings.verification_rate_limit,
+        settings,
+    )
+    if principal is not None:
+        await IdentityService(session, settings).request_email_verification(
+            user_id=principal.user.id, client_ip=_client_ip(request)
+        )
+    elif payload.email:
+        await IdentityService(session, settings).request_email_verification(
+            email=str(payload.email), client_ip=_client_ip(request)
+        )
+    return GenericAuthNoticeResponse(
+        message=(
+            "Nếu địa chỉ email này thuộc tài khoản chưa xác minh, "
+            "chúng tôi đã gửi liên kết xác minh mới."
+        )
+    )
+
+
+@router.post(
+    "/forgot-password",
+    response_model=GenericAuthNoticeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> GenericAuthNoticeResponse:
+    settings = get_settings()
+    subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
+    await _enforce_rate_limit(
+        "forgot-password",
+        subject,
+        settings.password_reset_rate_limit,
+        settings,
+    )
+    await IdentityService(session, settings).request_password_reset(
+        str(payload.email), client_ip=_client_ip(request)
+    )
+    return GenericAuthNoticeResponse(
+        message=(
+            "Nếu email này gắn với tài khoản ADORA đang hoạt động, "
+            "chúng tôi đã gửi hướng dẫn khôi phục mật khẩu."
+        )
+    )
+
+
+@router.post("/reset-password", response_model=GenericAuthNoticeResponse)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> GenericAuthNoticeResponse:
+    settings = get_settings()
+    await _enforce_rate_limit(
+        "reset-password",
+        _client_ip(request),
+        settings.password_reset_rate_limit * 2,
+        settings,
+    )
+    try:
+        await IdentityService(session, settings).reset_password(
+            payload.token.get_secret_value(),
+            payload.new_password.get_secret_value(),
+        )
+    except InvalidActionTokenError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except InactiveAccountError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return GenericAuthNoticeResponse(
+        message="Mật khẩu đã được cập nhật và toàn bộ phiên cũ đã thu hồi. Vui lòng đăng nhập lại."
+    )
+
+
+@router.post("/change-password", response_model=TokenResponse)
+async def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    principal: Annotated[CurrentPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> TokenResponse:
+    settings = get_settings()
+    await _enforce_rate_limit(
+        "change-password",
+        str(principal.user.id),
+        settings.password_reset_rate_limit,
+        settings,
+    )
+    try:
+        result = await IdentityService(session, settings).change_password(
+            principal.user.id,
+            payload.current_password.get_secret_value(),
+            payload.new_password.get_secret_value(),
+            client_label=_client_label(request, payload.client_type),
+        )
+    except InvalidCredentialsError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except PasswordUnchangedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    except InactiveAccountError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    if payload.client_type == "web":
+        _set_refresh_cookie(response, result.refresh_token, settings)
+    return _token_response(result, settings, include_refresh=payload.client_type == "mobile")
 
 
 @router.get("/me", response_model=UserResponse)
