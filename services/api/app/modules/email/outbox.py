@@ -38,6 +38,11 @@ from app.domain.models.identity import AuthActionToken
 from app.domain.models.order_journey import ServiceOrderJourney
 from app.domain.models.service_order import ServiceOrder
 from app.domain.models.service_payment import ServicePaymentEvent
+from app.modules.email.campaign_ledger import (
+    HARD_CAMPAIGN_MAX_REQUESTS,
+    record_external_campaign_outcome,
+    reserve_external_campaign_slot,
+)
 from app.modules.email.crypto import (
     decrypt_outbox_payload,
     encrypt_outbox_payload,
@@ -339,7 +344,7 @@ async def _enforce_and_reserve_live_brevo_guard(
     recipient_email: str,
     now: datetime,
 ) -> tuple[str | None, str | None, str | None]:
-    """Enforce controlled live Brevo authorization, exact recipient, and atomic DB quota.
+    """Enforce controlled live Brevo authorization, campaign window, recipient, and atomic quota.
 
     Returns (terminal_status, error_code, error_redacted) if blocked, or (None, None, None)
     if reservation succeeded and live transmission is authorized.
@@ -357,12 +362,14 @@ async def _enforce_and_reserve_live_brevo_guard(
             "brevo_test_recipient_unconfigured",
             "Live Brevo delivery blocked because BREVO_TEST_RECIPIENT is not configured",
         )
-    if normalize_email(recipient_email) != allowed_recipient:
+    recipient_norm = normalize_email(recipient_email)
+    if recipient_norm != allowed_recipient:
         return (
             "cancelled",
             "live_recipient_not_authorized",
             "Blocked live send to non-allowlisted recipient (never reroutes other accounts)",
         )
+    recipient_digest = hash_email(recipient_norm)
 
     # Atomic PostgreSQL quota ledger row lock across concurrent workers & restarts
     ledger = await session.scalar(
@@ -371,15 +378,57 @@ async def _enforce_and_reserve_live_brevo_guard(
         .with_for_update()
     )
     if ledger is None:
+        exp_dt: datetime | None = None
+        if settings.brevo_live_campaign_expires_at:
+            exp_dt = datetime.fromisoformat(settings.brevo_live_campaign_expires_at)
         ledger = EmailLiveQuotaLedger(
             scope_key=LIVE_QUOTA_SCOPE_KEY,
             live_requests_used=0,
-            max_requests=settings.brevo_live_test_max_messages,
+            max_requests=min(HARD_CAMPAIGN_MAX_REQUESTS, settings.brevo_live_test_max_messages),
             live_enabled_since=now - timedelta(seconds=1),
+            campaign_id=settings.brevo_live_campaign_id,
+            authorized_recipient_hash=recipient_digest,
+            authorized_at=now - timedelta(seconds=1),
+            expires_at=exp_dt,
             updated_at=now,
         )
         session.add(ledger)
         await session.flush()
+
+    if ledger.closed_at is not None:
+        return (
+            "cancelled",
+            "campaign_closed",
+            "Controlled live verification campaign is closed; further Brevo sends are blocked",
+        )
+
+    if ledger.expires_at is not None and ledger.expires_at <= now:
+        return (
+            "cancelled",
+            "campaign_expired",
+            "Controlled live verification campaign has expired",
+        )
+
+    if (
+        settings.brevo_live_campaign_id
+        and ledger.campaign_id
+        and ledger.campaign_id != settings.brevo_live_campaign_id
+    ):
+        return (
+            "failed",
+            "campaign_id_mismatch",
+            "Configured campaign_id does not match database live quota ledger",
+        )
+
+    if (
+        ledger.authorized_recipient_hash is not None
+        and ledger.authorized_recipient_hash != recipient_digest
+    ):
+        return (
+            "cancelled",
+            "live_recipient_not_authorized",
+            "Recipient does not match authorized campaign recipient hash",
+        )
 
     if ledger.live_enabled_since is not None and msg.created_at < ledger.live_enabled_since:
         return (
@@ -388,13 +437,40 @@ async def _enforce_and_reserve_live_brevo_guard(
             "Blocked historical pre-activation outbox message from being flushed to live Brevo",
         )
 
-    effective_max = min(ledger.max_requests, settings.brevo_live_test_max_messages)
+    effective_max = min(
+        HARD_CAMPAIGN_MAX_REQUESTS,
+        ledger.max_requests,
+        settings.brevo_live_test_max_messages,
+    )
     if ledger.live_requests_used >= effective_max:
         return (
             "failed",
             "brevo_live_quota_exhausted",
             f"Live Brevo test allowance exhausted ({ledger.live_requests_used}/{effective_max})",
         )
+
+    # Cross-runtime authoritative external campaign ledger prevents a second DB from getting
+    # another independent 8-request allowance.
+    if settings.brevo_live_campaign_ledger_file is not None:
+        campaign_ref = settings.brevo_live_campaign_id or ledger.campaign_id or LIVE_QUOTA_SCOPE_KEY
+        ok, ext_code, ext_msg = reserve_external_campaign_slot(
+            settings.brevo_live_campaign_ledger_file,
+            campaign_id=campaign_ref,
+            recipient_hash=recipient_digest,
+            message_id=str(msg.id),
+            logical_key=msg.logical_key,
+            category=msg.category,
+            effective_max=effective_max,
+            now=now,
+        )
+        if not ok:
+            status_on_block = (
+                "cancelled"
+                if ext_code
+                in {"campaign_closed", "campaign_expired", "live_recipient_not_authorized"}
+                else "failed"
+            )
+            return status_on_block, ext_code, ext_msg
 
     ledger.live_requests_used += 1
     ledger.last_message_id = msg.id
@@ -731,6 +807,16 @@ async def process_claimed_outbox_message(
 
     # Phase 3: Finalize status, record audit event, scrub sensitive payload when terminal
     fin_now = datetime.now(UTC)
+    if provider.provider_name == "brevo" and settings.brevo_live_campaign_ledger_file is not None:
+        record_external_campaign_outcome(
+            settings.brevo_live_campaign_ledger_file,
+            message_id=str(message_id),
+            outcome=send_result.outcome,
+            http_status=send_result.http_status,
+            provider_message_id=send_result.provider_message_id,
+            error_code=send_result.error_code,
+            now=fin_now,
+        )
     async with session.begin():
         msg = await session.scalar(
             select(EmailOutboxMessage).where(EmailOutboxMessage.id == message_id).with_for_update()

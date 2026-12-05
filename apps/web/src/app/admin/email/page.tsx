@@ -27,9 +27,14 @@ interface EmailOverviewResponse {
   };
   live_quota: {
     scope_key: string;
+    campaign_id?: string | null;
     live_requests_used: number;
     max_requests: number;
+    remaining_requests?: number;
     live_enabled_since: string | null;
+    authorized_at?: string | null;
+    expires_at?: string | null;
+    closed_at?: string | null;
   };
   queue_summary: {
     total: number;
@@ -360,6 +365,8 @@ function EmailOperationsInner() {
           </div>
           <div className="ops-kpi-meta">
             Người gửi: {cfg?.sender_address_masked ?? "—"}
+            {quota?.campaign_id ? ` · ${quota.campaign_id}` : ""}
+            {quota?.closed_at ? " · ĐÃ ĐÓNG" : ""}
           </div>
         </div>
       </div>

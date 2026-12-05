@@ -163,17 +163,32 @@ async def get_email_operations_overview(
         },
         "live_quota": {
             "scope_key": LIVE_QUOTA_SCOPE_KEY,
+            "campaign_id": ledger.campaign_id if ledger else settings.brevo_live_campaign_id,
             "live_requests_used": int(ledger.live_requests_used) if ledger else 0,
             "max_requests": int(
-                min(ledger.max_requests, settings.brevo_live_test_max_messages)
+                min(8, ledger.max_requests, settings.brevo_live_test_max_messages)
                 if ledger
-                else settings.brevo_live_test_max_messages
+                else min(8, settings.brevo_live_test_max_messages)
+            ),
+            "remaining_requests": max(
+                0,
+                int(
+                    min(8, ledger.max_requests, settings.brevo_live_test_max_messages)
+                    if ledger
+                    else min(8, settings.brevo_live_test_max_messages)
+                )
+                - (int(ledger.live_requests_used) if ledger else 0),
             ),
             "live_enabled_since": (
                 ledger.live_enabled_since.isoformat()
                 if ledger and ledger.live_enabled_since
                 else None
             ),
+            "authorized_at": (
+                ledger.authorized_at.isoformat() if ledger and ledger.authorized_at else None
+            ),
+            "expires_at": (ledger.expires_at.isoformat() if ledger and ledger.expires_at else None),
+            "closed_at": ledger.closed_at.isoformat() if ledger and ledger.closed_at else None,
         },
         "queue_summary": {
             "total": total_messages,

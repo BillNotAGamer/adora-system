@@ -124,9 +124,25 @@ class Settings(BaseSettings):
     brevo_live_test_max_messages: int = Field(
         default=5,
         ge=1,
-        le=20,
+        le=8,
         validation_alias=AliasChoices(
             "BREVO_LIVE_TEST_MAX_MESSAGES", "ADORA_BREVO_LIVE_TEST_MAX_MESSAGES"
+        ),
+    )
+    brevo_live_campaign_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BREVO_LIVE_CAMPAIGN_ID", "ADORA_BREVO_LIVE_CAMPAIGN_ID"),
+    )
+    brevo_live_campaign_expires_at: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "BREVO_LIVE_CAMPAIGN_EXPIRES_AT", "ADORA_BREVO_LIVE_CAMPAIGN_EXPIRES_AT"
+        ),
+    )
+    brevo_live_campaign_ledger_file: Path | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "BREVO_LIVE_CAMPAIGN_LEDGER_FILE", "ADORA_BREVO_LIVE_CAMPAIGN_LEDGER_FILE"
         ),
     )
     email_timeout_seconds: int = Field(
@@ -246,6 +262,13 @@ class Settings(BaseSettings):
             resolved_repo = REPOSITORY_ROOT.resolve()
             if resolved_media == resolved_repo or resolved_repo in resolved_media.parents:
                 raise ValueError("admin_media_dir must be outside the Git repository")
+        if self.brevo_live_campaign_ledger_file is not None:
+            resolved_ledger = self.brevo_live_campaign_ledger_file.resolve()
+            resolved_repo = REPOSITORY_ROOT.resolve()
+            if resolved_ledger == resolved_repo or resolved_repo in resolved_ledger.parents:
+                raise ValueError(
+                    "brevo_live_campaign_ledger_file must be outside the Git repository"
+                )
         return self
 
 

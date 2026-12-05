@@ -105,7 +105,7 @@ async def test_live_schema_has_zero_meaningful_drift(
 ) -> None:
     result = await audit_schema(database_connection)
     assert result.table_count == 51
-    assert result.revision == "0008_transactional_email"
+    assert result.revision == "0009_email_live_campaign_quota"
     assert result.checked_columns >= 500
     assert result.checked_foreign_keys == 9
 

@@ -33,7 +33,7 @@ This runbook provides exact, self-contained instructions to provision, start, ve
    pnpm --filter @adora/web build
    ```
 
-3. **Provision fresh local PostgreSQL + Redis containers, run Alembic to `0008_transactional_email`, and generate isolated local runtime metadata:**
+3. **Provision fresh local PostgreSQL + Redis containers, run Alembic to `0009_email_live_campaign_quota`, and generate isolated local runtime metadata:**
    ```powershell
    & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py prepare `
      --run "F:\Coding\Adora System Mega Project\adora-local-runtime" `
@@ -56,7 +56,7 @@ This runbook provides exact, self-contained instructions to provision, start, ve
    & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py status `
      --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
    ```
-   Verify the JSON output shows `"ok": true`, `"alembic_current": "0008_transactional_email (head)"`, `"email_worker_alive": true`, `"email_delivery_mode": "local_sink"`, `"brevo_live_test_enabled": false`, `"gemini_disabled_verified": true`, and `"admin_email_unauth_fail_closed_status": 401`.
+   Verify the JSON output shows `"ok": true`, `"alembic_current": "0009_email_live_campaign_quota (head)"`, `"email_worker_alive": true`, `"email_delivery_mode": "local_sink"`, `"brevo_live_test_enabled": false`, `"gemini_disabled_verified": true`, and `"admin_email_unauth_fail_closed_status": 401`.
 
 ---
 
@@ -100,16 +100,22 @@ Available `--role` values:
 - **Controlled Live Verification (ONLY with explicit owner authorization):**
   1. Ensure the external secrets file (e.g., `F:\Coding\Adora System Mega Project\adora-local-secrets\brevo.env`) has `BREVO_API_KEY`, verified sender `EMAIL_FROM_ADDRESS`, and exact `BREVO_TEST_RECIPIENT`.
   2. Authorize the current workstation outbound IPv4/IPv6 address in Brevo Security → Authorized IPs if IP restriction is enabled.
-  3. Restart the runtime explicitly with `--enable-controlled-live-test`:
+  3. Restart the runtime explicitly with `--enable-controlled-live-test` and a bounded campaign ID (max `1..8` requests, `<= 24h` expiry, backed by both PostgreSQL `adora.email_live_quota_ledger` and an OS-locked external campaign ledger):
      ```powershell
      & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py stop --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
      & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py start `
        --run "F:\Coding\Adora System Mega Project\adora-local-runtime" `
        --brevo-env "F:\Coding\Adora System Mega Project\adora-local-secrets\brevo.env" `
-       --enable-controlled-live-test
+       --enable-controlled-live-test `
+       --live-max-messages 8 `
+       --live-campaign-id "adora-live-campaign-id" `
+       --live-campaign-hours 24
      ```
-  4. **Hard Guardrails Active in Live Test Mode:** Only messages created **after** live activation AND addressed strictly to exact `BREVO_TEST_RECIPIENT` are transmitted, capped durably in PostgreSQL (`adora.email_live_quota_ledger`) at **5 messages maximum**. Messages for any other address are never rerouted and are cancelled cleanly.
-  5. **Immediate Rollback to Offline Mode:** Re-run `stop` followed by `start` WITHOUT `--enable-controlled-live-test`.
+  4. **Hard Guardrails Active in Live Test Mode:** Only messages created **after** live activation AND addressed strictly to exact `BREVO_TEST_RECIPIENT` are transmitted, capped durably across runtimes at `<= 8` requests maximum. Messages for any other address are never rerouted and are cancelled cleanly.
+  5. **Permanent Campaign Closure & Rollback to Offline Mode:** Run `close-live-campaign` (permanently closing both DB and external campaign ledgers without resetting usage history and cancelling any leftover pending messages), then `stop` and `start` WITHOUT `--enable-controlled-live-test`:
+     ```powershell
+     & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py close-live-campaign --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
+     ```
 
 ---
 

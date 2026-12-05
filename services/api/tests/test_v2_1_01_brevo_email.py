@@ -313,12 +313,12 @@ async def test_brevo_provider_contract_all_status_codes_and_security() -> None:
     assert r_key.outcome == "permanent_failure"
     assert r_key.error_code == "invalid_credentials"
 
-    # 3. 400 validation, 403 account restricted, 429 rate limited, 500 server error
+    # 3. 400 validation, 403 account restricted, 429 rate limited, 500 ambiguous server error
     for status_code, expected_outcome, expected_err in [
         (400, "permanent_failure", "invalid_payload"),
         (403, "permanent_failure", "account_restricted"),
         (429, "retryable_failure", "rate_limited"),
-        (500, "retryable_failure", "provider_temporary_error"),
+        (500, "uncertain_delivery", "provider_5xx_ambiguous"),
     ]:
         p_err = make_mock_provider(
             lambda _r, sc=status_code: httpx.Response(sc, json={"message": f"err {sc}"})
@@ -336,14 +336,14 @@ async def test_brevo_provider_contract_all_status_codes_and_security() -> None:
     assert r_timeout.outcome == "uncertain_delivery"
     assert r_timeout.error_code == "request_timeout_ambiguous"
 
-    # 5. Network connect failure -> retryable_failure
+    # 5. Network connect failure (definitive pre-send) -> retryable_failure
     def handler_connect(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("DNS lookup failed", request=request)
 
     p_conn = make_mock_provider(handler_connect)
     r_conn = await p_conn.send(sample_payload)
     assert r_conn.outcome == "retryable_failure"
-    assert r_conn.error_code == "network_error"
+    assert r_conn.error_code == "network_connect_error"
 
     # 6. Redirect blocked (follow_redirects=False -> 302 rejected cleanly)
     p_redir = make_mock_provider(
@@ -696,9 +696,7 @@ async def test_concurrent_otp_consumption_single_use_and_skip_locked_workers() -
 
         async def claim_worker(worker_id: str) -> list[UUID]:
             async with SessionLocal() as sess, sess.begin():
-                return await claim_due_outbox_messages(
-                    sess, settings, worker_id=worker_id, limit=2
-                )
+                return await claim_due_outbox_messages(sess, settings, worker_id=worker_id, limit=2)
 
         c1, c2 = await asyncio.gather(claim_worker("worker-alpha"), claim_worker("worker-beta"))
         # Strictly disjoint claimed sets (FOR UPDATE SKIP LOCKED guarantees zero double-claims)
@@ -744,21 +742,15 @@ async def test_concurrent_otp_consumption_single_use_and_skip_locked_workers() -
                 )
             if created_user_id is not None:
                 await s.execute(
-                    delete(EmailOutboxMessage).where(
-                        EmailOutboxMessage.user_id == created_user_id
-                    )
+                    delete(EmailOutboxMessage).where(EmailOutboxMessage.user_id == created_user_id)
                 )
                 await s.execute(
-                    delete(EmailOtpChallenge).where(
-                        EmailOtpChallenge.user_id == created_user_id
-                    )
+                    delete(EmailOtpChallenge).where(EmailOtpChallenge.user_id == created_user_id)
                 )
                 await s.execute(
                     delete(AuthActionToken).where(AuthActionToken.user_id == created_user_id)
                 )
-                await s.execute(
-                    delete(AuditLog).where(AuditLog.actor_user_id == created_user_id)
-                )
+                await s.execute(delete(AuditLog).where(AuditLog.actor_user_id == created_user_id))
                 await s.execute(delete(User).where(User.id == created_user_id))
 
 

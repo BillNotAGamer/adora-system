@@ -257,6 +257,14 @@ class EmailLiveQuotaLedger(Base):
             "live_requests_used >= 0 AND max_requests >= 0",
             name="ck_email_live_quota_nonneg",
         ),
+        CheckConstraint(
+            "max_requests <= 8 AND live_requests_used <= max_requests",
+            name="ck_email_live_quota_ceiling",
+        ),
+        CheckConstraint(
+            "expires_at IS NULL OR authorized_at IS NULL OR expires_at > authorized_at",
+            name="ck_email_live_quota_expiry",
+        ),
         {"schema": SCHEMA_NAME},
     )
 
@@ -270,6 +278,11 @@ class EmailLiveQuotaLedger(Base):
     live_enabled_since: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    campaign_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    authorized_recipient_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_message_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey(f"{SCHEMA_NAME}.email_outbox_messages.id", ondelete="SET NULL"),

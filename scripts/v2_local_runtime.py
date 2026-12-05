@@ -29,7 +29,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +39,7 @@ WEB_DIR = ROOT / "apps" / "web"
 PYTHON = API_DIR / ".venv" / "Scripts" / "python.exe"
 DEFAULT_WORKSPACE = ROOT.parent / "adora-data-workspace"
 DEFAULT_CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
-EXPECTED_REVISION = "0008_transactional_email"
+EXPECTED_REVISION = "0009_email_live_campaign_quota"
 LABEL_KEY = "adora.v2-runtime.owner"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 ALLOWED_BREVO_ENV_KEYS = frozenset(
@@ -123,7 +123,7 @@ def _query_email_queue_summary(db_url: str) -> dict[str, Any]:
             quota = conn.execute(
                 sa_text(
                     "SELECT live_requests_used, max_requests FROM adora.email_live_quota_ledger "
-                    "WHERE scope_key = 'brevo_controlled_live_test'"
+                    "WHERE scope_key = 'brevo_live_test_default'"
                 )
             ).first()
             return {
@@ -615,6 +615,7 @@ def cmd_start(args: argparse.Namespace) -> None:
         env_map.update(brevo_loaded)
 
     # Safe-by-default delivery guard: never activate live Brevo sending silently!
+    live_campaign_meta: dict[str, Any] | None = None
     if args.enable_controlled_live_test:
         if not brevo_env_ref or not brevo_loaded.get("BREVO_API_KEY"):
             raise ValueError(
@@ -624,16 +625,64 @@ def cmd_start(args: argparse.Namespace) -> None:
             raise ValueError(
                 "--enable-controlled-live-test requires BREVO_TEST_RECIPIENT in brevo.env"
             )
+        req_max = int(
+            args.live_max_messages
+            or brevo_loaded.get("BREVO_LIVE_TEST_MAX_MESSAGES")
+            or 5
+        )
+        if not 1 <= req_max <= 8:
+            raise ValueError("--live-max-messages must be between 1 and 8")
+        campaign_hours = int(args.live_campaign_hours or 24)
+        if not 1 <= campaign_hours <= 24:
+            raise ValueError("--live-campaign-hours must be between 1 and 24")
+        campaign_id = (
+            args.live_campaign_id
+            or f"adora-live-{datetime.now(UTC).strftime('%Y%m%d')}"
+        ).strip()
+        ledger_file = (
+            Path(args.live_campaign_ledger).resolve()
+            if args.live_campaign_ledger
+            else Path(brevo_env_ref).resolve().parent / f"{campaign_id}-ledger.json"
+        )
+        now_utc = datetime.now(UTC)
+        exp_utc = now_utc + timedelta(hours=campaign_hours)
+
+        from app.modules.email.campaign_ledger import (
+            initialize_external_campaign_ledger,
+        )
+        from app.modules.email.crypto import hash_email
+
+        recipient_hash = hash_email(brevo_loaded["BREVO_TEST_RECIPIENT"])
+        ext_ledger = initialize_external_campaign_ledger(
+            ledger_file,
+            campaign_id=campaign_id,
+            authorized_recipient_hash=recipient_hash,
+            max_requests=req_max,
+            authorized_at=now_utc,
+            expires_at=exp_utc,
+        )
         env_map["EMAIL_DELIVERY_MODE"] = "brevo"
         env_map["ADORA_EMAIL_DELIVERY_MODE"] = "brevo"
         env_map["BREVO_LIVE_TEST_ENABLED"] = "true"
-        env_map["BREVO_LIVE_TEST_MAX_MESSAGES"] = str(
-            min(5, int(brevo_loaded.get("BREVO_LIVE_TEST_MAX_MESSAGES") or "5"))
-        )
+        env_map["BREVO_LIVE_TEST_MAX_MESSAGES"] = str(ext_ledger["max_requests"])
+        env_map["BREVO_LIVE_CAMPAIGN_ID"] = campaign_id
+        env_map["BREVO_LIVE_CAMPAIGN_EXPIRES_AT"] = str(ext_ledger["expires_at"])
+        env_map["BREVO_LIVE_CAMPAIGN_LEDGER_FILE"] = str(ledger_file)
+        live_campaign_meta = {
+            "campaign_id": campaign_id,
+            "authorized_recipient_hash": recipient_hash,
+            "max_requests": int(ext_ledger["max_requests"]),
+            "authorized_at": str(ext_ledger["authorized_at"]),
+            "expires_at": str(ext_ledger["expires_at"]),
+            "ledger_file": str(ledger_file),
+        }
     else:
         env_map["EMAIL_DELIVERY_MODE"] = "local_sink"
         env_map["ADORA_EMAIL_DELIVERY_MODE"] = "local_sink"
         env_map["BREVO_LIVE_TEST_ENABLED"] = "false"
+        env_map.pop("BREVO_LIVE_CAMPAIGN_ID", None)
+        env_map.pop("BREVO_LIVE_CAMPAIGN_EXPIRES_AT", None)
+        env_map.pop("BREVO_LIVE_CAMPAIGN_LEDGER_FILE", None)
 
     # Let the dedicated background email_worker process drain PostgreSQL outbox asynchronously
     env_map["ADORA_EMAIL_INLINE_DISPATCH_IN_LOCAL_SINK"] = "false"
@@ -669,6 +718,62 @@ def cmd_start(args: argparse.Namespace) -> None:
         env=proc_env,
         cwd=API_DIR,
     )
+
+    # Bind DB live quota ledger atomically to campaign metadata (never resetting existing counts!)
+    if live_campaign_meta is not None:
+        from sqlalchemy import create_engine
+        from sqlalchemy import text as sa_text
+
+        eng = create_engine(state["environment"]["DATABASE_URL"])
+        try:
+            with eng.begin() as conn:
+                existing_row = conn.execute(
+                    sa_text(
+                        "SELECT campaign_id, closed_at, live_requests_used, max_requests "
+                        "FROM adora.email_live_quota_ledger "
+                        "WHERE scope_key = 'brevo_live_test_default'"
+                    )
+                ).first()
+                if existing_row is None:
+                    conn.execute(
+                        sa_text(
+                            """
+                            INSERT INTO adora.email_live_quota_ledger (
+                                scope_key, live_requests_used, max_requests, live_enabled_since,
+                                campaign_id, authorized_recipient_hash, authorized_at, expires_at
+                            )
+                            VALUES (
+                                'brevo_live_test_default', 0, :max_req, CAST(:auth_at AS timestamptz),
+                                :cid, :rhash, CAST(:auth_at AS timestamptz), CAST(:exp_at AS timestamptz)
+                            )
+                            """
+                        ),
+                        {
+                            "max_req": live_campaign_meta["max_requests"],
+                            "auth_at": live_campaign_meta["authorized_at"],
+                            "exp_at": live_campaign_meta["expires_at"],
+                            "cid": live_campaign_meta["campaign_id"],
+                            "rhash": live_campaign_meta["authorized_recipient_hash"],
+                        },
+                    )
+                else:
+                    if existing_row[1] is not None:
+                        raise RuntimeError(
+                            "Database live campaign ledger is permanently closed"
+                        )
+                    if (
+                        existing_row[0]
+                        and existing_row[0] != live_campaign_meta["campaign_id"]
+                    ):
+                        raise RuntimeError(
+                            f"Database live quota ledger already bound to campaign '{existing_row[0]}'"
+                        )
+        finally:
+            eng.dispose()
+        state.setdefault("paths", {})["live_campaign_ledger_file"] = live_campaign_meta[
+            "ledger_file"
+        ]
+        _write_json(run_dir / "v2-runtime.json", state)
 
     logs_dir = Path(state["paths"]["logs_dir"])
     logs_dir.mkdir(parents=True, exist_ok=True)
@@ -1151,6 +1256,86 @@ def cmd_bootstrap_admin(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_close_live_campaign(args: argparse.Namespace) -> None:
+    """Permanently close the controlled live campaign without resetting usage history."""
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    now_utc = datetime.now(UTC)
+
+    from sqlalchemy import create_engine
+    from sqlalchemy import text as sa_text
+
+    eng = create_engine(state["environment"]["DATABASE_URL"])
+    db_summary: dict[str, Any] = {}
+    cancelled_leftovers = 0
+    try:
+        with eng.begin() as conn:
+            res = conn.execute(
+                sa_text(
+                    """
+                    UPDATE adora.email_outbox_messages
+                    SET status = 'cancelled',
+                        encrypted_payload = NULL,
+                        last_error_code = 'campaign_closed_cleanup',
+                        last_error_redacted = 'Cancelled leftover pending message when closing live campaign',
+                        updated_at = now()
+                    WHERE status IN ('pending', 'retry_scheduled')
+                    """
+                )
+            )
+            cancelled_leftovers = int(res.rowcount or 0)
+            row = conn.execute(
+                sa_text(
+                    """
+                    UPDATE adora.email_live_quota_ledger
+                    SET closed_at = COALESCE(closed_at, now()),
+                        updated_at = now()
+                    WHERE scope_key = 'brevo_live_test_default'
+                    RETURNING campaign_id, live_requests_used, max_requests, closed_at
+                    """
+                )
+            ).first()
+            if row is not None:
+                db_summary = {
+                    "campaign_id": row[0],
+                    "live_requests_used": int(row[1]),
+                    "max_requests": int(row[2]),
+                    "closed_at": row[3].isoformat() if row[3] else None,
+                }
+    finally:
+        eng.dispose()
+
+    ext_summary: dict[str, Any] | None = None
+    ledger_ref = args.live_campaign_ledger or state.get("paths", {}).get(
+        "live_campaign_ledger_file"
+    )
+    if ledger_ref and Path(ledger_ref).is_file():
+        from app.modules.email.campaign_ledger import close_external_campaign_ledger
+
+        closed = close_external_campaign_ledger(
+            Path(ledger_ref), reason=args.reason, now=now_utc
+        )
+        ext_summary = {
+            "ledger_file": str(Path(ledger_ref).resolve()),
+            "campaign_id": closed.get("campaign_id"),
+            "requests_used": closed.get("requests_used"),
+            "max_requests": closed.get("max_requests"),
+            "closed_at": closed.get("closed_at"),
+        }
+
+    print(
+        json.dumps(
+            {
+                "status": "CAMPAIGN_CLOSED",
+                "cancelled_leftover_outbox_messages": cancelled_leftovers,
+                "database_ledger": db_summary,
+                "external_ledger": ext_summary,
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="ADORA V2 reproducible local runtime CLI"
@@ -1199,9 +1384,31 @@ def main() -> None:
         "--enable-controlled-live-test",
         action="store_true",
         help=(
-            "Explicitly activate bounded Brevo live sending (<=5 messages, strictly restricted "
+            "Explicitly activate bounded Brevo live sending (<=8 messages, strictly restricted "
             "to BREVO_TEST_RECIPIENT). Default is local_sink with BREVO_LIVE_TEST_ENABLED=false."
         ),
+    )
+    p_start.add_argument(
+        "--live-max-messages",
+        type=int,
+        default=None,
+        help="Authorized campaign cap (1..8; default 5)",
+    )
+    p_start.add_argument(
+        "--live-campaign-id",
+        default=None,
+        help="Explicit campaign identifier bound to DB + external campaign ledger",
+    )
+    p_start.add_argument(
+        "--live-campaign-hours",
+        type=int,
+        default=24,
+        help="Campaign expiration horizon in hours (1..24; default 24)",
+    )
+    p_start.add_argument(
+        "--live-campaign-ledger",
+        default=None,
+        help="External OS-locked campaign ledger JSON path outside Git repository",
     )
     p_start.set_defaults(func=cmd_start)
 
@@ -1247,6 +1454,17 @@ def main() -> None:
         help="Environment variable containing the staff password (if omitted, reads from stdin)",
     )
     p_boot.set_defaults(func=cmd_bootstrap_admin)
+
+    p_close = sub.add_parser(
+        "close-live-campaign",
+        help="Permanently close the controlled live campaign without resetting usage history",
+    )
+    p_close.add_argument("--run", required=True)
+    p_close.add_argument("--live-campaign-ledger", default=None)
+    p_close.add_argument(
+        "--reason", default="Controlled live verification campaign completed"
+    )
+    p_close.set_defaults(func=cmd_close_live_campaign)
 
     parsed = parser.parse_args()
     parsed.func(parsed)

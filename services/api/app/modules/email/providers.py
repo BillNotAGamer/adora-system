@@ -274,9 +274,19 @@ class BrevoEmailProvider:
         )
         try:
             resp = await client.post(self._endpoint, json=body, headers=headers)
+        except (httpx.ConnectTimeout, httpx.ConnectError, httpx.ProxyError) as exc:
+            # Definitive pre-transmission failure: TCP/TLS connection was never established,
+            # so Brevo never received the request and bounded retry is safe.
+            return ProviderSendResult(
+                outcome="retryable_failure",
+                provider_name=self.provider_name,
+                error_code="network_connect_error",
+                error_redacted=redact_provider_error(f"Pre-send connection error: {exc}"),
+            )
         except httpx.TimeoutException:
             # Ambiguous outcome: Brevo may have accepted and sent the email despite timeout.
-            # NEVER blindly auto-resend; require controlled reconciliation.
+            # Brevo single-message requests have no guaranteed server-side deduplication;
+            # NEVER blindly auto-resend — require controlled reconciliation.
             return ProviderSendResult(
                 outcome="uncertain_delivery",
                 provider_name=self.provider_name,
@@ -285,19 +295,25 @@ class BrevoEmailProvider:
                     "Request to Brevo timed out after transmission; delivery outcome is uncertain"
                 ),
             )
-        except httpx.NetworkError as exc:
+        except (httpx.NetworkError, httpx.RemoteProtocolError) as exc:
+            # Post-connect transport error (ReadError, WriteError, RemoteProtocolError):
+            # cannot prove request was not accepted by Brevo -> mark uncertain_delivery.
             return ProviderSendResult(
-                outcome="retryable_failure",
+                outcome="uncertain_delivery",
                 provider_name=self.provider_name,
-                error_code="network_error",
-                error_redacted=redact_provider_error(f"Network error contacting Brevo: {exc}"),
+                error_code="request_transport_ambiguous",
+                error_redacted=redact_provider_error(
+                    f"Ambiguous post-connect transport error contacting Brevo: {exc}"
+                ),
             )
         except httpx.HTTPError as exc:
             return ProviderSendResult(
-                outcome="retryable_failure",
+                outcome="uncertain_delivery",
                 provider_name=self.provider_name,
-                error_code="http_transport_error",
-                error_redacted=redact_provider_error(f"HTTP error contacting Brevo: {exc}"),
+                error_code="http_transport_ambiguous",
+                error_redacted=redact_provider_error(
+                    f"Ambiguous HTTP error contacting Brevo: {exc}"
+                ),
             )
         finally:
             if owns_client:
@@ -384,12 +400,16 @@ class BrevoEmailProvider:
                 error_redacted=redacted_msg or "Brevo rate limit reached (429)",
             )
         if status_code >= 500:
+            # Brevo documents headers.idempotencyKey (30-min TTL) for batch requests, NOT universal
+            # single-message deduplication. A 5xx may occur after upstream acceptance/queuing, so
+            # single-message 5xx is treated as uncertain_delivery rather than blind auto-retry.
             return ProviderSendResult(
-                outcome="retryable_failure",
+                outcome="uncertain_delivery",
                 provider_name=self.provider_name,
                 http_status=status_code,
-                error_code="provider_temporary_error",
-                error_redacted=redacted_msg or f"Brevo temporary server error ({status_code})",
+                error_code="provider_5xx_ambiguous",
+                error_redacted=redacted_msg
+                or f"Brevo returned ambiguous server error ({status_code}); reconcile before retry",
             )
 
         return ProviderSendResult(
