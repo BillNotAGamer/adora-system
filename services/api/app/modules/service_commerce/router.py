@@ -85,6 +85,9 @@ async def read(identifier: UUID, principal: Principal, db: Session) -> OrderView
 async def cancel(identifier: UUID, principal: Principal, db: Session) -> OrderView:
     from datetime import UTC, datetime
 
+    from app.core.config import get_settings
+    from app.modules.email.outbox import enqueue_outbox_message, maybe_dispatch_inline_local_sink
+
     await limit(principal.user.id, "cancel")
     async with db.begin():
         row = await owned_order(db, identifier, principal.user.id)
@@ -93,4 +96,25 @@ async def cancel(identifier: UUID, principal: Principal, db: Session) -> OrderVi
         row.status = "cancelled"
         row.updated_at = datetime.now(UTC)
         await db.flush()
-    return service.view(row)
+        await enqueue_outbox_message(
+            db,
+            get_settings(),
+            logical_key=f"commerce:order_cancelled:{row.id}",
+            category="order_cancellation",
+            recipient_email=principal.user.email,
+            recipient_name=principal.user.display_name,
+            template_variables={
+                "order_id": str(row.id),
+                "service_name": str(
+                    row.service_snapshot.get("name") or "Dịch vụ lập kế hoạch ADORA (Demo)"
+                ),
+                "amount_vnd": row.amount_vnd,
+                "reason": "Khách hàng hủy đơn trước khi hoàn tất thanh toán mô phỏng",
+            },
+            user_id=principal.user.id,
+            order_id=row.id,
+            sink_metadata={"purpose": "order_cancellation", "order_id": str(row.id)},
+        )
+        result_view = service.view(row)
+    await maybe_dispatch_inline_local_sink(db, get_settings())
+    return result_view

@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0007_admin_operations"
-EXPECTED_TABLE_COUNT = 47
+EXPECTED_REVISION = "0008_transactional_email"
+EXPECTED_TABLE_COUNT = 51
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},

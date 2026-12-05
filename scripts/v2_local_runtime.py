@@ -39,9 +39,30 @@ WEB_DIR = ROOT / "apps" / "web"
 PYTHON = API_DIR / ".venv" / "Scripts" / "python.exe"
 DEFAULT_WORKSPACE = ROOT.parent / "adora-data-workspace"
 DEFAULT_CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
-EXPECTED_REVISION = "0007_admin_operations"
+EXPECTED_REVISION = "0008_transactional_email"
 LABEL_KEY = "adora.v2-runtime.owner"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+ALLOWED_BREVO_ENV_KEYS = frozenset(
+    {
+        "EMAIL_PROVIDER",
+        "EMAIL_DELIVERY_MODE",
+        "BREVO_API_KEY",
+        "BREVO_API_URL",
+        "EMAIL_TIMEOUT_SECONDS",
+        "EMAIL_MAX_RETRIES",
+        "EMAIL_FROM_NAME",
+        "EMAIL_FROM_ADDRESS",
+        "EMAIL_REPLY_TO",
+        "BREVO_TEST_RECIPIENT",
+        "BREVO_LIVE_TEST_ENABLED",
+        "BREVO_LIVE_TEST_MAX_MESSAGES",
+        "EMAIL_OTP_LENGTH",
+        "EMAIL_OTP_EXPIRY_SECONDS",
+        "EMAIL_OTP_RESEND_COOLDOWN_SECONDS",
+        "EMAIL_OTP_MAX_ATTEMPTS",
+        "EMAIL_OUTBOX_POLL_INTERVAL_SECONDS",
+    }
+)
 
 sys.path.insert(0, str(API_DIR))
 from app.infrastructure.database_safety import validate_local_target
@@ -62,6 +83,67 @@ def _ensure_external_dir(path: Path) -> Path:
     return resolved
 
 
+def _load_external_brevo_env(path: Path) -> dict[str, str]:
+    """Read an authorized external brevo.env file without copying or logging secret values."""
+    resolved = path.resolve()
+    repo_root = ROOT.resolve()
+    if resolved == repo_root or repo_root in resolved.parents:
+        raise ValueError("brevo.env must reside outside the Git repository")
+    if not resolved.is_file():
+        raise FileNotFoundError(f"External brevo.env file not found: {resolved}")
+    parsed: dict[str, str] = {}
+    for raw_line in resolved.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        k = key.strip()
+        if k not in ALLOWED_BREVO_ENV_KEYS:
+            continue
+        v = val.strip()
+        if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+            v = v[1:-1]
+        parsed[k] = v
+    return parsed
+
+
+def _query_email_queue_summary(db_url: str) -> dict[str, Any]:
+    from sqlalchemy import create_engine
+    from sqlalchemy import text as sa_text
+
+    engine = create_engine(db_url)
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                sa_text(
+                    "SELECT status, count(*) FROM adora.email_outbox_messages GROUP BY status"
+                )
+            ).all()
+            counts = {str(r[0]): int(r[1]) for r in rows}
+            quota = conn.execute(
+                sa_text(
+                    "SELECT live_requests_used, max_requests FROM adora.email_live_quota_ledger "
+                    "WHERE scope_key = 'brevo_controlled_live_test'"
+                )
+            ).first()
+            return {
+                "total": sum(counts.values()),
+                "pending": counts.get("pending", 0),
+                "processing": counts.get("processing", 0),
+                "retry_scheduled": counts.get("retry_scheduled", 0),
+                "provider_accepted": counts.get("provider_accepted", 0),
+                "delivered": counts.get("delivered", 0),
+                "failed": counts.get("failed", 0),
+                "uncertain_delivery": counts.get("uncertain_delivery", 0),
+                "expired": counts.get("expired", 0),
+                "cancelled": counts.get("cancelled", 0),
+                "live_requests_used": int(quota[0]) if quota else 0,
+                "live_max_requests": int(quota[1]) if quota else 5,
+            }
+    finally:
+        engine.dispose()
+
+
 def _check_port_free(port: int) -> None:
     if not 1024 <= port <= 65535:
         raise ValueError(f"Unprivileged port required (1024..65535), got {port}")
@@ -79,7 +161,9 @@ def _port_listening(port: int) -> bool:
 
 
 def _write_json(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def _run_cmd(
@@ -155,7 +239,9 @@ def _load_state(run_dir: Path) -> dict[str, Any]:
     resolved = _ensure_external_dir(run_dir)
     state_file = resolved / "v2-runtime.json"
     if not state_file.is_file():
-        raise FileNotFoundError(f"Runtime metadata not found at {state_file}; run 'prepare' first")
+        raise FileNotFoundError(
+            f"Runtime metadata not found at {state_file}; run 'prepare' first"
+        )
     data: dict[str, Any] = json.loads(state_file.read_text(encoding="utf-8"))
     validate_local_target(data["environment"]["DATABASE_URL"])
     return data
@@ -207,7 +293,9 @@ def _spawn_detached(
 ) -> subprocess.Popen[bytes]:
     if os.name == "nt":
         breakaway = 0x01000000  # CREATE_BREAKAWAY_FROM_JOB
-        base_flags = HIDDEN | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        base_flags = (
+            HIDDEN | subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        )
         try:
             return subprocess.Popen(
                 args,
@@ -258,7 +346,9 @@ def _listener_pid(port: int) -> int | None:
 def cmd_prepare(args: argparse.Namespace) -> None:
     run_dir = _ensure_external_dir(Path(args.run))
     if run_dir.exists():
-        raise ValueError(f"Target directory already exists: {run_dir}. Choose a fresh path.")
+        raise ValueError(
+            f"Target directory already exists: {run_dir}. Choose a fresh path."
+        )
     ports: list[int] = args.ports
     if len(set(ports)) != 4:
         raise ValueError("Four distinct ports required: <pg> <redis> <api> <web>")
@@ -289,11 +379,19 @@ def cmd_prepare(args: argparse.Namespace) -> None:
     disposable_token = secrets.token_hex(24)
     local_attestation = disposable_token
     jwt_key = secrets.token_hex(32)
+    otp_hmac_key = secrets.token_hex(32)
+    outbox_enc_key = secrets.token_hex(32)
+    brevo_env_path = str(Path(args.brevo_env).resolve()) if args.brevo_env else None
+    if brevo_env_path:
+        # Validate location & readability without ever writing secret values into v2-runtime.json
+        _load_external_brevo_env(Path(brevo_env_path))
     db_name = f"adora_pe01_v2_{owner[:8]}"
     pg_container = f"adora-v2-pg-{owner[:8]}"
     redis_container = f"adora-v2-redis-{owner[:8]}"
     catalog_file = run_dir / "illustrative-catalog.json"
-    shutil.copyfile(API_DIR / "tests" / "fixtures" / "demo_service_catalog.json", catalog_file)
+    shutil.copyfile(
+        API_DIR / "tests" / "fixtures" / "demo_service_catalog.json", catalog_file
+    )
 
     pg_env_file = run_dir / ".postgres.env"
     pg_env_file.write_text(
@@ -338,7 +436,16 @@ def cmd_prepare(args: argparse.Namespace) -> None:
 
     for _ in range(45):
         ready = subprocess.run(
-            ["docker", "exec", pg_container, "pg_isready", "-U", "adora", "-d", db_name],
+            [
+                "docker",
+                "exec",
+                pg_container,
+                "pg_isready",
+                "-U",
+                "adora",
+                "-d",
+                db_name,
+            ],
             check=False,
             capture_output=True,
             creationflags=HIDDEN,
@@ -383,14 +490,20 @@ def cmd_prepare(args: argparse.Namespace) -> None:
         "ADORA_DEMO_KNOWLEDGE_WORKSPACE": str(workspace),
         "ADORA_DEMO_DOCUMENT_WORKSPACE": str(documents_dir),
         "ADORA_DEMO_SERVICE_CATALOG_FILE": str(catalog_file),
-        "ADORA_DEMO_PDF_EXECUTABLE": str(DEFAULT_CHROME) if DEFAULT_CHROME.is_file() else "",
+        "ADORA_DEMO_PDF_EXECUTABLE": str(DEFAULT_CHROME)
+        if DEFAULT_CHROME.is_file()
+        else "",
         "ADORA_ENVIRONMENT": "test",
         "ADORA_GEMINI_ENABLED": "false",
         "ADORA_CONCIERGE_AI_ENABLED": "false",
         "ADORA_REFERENCE_AI_ENABLED": "false",
         "ADORA_INTENT_AI_ENABLED": "false",
         "ADORA_EMAIL_DELIVERY_MODE": "local_sink",
+        "EMAIL_DELIVERY_MODE": "local_sink",
+        "BREVO_LIVE_TEST_ENABLED": "false",
         "ADORA_EMAIL_SINK_DIR": str(email_sink_dir),
+        "EMAIL_OTP_HMAC_KEY": otp_hmac_key,
+        "EMAIL_OUTBOX_ENCRYPTION_KEY": outbox_enc_key,
         "ADORA_ADMIN_MEDIA_DIR": str(admin_media_dir),
         "ADORA_PUBLIC_WEB_ORIGIN": web_origin,
         "ADORA_CORS_ORIGINS": json.dumps([web_origin, f"http://localhost:{web_port}"]),
@@ -398,9 +511,18 @@ def cmd_prepare(args: argparse.Namespace) -> None:
     }
 
     proc_env = {**os.environ, **environment}
-    _run_cmd([str(PYTHON), "-m", "alembic", "upgrade", "head"], run_dir, env=proc_env, cwd=API_DIR)
-    _run_cmd([str(PYTHON), "-m", "alembic", "check"], run_dir, env=proc_env, cwd=API_DIR)
-    _run_cmd([str(PYTHON), "scripts/audit_schema.py"], run_dir, env=proc_env, cwd=API_DIR)
+    _run_cmd(
+        [str(PYTHON), "-m", "alembic", "upgrade", "head"],
+        run_dir,
+        env=proc_env,
+        cwd=API_DIR,
+    )
+    _run_cmd(
+        [str(PYTHON), "-m", "alembic", "check"], run_dir, env=proc_env, cwd=API_DIR
+    )
+    _run_cmd(
+        [str(PYTHON), "scripts/audit_schema.py"], run_dir, env=proc_env, cwd=API_DIR
+    )
 
     if not args.use_existing_build:
         corepack = shutil.which("corepack.cmd") or shutil.which("corepack")
@@ -439,6 +561,7 @@ def cmd_prepare(args: argparse.Namespace) -> None:
             "admin_media_dir": str(admin_media_dir),
             "logs_dir": str(logs_dir),
             "workspace": str(workspace),
+            "brevo_env_file": brevo_env_path,
         },
         "expected_alembic_revision": EXPECTED_REVISION,
         "environment": environment,
@@ -461,6 +584,9 @@ def cmd_prepare(args: argparse.Namespace) -> None:
                 "alembic_revision": EXPECTED_REVISION,
                 "ports": runtime_meta["ports"],
                 "email_sink_dir": str(email_sink_dir),
+                "brevo_env_linked": bool(brevo_env_path),
+                "email_delivery_mode": "local_sink",
+                "brevo_live_test_enabled": False,
                 "gemini_enabled": False,
                 "cloud_access": False,
             },
@@ -481,11 +607,51 @@ def cmd_start(args: argparse.Namespace) -> None:
     env_map["ADORA_GEMINI_ENABLED"] = "false"
     env_map["ADORA_CONCIERGE_AI_ENABLED"] = "false"
 
+    # Load external brevo.env at process launch time (never persisted into v2-runtime.json)
+    brevo_env_ref = args.brevo_env or state.get("paths", {}).get("brevo_env_file")
+    brevo_loaded: dict[str, str] = {}
+    if brevo_env_ref:
+        brevo_loaded = _load_external_brevo_env(Path(brevo_env_ref))
+        env_map.update(brevo_loaded)
+
+    # Safe-by-default delivery guard: never activate live Brevo sending silently!
+    if args.enable_controlled_live_test:
+        if not brevo_env_ref or not brevo_loaded.get("BREVO_API_KEY"):
+            raise ValueError(
+                "--enable-controlled-live-test requires an external --brevo-env with BREVO_API_KEY"
+            )
+        if not brevo_loaded.get("BREVO_TEST_RECIPIENT"):
+            raise ValueError(
+                "--enable-controlled-live-test requires BREVO_TEST_RECIPIENT in brevo.env"
+            )
+        env_map["EMAIL_DELIVERY_MODE"] = "brevo"
+        env_map["ADORA_EMAIL_DELIVERY_MODE"] = "brevo"
+        env_map["BREVO_LIVE_TEST_ENABLED"] = "true"
+        env_map["BREVO_LIVE_TEST_MAX_MESSAGES"] = str(
+            min(5, int(brevo_loaded.get("BREVO_LIVE_TEST_MAX_MESSAGES") or "5"))
+        )
+    else:
+        env_map["EMAIL_DELIVERY_MODE"] = "local_sink"
+        env_map["ADORA_EMAIL_DELIVERY_MODE"] = "local_sink"
+        env_map["BREVO_LIVE_TEST_ENABLED"] = "false"
+
+    # Let the dedicated background email_worker process drain PostgreSQL outbox asynchronously
+    env_map["ADORA_EMAIL_INLINE_DISPATCH_IN_LOCAL_SINK"] = "false"
+
     # Ensure Docker containers are running (supports stop-containers + restart persistence)
     _run_cmd(["docker", "start", pg_container, redis_container], run_dir)
     for _ in range(30):
         ready = subprocess.run(
-            ["docker", "exec", pg_container, "pg_isready", "-U", "adora", "-d", state["database"]],
+            [
+                "docker",
+                "exec",
+                pg_container,
+                "pg_isready",
+                "-U",
+                "adora",
+                "-d",
+                state["database"],
+            ],
             check=False,
             capture_output=True,
             creationflags=HIDDEN,
@@ -497,18 +663,27 @@ def cmd_start(args: argparse.Namespace) -> None:
         raise RuntimeError("PostgreSQL container failed to become ready after start")
 
     proc_env = {**os.environ, **env_map}
-    _run_cmd([str(PYTHON), "-m", "alembic", "upgrade", "head"], run_dir, env=proc_env, cwd=API_DIR)
+    _run_cmd(
+        [str(PYTHON), "-m", "alembic", "upgrade", "head"],
+        run_dir,
+        env=proc_env,
+        cwd=API_DIR,
+    )
 
     logs_dir = Path(state["paths"]["logs_dir"])
     logs_dir.mkdir(parents=True, exist_ok=True)
 
     proc_file = run_dir / "processes.json"
-    existing = json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    existing = (
+        json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    )
 
     api_pid = existing.get("api_pid")
     if not (_pid_alive(api_pid) and _port_listening(api_port)):
         if _port_listening(api_port):
-            raise RuntimeError(f"Port 127.0.0.1:{api_port} is occupied by another process")
+            raise RuntimeError(
+                f"Port 127.0.0.1:{api_port} is occupied by another process"
+            )
         api_out = (logs_dir / "api.stdout.log").open("ab")
         api_err = (logs_dir / "api.stderr.log").open("ab")
         api_proc = _spawn_detached(
@@ -535,7 +710,9 @@ def cmd_start(args: argparse.Namespace) -> None:
     web_pid = existing.get("web_pid")
     if not (_pid_alive(web_pid) and _port_listening(web_port)):
         if _port_listening(web_port):
-            raise RuntimeError(f"Port 127.0.0.1:{web_port} is occupied by another process")
+            raise RuntimeError(
+                f"Port 127.0.0.1:{web_port} is occupied by another process"
+            )
         next_bin = WEB_DIR / "node_modules" / "next" / "dist" / "bin" / "next"
         if not next_bin.is_file():
             raise RuntimeError(f"Next.js binary not found at {next_bin}")
@@ -556,6 +733,32 @@ def cmd_start(args: argparse.Namespace) -> None:
             f"Next.js did not become ready on 127.0.0.1:{web_port}; inspect {logs_dir / 'web.stderr.log'}"
         )
 
+    worker_pid = existing.get("email_worker_pid")
+    if not _pid_alive(worker_pid):
+        worker_out = (logs_dir / "email-worker.stdout.log").open("ab")
+        worker_err = (logs_dir / "email-worker.stderr.log").open("ab")
+        worker_proc = _spawn_detached(
+            [
+                str(PYTHON),
+                "-m",
+                "app.modules.email.worker",
+                "--poll-interval",
+                "0.5",
+                "--batch-size",
+                "20",
+            ],
+            cwd=API_DIR,
+            env=proc_env,
+            stdout_file=worker_out,
+            stderr_file=worker_err,
+        )
+        worker_pid = worker_proc.pid
+        time.sleep(0.6)
+        if not _pid_alive(worker_pid):
+            raise RuntimeError(
+                f"Email outbox worker exited immediately; inspect {logs_dir / 'email-worker.stderr.log'}"
+            )
+
     actual_api_pid = _listener_pid(api_port) or api_pid
     actual_web_pid = _listener_pid(web_port) or web_pid
     _write_json(
@@ -566,6 +769,9 @@ def cmd_start(args: argparse.Namespace) -> None:
             "api_launcher_pid": api_pid,
             "web_pid": actual_web_pid,
             "web_launcher_pid": web_pid,
+            "email_worker_pid": worker_pid,
+            "email_delivery_mode": env_map["EMAIL_DELIVERY_MODE"],
+            "brevo_live_test_enabled": env_map["BREVO_LIVE_TEST_ENABLED"] == "true",
             "api_url": f"http://127.0.0.1:{api_port}",
             "web_url": f"http://127.0.0.1:{web_port}",
         },
@@ -579,6 +785,9 @@ def cmd_start(args: argparse.Namespace) -> None:
                 "web_url": f"http://127.0.0.1:{web_port}",
                 "api_pid": actual_api_pid,
                 "web_pid": actual_web_pid,
+                "email_worker_pid": worker_pid,
+                "email_delivery_mode": env_map["EMAIL_DELIVERY_MODE"],
+                "brevo_live_test_enabled": env_map["BREVO_LIVE_TEST_ENABLED"] == "true",
                 "email_sink_dir": state["paths"]["email_sink_dir"],
                 "gemini_enabled": False,
             },
@@ -598,7 +807,16 @@ def cmd_check(args: argparse.Namespace) -> None:
 
     pg_ok = (
         subprocess.run(
-            ["docker", "exec", pg_container, "pg_isready", "-U", "adora", "-d", state["database"]],
+            [
+                "docker",
+                "exec",
+                pg_container,
+                "pg_isready",
+                "-U",
+                "adora",
+                "-d",
+                state["database"],
+            ],
             check=False,
             capture_output=True,
             creationflags=HIDDEN,
@@ -625,18 +843,41 @@ def cmd_check(args: argparse.Namespace) -> None:
         f"http://127.0.0.1:{api_port}/api/v1/demo-planning/runtime",
         headers={"X-Adora-Local-Attestation": attestation},
     )
-    runtime_ok = runtime_code == 200 and '"local_disposable":true' in runtime_body.replace(" ", "")
+    runtime_ok = (
+        runtime_code == 200
+        and '"local_disposable":true' in runtime_body.replace(" ", "")
+    )
 
-    status_code, status_body = _http_get(f"http://127.0.0.1:{api_port}/api/v1/concierge/status")
-    gemini_disabled = status_code == 200 and '"live_ai_authorized":false' in status_body.replace(
-        " ", ""
+    status_code, status_body = _http_get(
+        f"http://127.0.0.1:{api_port}/api/v1/concierge/status"
+    )
+    gemini_disabled = (
+        status_code == 200
+        and '"live_ai_authorized":false' in status_body.replace(" ", "")
     )
 
     web_home_code, _ = _http_get(f"http://127.0.0.1:{web_port}/")
     web_login_code, _ = _http_get(f"http://127.0.0.1:{web_port}/login")
+    web_verify_code, _ = _http_get(f"http://127.0.0.1:{web_port}/verify-email")
     web_account_code, _ = _http_get(f"http://127.0.0.1:{web_port}/account")
     web_admin_login_code, _ = _http_get(f"http://127.0.0.1:{web_port}/admin/login")
-    admin_unauth_code, _ = _http_get(f"http://127.0.0.1:{api_port}/api/v1/admin/overview")
+    admin_unauth_code, _ = _http_get(
+        f"http://127.0.0.1:{api_port}/api/v1/admin/overview"
+    )
+    admin_email_unauth_code, _ = _http_get(
+        f"http://127.0.0.1:{api_port}/api/v1/admin/email/overview"
+    )
+
+    proc_file = run_dir / "processes.json"
+    procs = (
+        json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    )
+    email_worker_alive = _pid_alive(procs.get("email_worker_pid"))
+    email_queue = (
+        _query_email_queue_summary(state["environment"]["DATABASE_URL"])
+        if pg_ok
+        else {}
+    )
 
     sink_dir = Path(state["paths"]["email_sink_dir"])
     sink_count = len(list(sink_dir.glob("*.json"))) if sink_dir.is_dir() else 0
@@ -649,11 +890,14 @@ def cmd_check(args: argparse.Namespace) -> None:
             health_code == 200,
             runtime_ok,
             gemini_disabled,
+            email_worker_alive,
             web_home_code == 200,
             web_login_code == 200,
+            web_verify_code == 200,
             web_account_code == 200,
             web_admin_login_code == 200,
             admin_unauth_code == 401,
+            admin_email_unauth_code == 401,
         ]
     )
     summary = {
@@ -665,11 +909,17 @@ def cmd_check(args: argparse.Namespace) -> None:
         "api_health_status": health_code,
         "local_runtime_attested": runtime_ok,
         "gemini_disabled_verified": gemini_disabled,
+        "email_worker_alive": email_worker_alive,
+        "email_delivery_mode": procs.get("email_delivery_mode", "local_sink"),
+        "brevo_live_test_enabled": bool(procs.get("brevo_live_test_enabled", False)),
+        "email_queue": email_queue,
         "web_home_status": web_home_code,
         "web_login_status": web_login_code,
+        "web_verify_email_status": web_verify_code,
         "web_account_status": web_account_code,
         "web_admin_login_status": web_admin_login_code,
         "admin_unauth_fail_closed_status": admin_unauth_code,
+        "admin_email_unauth_fail_closed_status": admin_email_unauth_code,
         "email_sink_envelopes": sink_count,
     }
     print(json.dumps(summary, indent=2))
@@ -686,7 +936,13 @@ def cmd_stop(args: argparse.Namespace) -> None:
     pids: set[int] = set()
     if proc_file.is_file():
         data = json.loads(proc_file.read_text(encoding="utf-8"))
-        for key in ("api_pid", "api_launcher_pid", "web_pid", "web_launcher_pid"):
+        for key in (
+            "api_pid",
+            "api_launcher_pid",
+            "web_pid",
+            "web_launcher_pid",
+            "email_worker_pid",
+        ):
             val = data.get(key)
             if isinstance(val, int) and val > 0:
                 pids.add(val)
@@ -705,7 +961,12 @@ def cmd_stop(args: argparse.Namespace) -> None:
 
     if args.stop_containers:
         _run_cmd(
-            ["docker", "stop", state["containers"]["postgres"], state["containers"]["redis"]],
+            [
+                "docker",
+                "stop",
+                state["containers"]["postgres"],
+                state["containers"]["redis"],
+            ],
             run_dir,
         )
 
@@ -732,8 +993,15 @@ def cmd_status(args: argparse.Namespace) -> None:
     api_port = int(state["ports"]["api"])
     web_port = int(state["ports"]["web"])
     proc_file = run_dir / "processes.json"
-    procs = json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    procs = (
+        json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    )
     sink_dir = Path(state["paths"]["email_sink_dir"])
+    queue_info: dict[str, Any] = {}
+    try:
+        queue_info = _query_email_queue_summary(state["environment"]["DATABASE_URL"])
+    except (OSError, RuntimeError, ValueError):
+        queue_info = {}
     print(
         json.dumps(
             {
@@ -742,8 +1010,15 @@ def cmd_status(args: argparse.Namespace) -> None:
                 "ports": state["ports"],
                 "api_listening": _port_listening(api_port),
                 "web_listening": _port_listening(web_port),
+                "email_worker_alive": _pid_alive(procs.get("email_worker_pid")),
                 "api_pid": procs.get("api_pid"),
                 "web_pid": procs.get("web_pid"),
+                "email_worker_pid": procs.get("email_worker_pid"),
+                "email_delivery_mode": procs.get("email_delivery_mode", "local_sink"),
+                "brevo_live_test_enabled": bool(
+                    procs.get("brevo_live_test_enabled", False)
+                ),
+                "email_queue": queue_info,
                 "email_sink_dir": str(sink_dir),
                 "email_sink_envelopes": len(list(sink_dir.glob("*.json")))
                 if sink_dir.is_dir()
@@ -761,15 +1036,24 @@ def cmd_bootstrap_admin(args: argparse.Namespace) -> None:
     if args.password_env:
         raw_pw = os.environ.get(args.password_env, "")
         if not raw_pw:
-            raise ValueError(f"Environment variable '{args.password_env}' is unset or empty")
+            raise ValueError(
+                f"Environment variable '{args.password_env}' is unset or empty"
+            )
     else:
         raw_pw = sys.stdin.read().strip()
     if len(raw_pw) < 12:
         raise ValueError("Staff bootstrap password must be at least 12 characters")
 
-    valid_roles = {"super_admin", "operations_manager", "content_editor", "customer_support"}
+    valid_roles = {
+        "super_admin",
+        "operations_manager",
+        "content_editor",
+        "customer_support",
+    }
     if args.role not in valid_roles:
-        raise ValueError(f"Invalid role '{args.role}'; choose one of {sorted(valid_roles)}")
+        raise ValueError(
+            f"Invalid role '{args.role}'; choose one of {sorted(valid_roles)}"
+        )
 
     email = args.email.strip().lower()
     display_name = args.display_name.strip()
@@ -868,10 +1152,14 @@ def cmd_bootstrap_admin(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ADORA V2 reproducible local runtime CLI")
+    parser = argparse.ArgumentParser(
+        description="ADORA V2 reproducible local runtime CLI"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_prep = sub.add_parser("prepare", help="Provision fresh local containers and migrate to head")
+    p_prep = sub.add_parser(
+        "prepare", help="Provision fresh local containers and migrate to head"
+    )
     p_prep.add_argument("--run", required=True, help="Fresh external runtime directory")
     p_prep.add_argument(
         "--ports",
@@ -891,17 +1179,39 @@ def main() -> None:
         action="store_true",
         help="Skip next build and reuse existing apps/web/.next",
     )
+    p_prep.add_argument(
+        "--brevo-env",
+        default=None,
+        help="Optional external brevo.env file path (outside Git repo; values never copied to state)",
+    )
     p_prep.set_defaults(func=cmd_prepare)
 
-    p_start = sub.add_parser("start", help="Start containers, API, and Web production servers")
+    p_start = sub.add_parser(
+        "start", help="Start containers, API, email worker, and Web servers"
+    )
     p_start.add_argument("--run", required=True)
+    p_start.add_argument(
+        "--brevo-env",
+        default=None,
+        help="Optional override path to external brevo.env file",
+    )
+    p_start.add_argument(
+        "--enable-controlled-live-test",
+        action="store_true",
+        help=(
+            "Explicitly activate bounded Brevo live sending (<=5 messages, strictly restricted "
+            "to BREVO_TEST_RECIPIENT). Default is local_sink with BREVO_LIVE_TEST_ENABLED=false."
+        ),
+    )
     p_start.set_defaults(func=cmd_start)
 
     p_check = sub.add_parser("check", help="Run health, revision, and safety checks")
     p_check.add_argument("--run", required=True)
     p_check.set_defaults(func=cmd_check)
 
-    p_stop = sub.add_parser("stop", help="Stop API and Web servers (preserving DB data)")
+    p_stop = sub.add_parser(
+        "stop", help="Stop API and Web servers (preserving DB data)"
+    )
     p_stop.add_argument("--run", required=True)
     p_stop.add_argument(
         "--stop-containers",
@@ -924,7 +1234,12 @@ def main() -> None:
     p_boot.add_argument(
         "--role",
         default="super_admin",
-        choices=["super_admin", "operations_manager", "content_editor", "customer_support"],
+        choices=[
+            "super_admin",
+            "operations_manager",
+            "content_editor",
+            "customer_support",
+        ],
     )
     p_boot.add_argument(
         "--password-env",

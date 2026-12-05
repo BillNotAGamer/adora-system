@@ -28,8 +28,14 @@ This document defines the exact, non-negotiable engineering, security, legal, an
    - Replace local host directory `ADORA_ADMIN_MEDIA_DIR` and PDF document storage with shared object storage (e.g., S3 / GCS) or a replicated POSIX volume mounted across all FastAPI workers, with lifecycle synchronization and atomic withdrawal propagation.
    - Retain `Cache-Control: no-store` (or signed short-TTL URLs with immediate CDN purge) so withdrawn/archived media cannot persist in edge caches.
 
-3. **Real Transactional Email Delivery:**
-   - Replace `ADORA_EMAIL_DELIVERY_MODE=local_sink` with an authenticated transactional SMTP / email API provider configured with SPF, DKIM, DMARC, bounce monitoring, and rate controls.
+3. **Real Transactional Email Delivery (V2.1-01 Brevo Integration Foundation Ready):**
+   - V2.1-01 adds the Brevo REST API v3 adapter (`POST https://api.brevo.com/v3/smtp/email`), PostgreSQL Transactional Outbox (`0008_transactional_email`), encrypted-at-rest payloads (`EMAIL_OUTBOX_ENCRYPTION_KEY`), independent `EMAIL_OTP_HMAC_KEY`, 6-digit OTP verification, and Operations Studio `/admin/email`.
+   - **Required before Tier 2 / Tier 3 live customer sending:**
+     - Migrate from personal Gmail sender addresses (restricted by DMARC/SPF alignment and inbox spam filtering) to a custom ADORA sending domain (e.g., `no-reply@mail.adora.vn`) authenticated in Brevo with verified **SPF**, **DKIM**, and **DMARC** (`p=quarantine`/`p=reject`) DNS records.
+     - Provision **static outbound NAT IPv4/IPv6 egress** for the email outbox worker (residential/dynamic ISP IPv6 addresses frequently trigger Brevo `401 unauthorized_ip` rejections).
+     - Complete Brevo account transactional sending activation/review to lift new-account sending restrictions (`403 account_restricted`) and monitor daily sending quota.
+     - Deploy the standalone outbox worker (`python -m app.modules.email.worker`) with multi-replica `SKIP LOCKED` safety, alerting on `failed` / `uncertain_delivery` queue depth, and authenticated Brevo webhook ingestion (HTTPS + secret/signature verification) to independently confirm `delivered` / `hard_bounce` / `spam` events beyond `provider_accepted` (`HTTP 201 + messageId`).
+     - Store `BREVO_API_KEY`, `EMAIL_OTP_HMAC_KEY`, and `EMAIL_OUTBOX_ENCRYPTION_KEY` as independent secrets in KMS / Secret Manager with a documented dual-key rotation window for outbox payload decryption and scheduled retention pruning of historical outbox rows/events.
 
 4. **External AI Spend & Privacy Governance:**
    - Issue a fresh, time-bounded, explicitly budgeted external Gemini authorization contract outside Git (the V2-05C authorization expired `2026-12-02 13:24:29 +07:00`).

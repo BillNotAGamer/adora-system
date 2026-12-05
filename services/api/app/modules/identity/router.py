@@ -20,11 +20,14 @@ from app.modules.identity.dependencies import (
     get_optional_principal,
 )
 from app.modules.identity.errors import (
+    AlreadyVerifiedError,
     DuplicateEmailError,
     InactiveAccountError,
     InvalidActionTokenError,
     InvalidCredentialsError,
+    InvalidOtpError,
     InvalidRefreshTokenError,
+    OtpAttemptsExceededError,
     PasswordUnchangedError,
 )
 from app.modules.identity.schemas import (
@@ -39,7 +42,9 @@ from app.modules.identity.schemas import (
     ResendVerificationRequest,
     ResetPasswordRequest,
     TokenResponse,
+    UpdatePendingEmailRequest,
     UserResponse,
+    VerifyEmailOtpRequest,
     VerifyEmailRequest,
     VerifyEmailResponse,
 )
@@ -145,7 +150,7 @@ async def register(
         )
     except DuplicateEmailError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    dispatched = (
+    dispatched = settings.email_delivery_mode == "brevo" or (
         settings.email_delivery_mode == "local_sink" and settings.email_sink_dir is not None
     )
     return RegistrationResponse(user=user_response(user), verification_dispatched=dispatched)
@@ -251,6 +256,123 @@ async def verify_email(
     )
 
 
+@router.post("/verify-email-otp", response_model=VerifyEmailResponse)
+async def verify_email_otp(
+    payload: VerifyEmailOtpRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    principal: Annotated[CurrentPrincipal | None, Depends(get_optional_principal)] = None,
+) -> VerifyEmailResponse:
+    settings = get_settings()
+    ip = _client_ip(request)
+    # Enforce BOTH IP-level and account-level rate limits so creating new challenges cannot bypass.
+    await _enforce_rate_limit(
+        "verify-email-otp-ip",
+        ip,
+        max(10, settings.verification_rate_limit * 2),
+        settings,
+    )
+    await _enforce_rate_limit(
+        "verify-email-otp-acct",
+        privacy_preserving_login_subject(str(payload.email), "global"),
+        max(8, settings.email_otp_max_attempts + 3),
+        settings,
+    )
+    try:
+        verified_at = await IdentityService(session, settings).verify_email_otp(
+            str(payload.email),
+            payload.otp_code.get_secret_value(),
+            expected_user_id=principal.user.id if principal is not None else None,
+        )
+    except OtpAttemptsExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except InvalidOtpError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except InactiveAccountError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return VerifyEmailResponse(
+        verified=True,
+        email_verified_at=verified_at,
+        message="Địa chỉ email của bạn đã được xác minh thành công bằng mã OTP.",
+    )
+
+
+@router.post(
+    "/resend-verification-otp",
+    response_model=GenericAuthNoticeResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def resend_verification_otp(
+    payload: ResendVerificationRequest,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    principal: Annotated[CurrentPrincipal | None, Depends(get_optional_principal)] = None,
+) -> GenericAuthNoticeResponse:
+    settings = get_settings()
+    target_email = (
+        str(payload.email) if payload.email else (principal.user.email if principal else "")
+    )
+    subject = privacy_preserving_login_subject(target_email or "anonymous", _client_ip(request))
+    await _enforce_rate_limit(
+        "resend-verification-otp",
+        subject,
+        settings.verification_rate_limit,
+        settings,
+    )
+    await _enforce_rate_limit(
+        "resend-verification-otp-acct",
+        privacy_preserving_login_subject(target_email or "anonymous", "global"),
+        settings.verification_rate_limit,
+        settings,
+    )
+    if principal is not None:
+        await IdentityService(session, settings).request_email_verification(
+            user_id=principal.user.id, client_ip=_client_ip(request), enforce_cooldown=True
+        )
+    elif payload.email:
+        await IdentityService(session, settings).request_email_verification(
+            email=str(payload.email), client_ip=_client_ip(request), enforce_cooldown=True
+        )
+    return GenericAuthNoticeResponse(
+        message=(
+            "Nếu địa chỉ email này thuộc tài khoản chưa xác minh và đã hết thời gian chờ, "
+            "chúng tôi đã gửi mã OTP 6 chữ số mới (mã cũ tự động hết hiệu lực)."
+        )
+    )
+
+
+@router.post("/update-pending-email", response_model=UserResponse)
+async def update_pending_email(
+    payload: UpdatePendingEmailRequest,
+    request: Request,
+    principal: Annotated[CurrentPrincipal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> UserResponse:
+    settings = get_settings()
+    await _enforce_rate_limit(
+        "update-pending-email",
+        f"{principal.user.id}:{_client_ip(request)}",
+        settings.verification_rate_limit,
+        settings,
+    )
+    try:
+        user = await IdentityService(session, settings).update_pending_email(
+            principal.user.id,
+            payload.current_password.get_secret_value(),
+            str(payload.new_email),
+            client_ip=_client_ip(request),
+        )
+    except InvalidCredentialsError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except AlreadyVerifiedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except DuplicateEmailError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except InactiveAccountError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return user_response(user)
+
+
 @router.post(
     "/resend-verification",
     response_model=GenericAuthNoticeResponse,
@@ -275,11 +397,11 @@ async def resend_verification(
     )
     if principal is not None:
         await IdentityService(session, settings).request_email_verification(
-            user_id=principal.user.id, client_ip=_client_ip(request)
+            user_id=principal.user.id, client_ip=_client_ip(request), enforce_cooldown=False
         )
     elif payload.email:
         await IdentityService(session, settings).request_email_verification(
-            email=str(payload.email), client_ip=_client_ip(request)
+            email=str(payload.email), client_ip=_client_ip(request), enforce_cooldown=False
         )
     return GenericAuthNoticeResponse(
         message=(

@@ -31,6 +31,12 @@ from app.domain.models.booking import (
     InventoryHold,
 )
 from app.domain.models.catalog import Destination, Place, PlaceMedia, ServiceOffer
+from app.domain.models.email_ops import (
+    EmailLiveQuotaLedger,
+    EmailOtpChallenge,
+    EmailOutboxEvent,
+    EmailOutboxMessage,
+)
 from app.domain.models.governance import AuditLog, IdempotencyRequest, OutboxEvent
 from app.domain.models.identity import AuthActionToken, RefreshSession, User, UserRole
 from app.domain.models.inventory import InventorySlot
@@ -73,6 +79,10 @@ __all__ = [
     "BookingQuote",
     "BookingQuoteItem",
     "Destination",
+    "EmailLiveQuotaLedger",
+    "EmailOtpChallenge",
+    "EmailOutboxEvent",
+    "EmailOutboxMessage",
     "IdempotencyRequest",
     "InventoryHold",
     "InventorySlot",

@@ -7,16 +7,18 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import Field
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.domain.models import ServicePaymentAttempt, ServicePaymentEvent, User
+from app.domain.models import ServiceOrderJourney, ServicePaymentAttempt, ServicePaymentEvent, User
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import DemoDTO
+from app.modules.email.outbox import enqueue_outbox_message, maybe_dispatch_inline_local_sink
 from app.modules.service_commerce.router import limit, owned_order
 
 MODE: Literal["isolated-demo-payment-v1"] = "isolated-demo-payment-v1"
@@ -210,7 +212,60 @@ async def complete(
             order.status = "paid_demo"
             order.updated_at = now
             await db.flush()
-        return view(row)
+            has_dossier = await db.get(ServiceOrderJourney, order.id) is not None
+            attachment_refs = (
+                [{"kind": "travel_dossier"}, {"kind": "demo_receipt"}]
+                if has_dossier
+                else [{"kind": "demo_receipt"}]
+            )
+            included_docs = (
+                [
+                    (
+                        f"ADORA-Travel-Pack-DEMO-{order.id.hex[:8]}.pdf "
+                        "(Hồ sơ Travel Dossier bất biến)"
+                    ),
+                    f"adora-demo-receipt-{order.id.hex[:8]}.pdf "
+                    "(Biên nhận giao dịch mô phỏng — không phải hóa đơn thuế)",
+                ]
+                if has_dossier
+                else [
+                    f"adora-demo-receipt-{order.id.hex[:8]}.pdf "
+                    "(Biên nhận giao dịch mô phỏng — không phải hóa đơn thuế)"
+                ]
+            )
+            paid_display = (
+                now.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y · %H:%M")
+                + " (UTC+7)"
+            )
+            await enqueue_outbox_message(
+                db,
+                get_settings(),
+                logical_key=f"commerce:fulfillment:{order.id}",
+                category="payment_fulfillment",
+                recipient_email=principal.user.email,
+                recipient_name=principal.user.display_name,
+                template_variables={
+                    "order_id": str(order.id),
+                    "transaction_id": str(event_id),
+                    "service_name": str(order.service_snapshot["name"]),
+                    "amount_vnd": order.amount_vnd,
+                    "paid_at_display": paid_display,
+                    "included_documents": included_docs,
+                },
+                attachment_refs=attachment_refs,
+                user_id=principal.user.id,
+                order_id=order.id,
+                sink_metadata={
+                    "purpose": "payment_fulfillment",
+                    "order_id": str(order.id),
+                    "transaction_id": str(event_id),
+                },
+            )
+        result_view = view(row)
+    # Post-commit inline drain in local_sink mode; any delivery error NEVER rolls back paid_demo.
+    if result_view.status == "succeeded_demo":
+        await maybe_dispatch_inline_local_sink(db, get_settings())
+    return result_view
 
 
 @router.get("/orders/{identifier}/simulations", response_model=SimulationHistory)

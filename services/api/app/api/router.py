@@ -14,6 +14,7 @@ from app.modules.concierge.router import router as concierge_router
 from app.modules.demo_planning.journeys import router as reference_journeys_router
 from app.modules.demo_planning.router import router as demo_planning_router
 from app.modules.demo_planning.smart import router as smart_router
+from app.modules.email.admin_router import router as admin_email_router
 from app.modules.geospatial.router import router as geospatial_router
 from app.modules.identity.router import router as identity_router
 from app.modules.partner.router import router as partner_router
@@ -38,6 +39,7 @@ api_router.include_router(account_router)
 api_router.include_router(admin_auth_router)
 api_router.include_router(admin_cms_router)
 api_router.include_router(admin_ops_router)
+api_router.include_router(admin_email_router)
 # Register the static nearby route before the parameterized /places/{place_id} route.
 api_router.include_router(geospatial_router)
 api_router.include_router(catalog_router)

@@ -104,16 +104,25 @@ function RegisterFormInner() {
               <span>{submittedNotice}</span>
             </div>
             <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-              Trong môi trường cục bộ, thư xác minh email được ghi an toàn vào hộp thư cục bộ ngoài kho mã nguồn (không lộ token qua API công khai).
+              Chúng tôi đã xếp hàng gửi mã OTP 6 chữ số (hiệu lực 10 phút) tới địa chỉ email của bạn. Trong môi trường cục bộ, thư được lưu an toàn tại hộp thư cục bộ ngoài kho mã nguồn (không lộ mã qua API công khai).
             </p>
-            <Link
-              href={loginAfterRegisterHref}
-              className="v2a-btn-primary w-full"
-              data-v2a-continue-login
-            >
-              Tiếp tục đăng nhập
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <Link
+                href={`/verify-email?email=${encodeURIComponent(email.trim())}`}
+                className="v2a-btn-primary flex-1"
+                data-v2a-continue-verify-otp
+              >
+                Nhập mã OTP 6 chữ số
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+              <Link
+                href={loginAfterRegisterHref}
+                className="v2a-btn-outline flex-1"
+                data-v2a-continue-login
+              >
+                Tiếp tục đăng nhập
+              </Link>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 grid gap-4" data-v2a-register-form>

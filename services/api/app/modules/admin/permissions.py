@@ -28,6 +28,9 @@ ALL_ADMIN_PERMISSIONS: tuple[str, ...] = (
     "payments.read",
     "documents.read",
     "documents.download",
+    "email.read",
+    "email.manage",
+    "email.retry",
     "audit.read",
     "settings.read",
     "settings.manage",
@@ -49,8 +52,16 @@ RESERVED_SUPER_ADMIN_PERMISSIONS: frozenset[str] = frozenset(
 # inspection (`customers.read`) and session assistance (`sessions.revoke`),
 # without customer account suspension/reactivation authority.
 ROLE_EXCLUDED_PERMISSIONS: dict[str, frozenset[str]] = {
-    "customer_support": frozenset({"customers.manage"}),
-    "content_editor": frozenset({"customers.manage", "sessions.revoke"}),
+    "customer_support": frozenset({"customers.manage", "email.manage", "email.retry"}),
+    "content_editor": frozenset(
+        {
+            "customers.manage",
+            "sessions.revoke",
+            "email.read",
+            "email.manage",
+            "email.retry",
+        }
+    ),
 }
 
 CUSTOMER_SUSPENSION_AUTHORIZED_ROLES: frozenset[str] = frozenset(
@@ -71,6 +82,7 @@ def effective_role_permissions(role_code: str, raw_permissions: list[Any] | None
         ):
             out.append(p)
     return out
+
 
 _HTML_TAG_RE = re.compile(
     r"<\s*/?\s*(?:script|iframe|object|embed|svg|style|form|input|link|meta)[^>]*>", re.IGNORECASE

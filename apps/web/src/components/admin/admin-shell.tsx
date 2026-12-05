@@ -62,6 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/orders", label: "Đơn dịch vụ demo", requiredPermissions: ["orders.read"] },
       { href: "/admin/payments", label: "Thanh toán & Đối soát", requiredPermissions: ["payments.read"] },
       { href: "/admin/documents", label: "Hồ sơ Travel Dossier", requiredPermissions: ["documents.read"] },
+      { href: "/admin/email", label: "Vận hành Email (Brevo)", requiredPermissions: ["email.read"] },
       { href: "/admin/audit", label: "Nhật ký kiểm toán", requiredPermissions: ["audit.read"] },
       { href: "/admin/settings", label: "Cài đặt hệ thống", requiredPermissions: ["settings.read"] },
     ],

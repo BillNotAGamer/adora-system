@@ -76,6 +76,34 @@ class VerifyEmailRequest(StrictRequest):
     token: SecretStr = Field(min_length=16, max_length=256)
 
 
+class VerifyEmailOtpRequest(StrictRequest):
+    email: EmailStr
+    otp_code: SecretStr = Field(min_length=6, max_length=8)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("otp_code")
+    @classmethod
+    def validate_digits(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value().strip()
+        if not raw.isdigit() or not 6 <= len(raw) <= 8:
+            raise ValueError("OTP code must be a numeric verification code")
+        return SecretStr(raw)
+
+
+class UpdatePendingEmailRequest(StrictRequest):
+    new_email: EmailStr
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+    @field_validator("new_email", mode="before")
+    @classmethod
+    def normalize_new_email(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
+
+
 class ResendVerificationRequest(StrictRequest):
     email: EmailStr | None = None
 

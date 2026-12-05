@@ -33,29 +33,30 @@ This runbook provides exact, self-contained instructions to provision, start, ve
    pnpm --filter @adora/web build
    ```
 
-3. **Provision fresh local PostgreSQL + Redis containers, run Alembic to `0007_admin_operations`, and generate isolated local runtime metadata:**
+3. **Provision fresh local PostgreSQL + Redis containers, run Alembic to `0008_transactional_email`, and generate isolated local runtime metadata:**
    ```powershell
    & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py prepare `
      --run "F:\Coding\Adora System Mega Project\adora-local-runtime" `
      --ports 15466 16386 8136 3141 `
+     --brevo-env "F:\Coding\Adora System Mega Project\adora-local-secrets\brevo.env" `
      --use-existing-build
    ```
-   *(Choose any four free loopback ports `PG REDIS API WEB` outside Windows Hyper-V excluded ranges.)*
+   *(Choose any four free loopback ports `PG REDIS API WEB` outside Windows Hyper-V excluded ranges. `--brevo-env` is optional; secret values are never copied into `v2-runtime.json`, and delivery stays safely pinned to `local_sink` with `BREVO_LIVE_TEST_ENABLED=false`.)*
 
-4. **Start FastAPI and Next.js production servers:**
+4. **Start FastAPI, PostgreSQL Email Outbox Worker, and Next.js production servers:**
    ```powershell
    & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py start `
      --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
    ```
 
-5. **Run automated health, migration, and safety verification:**
+5. **Run automated health, migration, email worker, and safety verification:**
    ```powershell
    & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py check `
      --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
    & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py status `
      --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
    ```
-   Verify the JSON output shows `"ok": true`, `"alembic_current": "0007_admin_operations (head)"`, `"gemini_disabled_verified": true`, and `"admin_unauth_fail_closed_status": 401`.
+   Verify the JSON output shows `"ok": true`, `"alembic_current": "0008_transactional_email (head)"`, `"email_worker_alive": true`, `"email_delivery_mode": "local_sink"`, `"brevo_live_test_enabled": false`, `"gemini_disabled_verified": true`, and `"admin_email_unauth_fail_closed_status": 401`.
 
 ---
 
@@ -87,7 +88,28 @@ Available `--role` values:
 - **Customer Storefront:** `http://127.0.0.1:3141`
 - **Operations Studio (Admin):** `http://127.0.0.1:3141/admin/login`
 - **FastAPI OpenAPI / Health:** `http://127.0.0.1:8136/api/v1/health`
-- **Local Email Sink:** `<run-dir>/email-sink/*.json` (inspect verification and password-reset URLs locally; external SMTP is intentionally disabled)
+- **Local Email Sink:** `<run-dir>/email-sink/*.json` (inspect 6-digit OTP verification codes, password-reset URLs, and fulfilled PDF attachments locally; external Brevo live delivery stays disabled by default)
+- **Email Operations Studio:** `http://127.0.0.1:3141/admin/email` (`super_admin` and `operations_manager` have full view/retry/reconcile permissions; `customer_support` is read-only; `content_editor` is denied)
+
+---
+
+## 4B. Transactional Email Worker & Controlled Brevo Live Testing (V2.1-01)
+
+- **Async PostgreSQL Outbox Worker:** Started automatically by `v2_local_runtime.py start` (`python -m app.modules.email.worker --poll-interval 0.5`). Uses `SELECT ... FOR UPDATE SKIP LOCKED`, AES-256-GCM payload encryption at rest (`EMAIL_OUTBOX_ENCRYPTION_KEY`), and independent `EMAIL_OTP_HMAC_KEY` (never reusing `BREVO_API_KEY`).
+- **Safe Default:** `EMAIL_DELIVERY_MODE=local_sink`, `BREVO_LIVE_TEST_ENABLED=false`.
+- **Controlled Live Verification (ONLY with explicit owner authorization):**
+  1. Ensure the external secrets file (e.g., `F:\Coding\Adora System Mega Project\adora-local-secrets\brevo.env`) has `BREVO_API_KEY`, verified sender `EMAIL_FROM_ADDRESS`, and exact `BREVO_TEST_RECIPIENT`.
+  2. Authorize the current workstation outbound IPv4/IPv6 address in Brevo Security → Authorized IPs if IP restriction is enabled.
+  3. Restart the runtime explicitly with `--enable-controlled-live-test`:
+     ```powershell
+     & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py stop --run "F:\Coding\Adora System Mega Project\adora-local-runtime"
+     & "services/api/.venv/Scripts/python.exe" scripts/v2_local_runtime.py start `
+       --run "F:\Coding\Adora System Mega Project\adora-local-runtime" `
+       --brevo-env "F:\Coding\Adora System Mega Project\adora-local-secrets\brevo.env" `
+       --enable-controlled-live-test
+     ```
+  4. **Hard Guardrails Active in Live Test Mode:** Only messages created **after** live activation AND addressed strictly to exact `BREVO_TEST_RECIPIENT` are transmitted, capped durably in PostgreSQL (`adora.email_live_quota_ledger`) at **5 messages maximum**. Messages for any other address are never rerouted and are cancelled cleanly.
+  5. **Immediate Rollback to Offline Mode:** Re-run `stop` followed by `start` WITHOUT `--enable-controlled-live-test`.
 
 ---
 

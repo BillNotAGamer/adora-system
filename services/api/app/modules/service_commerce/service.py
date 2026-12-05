@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.domain.models import IdempotencyRequest, ServiceOrder, ServiceOrderJourney, User
 from app.modules.demo_planning.journeys import owned
 from app.modules.demo_planning.knowledge import MANIFEST_HASH
+from app.modules.email.outbox import enqueue_outbox_message, maybe_dispatch_inline_local_sink
 from app.modules.service_commerce.schemas import (
     CatalogView,
     CheckoutRequest,
@@ -222,4 +223,25 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
             )
         )
         await db.flush()
-        return view(row)
+        customer = await db.get(User, owner)
+        if customer is not None:
+            await enqueue_outbox_message(
+                db,
+                get_settings(),
+                logical_key=f"commerce:order_created:{row.id}",
+                category="order_confirmation",
+                recipient_email=customer.email,
+                recipient_name=customer.display_name,
+                template_variables={
+                    "order_id": str(row.id),
+                    "journey_title": str(journey.preferences.get("title") or "Hành trình ADORA"),
+                    "service_name": service.name,
+                    "amount_vnd": service.amount_vnd,
+                },
+                user_id=owner,
+                order_id=row.id,
+                sink_metadata={"purpose": "order_confirmation", "order_id": str(row.id)},
+            )
+        result_view = view(row)
+    await maybe_dispatch_inline_local_sink(db, get_settings())
+    return result_view

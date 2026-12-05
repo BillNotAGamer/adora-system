@@ -160,7 +160,10 @@ async function handle(request: Request) {
       "restore",
       "logout",
       "verify-email",
+      "verify-email-otp",
       "resend-verification",
+      "resend-verification-otp",
+      "update-pending-email",
       "forgot-password",
       "reset-password",
       "change-password",
@@ -173,6 +176,8 @@ async function handle(request: Request) {
       "password",
       "display_name",
       "token",
+      "otp_code",
+      "new_email",
       "current_password",
       "new_password",
     ]);
@@ -193,6 +198,33 @@ async function handle(request: Request) {
       return NextResponse.json(await upstream.json(), { status: 200, headers: NO_STORE });
     }
 
+    if (body.action === "verify-email-otp") {
+      const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
+      const upstream = await fetch(`${target}/api/v1/auth/verify-email-otp`, {
+        ...options,
+        method: "POST",
+        headers: upstreamHeaders,
+        body: JSON.stringify({ email: body.email, otp_code: body.otp_code }),
+      });
+      if (!upstream.ok) {
+        if (upstream.status === 429) {
+          return fail(
+            429,
+            "Bạn đã nhập sai quá số lần cho phép hoặc thao tác quá nhanh. Vui lòng yêu cầu mã OTP mới hoặc đợi giây lát.",
+          );
+        }
+        if (upstream.status === 400) {
+          return fail(
+            400,
+            "Mã OTP 6 chữ số không chính xác, đã hết hạn hoặc đã bị thay thế bởi mã mới hơn.",
+          );
+        }
+        return fail(upstream.status);
+      }
+      return NextResponse.json(await upstream.json(), { status: 200, headers: NO_STORE });
+    }
+
     if (body.action === "resend-verification") {
       const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
       if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
@@ -204,6 +236,65 @@ async function handle(request: Request) {
       });
       if (!upstream.ok) return fail(upstream.status);
       return NextResponse.json(await upstream.json(), { status: 202, headers: NO_STORE });
+    }
+
+    if (body.action === "resend-verification-otp") {
+      const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
+      const upstream = await fetch(`${target}/api/v1/auth/resend-verification-otp`, {
+        ...options,
+        method: "POST",
+        headers: upstreamHeaders,
+        body: JSON.stringify(body.email ? { email: body.email } : {}),
+      });
+      if (!upstream.ok) return fail(upstream.status);
+      return NextResponse.json(await upstream.json(), { status: 202, headers: NO_STORE });
+    }
+
+    if (body.action === "update-pending-email") {
+      if (!access) return fail(401);
+      const expectedCustomer = request.headers.get("x-adora-expected-customer");
+      if (expectedCustomer) {
+        const identity = await fetch(`${target}/api/v1/auth/me`, {
+          ...options,
+          headers: { Authorization: `Bearer ${access}` },
+        });
+        if (!identity.ok) return fail(401);
+        const actual = (await identity.json()) as { id?: string };
+        if (actual.id !== expectedCustomer) return fail(401);
+      }
+      const upstream = await fetch(`${target}/api/v1/auth/update-pending-email`, {
+        ...options,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${access}`,
+        },
+        body: JSON.stringify({
+          new_email: body.new_email,
+          current_password: body.current_password,
+        }),
+      });
+      if (!upstream.ok) {
+        if (upstream.status === 401) {
+          return fail(401, "Mật khẩu hiện tại không chính xác.");
+        }
+        if (upstream.status === 409) {
+          return fail(
+            409,
+            "Không thể cập nhật email (email đã được sử dụng hoặc tài khoản đã xác minh).",
+          );
+        }
+        return fail(upstream.status);
+      }
+      return NextResponse.json(
+        {
+          user: await upstream.json(),
+          message:
+            "Đã cập nhật địa chỉ email chưa xác minh và gửi mã OTP 6 chữ số mới tới hộp thư vừa cập nhật.",
+        },
+        { status: 200, headers: NO_STORE },
+      );
     }
 
     if (body.action === "forgot-password") {

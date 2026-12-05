@@ -58,6 +58,9 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
     "orders",
     "payments",
     "documents",
+    "email/overview",
+    "email/messages",
+    "email/templates",
     "audit",
     "settings",
   ]);
@@ -172,6 +175,27 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
   }
   if (s0 === "settings" && segs.length === 2 && SETTING_KEY_RE.test(s1)) {
     return `/api/v1/admin/settings/${s1}`;
+  }
+  if (s0 === "email" && s1 === "messages" && segs.length === 3 && UUID_RE.test(s2)) {
+    return `/api/v1/admin/email/messages/${s2}`;
+  }
+  if (
+    s0 === "email" &&
+    s1 === "messages" &&
+    segs.length === 4 &&
+    UUID_RE.test(s2) &&
+    (s3 === "retry" || s3 === "reconcile")
+  ) {
+    return `/api/v1/admin/email/messages/${s2}/${s3}`;
+  }
+  if (
+    s0 === "email" &&
+    s1 === "templates" &&
+    segs.length === 4 &&
+    ROLE_CODE_RE.test(s2) &&
+    s3 === "preview"
+  ) {
+    return `/api/v1/admin/email/templates/${s2}/preview`;
   }
 
   return null;
