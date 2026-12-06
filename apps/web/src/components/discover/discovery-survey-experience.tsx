@@ -51,6 +51,39 @@ import {
 
 const STORAGE_KEY = "adora_active_discovery_survey_id";
 
+const CATEGORY_CARD_VISUALS: Record<string, { src: string; alt: string; caption: string }> = {
+  mountains_highlands: {
+    src: "/images/home/adora-highlands-hero.webp",
+    alt: "Cảnh sắc cao nguyên thông xanh Đà Lạt",
+    caption: "Cao nguyên",
+  },
+  forests_parks: {
+    src: "/images/home/dalat-pine-trail.webp",
+    alt: "Đường mòn rừng thông buổi sớm",
+    caption: "Rừng thông",
+  },
+  resort_relaxation: {
+    src: "/images/discover/dalat-lake-dusk.webp",
+    alt: "Mặt hồ cao nguyên lúc chiều muộn",
+    caption: "Thư giãn",
+  },
+  traditional_villages: {
+    src: "/images/discover/dalat-flower-greenhouse.webp",
+    alt: "Không gian canh tác và làng nghề địa phương",
+    caption: "Thủ công",
+  },
+  walking_streets_urban: {
+    src: "/images/discover/dalat-night-food.webp",
+    alt: "Nhịp sống dạo phố và ẩm thực địa phương buổi tối",
+    caption: "Đô thị",
+  },
+  art_culture: {
+    src: "/images/home/highland-coffee-ritual.webp",
+    alt: "Không gian thưởng thức văn hóa địa phương",
+    caption: "Văn hóa",
+  },
+};
+
 const STEPS: Array<{ id: SurveyStage; num: string; label: string }> = [
   { id: "emotional", num: "01", label: "Cảm xúc" },
   { id: "preferences", num: "02", label: "Sở thích điểm đến" },
@@ -503,11 +536,11 @@ export function DiscoverySurveyExperience() {
         <div className="adora-container">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <span className="disc-eyebrow">ADORA · Khám phá có chủ đích</span>
-              <h1 className="disc-title">Thiết kế hành trình bắt đầu từ cảm nhận của chính bạn.</h1>
+              <span className="disc-eyebrow">ADORA · Khám phá &amp; Khảo sát</span>
+              <h1 className="disc-title">Chọn chuyến đi đúng với nhịp của bạn.</h1>
               <p className="disc-lead">
-                Hoàn thành ba bước khảo sát ngắn để ADORA đối chiếu dữ liệu điểm đến có nguồn, gợi ý
-                nơi phù hợp nhất và để bạn tự tay chọn từng hoạt động trước khi ghép lịch trình.
+                Ba bước ngắn để tìm điểm đến phù hợp, tự tay chọn trải nghiệm yêu thích rồi mới lập
+                lịch trình.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -586,18 +619,16 @@ export function DiscoverySurveyExperience() {
           <section aria-labelledby="stage-a-heading" data-survey-stage="emotional">
             <div className="disc-section-head">
               <div>
-                <span className="disc-eyebrow">Giai đoạn A · Khám phá cảm xúc</span>
+                <span className="disc-eyebrow">Bước 1 · Cảm xúc &amp; nhịp đi</span>
                 <h2 id="stage-a-heading" className="disc-h2">
-                  Bạn đang tìm kiếm nhịp điệu nào cho chuyến đi sắp tới?
+                  Bạn muốn chuyến đi lần này có không khí ra sao?
                 </h2>
                 <p className="disc-sub">
-                  Bạn có thể viết tự nhiên bằng tiếng Việt hoặc chọn nhanh các gợi ý bên dưới. ADORA
-                  chưa tạo lịch trình ở bước này.
+                  Chọn nhanh các gợi ý hoặc viết vài dòng tự nhiên. ADORA chưa lập lịch trình ở bước
+                  này.
                 </p>
               </div>
             </div>
-
-            <div className="disc-notice mb-8">{taxonomy.non_therapeutic_notice_vi}</div>
 
             <div className="disc-field-stack">
               <div className="disc-field-block">
@@ -689,9 +720,13 @@ export function DiscoverySurveyExperience() {
               </div>
             </div>
 
+            <p className="mt-5 text-xs leading-relaxed text-[var(--adora-text-secondary)]">
+              {taxonomy.non_therapeutic_notice_vi}
+            </p>
+
             <div className="disc-actions">
               <span className="text-xs text-[var(--adora-text-secondary)]">
-                Bản nháp ẩn danh được lưu an toàn mà không cần đăng ký tài khoản trước.
+                Bản nháp được lưu tự động, không cần đăng nhập trước.
               </span>
               <button
                 type="button"
@@ -700,7 +735,7 @@ export function DiscoverySurveyExperience() {
                 onClick={() => void persistStages("preferences")}
                 data-survey-next-btn
               >
-                <span>Tiếp tục: Sở thích điểm đến</span>
+                <span>Tiếp tục chọn trải nghiệm</span>
                 <ArrowRight className="size-4" aria-hidden="true" />
               </button>
             </div>
@@ -739,15 +774,24 @@ export function DiscoverySurveyExperience() {
               {taxonomy.categories.map((cat) => {
                 const selected = prefs.category_codes.includes(cat.code);
                 const badge = coverageBadgeVi(cat.coverage_status);
+                const visual = CATEGORY_CARD_VISUALS[cat.code];
+                const isUnavailable = cat.coverage_status === "unavailable_in_current_dataset";
                 return (
                   <button
                     key={cat.code}
                     type="button"
                     aria-pressed={selected}
                     data-category-code={cat.code}
-                    className="disc-cat-card"
+                    className={`disc-cat-card${isUnavailable ? " disc-cat-unavailable" : ""}`}
                     onClick={() => toggleCategory(cat.code)}
                   >
+                    {visual ? (
+                      <div className="disc-cat-media">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={visual.src} alt={visual.alt} loading="lazy" />
+                        <span className="disc-cat-media-caption">Minh họa · {visual.caption}</span>
+                      </div>
+                    ) : null}
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-sm font-semibold text-[var(--adora-ink)]">
                         {cat.label_vi}
@@ -763,12 +807,20 @@ export function DiscoverySurveyExperience() {
                       {cat.description_vi}
                     </p>
                     <div className="mt-auto pt-2 text-[0.72rem] text-[var(--adora-text-secondary)]">
-                      <strong>{cat.itinerary_ready_count}</strong> hoạt động ghép lịch ·{" "}
-                      <strong>{cat.national_discovery_count}</strong> tham chiếu toàn quốc
+                      {isUnavailable ? (
+                        <span>Chưa có điểm xác thực trong dữ liệu hiện tại</span>
+                      ) : (
+                        <>
+                          <strong>{cat.itinerary_ready_count}</strong> điểm có thể ghép lịch
+                          {cat.national_discovery_count > 0 ? (
+                            <>
+                              {" · "}
+                              <strong>{cat.national_discovery_count}</strong> điểm khám phá toàn quốc
+                            </>
+                          ) : null}
+                        </>
+                      )}
                     </div>
-                    <p className="text-[0.7rem] leading-snug text-[var(--adora-text-secondary)] opacity-85">
-                      {cat.disclosure_vi}
-                    </p>
                   </button>
                 );
               })}
@@ -1253,10 +1305,15 @@ export function DiscoverySurveyExperience() {
                     <div className="disc-dest-body">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="disc-badge" data-tone="ready">
-                          Lập lịch trình chi tiết · {cand.activity_count} hoạt động
+                          Có thể lập lịch trình · {cand.activity_count} điểm tham quan
                         </span>
                         <span className="text-xs font-bold tracking-[0.08em] text-[var(--adora-gold)]">
-                          Mức phù hợp {cand.match_score}/100
+                          {cand.fit_label_vi ??
+                            (cand.match_score >= 85
+                              ? "Rất phù hợp"
+                              : cand.match_score >= 70
+                                ? "Phù hợp cao"
+                                : "Phù hợp")}
                         </span>
                       </div>
                       <div>
@@ -1282,8 +1339,8 @@ export function DiscoverySurveyExperience() {
                           cả nhóm
                         </div>
                         <div className="mt-1">
-                          Thời lượng khuyến nghị: {cand.recommended_days_min ?? 2}–
-                          {cand.recommended_days_max ?? 5} ngày · Nguồn: {cand.provenance_summary}
+                          Thời lượng gợi ý: {cand.recommended_days_min ?? 2}–
+                          {cand.recommended_days_max ?? 5} ngày · Dữ liệu địa lý đã đối chiếu
                         </div>
                       </div>
                       <p className="text-[0.72rem] leading-snug text-[var(--adora-text-secondary)]">
@@ -1452,6 +1509,11 @@ export function DiscoverySurveyExperience() {
                   ) : null}
                 </div>
 
+                <div className="mb-3 text-xs text-[var(--adora-text-secondary)]">
+                  Thời lượng tham quan là ước tính lập lịch; giờ mở cửa và giá vé tại điểm cần kiểm
+                  tra trước khi đi.
+                </div>
+
                 <div className="grid gap-3" data-eligible-activities-list>
                   {filteredActivities.slice(0, 48).map((act) => {
                     const isSelected = selectedActivityIds.includes(act.entity_id);
@@ -1462,13 +1524,13 @@ export function DiscoverySurveyExperience() {
                         data-selected={isSelected ? "true" : "false"}
                         data-activity-id={act.entity_id}
                       >
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-[var(--adora-ink)]">
                               {act.display_name}
                             </span>
-                            <span className="text-[0.7rem] uppercase tracking-[0.08em] text-[var(--adora-gold)]">
-                              {act.taxonomy} · {act.quality}
+                            <span className="text-[0.72rem] font-medium text-[var(--adora-gold)]">
+                              {act.taxonomy_label_vi || act.taxonomy}
                             </span>
                           </div>
                           {act.editorial_note ? (
@@ -1478,14 +1540,13 @@ export function DiscoverySurveyExperience() {
                           ) : null}
                           <div className="flex flex-wrap items-center gap-3 text-[0.74rem] text-[var(--adora-text-secondary)]">
                             <span className="inline-flex items-center gap-1">
-                              <Clock className="size-3.5" aria-hidden="true" />~
-                              {act.estimated_visit_minutes} phút (ước tính)
+                              <Clock className="size-3.5" aria-hidden="true" />
+                              Khoảng {act.estimated_visit_minutes} phút
                             </span>
                             <span className="inline-flex items-center gap-1">
                               <MapPin className="size-3.5" aria-hidden="true" />
-                              {act.area}
+                              {act.area_label_vi || act.area}
                             </span>
-                            <span>Giá vé & giờ mở cửa: chưa xác thực</span>
                           </div>
                         </div>
                         <button
@@ -1516,10 +1577,21 @@ export function DiscoverySurveyExperience() {
                   {activitiesData.destination_name}
                 </h3>
                 <p className="mt-1 text-xs text-[var(--adora-text-secondary)]">
-                  Đã chọn <strong>{selectedActivityIds.length}</strong> / tối đa khuyến nghị{" "}
-                  <strong>{activitiesData.max_recommended_activities}</strong> điểm · ~
-                  <strong>{estimatedSelectedMinutes}</strong> / {activitiesData.available_visit_minutes}{" "}
-                  phút
+                  {profile.duration_kind === "half_day" ? (
+                    <>
+                      Khung <strong>Nửa ngày (tối đa 4 giờ)</strong> · Đã chọn{" "}
+                      <strong>{selectedActivityIds.length}</strong> điểm (~
+                      <strong>{estimatedSelectedMinutes}</strong> / {activitiesData.available_visit_minutes}{" "}
+                      phút)
+                    </>
+                  ) : (
+                    <>
+                      Đã chọn <strong>{selectedActivityIds.length}</strong> / tối đa gợi ý{" "}
+                      <strong>{activitiesData.max_recommended_activities}</strong> điểm · ~
+                      <strong>{estimatedSelectedMinutes}</strong> / {activitiesData.available_visit_minutes}{" "}
+                      phút
+                    </>
+                  )}
                 </p>
 
                 {selectedActivityObjects.length === 0 ? (
@@ -1558,8 +1630,8 @@ export function DiscoverySurveyExperience() {
                   >
                     <span>
                       {busyAction === "composing"
-                        ? "Đang ghép hành trình…"
-                        : "Xác nhận lựa chọn & Khởi tạo hành trình"}
+                        ? "Đang lập lịch trình…"
+                        : "Xác nhận & Tạo lịch trình"}
                     </span>
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </button>

@@ -328,11 +328,20 @@ async def reconcile_operational_budget(
     ],
     actual_input_tokens: int | None = None,
     actual_output_tokens: int | None = None,
+    actual_thinking_tokens: int = 0,
+    transport_dispatched: bool = True,
     http_status: int | None = None,
     latency_ms: int | None = None,
     error_code: str | None = None,
 ) -> AiOperationalUsage | None:
-    """Reconcile a previously reserved operational usage row with actual provider usage."""
+    """Reconcile a previously reserved operational usage row with actual provider usage.
+
+    Safety invariants:
+    - Thinking/reasoning tokens are billed at the output token rate and added to output tokens.
+    - A reservation whose HTTP request was already dispatched (`transport_dispatched=True`) is
+      NEVER released as zero-cost (`released_pre_transport`); ambiguous failures stay counted
+      conservatively as `failed_unknown` via `reserved_cost_microusd`.
+    """
     row = await session.scalar(
         select(AiOperationalUsage)
         .where(AiOperationalUsage.reservation_key == reservation_key)
@@ -340,25 +349,61 @@ async def reconcile_operational_budget(
     )
     if row is None:
         return None
-    row.status = status
+    effective_status = status
+    if status == "released_pre_transport" and transport_dispatched:
+        effective_status = "failed_unknown"
+    row.status = effective_status
     row.http_status = http_status
     row.latency_ms = max(0, int(latency_ms)) if latency_ms is not None else row.latency_ms
     row.error_code = error_code
     row.completed_at = datetime.now(UTC)
 
-    if status == "released_pre_transport":
+    if effective_status == "released_pre_transport":
         row.actual_input_tokens = 0
         row.actual_output_tokens = 0
         row.actual_cost_microusd = 0
-    elif actual_input_tokens is not None and actual_output_tokens is not None:
-        row.actual_input_tokens = max(0, int(actual_input_tokens))
-        row.actual_output_tokens = max(0, int(actual_output_tokens))
-        actual_usd = calculate_cost_usd(
-            row.model_name, row.actual_input_tokens, row.actual_output_tokens
-        )
+    elif actual_input_tokens is not None and (
+        actual_output_tokens is not None or actual_thinking_tokens > 0
+    ):
+        billed_in = max(0, int(actual_input_tokens))
+        billed_out = max(0, int(actual_output_tokens or 0)) + max(0, int(actual_thinking_tokens))
+        row.actual_input_tokens = billed_in
+        row.actual_output_tokens = billed_out
+        actual_usd = calculate_cost_usd(row.model_name, billed_in, billed_out)
         row.actual_cost_microusd = max(0, int(round(actual_usd * 1_000_000)))
     await session.flush()
     return row
+
+
+async def recover_stale_reservations(
+    session: AsyncSession,
+    *,
+    stale_after_seconds: int = 180,
+) -> int:
+    """Convert abandoned in-flight reservations after worker crash into `failed_unknown`.
+
+    Preserves `reserved_cost_microusd` so crashed or interrupted calls never undercount spend.
+    """
+    cutoff = datetime.now(UTC) - timedelta(seconds=max(30, stale_after_seconds))
+    rows = (
+        await session.scalars(
+            select(AiOperationalUsage)
+            .where(
+                AiOperationalUsage.profile_mode == "operational",
+                AiOperationalUsage.status == "reserved",
+                AiOperationalUsage.created_at < cutoff,
+            )
+            .with_for_update()
+        )
+    ).all()
+    now = datetime.now(UTC)
+    for row in rows:
+        row.status = "failed_unknown"
+        row.error_code = row.error_code or "stale_reservation_recovered"
+        row.completed_at = now
+    if rows:
+        await session.flush()
+    return len(rows)
 
 
 async def combined_ai_runtime_summary(

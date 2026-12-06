@@ -53,7 +53,11 @@ from app.modules.discovery_survey.schemas import (
     EligibleActivity,
     TravelProfile,
 )
-from app.modules.discovery_survey.taxonomy import classify_place_categories
+from app.modules.discovery_survey.taxonomy import (
+    area_label_vi,
+    classify_place_categories,
+    taxonomy_label_vi,
+)
 from app.modules.service_commerce.selection_contract import (
     CommercialSelectionContract,
     build_commercial_selection,
@@ -82,26 +86,31 @@ def _visit_minutes(place: ReferencePlace) -> int:
     return ESTIMATED_VISIT_MINUTES_BY_TAXONOMY.get(place.taxonomy, 60)
 
 
+HALF_DAY_TIME_BUDGET_MINUTES = 240  # Explicit 4-hour half-day budget (visit + travel + buffers)
+HALF_DAY_BUFFER_PER_STOP_MINUTES = 15
+ONE_DAY_TIME_BUDGET_MINUTES = 480
+
+
 def _capacity_for_profile(
     profile: TravelProfile,
     *,
     override_days: int | None = None,
     override_pace: Literal["slow", "balanced", "active"] | None = None,
 ) -> tuple[int, int, int, int]:
-    """Return (days, per_day_slots, max_total_slots, available_visit_minutes)."""
+    """Return (days, per_day_slots, max_total_slots, available_total_minutes)."""
     pace = override_pace or profile.pace
     if profile.mobility_preferences != "standard" and pace == "active":
         pace = "balanced"
 
     if profile.duration_kind == "half_day" and override_days is None:
-        return 1, 2, 2, 210
+        return 1, 3, 3, HALF_DAY_TIME_BUDGET_MINUTES
     if profile.duration_kind == "one_day" and override_days is None:
         per_day = {"slow": 2, "balanced": 3, "active": 4}[pace]
-        return 1, per_day, per_day, 420
+        return 1, per_day, per_day, ONE_DAY_TIME_BUDGET_MINUTES
 
     days = max(1, min(7, override_days if override_days is not None else profile.days))
     per_day = {"slow": 2, "balanced": 3, "active": 4}[pace]
-    return days, per_day, days * per_day, days * 420
+    return days, per_day, days * per_day, days * ONE_DAY_TIME_BUDGET_MINUTES
 
 
 async def list_eligible_activities_for_destination(
@@ -178,7 +187,9 @@ async def list_eligible_activities_for_destination(
                 source_name=p.name,
                 cluster=p.cluster,
                 area=p.area,
+                area_label_vi=area_label_vi(p.area, p.cluster),
                 taxonomy=p.taxonomy,
+                taxonomy_label_vi=taxonomy_label_vi(p),
                 category_codes=classify_place_categories(p),
                 topics=list(p.topics),
                 quality=p.quality,
@@ -267,48 +278,75 @@ def validate_confirmed_selection(
     )
 
     visit_minutes = sum(_visit_minutes(p) for p in places)
-    transfer_minutes = max(0, len(places) - 1) * 20
-    estimated_total = visit_minutes + transfer_minutes
+    # Geospatial inter-stop travel minutes + entry/rest buffers (J-02 time-budget invariant)
+    transfer_minutes = 0
+    for idx in range(1, len(places)):
+        km = distance(places[idx - 1], places[idx])
+        transfer_minutes += max(12, min(45, math.ceil((km / 25.0) * 60 + 8)))
+    buffer_minutes = len(places) * HALF_DAY_BUFFER_PER_STOP_MINUTES
+    estimated_total = visit_minutes + transfer_minutes + buffer_minutes
 
     conflict_codes: list[str] = []
     alternatives: list[dict[str, Any]] = []
     overflow_ids: list[str] = []
+    is_half_day = profile.duration_kind == "half_day" and override_days is None
 
     if len(places) > max_slots or estimated_total > available_minutes:
-        conflict_codes.append("duration_capacity_exceeded")
+        conflict_codes.append(
+            "half_day_time_budget_exceeded" if is_half_day else "duration_capacity_exceeded"
+        )
         overflow_ids = (
             [p.id for p in places[max_slots:]] if len(places) > max_slots else [places[-1].id]
         )
-        needed_days = min(7, max(days + 1, (len(places) + per_day - 1) // per_day))
-        if needed_days > days:
+        if is_half_day:
             alternatives.append(
                 {
                     "action": "extend_days",
-                    "suggested_days": needed_days,
+                    "suggested_days": 2,
+                    "label_vi": f"Mở rộng lên 2 ngày để giữ trọn {len(places)} điểm đã chọn",
+                }
+            )
+            keep_fit = max(1, len(places) - 1)
+            alternatives.append(
+                {
+                    "action": "trim_selection",
+                    "keep_count": keep_fit,
                     "label_vi": (
-                        f"Tăng thời lượng lên {needed_days} ngày để giữ trọn {len(places)} điểm đã "
-                        "chọn"
+                        f"Giữ {keep_fit} điểm để vừa khung nửa ngày "
+                        f"({HALF_DAY_TIME_BUDGET_MINUTES} phút / 4 giờ)"
                     ),
                 }
             )
-        if (override_pace or profile.pace) != "active" and profile.duration_kind != "half_day":
+        else:
+            needed_days = min(7, max(days + 1, (len(places) + per_day - 1) // per_day))
+            if needed_days > days:
+                alternatives.append(
+                    {
+                        "action": "extend_days",
+                        "suggested_days": needed_days,
+                        "label_vi": (
+                            f"Tăng thời lượng lên {needed_days} ngày để giữ trọn "
+                            f"{len(places)} điểm đã chọn"
+                        ),
+                    }
+                )
+            if (override_pace or profile.pace) != "active":
+                alternatives.append(
+                    {
+                        "action": "switch_pace_active",
+                        "suggested_pace": "active",
+                        "label_vi": "Chuyển sang nhịp năng động (tối đa 4 điểm/ngày)",
+                    }
+                )
+            keep_n = min(max_slots, max(1, len(places) - 1))
+            drop_n = max(1, len(places) - keep_n)
             alternatives.append(
                 {
-                    "action": "switch_pace_active",
-                    "suggested_pace": "active",
-                    "label_vi": "Chuyển sang nhịp năng động (tối đa 4 điểm/ngày)",
+                    "action": "trim_selection",
+                    "keep_count": keep_n,
+                    "label_vi": f"Bỏ bớt {drop_n} hoạt động để vừa lịch trình hiện tại",
                 }
             )
-        alternatives.append(
-            {
-                "action": "trim_selection",
-                "keep_count": max_slots,
-                "label_vi": (
-                    f"Bỏ bớt {max(1, len(places) - max_slots)} hoạt động để vừa lịch trình "
-                    "hiện tại"
-                ),
-            }
-        )
 
     areas = {p.area for p in places}
     if cluster == "danang-hoian" and days < 2 and len(areas) > 1:
@@ -322,13 +360,21 @@ def validate_confirmed_selection(
         )
 
     if conflict_codes:
-        msg = (
-            f"Bạn đã chọn {len(places)} hoạt động (~{estimated_total} phút gồm di "
-            "chuyển ước tính),"
-            f"vượt sức chứa hợp lý của lịch trình hiện tại ({max_slots} điểm / "
-            f"~{available_minutes} phút)."
-            "ADORA không tự ý xóa điểm bạn đã chọn — vui lòng chọn phương án điều chỉnh."
-        )
+        if is_half_day:
+            msg = (
+                f"Bạn đã chọn {len(places)} hoạt động (ước tính ~{estimated_total} phút gồm "
+                f"{visit_minutes} phút tham quan, {transfer_minutes} phút di chuyển và "
+                f"{buffer_minutes} phút đệm), vượt khung nửa ngày ({available_minutes} phút / "
+                "4 giờ). ADORA giữ nguyên lựa chọn của bạn — hãy bỏ bớt hoạt động hoặc mở rộng "
+                "thời lượng."
+            )
+        else:
+            msg = (
+                f"Bạn đã chọn {len(places)} hoạt động (~{estimated_total} phút gồm tham quan, "
+                f"di chuyển và đệm nghỉ), vượt sức chứa hợp lý của lịch trình hiện tại "
+                f"({max_slots} điểm / ~{available_minutes} phút). "
+                "ADORA không tự ý xóa điểm bạn đã chọn — vui lòng chọn phương án điều chỉnh."
+            )
         return (
             cluster,
             places,
@@ -525,9 +571,17 @@ def compose_confirmed_itinerary(
     ) or _pick_transport(out_opts)
 
     # Build ScheduleDay + LocalLeg exactly matching smart_schemas.py
+    is_half_day = profile.duration_kind == "half_day" and override_days is None
+    effective_duration_kind: Literal["half_day", "one_day", "multi_day"] = (
+        "half_day" if is_half_day else ("one_day" if effective_days == 1 else "multi_day")
+    )
     area_anchor = confirmed_places[0]
     area_label = core_editorial.AREAS[cluster][0]
-    per_vehicle = 120_000 if local_mobility_mode == "car" else 180_000
+    per_vehicle = (
+        85_000
+        if is_half_day and local_mobility_mode == "car"
+        else (130_000 if is_half_day else (120_000 if local_mobility_mode == "car" else 180_000))
+    )
     vehicles = math.ceil(profile.travelers / (4 if local_mobility_mode == "car" else 8))
 
     schedules: list[ScheduleDay] = []
@@ -590,6 +644,9 @@ def compose_confirmed_itinerary(
         + (outbound.illustrative_fare_vnd if outbound else 0)
     ) * profile.travelers
     local_vnd = sum(leg.illustrative_cost_vnd for leg in legs)
+    if is_half_day:
+        half_day_local_cap = (350_000 if local_mobility_mode == "car" else 550_000) * vehicles
+        local_vnd = min(local_vnd, half_day_local_cap)
     est_subtotal = intercity_vnd + local_vnd
 
     accom = AccommodationArea(
@@ -660,6 +717,8 @@ def compose_confirmed_itinerary(
         destination_cluster=cast(Literal["hanoi", "dalat", "danang-hoian"], cluster),
         destination_name=meta["name"],
         days=effective_days,
+        duration_kind=effective_duration_kind,
+        half_day_time_budget_minutes=HALF_DAY_TIME_BUDGET_MINUTES if is_half_day else None,
         start_date=trip_start,
         interests=cast(Any, allowed_smart_intents),
         budget=budget_tier,
@@ -684,9 +743,19 @@ def compose_confirmed_itinerary(
                 status="simulated",
             ),
             BudgetEstimateItem(
-                label=f"Di chuyển nội vùng ({local_mobility_mode})",
+                label=(
+                    "Di chuyển nội vùng nửa ngày "
+                    f"({'xe 4 chỗ' if local_mobility_mode == 'car' else 'xe nhóm'})"
+                    if is_half_day
+                    else "Di chuyển nội vùng "
+                    f"({'xe 4 chỗ' if local_mobility_mode == 'car' else 'xe nhóm'})"
+                ),
                 amount_vnd=local_vnd,
-                basis="Ước tính nội vùng theo số chặng",
+                basis=(
+                    "Ước tính nội vùng theo khung nửa ngày (tối đa 4 giờ)"
+                    if is_half_day
+                    else "Ước tính nội vùng theo số chặng"
+                ),
                 status="estimated",
             ),
             BudgetEstimateItem(
@@ -698,7 +767,20 @@ def compose_confirmed_itinerary(
         ],
     )
 
-    trip_span = compute_trip_span_semantics(comp)
+    trip_span = compute_trip_span_semantics(
+        comp,
+        duration_kind=effective_duration_kind,
+        time_budget_minutes=(
+            HALF_DAY_TIME_BUDGET_MINUTES
+            if is_half_day
+            else (ONE_DAY_TIME_BUDGET_MINUTES if effective_duration_kind == "one_day" else None)
+        ),
+    )
+    duration_title_suffix = (
+        "nửa ngày"
+        if is_half_day
+        else ("1 ngày" if effective_duration_kind == "one_day" else f"{effective_days} ngày")
+    )
     canvas = JourneyCanvasState(
         selected_destination=selected_card,
         recommendations=[selected_card],
@@ -709,17 +791,21 @@ def compose_confirmed_itinerary(
         composition=ref_result,
         trip_span=trip_span,
         budget_estimate=budget_est,
-        unresolved_decisions=[
-            "Kiểm tra giờ mở cửa và giá vé thực tế của từng điểm trước khi khởi hành.",
-            "Tự chọn cơ sở lưu trú phù hợp tại khu vực gợi ý.",
-        ],
+        unresolved_decisions=(
+            ["Kiểm tra giờ mở cửa và giá vé thực tế của từng điểm trước khi khởi hành."]
+            if is_half_day
+            else [
+                "Kiểm tra giờ mở cửa và giá vé thực tế của từng điểm trước khi khởi hành.",
+                "Tự chọn cơ sở lưu trú phù hợp tại khu vực gợi ý.",
+            ]
+        ),
         planning_coverage_note=(
-            f"Đã khóa {len(confirmed_places)} hoạt động do bạn xác nhận trong cụm {meta['name']}. "
-            "Mọi đề xuất chỉnh sửa từ AI Concierge đều cần bạn xác nhận rõ trước khi áp dụng."
+            f"Đã giữ nguyên {len(confirmed_places)} hoạt động bạn xác nhận tại {meta['name']} "
+            f"({duration_title_suffix}). Mọi đề xuất thay đổi từ trợ lý đều cần bạn duyệt trước."
         ),
         can_save_journey=True,
         save_preview=SaveJourneyPreview(
-            suggested_title=f"Hành trình {meta['name']} {effective_days} ngày",
+            suggested_title=f"Hành trình {meta['name']} {duration_title_suffix}",
             cluster=cast(Literal["hanoi", "dalat", "danang-hoian"], cluster),
             days=effective_days,
             stop_count=len(confirmed_places),
@@ -733,7 +819,7 @@ def compose_confirmed_itinerary(
     commercial_sel = build_commercial_selection(
         destination_id=CLUSTER_TO_DEST_ID[cluster],
         destination_name=meta["name"],
-        duration_kind=profile.duration_kind,
+        duration_kind=effective_duration_kind,
         days=effective_days,
         travelers=profile.travelers,
         companions=profile.companions,

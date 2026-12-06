@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from datetime import date, datetime, timedelta
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from app.modules.concierge.dates import format_date_vi
@@ -94,12 +95,37 @@ def compute_trip_span_semantics(
     composition: Composition | None,
     *,
     strict_total_days_requested: bool = False,
+    duration_kind: Literal["half_day", "one_day", "multi_day"] | None = None,
+    time_budget_minutes: int | None = None,
 ) -> TripSpanSemantics | None:
     """Compute explicit planned-vs-door-to-door calendar span and modeled coach hubs."""
     if composition is None:
         return None
 
-    planned_days = int(composition.request.days)
+    inferred_kind = duration_kind
+    if inferred_kind is None:
+        if (
+            len(composition.days) == 1
+            and (composition.days[0].free_until_minute - composition.days[0].free_from_minute)
+            <= 270
+        ):
+            inferred_kind = "half_day"
+        elif len(composition.days) == 1:
+            inferred_kind = "one_day"
+        else:
+            inferred_kind = "multi_day"
+    planned_days = 1 if inferred_kind in {"half_day", "one_day"} else int(composition.request.days)
+    effective_time_budget = time_budget_minutes
+    if effective_time_budget is None:
+        if inferred_kind == "half_day":
+            effective_time_budget = 240
+        elif inferred_kind == "one_day":
+            effective_time_budget = 480
+    duration_label_vi = (
+        "Nửa ngày"
+        if inferred_kind == "half_day"
+        else ("1 ngày" if inferred_kind == "one_day" else f"{planned_days} ngày")
+    )
     dep_date = date.fromisoformat(composition.request.start_date)
     expected_end_date = dep_date + timedelta(days=max(0, planned_days - 1))
 
@@ -188,6 +214,9 @@ def compute_trip_span_semantics(
         inbound_destination_label=inbound_dest_label,
         outbound_origin_label=outbound_origin_label,
         outbound_destination_label=outbound_dest_label,
+        duration_kind=inferred_kind,
+        duration_label_vi=duration_label_vi,
+        time_budget_minutes=effective_time_budget,
     )
 
 

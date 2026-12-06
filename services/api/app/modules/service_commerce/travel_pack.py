@@ -27,7 +27,7 @@ router = APIRouter(
     prefix="/service-commerce", tags=["travel-pack"], dependencies=[Depends(enabled)]
 )
 RENDERER = "demo05-chromium-v1"  # Immutable database-approved Chromium/cache contract.
-TEMPLATE_VERSION = "adora-personal-dossier-v3"
+TEMPLATE_VERSION = "adora-personal-dossier-v4"
 _render_lock = asyncio.Semaphore(1)
 
 
@@ -102,26 +102,40 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
             return f"{composition.accommodation.label} ({ref_id})"
         return ref_id
 
+    is_half_day = (trip_span is not None and trip_span.duration_kind == "half_day") or (
+        len(composition.days) == 1
+        and (composition.days[0].free_until_minute - composition.days[0].free_from_minute) <= 270
+    )
     sections = []
     sources = []
     for day in composition.days:
         day_heading = customer_day_area_label(day.area, day.day, bool(day.visits))
+        eyebrow_day = (
+            f"NỬA NGÀY / {esc(display_date(day.date))}"
+            if is_half_day
+            else f"NGÀY {day.day} / {esc(display_date(day.date))}"
+        )
+        window_note = (
+            f"Khung nửa ngày: {clock(day.free_from_minute)}–{clock(day.free_until_minute)} "
+            "(tối đa 4 giờ, bao gồm di chuyển và thời gian đệm)."
+            if is_half_day
+            else f"Khung tham quan: {clock(day.free_from_minute)}–{clock(day.free_until_minute)} "
+            f"· dự trù nghỉ {day.rest_minutes} phút."
+        )
         sections.append(
-            f'<section class="journey-day"><p class="eyebrow">NGÀY {day.day} / '
-            f"{esc(display_date(day.date))}</p>"
+            f'<section class="journey-day"><p class="eyebrow">{eyebrow_day}</p>'
             f"<h2>{esc(day_heading)}</h2>"
-            f'<p class="day-window">Khám phá: {clock(day.free_from_minute)}'
-            f"–{clock(day.free_until_minute)} · dự trù nghỉ {day.rest_minutes} phút.</p>"
+            f'<p class="day-window">{window_note}</p>'
         )
         for stop in day.visits:
             place = places[stop.reference_id]
             refined_name = display_place_name(place.id, place.name)
             sections.append(
                 f'<article class="timeline-stop"><span class="time">'
-                f"{clock(stop.start_minute)} - {clock(stop.end_minute)}</span><div>"
+                f"{clock(stop.start_minute)} – {clock(stop.end_minute)}</span><div>"
                 f"<h3>{esc(refined_name)}</h3>"
-                "<p>Thời lượng gợi ý; giờ mở cửa và quyền tiếp cận chưa xác minh. "
-                "Vị trí tham chiếu, không phải lối vào đã xác minh.</p>"
+                "<p>Thời lượng dự kiến cho việc lên lịch; giờ mở cửa, giá vé và điều kiện tiếp "
+                "cận thực tế cần kiểm tra trước khi khởi hành.</p>"
                 "</div></article>"
             )
             sources.append(
@@ -134,13 +148,16 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
             empty_msg = (
                 "Ngày đến — chưa bố trí hoạt động tham quan do giới hạn thời gian di chuyển."
                 if day.day == 1
-                else "Chưa bố trí hoạt động tham quan do giới hạn thời gian hoặc khung lịch. "
-                "Không thêm điểm giả."
+                else "Ngày để mở — chưa bố trí hoạt động để giữ nguyên đúng danh sách bạn đã chọn."
             )
             sections.append(f"<p>{empty_msg}</p>")
-        sections.append(
-            "<p>Dự trù nghỉ/trưa: 60 phút; chưa bảo đảm tính khả thi thực tế.</p></section>"
-        )
+        if not is_half_day:
+            sections.append(
+                "<p>Dự trù nghỉ/ăn trưa: 60 phút; thời gian thực tế phụ thuộc "
+                "giao thông và lịch mở cửa.</p></section>"
+            )
+        else:
+            sections.append("<p>Hành trình nửa ngày không phát sinh lưu trú qua đêm.</p></section>")
     transport = []
     for label, option in [("LƯỢT ĐẾN", composition.inbound), ("LƯỢT VỀ", composition.outbound)]:
         if option:
@@ -203,15 +220,36 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     template = Template(
         Path(__file__).with_name("travel_pack_template.html").read_text(encoding="utf-8")
     )
+    effective_days = (
+        1 if is_half_day else (1 if len(composition.days) == 1 else composition.request.days)
+    )
+    duration_vi_summary = (
+        "Nửa ngày (tối đa 4 giờ)"
+        if is_half_day
+        else (
+            "1 ngày (trong ngày)"
+            if effective_days == 1
+            else f"{effective_days} ngày / {effective_days - 1} đêm"
+        )
+    )
+    duration_en_ref = (
+        "half-day (240 min budget)"
+        if is_half_day
+        else (
+            "1 day / 0 nights"
+            if effective_days == 1
+            else f"{effective_days} days / {effective_days - 1} nights"
+        )
+    )
     return template.substitute(
         trip_summary=esc(
             f"{area_names.get(result.request.cluster, result.request.cluster)} · "
-            f"{display_date(composition.request.start_date)} · {composition.request.days} ngày / "
-            f"{composition.request.days - 1} đêm · {composition.request.travelers} người"
+            f"{display_date(composition.request.start_date)} · {duration_vi_summary} · "
+            f"{composition.request.travelers} người"
         ),
         trip_reference=esc(
-            f"{composition.request.start_date} / {composition.request.days} days / "
-            f"{composition.request.days - 1} nights / {composition.request.travelers} people"
+            f"{composition.request.start_date} / {duration_en_ref} / "
+            f"{composition.request.travelers} people"
         ),
         journey_id=esc(receipt["journey_id"]),
         journey_revision=esc(receipt["journey_revision"]),

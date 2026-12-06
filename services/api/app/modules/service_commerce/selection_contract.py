@@ -105,6 +105,8 @@ class CommercialSelectionContract(CommercialDTO):
     destination_id: str
     destination_name: str
     duration_kind: Literal["half_day", "one_day", "multi_day"]
+    duration_label_vi: str = "Nhiều ngày"
+    time_budget_minutes: int | None = None
     days: int = Field(ge=1, le=7)
     travelers: TravelerSelectionSpec
     intercity_transport: TransportSelectionLine
@@ -156,15 +158,16 @@ def build_commercial_selection(
     legs = comp.get("local_legs") or []
     legs_sum = sum(int(leg.get("illustrative_cost_vnd") or 0) for leg in legs)
     local_daily = 700_000 if mobility_mode == "car" else 1_100_000
-    if legs_sum > 0:
+    half_day_cap = local_daily // 2
+    if duration_kind == "half_day":
+        local_total = min(legs_sum, half_day_cap) if legs_sum > 0 else half_day_cap
+    elif legs_sum > 0:
         local_total = legs_sum
-    elif duration_kind == "half_day":
-        local_total = local_daily // 2
     else:
         local_total = local_daily * days
     unit_days = 1 if duration_kind == "half_day" else max(1, days)
     unit_label = (
-        "nửa ngày nội vùng (ước tính)"
+        "nửa ngày nội vùng (ước tính tối đa 4 giờ)"
         if duration_kind == "half_day"
         else "ngày di chuyển nội vùng (ước tính)"
     )
@@ -190,9 +193,13 @@ def build_commercial_selection(
         nights=nights,
         estimated_rooms=rooms,
         note_vi=(
-            "Chuyến đi trong ngày không cần lưu trú qua đêm."
-            if nights == 0
-            else "Chi phí và tình trạng phòng lưu trú thực tế chưa có nguồn xác thực."
+            "Chuyến đi nửa ngày không cần lưu trú qua đêm."
+            if duration_kind == "half_day"
+            else (
+                "Chuyến đi trong ngày không cần lưu trú qua đêm."
+                if nights == 0
+                else "Chi phí và tình trạng phòng lưu trú thực tế chưa có nguồn xác thực."
+            )
         ),
     )
 
@@ -236,10 +243,21 @@ def build_commercial_selection(
         ),
     )
 
+    duration_label_vi = (
+        "Nửa ngày"
+        if duration_kind == "half_day"
+        else ("1 ngày" if duration_kind == "one_day" else f"{days} ngày")
+    )
+    time_budget_minutes = (
+        240 if duration_kind == "half_day" else (480 if duration_kind == "one_day" else None)
+    )
+
     return CommercialSelectionContract(
         destination_id=destination_id,
         destination_name=destination_name,
         duration_kind=duration_kind,
+        duration_label_vi=duration_label_vi,
+        time_budget_minutes=time_budget_minutes,
         days=days,
         travelers=TravelerSelectionSpec(count=travelers, companions=companions),
         intercity_transport=intercity_line,

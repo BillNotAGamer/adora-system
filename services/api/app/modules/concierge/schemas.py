@@ -51,6 +51,8 @@ class TravelPreferences(ConciergeDTO):
     requested_unsupported_destination: str | None = Field(default=None, max_length=140)
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=1, le=7)
+    duration_kind: Literal["half_day", "one_day", "multi_day"] | None = None
+    half_day_time_budget_minutes: int | None = Field(default=None, ge=120, le=300)
     interests: list[Intent] = Field(default_factory=list, max_length=5)
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
@@ -156,6 +158,43 @@ class TripSpanSemantics(ConciergeDTO):
     inbound_destination_label: str | None = None
     outbound_origin_label: str | None = None
     outbound_destination_label: str | None = None
+    duration_kind: Literal["half_day", "one_day", "multi_day"] | None = None
+    duration_label_vi: str | None = None
+    time_budget_minutes: int | None = None
+
+
+class ProposalActivityRef(ConciergeDTO):
+    entity_id: str
+    display_name: str
+    day_before: int | None = None
+    day_after: int | None = None
+
+
+class ProposalBeforeAfterDiff(ConciergeDTO):
+    duration_before_days: int | None = None
+    duration_after_days: int | None = None
+    duration_kind_before: Literal["half_day", "one_day", "multi_day"] | None = None
+    duration_kind_after: Literal["half_day", "one_day", "multi_day"] | None = None
+    duration_label_before_vi: str | None = None
+    duration_label_after_vi: str | None = None
+    pace_before: str | None = None
+    pace_after: str | None = None
+    added_activities: list[ProposalActivityRef] = Field(default_factory=list)
+    removed_activities: list[ProposalActivityRef] = Field(default_factory=list)
+    retained_activities: list[ProposalActivityRef] = Field(default_factory=list)
+    reordered_activities: list[ProposalActivityRef] = Field(default_factory=list)
+    transport_change_vi: str | None = None
+    transport_time_delta_minutes: int | None = None
+    estimated_cost_before_vnd: int | None = None
+    estimated_cost_after_vnd: int | None = None
+    estimated_cost_delta_vnd: int | None = None
+    cost_basis_note_vi: str = (
+        "Chỉ phản ánh chênh lệch ước tính di chuyển mô phỏng; chi phí lưu trú, "
+        "vé tham quan và ăn uống chưa có báo giá xác thực."
+    )
+    budget_implications_vi: list[str] = Field(default_factory=list)
+    unresolved_constraints_vi: list[str] = Field(default_factory=list)
+    full_regeneration_requested: bool = False
 
 
 class PendingItineraryProposal(ConciergeDTO):
@@ -164,7 +203,11 @@ class PendingItineraryProposal(ConciergeDTO):
     proposed_changes_vi: list[str] = Field(default_factory=list)
     proposed_canvas: dict[str, Any]
     status: Literal["pending", "confirmed", "dismissed"] = "pending"
+    base_journey_revision: int = Field(default=0, ge=0)
+    before_after_diff: ProposalBeforeAfterDiff | None = None
     created_at: datetime
+    confirmed_at: datetime | None = None
+    dismissed_at: datetime | None = None
 
 
 class JourneyCanvasState(ConciergeDTO):
@@ -380,7 +423,8 @@ class ComposeItineraryInput(ConciergeDTO):
 
 
 class ModifyItineraryInput(ConciergeDTO):
-    days: int | None = Field(default=None, ge=2, le=7)
+    days: int | None = Field(default=None, ge=1, le=7)
+    duration_kind: Literal["half_day", "one_day", "multi_day"] | None = None
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
     travelers: int | None = Field(default=None, ge=1, le=12)
@@ -391,9 +435,15 @@ class ModifyItineraryInput(ConciergeDTO):
     avoid_flight: bool | None = None
     mobility: Literal["car", "minibus"] | None = None
     add_interests: list[Intent] = Field(default_factory=list, max_length=5)
+    add_activity_ids: list[str] = Field(default_factory=list, max_length=6)
+    replace_activity_old_id: str | None = Field(default=None, max_length=120)
+    replace_activity_new_id: str | None = Field(default=None, max_length=120)
+    reorder_day: int | None = Field(default=None, ge=1, le=7)
+    reorder_place_ids: list[str] = Field(default_factory=list, max_length=6)
     remove_activity_id: str | None = Field(default=None, max_length=100)
     remove_activity_on_day: int | None = Field(default=None, ge=1, le=7)
     remove_activity_count: int = Field(default=0, ge=0, le=3)
+    full_regeneration: bool = False
 
 
 class EstimateTripBudgetInput(ConciergeDTO):

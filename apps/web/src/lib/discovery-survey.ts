@@ -105,6 +105,7 @@ export interface DestinationCandidate {
   activity_count: number;
   discovery_ref_count: number;
   match_score: number;
+  fit_label_vi?: string;
   match_reasons: string[];
   matched_categories: string[];
   matched_intents: string[];
@@ -154,7 +155,9 @@ export interface EligibleActivity {
   source_name: string;
   cluster: string;
   area: string;
+  area_label_vi?: string;
   taxonomy: string;
+  taxonomy_label_vi?: string;
   category_codes: string[];
   topics: string[];
   quality: string;

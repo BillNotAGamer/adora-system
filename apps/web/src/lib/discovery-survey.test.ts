@@ -31,3 +31,11 @@ test("formatBudgetVnd handles null honestly without fabricating prices", () => {
   assert.equal(formatBudgetVnd(null), "Chưa xác định");
   assert.match(formatBudgetVnd(100_000), /100\.000 VND|100,000 VND/);
 });
+
+test("INTEREST_VI follows ADORA Editorial Standard V1.0 without banned AI slop", async () => {
+  const { INTEREST_VI } = await import("./concierge-v2.ts");
+  assert.equal(INTEREST_VI.wellness, "Thư giãn & Cân bằng");
+  for (const label of Object.values(INTEREST_VI)) {
+    assert.ok(!label.toLowerCase().includes("chữa lành"), `Unexpected AI slop label: ${label}`);
+  }
+});

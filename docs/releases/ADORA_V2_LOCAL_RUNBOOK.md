@@ -248,3 +248,43 @@ Also back up `<run-dir>/admin-media/` and `<run-dir>/documents/` alongside Postg
 - **Backup Coordination:** Back up PostgreSQL (`adora.cms_media_assets`, `cms_media_variants`, `cms_media_revisions`) alongside R2 object versions; because object keys are immutable (`v1/`, `v2/`), restoring PostgreSQL to an earlier point in time resolves cleanly against retained immutable R2 objects.
 - **Historical Asset Migration Prerequisites:** Existing local filesystem assets (`storage_provider='local'`) remain 100% readable via `LocalFilesystemMediaStorage` without modification. Any future migration of legacy owner assets to R2 requires a separately approved migration manifest recording source SHA-256, destination R2 keys, per-asset verification, and zero destructive deletion until verified.
 
+---
+
+## V2.1-04 Gemini Operational Mode (Owner-Managed Paid Billing)
+
+Gemini Operational Mode is **disabled by default**. Live paid calls never execute unless the Product Owner supplies a paid Gemini API key in an external env file outside Git and explicitly launches with `--enable-operational-gemini`.
+
+1. **Create external owner-managed secrets file (outside Git):**
+   `F:\Coding\Adora System Mega Project\adora-local-secrets\gemini-operational.env`
+   ```env
+   GEMINI_API_KEY=<owner-paid-gemini-api-key>
+   ADORA_GEMINI_PROFILE_MODE=operational
+   ADORA_GEMINI_OPERATIONAL_ENABLED=true
+   ADORA_GEMINI_FAST_MODEL=gemini-3.5-flash-lite
+   ADORA_GEMINI_PLANNER_MODEL=gemini-3.5-flash-lite
+   ADORA_GEMINI_DAILY_BUDGET_USD=0.50
+   ADORA_GEMINI_MONTHLY_BUDGET_USD=5.00
+   ADORA_GEMINI_MAX_REQUESTS_PER_DAY=100
+   ADORA_GEMINI_MAX_TOKENS_PER_REQUEST=4096
+   ADORA_GEMINI_CUSTOMER_RPM_LIMIT=6
+   ADORA_GEMINI_APP_RPM_LIMIT=20
+   ```
+2. **Start runtime with Operational Gemini enabled:**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py start `
+     --run "F:\Coding\Adora System Mega Project\adora-v2-1-03-runtime" `
+     --media-storage-provider local `
+     --enable-operational-gemini `
+     --gemini-operational-env "F:\Coding\Adora System Mega Project\adora-local-secrets\gemini-operational.env"
+   ```
+3. **Verify operational readiness & kill-switch:**
+   - Open `/admin/ai` and confirm `profile_mode = operational`, `runtime_model = gemini-3.5-flash-lite` (`$0.30` input / `$2.50` output+thinking per 1M tokens), and daily/monthly spend caps match the owner-approved values.
+   - To halt paid calls immediately without restarting, toggle the Admin AI kill-switch on `/admin/ai` (`admin_runtime_kill_switch_active`).
+4. **Revert to offline deterministic mode / clean shutdown:**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py stop `
+     --run "F:\Coding\Adora System Mega Project\adora-v2-1-03-runtime" `
+     --stop-containers
+   ```
+
+

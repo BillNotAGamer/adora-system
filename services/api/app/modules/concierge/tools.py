@@ -1032,6 +1032,19 @@ class ConciergeToolRegistry:
                 model_signal={"ok": False, "error": "no_active_itinerary"},
             )
 
+        # J-01 Minimal-change principle: when the customer's selections are confirmed & locked,
+        # preserve their exact activity set unless full regeneration is explicitly requested.
+        if (
+            canvas.confirmed_selections_locked
+            and canvas.composition is not None
+            and not args.full_regeneration
+        ):
+            from app.modules.concierge.minimal_change import apply_minimal_change_modification
+
+            return apply_minimal_change_modification(
+                args, canvas, self.knowledge, updated, overlay=self.overlay
+            )
+
         if args.days is not None:
             prefs.days = args.days
         if args.budget is not None:

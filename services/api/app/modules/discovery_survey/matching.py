@@ -763,6 +763,12 @@ async def compute_recommendations(
             meta["exploration_style"],
         ]
 
+        fit_label = (
+            "Rất phù hợp"
+            if score >= 85
+            else ("Phù hợp cao" if score >= 70 else ("Phù hợp" if score >= 55 else "Đáng cân nhắc"))
+        )
+
         candidates.append(
             DestinationCandidate(
                 destination_id=dest_id,
@@ -778,6 +784,7 @@ async def compute_recommendations(
                 activity_count=len(c_places),
                 discovery_ref_count=5,
                 match_score=score,
+                fit_label_vi=fit_label,
                 match_reasons=reasons[:4],
                 matched_categories=matched_cats,
                 matched_intents=matched_intents,
@@ -793,9 +800,7 @@ async def compute_recommendations(
                 budget_fit=budget_fit,
                 media=media_ref,
                 data_limitations=limitations,
-                provenance_summary=(
-                    f"Pilot batch {knowledge.manifest_sha256[:12]} · OSM/ODbL + Overture"
-                ),
+                provenance_summary="Dữ liệu địa lý đối chiếu OpenStreetMap (ODbL) & Overture",
             )
         )
 
@@ -806,7 +811,7 @@ async def compute_recommendations(
     discovery_highlights: list[DestinationCandidate] = []
     # Only include discovery-only highlights if strict category match didn't reject everything
     strict_has_zero_available = prefs.strict_category_match and any(
-        c in {"waterfalls", "camping"} for c in requested_cats
+        c in {"camping"} for c in requested_cats
     )
     if not strict_has_zero_available:
         seen_provinces: set[str] = set()
@@ -849,6 +854,7 @@ async def compute_recommendations(
                     activity_count=0,
                     discovery_ref_count=5,
                     match_score=min(75, d_score),
+                    fit_label_vi="Thông tin khám phá",
                     match_reasons=[
                         f"Điểm tham chiếu khám phá tại {item['province_name']} "
                         f"({item['type_label_vi']}).",

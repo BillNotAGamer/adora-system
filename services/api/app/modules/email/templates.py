@@ -15,7 +15,7 @@ import html
 from dataclasses import dataclass
 from typing import Any, Literal
 
-TEMPLATE_VERSION = "adora-email-v1.0.0"
+TEMPLATE_VERSION = "adora-email-v1.1.0"
 
 EmailCategory = Literal[
     "account_verification_otp",

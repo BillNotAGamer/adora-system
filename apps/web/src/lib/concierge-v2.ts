@@ -14,6 +14,8 @@ export interface TravelPreferences {
   requested_unsupported_destination: string | null;
   start_date: string | null;
   days: number | null;
+  duration_kind?: "half_day" | "one_day" | "multi_day" | null;
+  half_day_time_budget_minutes?: number | null;
   interests: string[];
   budget: "low" | "balanced" | "comfortable" | null;
   pace: "slow" | "balanced" | "active" | null;
@@ -94,6 +96,40 @@ export interface TripSpanSemantics {
   inbound_destination_label: string | null;
   outbound_origin_label: string | null;
   outbound_destination_label: string | null;
+  duration_kind?: "half_day" | "one_day" | "multi_day" | null;
+  duration_label_vi?: string | null;
+  time_budget_minutes?: number | null;
+}
+
+export interface ProposalActivityRef {
+  entity_id: string;
+  display_name: string;
+  day_before: number | null;
+  day_after: number | null;
+}
+
+export interface ProposalBeforeAfterDiff {
+  duration_before_days: number | null;
+  duration_after_days: number | null;
+  duration_kind_before?: "half_day" | "one_day" | "multi_day" | null;
+  duration_kind_after?: "half_day" | "one_day" | "multi_day" | null;
+  duration_label_before_vi?: string | null;
+  duration_label_after_vi?: string | null;
+  pace_before?: string | null;
+  pace_after?: string | null;
+  added_activities: ProposalActivityRef[];
+  removed_activities: ProposalActivityRef[];
+  retained_activities: ProposalActivityRef[];
+  reordered_activities: ProposalActivityRef[];
+  transport_change_vi?: string | null;
+  transport_time_delta_minutes?: number | null;
+  estimated_cost_before_vnd?: number | null;
+  estimated_cost_after_vnd?: number | null;
+  estimated_cost_delta_vnd?: number | null;
+  cost_basis_note_vi?: string;
+  budget_implications_vi?: string[];
+  unresolved_constraints_vi?: string[];
+  full_regeneration_requested?: boolean;
 }
 
 export interface PendingItineraryProposal {
@@ -102,7 +138,11 @@ export interface PendingItineraryProposal {
   proposed_changes_vi: string[];
   proposed_canvas: Record<string, unknown>;
   status: "pending" | "confirmed" | "dismissed";
+  base_journey_revision?: number;
+  before_after_diff?: ProposalBeforeAfterDiff | null;
   created_at: string;
+  confirmed_at?: string | null;
+  dismissed_at?: string | null;
 }
 
 export interface JourneyCanvasState {
@@ -124,6 +164,9 @@ export interface JourneyCanvasState {
   source_survey_id?: string | null;
   commercial_selection?: {
     contract_version?: string;
+    duration_kind?: "half_day" | "one_day" | "multi_day";
+    duration_label_vi?: string;
+    time_budget_minutes?: number | null;
     totals?: {
       estimated_travel_subtotal_vnd?: number;
       chargeable_service_total_vnd?: number;
@@ -286,7 +329,7 @@ export const INTEREST_VI: Record<string, string> = {
   discovery: "Khám phá",
   adventure: "Ngoài trời",
   family: "Gia đình",
-  wellness: "Chữa lành",
+  wellness: "Thư giãn & Cân bằng",
   entertainment: "Giải trí",
   food: "Ẩm thực",
   romantic: "Lãng mạn",

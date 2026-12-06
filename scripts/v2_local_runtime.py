@@ -727,10 +727,65 @@ def cmd_start(args: argparse.Namespace) -> None:
             "true" if getattr(args, "disable_api_docs", False) else "false"
         )
 
-    # Enforce Gemini disabled by default unless caller explicitly opted in with valid approval+ledger
+    # Enforce Gemini disabled by default unless caller explicitly opted in via
+    # bounded verification (--enable-demo-gemini) or owner-managed operational mode
+    # (--enable-operational-gemini --gemini-operational-env <external-file>).
     gemini_enabled_live = False
     gemini_runtime_model: str | None = None
-    if getattr(args, "enable_demo_gemini", False):
+    if getattr(args, "enable_operational_gemini", False):
+        op_env_ref = getattr(args, "gemini_operational_env", None)
+        if not op_env_ref:
+            raise ValueError(
+                "--enable-operational-gemini requires an external --gemini-operational-env file outside Git"
+            )
+        op_env_path = Path(op_env_ref).resolve(strict=True)
+        _ensure_external_dir(op_env_path.parent)
+        loaded_op = _load_external_key_value_env(
+            op_env_path,
+            {
+                "GEMINI_API_KEY",
+                "ADORA_GEMINI_PROFILE_MODE",
+                "ADORA_GEMINI_OPERATIONAL_ENABLED",
+                "ADORA_GEMINI_FAST_MODEL",
+                "ADORA_GEMINI_PLANNER_MODEL",
+                "ADORA_GEMINI_DAILY_BUDGET_USD",
+                "ADORA_GEMINI_MONTHLY_BUDGET_USD",
+                "ADORA_GEMINI_MAX_REQUESTS_PER_DAY",
+                "ADORA_GEMINI_MAX_TOKENS_PER_REQUEST",
+                "ADORA_GEMINI_CUSTOMER_RPM_LIMIT",
+                "ADORA_GEMINI_APP_RPM_LIMIT",
+            },
+            label="gemini-operational.env",
+        )
+        op_key = loaded_op.get("GEMINI_API_KEY", "").strip()
+        if not op_key:
+            raise ValueError("gemini-operational.env must define GEMINI_API_KEY")
+        runtime_model = (
+            loaded_op.get("ADORA_GEMINI_PLANNER_MODEL")
+            or loaded_op.get("ADORA_GEMINI_FAST_MODEL")
+            or "gemini-3.5-flash-lite"
+        ).strip()
+        env_map["GEMINI_API_KEY"] = op_key
+        env_map["ADORA_GEMINI_ENABLED"] = "true"
+        env_map["ADORA_CONCIERGE_AI_ENABLED"] = "true"
+        env_map["ADORA_GEMINI_PROFILE_MODE"] = "operational"
+        env_map["ADORA_GEMINI_OPERATIONAL_ENABLED"] = loaded_op.get(
+            "ADORA_GEMINI_OPERATIONAL_ENABLED", "true"
+        )
+        env_map["ADORA_GEMINI_FAST_MODEL"] = runtime_model
+        env_map["ADORA_GEMINI_PLANNER_MODEL"] = runtime_model
+        for k, default_v in (
+            ("ADORA_GEMINI_DAILY_BUDGET_USD", "0.50"),
+            ("ADORA_GEMINI_MONTHLY_BUDGET_USD", "5.00"),
+            ("ADORA_GEMINI_MAX_REQUESTS_PER_DAY", "100"),
+            ("ADORA_GEMINI_MAX_TOKENS_PER_REQUEST", "4096"),
+            ("ADORA_GEMINI_CUSTOMER_RPM_LIMIT", "6"),
+            ("ADORA_GEMINI_APP_RPM_LIMIT", "20"),
+        ):
+            env_map[k] = loaded_op.get(k, default_v)
+        gemini_enabled_live = True
+        gemini_runtime_model = runtime_model
+    elif getattr(args, "enable_demo_gemini", False):
         approval_ref = getattr(args, "gemini_approval_file", None)
         ledger_ref = getattr(args, "gemini_ledger_file", None)
         if not approval_ref or not ledger_ref:
@@ -2249,6 +2304,19 @@ def main() -> None:
         "--gemini-ledger-file",
         default=None,
         help="External initialized Gemini call/cost ledger JSON path outside Git",
+    )
+    p_start.add_argument(
+        "--enable-operational-gemini",
+        action="store_true",
+        help="Enable owner-managed paid Gemini Operational Mode using --gemini-operational-env",
+    )
+    p_start.add_argument(
+        "--gemini-operational-env",
+        default=None,
+        help=(
+            "External owner-managed env file outside Git (e.g. "
+            r"F:\Coding\Adora System Mega Project\adora-local-secrets\gemini-operational.env)"
+        ),
     )
     p_start.add_argument(
         "--public-web-origin",

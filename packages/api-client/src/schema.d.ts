@@ -3708,6 +3708,13 @@ export interface components {
              * @enum {string}
              */
             duration_kind: "half_day" | "one_day" | "multi_day";
+            /**
+             * Duration Label Vi
+             * @default Nhiều ngày
+             */
+            duration_label_vi: string;
+            /** Time Budget Minutes */
+            time_budget_minutes?: number | null;
             /** Days */
             days: number;
             travelers: components["schemas"]["TravelerSelectionSpec"];
@@ -4342,6 +4349,11 @@ export interface components {
             discovery_ref_count: number;
             /** Match Score */
             match_score: number;
+            /**
+             * Fit Label Vi
+             * @default Phù hợp
+             */
+            fit_label_vi: string;
             /** Match Reasons */
             match_reasons: string[];
             /** Matched Categories */
@@ -4559,8 +4571,18 @@ export interface components {
             cluster: string;
             /** Area */
             area: string;
+            /**
+             * Area Label Vi
+             * @default
+             */
+            area_label_vi: string;
             /** Taxonomy */
             taxonomy: string;
+            /**
+             * Taxonomy Label Vi
+             * @default Điểm tham quan
+             */
+            taxonomy_label_vi: string;
             /** Category Codes */
             category_codes: string[];
             /** Topics */
@@ -5273,10 +5295,20 @@ export interface components {
              */
             status: "pending" | "confirmed" | "dismissed";
             /**
+             * Base Journey Revision
+             * @default 0
+             */
+            base_journey_revision: number;
+            before_after_diff?: components["schemas"]["ProposalBeforeAfterDiff"] | null;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /** Dismissed At */
+            dismissed_at?: string | null;
         };
         /** PlaceCreate */
         PlaceCreate: {
@@ -5492,6 +5524,68 @@ export interface components {
              * @default Chi phí ước tính minh họa — không phải báo giá trực tiếp.
              */
             disclaimer: string;
+        };
+        /** ProposalActivityRef */
+        ProposalActivityRef: {
+            /** Entity Id */
+            entity_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Day Before */
+            day_before?: number | null;
+            /** Day After */
+            day_after?: number | null;
+        };
+        /** ProposalBeforeAfterDiff */
+        ProposalBeforeAfterDiff: {
+            /** Duration Before Days */
+            duration_before_days?: number | null;
+            /** Duration After Days */
+            duration_after_days?: number | null;
+            /** Duration Kind Before */
+            duration_kind_before?: ("half_day" | "one_day" | "multi_day") | null;
+            /** Duration Kind After */
+            duration_kind_after?: ("half_day" | "one_day" | "multi_day") | null;
+            /** Duration Label Before Vi */
+            duration_label_before_vi?: string | null;
+            /** Duration Label After Vi */
+            duration_label_after_vi?: string | null;
+            /** Pace Before */
+            pace_before?: string | null;
+            /** Pace After */
+            pace_after?: string | null;
+            /** Added Activities */
+            added_activities?: components["schemas"]["ProposalActivityRef"][];
+            /** Removed Activities */
+            removed_activities?: components["schemas"]["ProposalActivityRef"][];
+            /** Retained Activities */
+            retained_activities?: components["schemas"]["ProposalActivityRef"][];
+            /** Reordered Activities */
+            reordered_activities?: components["schemas"]["ProposalActivityRef"][];
+            /** Transport Change Vi */
+            transport_change_vi?: string | null;
+            /** Transport Time Delta Minutes */
+            transport_time_delta_minutes?: number | null;
+            /** Estimated Cost Before Vnd */
+            estimated_cost_before_vnd?: number | null;
+            /** Estimated Cost After Vnd */
+            estimated_cost_after_vnd?: number | null;
+            /** Estimated Cost Delta Vnd */
+            estimated_cost_delta_vnd?: number | null;
+            /**
+             * Cost Basis Note Vi
+             * @default Chỉ phản ánh chênh lệch ước tính di chuyển mô phỏng; chi phí lưu trú, vé tham quan và ăn uống chưa có báo giá xác thực.
+             */
+            cost_basis_note_vi: string;
+            /** Budget Implications Vi */
+            budget_implications_vi?: string[];
+            /** Unresolved Constraints Vi */
+            unresolved_constraints_vi?: string[];
+            /**
+             * Full Regeneration Requested
+             * @default false
+             */
+            full_regeneration_requested: boolean;
         };
         /** PublishCatalogRequest */
         PublishCatalogRequest: {
@@ -6612,6 +6706,12 @@ export interface components {
             outbound_origin_label?: string | null;
             /** Outbound Destination Label */
             outbound_destination_label?: string | null;
+            /** Duration Kind */
+            duration_kind?: ("half_day" | "one_day" | "multi_day") | null;
+            /** Duration Label Vi */
+            duration_label_vi?: string | null;
+            /** Time Budget Minutes */
+            time_budget_minutes?: number | null;
         };
         /** Turn */
         Turn: {
@@ -6979,6 +7079,10 @@ export interface components {
             start_date?: string | null;
             /** Days */
             days?: number | null;
+            /** Duration Kind */
+            duration_kind?: ("half_day" | "one_day" | "multi_day") | null;
+            /** Half Day Time Budget Minutes */
+            half_day_time_budget_minutes?: number | null;
             /** Interests */
             interests?: ("relaxation" | "nature" | "culture" | "discovery" | "adventure" | "family" | "wellness" | "entertainment" | "food" | "romantic")[];
             /** Budget */

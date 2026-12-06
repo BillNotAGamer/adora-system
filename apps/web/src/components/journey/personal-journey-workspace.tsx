@@ -500,9 +500,14 @@ export function PersonalJourneyWorkspace({
                 : "Hãy trao đổi cùng AI Travel Concierge hoặc chọn một cụm điểm đến để khởi tạo bản phác thảo hành trình."}
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#cfc6b6]">
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5" data-v2j-duration-label>
                 <Calendar className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
-                {prefs.days ?? 3} ngày tại điểm đến · Khởi hành {startDateVi}
+                {tripSpan?.duration_kind === "half_day" ||
+                prefs.duration_kind === "half_day" ||
+                conversation.canvas.commercial_selection?.duration_kind === "half_day"
+                  ? "Nửa ngày (tối đa 4 giờ)"
+                  : `${prefs.days ?? 3} ngày tại điểm đến`}{" "}
+                · Khởi hành {startDateVi}
               </span>
               {tripSpan?.has_overnight_return && tripSpan.actual_return_date_vi ? (
                 <span className="inline-flex items-center gap-1.5 text-[var(--v2j-gold-bright)]">
@@ -632,7 +637,12 @@ export function PersonalJourneyWorkspace({
                 <div className="v2j-signature-strip mt-5">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <Calendar className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
-                    {prefs.days ?? 3} ngày tại điểm đến · {startDateVi}
+                    {tripSpan?.duration_kind === "half_day" ||
+                    prefs.duration_kind === "half_day" ||
+                    conversation.canvas.commercial_selection?.duration_kind === "half_day"
+                      ? "Nửa ngày (tối đa 4 giờ)"
+                      : `${prefs.days ?? 3} ngày tại điểm đến`}{" "}
+                    · {startDateVi}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
@@ -1715,11 +1725,9 @@ export function PersonalJourneyWorkspace({
 
                 {conversation.canvas.commercial_selection?.contract_version ? (
                   <div className="v2j-alert mt-4" data-v2j-commercial-contract>
-                    <strong>
-                      Hợp đồng lựa chọn thương mại ({conversation.canvas.commercial_selection.contract_version}):
-                    </strong>{" "}
+                    <strong>Minh bạch chi phí &amp; dịch vụ ADORA:</strong>{" "}
                     {conversation.canvas.commercial_selection.totals?.disclaimer_vi ??
-                      "Phân tách rõ chi phí vận chuyển ước tính và phí lập kế hoạch ADORA-PLANNING-DEMO (100.000 VND mô phỏng)."}
+                      "Phân tách rõ chi phí vận chuyển ước tính và phí lập hồ sơ ADORA (100.000 VND mô phỏng)."}
                   </div>
                 ) : null}
               </section>
@@ -1737,62 +1745,128 @@ export function PersonalJourneyWorkspace({
               data-v2j-pending-proposals
             >
               <p className="text-xs font-bold tracking-[0.1em] uppercase text-[var(--v2j-forest)]">
-                Đề xuất từ AI Concierge (Chờ bạn xác nhận)
+                Đề xuất điều chỉnh từ Trợ lý ADORA (Chờ bạn duyệt)
               </p>
               {(conversation.canvas.pending_proposals ?? [])
                 .filter((p) => p.status === "pending")
-                .map((prop) => (
-                  <div
-                    key={prop.id}
-                    className="mt-3 border-t border-[var(--v2j-hairline)] pt-3"
-                    data-proposal-id={prop.id}
-                  >
-                    <p className="text-xs font-semibold text-[var(--v2j-ink)]">{prop.summary_vi}</p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[var(--v2j-ink-muted)]">
-                      {prop.proposed_changes_vi.map((ch) => (
-                        <li key={ch}>{ch}</li>
-                      ))}
-                    </ul>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className="v2j-btn-primary v2j-btn-sm"
-                        data-confirm-proposal-btn={prop.id}
-                        onClick={async () => {
-                          const res = await fetch(
-                            `/api/customer/concierge?action=confirm-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
-                            { method: "POST" },
-                          );
-                          if (res.ok) {
-                            const updated = (await res.json()) as ConciergeConversation;
-                            setConversation(updated);
-                            notifyConversationUpdated();
-                          }
-                        }}
-                      >
-                        Xác nhận áp dụng
-                      </button>
-                      <button
-                        type="button"
-                        className="v2j-btn-secondary v2j-btn-sm"
-                        data-dismiss-proposal-btn={prop.id}
-                        onClick={async () => {
-                          const res = await fetch(
-                            `/api/customer/concierge?action=dismiss-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
-                            { method: "POST" },
-                          );
-                          if (res.ok) {
-                            const updated = (await res.json()) as ConciergeConversation;
-                            setConversation(updated);
-                            notifyConversationUpdated();
-                          }
-                        }}
-                      >
-                        Giữ nguyên lịch trình
-                      </button>
+                .map((prop) => {
+                  const diff = prop.before_after_diff;
+                  return (
+                    <div
+                      key={prop.id}
+                      className="mt-3 border-t border-[var(--v2j-hairline)] pt-3"
+                      data-proposal-id={prop.id}
+                    >
+                      <p className="text-xs font-semibold text-[var(--v2j-ink)]">
+                        {prop.summary_vi}
+                      </p>
+
+                      {diff ? (
+                        <div
+                          className="mt-2 space-y-1.5 border border-[var(--v2j-hairline)] bg-white p-2.5 text-[0.75rem]"
+                          data-proposal-diff={prop.id}
+                        >
+                          {diff.duration_label_before_vi &&
+                          diff.duration_label_after_vi &&
+                          diff.duration_label_before_vi !== diff.duration_label_after_vi ? (
+                            <div>
+                              <span className="font-semibold text-[var(--v2j-ink)]">Thời lượng: </span>
+                              <span>
+                                {diff.duration_label_before_vi} →{" "}
+                                <strong>{diff.duration_label_after_vi}</strong>
+                              </span>
+                            </div>
+                          ) : null}
+                          <div>
+                            <span className="font-semibold text-[var(--v2j-ink)]">
+                              Hoạt động giữ nguyên:{" "}
+                            </span>
+                            <span>{diff.retained_activities.length} điểm đã chọn</span>
+                          </div>
+                          {diff.added_activities.length > 0 ? (
+                            <div className="text-[#1b5e20]">
+                              <strong>+ Thêm mới:</strong>{" "}
+                              {diff.added_activities.map((a) => a.display_name).join(", ")}
+                            </div>
+                          ) : null}
+                          {diff.removed_activities.length > 0 ? (
+                            <div className="text-[#8b2635]">
+                              <strong>− Bỏ bớt:</strong>{" "}
+                              {diff.removed_activities.map((a) => a.display_name).join(", ")}
+                            </div>
+                          ) : null}
+                          {diff.transport_change_vi ? (
+                            <div>
+                              <span className="font-semibold text-[var(--v2j-ink)]">
+                                Di chuyển:{" "}
+                              </span>
+                              <span>{diff.transport_change_vi}</span>
+                            </div>
+                          ) : null}
+                          {diff.budget_implications_vi?.length ? (
+                            <div className="text-[var(--v2j-ink-muted)]">
+                              {diff.budget_implications_vi[0]}
+                            </div>
+                          ) : null}
+                          {diff.unresolved_constraints_vi?.length ? (
+                            <div className="text-[0.7rem] text-[#7a5a18]">
+                              {diff.unresolved_constraints_vi[0]}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[var(--v2j-ink-muted)]">
+                          {prop.proposed_changes_vi.map((ch) => (
+                            <li key={ch}>{ch}</li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="v2j-btn-primary v2j-btn-sm"
+                          data-confirm-proposal-btn={prop.id}
+                          onClick={async () => {
+                            const res = await fetch(
+                              `/api/customer/concierge?action=confirm-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
+                              { method: "POST" },
+                            );
+                            if (res.ok) {
+                              const updated = (await res.json()) as ConciergeConversation;
+                              setConversation(updated);
+                              notifyConversationUpdated();
+                            } else {
+                              setErrorMsg(
+                                "Đề xuất này đã hết hiệu lực hoặc lịch trình vừa thay đổi. Hãy tải lại phiên bản mới nhất.",
+                              );
+                            }
+                          }}
+                        >
+                          Áp dụng thay đổi
+                        </button>
+                        <button
+                          type="button"
+                          className="v2j-btn-secondary v2j-btn-sm"
+                          data-dismiss-proposal-btn={prop.id}
+                          onClick={async () => {
+                            const res = await fetch(
+                              `/api/customer/concierge?action=dismiss-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
+                              { method: "POST" },
+                            );
+                            if (res.ok) {
+                              const updated = (await res.json()) as ConciergeConversation;
+                              setConversation(updated);
+                              notifyConversationUpdated();
+                            }
+                          }}
+                        >
+                          Giữ lịch trình hiện tại
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
             </section>
           ) : null}
 

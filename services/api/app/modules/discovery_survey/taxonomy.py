@@ -113,32 +113,32 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
     ),
     CategorySpec(
         code="waterfalls",
-        label_vi="Thác nước",
-        description_vi="Điểm tham quan thác nước tự nhiên.",
-        mapped_intents=("nature",),
-        place_taxonomies=(),
-        editorial_cats=(),
+        label_vi="Thác nước & Suối",
+        description_vi="Thác nước tự nhiên và không gian suối rừng tại cao nguyên và miền Trung.",
+        mapped_intents=("nature", "discovery"),
+        place_taxonomies=("waterfall",),
+        editorial_cats=("waterfall",),
         discovery_types=("FLLS",),
-        cluster_affinities=(),
+        cluster_affinities=("dalat", "danang-hoian"),
         disclosure_vi=(
-            "Chưa có điểm thác nước được phân loại xác thực trong tập dữ liệu hiện tại "
-            "(0 bản ghi). Chọn mục này ở chế độ lọc chặt sẽ trả về trạng thái chưa có điểm phù hợp."
+            "Có 5 điểm thác nước & suối đã đối chiếu nguồn tại Đà Lạt và Đà Nẵng; "
+            "lưu lượng nước theo mùa và giá vé cần kiểm tra trước khi đi."
         ),
     ),
     CategorySpec(
         code="traditional_villages",
         label_vi="Làng nghề & Làng truyền thống",
         description_vi=(
-            "Không gian thủ công truyền thống như gốm Thanh Hà hay nghệ thuật thêu Đà Lạt."
+            "Làng gốm Thanh Hà, mộc Kim Bồng, đúc đồng Phước Kiều và không gian thủ công Đà Lạt."
         ),
         mapped_intents=("culture", "discovery"),
         place_taxonomies=(),
         editorial_cats=("craft",),
         discovery_types=(),
-        cluster_affinities=("danang-hoian", "dalat"),
+        cluster_affinities=("danang-hoian", "dalat", "hanoi"),
         disclosure_vi=(
-            "Phạm vi biên tập còn giới hạn ở một số điểm thủ công có nguồn đối chiếu; "
-            "giờ mở cửa xưởng cần xác nhận trước."
+            "Có các làng nghề và không gian thủ công đã đối chiếu nguồn; giờ mở cửa xưởng "
+            "và lịch trải nghiệm trực tiếp cần xác nhận trước."
         ),
     ),
     CategorySpec(
@@ -241,6 +241,95 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
 
 CATEGORY_BY_CODE: dict[str, CategorySpec] = {spec.code: spec for spec in CATEGORY_SPECS}
 
+TAXONOMY_LABEL_VI: dict[str, str] = {
+    "museum": "Bảo tàng",
+    "history_museum": "Bảo tàng lịch sử",
+    "historic_site": "Di tích lịch sử",
+    "monument": "Tượng đài & Di sản",
+    "viewpoint": "Điểm ngắm cảnh",
+    "park": "Công viên & Vườn hoa",
+    "beach": "Bãi biển",
+    "theme_park": "Công viên chủ đề",
+    "amusement_park": "Khu vui chơi",
+    "zoo": "Vườn thú & Sinh thái",
+    "attraction": "Điểm tham quan",
+    "osm_explicit_tag_policy_v1": "Điểm tham quan",
+}
+
+AREA_LABEL_VI: dict[str, str] = {
+    "dalat": "Đà Lạt",
+    "hanoi": "Hà Nội",
+    "danang": "Đà Nẵng",
+    "hoian": "Hội An",
+    "danang-hoian": "Đà Nẵng – Hội An",
+}
+
+_WATERFALL_NAME_TOKENS = ("thác ", "waterfall", "suối mơ")
+_COASTAL_NAME_TOKENS = (
+    "biển đông",
+    "my khe beach",
+    "biển thống nhất",
+    "son tra",
+    "sơn trà",
+    "da nang bay",
+    "bãi biển",
+    "bãi tắm",
+)
+_COASTAL_EXCLUDE_TOKENS = ("bãi đậu xe", "bãi xe", "parking")
+_VILLAGE_NAME_TOKENS = (
+    "pottery village",
+    "carpentry village",
+    "triem tay village",
+    "phuoc kieu village",
+    "historical village",
+    "terracotta park",
+    "làng cổ tích",
+    "làng đồng trụ",
+    "làng trường lâm",
+    "làng vân quật",
+    "làng túy loan",
+    "làng văn hóa",
+)
+
+
+def _is_verified_waterfall(place: ReferencePlace) -> bool:
+    name_l = place.name.lower()
+    if "hồ thác" in name_l:
+        return False
+    return any(tok in name_l for tok in _WATERFALL_NAME_TOKENS)
+
+
+def _is_verified_coastal(place: ReferencePlace) -> bool:
+    if place.cluster != "danang-hoian":
+        return False
+    name_l = place.name.lower()
+    if any(ex in name_l for ex in _COASTAL_EXCLUDE_TOKENS):
+        return False
+    return place.taxonomy == "beach" or any(tok in name_l for tok in _COASTAL_NAME_TOKENS)
+
+
+def _is_verified_village(place: ReferencePlace) -> bool:
+    name_l = place.name.lower()
+    return place.id in {"osm:node/5513474821", "osm:node/4135863789"} or any(
+        tok in name_l for tok in _VILLAGE_NAME_TOKENS
+    )
+
+
+def taxonomy_label_vi(place: ReferencePlace) -> str:
+    """Return a clean human-readable Vietnamese category label for customer UI."""
+    if _is_verified_waterfall(place):
+        return "Thác nước & Suối"
+    if _is_verified_village(place):
+        return "Làng nghề & Văn hóa"
+    if _is_verified_coastal(place):
+        return "Bãi biển & Duyên hải"
+    return TAXONOMY_LABEL_VI.get(place.taxonomy, "Điểm tham quan")
+
+
+def area_label_vi(area: str, cluster: str) -> str:
+    """Return a practical Vietnamese location label (never raw cluster slugs)."""
+    return AREA_LABEL_VI.get(area) or AREA_LABEL_VI.get(cluster) or area
+
 
 def classify_place_categories(place: ReferencePlace) -> list[str]:
     """Return all audited Stage B category codes truthfully matching a verified pilot place."""
@@ -250,10 +339,8 @@ def classify_place_categories(place: ReferencePlace) -> list[str]:
         if (
             place.taxonomy in spec.place_taxonomies
             or ed_cat in spec.editorial_cats
-            or (
-                spec.code == "traditional_villages"
-                and place.id in {"osm:node/5513474821", "osm:node/4135863789"}
-            )
+            or (spec.code == "waterfalls" and _is_verified_waterfall(place))
+            or (spec.code == "traditional_villages" and _is_verified_village(place))
             or (
                 spec.code == "mountains_highlands"
                 and place.cluster == "dalat"
@@ -261,8 +348,10 @@ def classify_place_categories(place: ReferencePlace) -> list[str]:
             )
             or (
                 spec.code == "beaches_islands"
-                and place.cluster == "danang-hoian"
-                and (place.taxonomy == "beach" or ed_cat == "coastal")
+                and (
+                    _is_verified_coastal(place)
+                    or (place.cluster == "danang-hoian" and ed_cat == "coastal")
+                )
             )
         ):
             matched.append(spec.code)

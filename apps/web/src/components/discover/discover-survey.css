@@ -12,7 +12,37 @@
 .disc-hero {
   border-bottom: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.14));
   background: var(--adora-ivory, #f6f2ea);
-  padding: clamp(2.5rem, 5vw, 4.25rem) 0 clamp(2rem, 4vw, 3rem);
+  padding: clamp(1.75rem, 3.8vw, 3.25rem) 0 clamp(1.25rem, 2.8vw, 2.25rem);
+}
+
+@media (max-width: 768px) {
+  .disc-hero {
+    padding: 1rem 0 0.9rem;
+  }
+  .disc-title {
+    font-size: 1.55rem;
+    line-height: 1.18;
+  }
+  .disc-lead {
+    margin-top: 0.45rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  .disc-stepper {
+    margin-top: 0.9rem;
+    padding-top: 0.7rem;
+    gap: 0.4rem;
+  }
+  .disc-step-btn {
+    padding: 0.4rem 0.55rem;
+  }
+  .disc-stage {
+    padding-top: 1.25rem;
+  }
+  .disc-section-head {
+    margin-bottom: 1rem;
+    padding-bottom: 0.8rem;
+  }
 }
 
 .disc-eyebrow {
@@ -262,6 +292,7 @@
 .disc-cat-card {
   text-align: left;
   border: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.16));
+  overflow: hidden;
   background: #ffffff;
   padding: 1.15rem;
   cursor: pointer;
@@ -269,6 +300,43 @@
   flex-direction: column;
   gap: 0.45rem;
   transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.disc-cat-media {
+  position: relative;
+  height: 5.5rem;
+  margin: -1.15rem -1.15rem 0.85rem -1.15rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.12));
+  background: linear-gradient(135deg, #1b2f24 0%, #2c4337 100%);
+}
+
+.disc-cat-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 280ms ease;
+}
+
+.disc-cat-card:hover .disc-cat-media img {
+  transform: scale(1.03);
+}
+
+.disc-cat-media-caption {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.35rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  color: rgba(251, 249, 244, 0.9);
+  background: rgba(17, 34, 25, 0.68);
+  padding: 0.12rem 0.42rem;
+}
+
+.disc-cat-unavailable {
+  opacity: 0.78;
+  background: #f4f1ea;
 }
 
 .disc-cat-card:hover {

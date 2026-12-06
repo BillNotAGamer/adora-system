@@ -136,6 +136,7 @@ class DestinationCandidate(SurveyDTO):
     activity_count: int = Field(ge=0)
     discovery_ref_count: int = Field(ge=0)
     match_score: int = Field(ge=0, le=100)
+    fit_label_vi: str = "Phù hợp"
     match_reasons: list[str]
     matched_categories: list[str]
     matched_intents: list[str]
@@ -171,7 +172,9 @@ class EligibleActivity(SurveyDTO):
     source_name: str
     cluster: str
     area: str
+    area_label_vi: str = ""
     taxonomy: str
+    taxonomy_label_vi: str = "Điểm tham quan"
     category_codes: list[str]
     topics: list[str]
     quality: str

@@ -65,9 +65,11 @@ async def test_v2_1_03_taxonomy_audit_and_honest_coverage(
     assert by_code["art_culture"]["itinerary_ready_count"] >= 45
     assert by_code["entertainment"]["coverage_status"] == "itinerary_ready"
     assert by_code["entertainment"]["itinerary_ready_count"] >= 8
-    # Unsupported categories must be truthfully audited as 0 — never implied as live inventory
-    assert by_code["waterfalls"]["coverage_status"] == "unavailable_in_current_dataset"
-    assert by_code["waterfalls"]["itinerary_ready_count"] == 0
+    # Verified V2.1-04 taxonomy correction: waterfalls (5 places) & beaches (8 places) are grounded;
+    # camping genuinely has 0 records and stays truthfully unavailable.
+    assert by_code["waterfalls"]["coverage_status"] == "itinerary_ready"
+    assert by_code["waterfalls"]["itinerary_ready_count"] >= 5
+    assert by_code["beaches_islands"]["itinerary_ready_count"] >= 8
     assert by_code["camping"]["coverage_status"] == "unavailable_in_current_dataset"
     assert by_code["camping"]["itinerary_ready_count"] == 0
 

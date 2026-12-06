@@ -355,29 +355,22 @@ def _apply_turn_to_session(
             or prior_transport_id != new_transport_id
         )
         if composition_changed:
-            changes_vi: list[str] = []
-            if prior_canvas.preferences.days != outcome.canvas.preferences.days:
-                changes_vi.append(
-                    f"Số ngày: {prior_canvas.preferences.days} → "
-                    f"{outcome.canvas.preferences.days} ngày"
-                )
-            if prior_canvas.preferences.pace != outcome.canvas.preferences.pace:
-                changes_vi.append(
-                    f"Nhịp độ: {prior_canvas.preferences.pace} → {outcome.canvas.preferences.pace}"
-                )
-            if prior_transport_id != new_transport_id:
-                changes_vi.append("Thay đổi phương tiện mô phỏng")
-            if prior_stops != new_stops:
-                changes_vi.append(
-                    f"Cập nhật sắp xếp/danh sách điểm tham quan ({len(prior_stops)} → "
-                    f"{len(new_stops)} điểm)"
-                )
+            from app.modules.concierge.minimal_change import (
+                build_proposal_before_after_diff,
+                summarize_diff_vi,
+            )
+
+            diff = build_proposal_before_after_diff(prior_canvas, outcome.canvas)
+            changes_vi = summarize_diff_vi(diff)
+            base_confirmed_rev = int(doc.get("confirmed_journey_revision") or 0)
             proposal = PendingItineraryProposal(
                 id=f"prop_{secrets.token_hex(6)}",
-                summary_vi="Đề xuất điều chỉnh lịch trình từ ADORA Concierge (chờ bạn xác nhận)",
-                proposed_changes_vi=changes_vi or ["Đề xuất điều chỉnh cấu trúc hành trình"],
+                summary_vi="Đề xuất điều chỉnh lịch trình từ trợ lý ADORA (chờ bạn xác nhận)",
+                proposed_changes_vi=changes_vi,
                 proposed_canvas=outcome.canvas.model_dump(mode="json"),
                 status="pending",
+                base_journey_revision=base_confirmed_rev,
+                before_after_diff=diff,
                 created_at=now,
             )
             # Keep the customer's confirmed canvas untouched until explicit confirmation!
@@ -386,11 +379,12 @@ def _apply_turn_to_session(
                 p for p in prior_canvas.pending_proposals if p.status == "pending"
             ][-4:] + [proposal]
             final_canvas = prior_canvas
+            diff_preview = "; ".join(changes_vi[:3])
             assistant_content = (
                 f"{assistant_content}\n\n"
-                "[Cần xác nhận] Đề xuất thay đổi trên chưa tự động ghi đè lịch trình bạn đã chốt. "
-                'Hãy chọn "Xác nhận áp dụng" hoặc "Giữ nguyên lịch trình" '
-                "trong bảng hành trình."
+                f"Đề xuất chưa tự động thay đổi lịch trình đã chốt ({diff_preview}). "
+                'Bạn có thể xem so sánh trước/sau và chọn "Áp dụng thay đổi" hoặc '
+                '"Giữ lịch trình hiện tại" ngay trên bảng hành trình.'
             )[:10000]
             assistant_msg.content = assistant_content
         else:
@@ -1195,6 +1189,7 @@ async def mutate_journey_workspace(
 
         now = datetime.now(UTC)
         doc["revision"] = current_revision + 1
+        doc["confirmed_journey_revision"] = int(doc.get("confirmed_journey_revision") or 0) + 1
         doc["canvas"] = updated_canvas.model_dump(mode="json")
         if not doc.get("custom_title"):
             doc["title"] = _derive_title(
@@ -1251,31 +1246,82 @@ async def confirm_pending_itinerary_proposal(
         )
         doc = dict(row.preferences)
         canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
-        target = next(
-            (p for p in canvas.pending_proposals if p.id == proposal_id and p.status == "pending"),
-            None,
-        )
+        target = next((p for p in canvas.pending_proposals if p.id == proposal_id), None)
         if target is None:
-            raise HTTPException(status_code=404, detail="Pending itinerary proposal not found")
+            raise HTTPException(
+                status_code=404, detail="Không tìm thấy đề xuất chỉnh sửa lịch trình."
+            )
+        if target.status != "pending":
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Đề xuất này đã được xác nhận hoặc hủy trước đó "
+                    "và không thể áp dụng lặp lại."
+                ),
+            )
+        current_confirmed_rev = int(doc.get("confirmed_journey_revision") or 0)
+        if target.base_journey_revision != current_confirmed_rev:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Lịch trình hiện tại đã thay đổi sau khi đề xuất này được tạo. "
+                    "Vui lòng tạo đề xuất mới trên phiên bản lịch trình mới nhất."
+                ),
+            )
 
         applied_canvas = JourneyCanvasState.model_validate(target.proposed_canvas)
         applied_canvas.confirmed_selections_locked = True
         applied_canvas.source_survey_id = canvas.source_survey_id or doc.get("source_survey_id")
-        applied_canvas.commercial_selection = canvas.commercial_selection or doc.get(
-            "commercial_selection"
-        )
+        if applied_canvas.commercial_selection is None:
+            applied_canvas.commercial_selection = canvas.commercial_selection or doc.get(
+                "commercial_selection"
+            )
         updated_proposals = []
         for p in canvas.pending_proposals:
             if p.id == proposal_id:
-                updated_proposals.append(p.model_copy(update={"status": "confirmed"}))
+                updated_proposals.append(
+                    p.model_copy(update={"status": "confirmed", "confirmed_at": now})
+                )
+            elif p.status == "pending":
+                updated_proposals.append(
+                    p.model_copy(update={"status": "dismissed", "dismissed_at": now})
+                )
             else:
                 updated_proposals.append(p)
         applied_canvas.pending_proposals = updated_proposals
 
         doc["revision"] = int(doc.get("revision") or 0) + 1
+        doc["confirmed_journey_revision"] = current_confirmed_rev + 1
         doc["canvas"] = applied_canvas.model_dump(mode="json")
+        if applied_canvas.commercial_selection is not None:
+            doc["commercial_selection"] = applied_canvas.commercial_selection
         row.preferences = doc
         row.updated_at = now
+
+        # Atomically sync commercial-selection snapshot on linked DiscoverySurvey without
+        # mutating any historical service orders.
+        survey_id_raw = applied_canvas.source_survey_id or doc.get("source_survey_id")
+        if survey_id_raw and applied_canvas.commercial_selection is not None:
+            from app.domain.models.discovery_survey import DiscoverySurvey
+
+            try:
+                survey_uuid = UUID(str(survey_id_raw))
+            except ValueError:
+                survey_uuid = None
+            if survey_uuid is not None:
+                survey_row = await session.scalar(
+                    select(DiscoverySurvey)
+                    .where(DiscoverySurvey.id == survey_uuid)
+                    .with_for_update()
+                )
+                if survey_row is not None:
+                    survey_row.commercial_selection = applied_canvas.commercial_selection
+                    if applied_canvas.composition is not None:
+                        survey_row.selected_activity_ids = [
+                            v.place.id for d in applied_canvas.composition.days for v in d.visits
+                        ]
+                    survey_row.updated_at = now
+
         messages = await _load_messages(session, row.id)
     return _build_conversation_view(row, messages, get_settings())
 
@@ -1299,16 +1345,22 @@ async def dismiss_pending_itinerary_proposal(
         )
         doc = dict(row.preferences)
         canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
-        found = False
-        updated_proposals = []
-        for p in canvas.pending_proposals:
-            if p.id == proposal_id and p.status == "pending":
-                found = True
-                updated_proposals.append(p.model_copy(update={"status": "dismissed"}))
-            else:
-                updated_proposals.append(p)
-        if not found:
-            raise HTTPException(status_code=404, detail="Pending itinerary proposal not found")
+        target = next((p for p in canvas.pending_proposals if p.id == proposal_id), None)
+        if target is None:
+            raise HTTPException(
+                status_code=404, detail="Không tìm thấy đề xuất chỉnh sửa lịch trình."
+            )
+        if target.status != "pending":
+            raise HTTPException(
+                status_code=409,
+                detail="Đề xuất này đã được xử lý trước đó.",
+            )
+        updated_proposals = [
+            p.model_copy(update={"status": "dismissed", "dismissed_at": now})
+            if p.id == proposal_id
+            else p
+            for p in canvas.pending_proposals
+        ]
         canvas.pending_proposals = updated_proposals
         doc["revision"] = int(doc.get("revision") or 0) + 1
         doc["canvas"] = canvas.model_dump(mode="json")
