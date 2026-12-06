@@ -163,3 +163,88 @@ Also back up `<run-dir>/admin-media/` and `<run-dir>/documents/` alongside Postg
 - `v2_local_runtime.py start` explicitly pins `ADORA_GEMINI_ENABLED=false` and `ADORA_CONCIERGE_AI_ENABLED=false`.
 - Concierge operates in honest grounded local planning mode (`Chế độ lập kế hoạch tham chiếu`) with **zero external API spend** unless an operator explicitly provisions an external authorization contract, active time window, budget caps, and ledger file outside Git.
 - Admin AI Operations (`/admin/ai`) can only enforce stricter ceilings or activate the fallback kill-switch; it can never enable external Gemini spend or raise budget limits.
+
+---
+
+## 9. Cloudflare R2 Cloud Media & Governed Content Operations (V2.1-02)
+
+### Safe Offline Defaults vs. R2-Enabled Mode
+
+- Normal local development defaults to **`MEDIA_STORAGE_PROVIDER=local`**, **`R2_ENABLED=false`**, **`R2_PUBLIC_ACCESS=false`**, **`R2_LIVE_TEST_ENABLED=false`**, **`EMAIL_DELIVERY_MODE=local_sink`**, and **`ADORA_GEMINI_ENABLED=false`**.
+- External Cloudflare R2 credentials reside exclusively outside Git (e.g. `F:\Coding\Adora System Mega Project\adora-local-secrets\r2.env`). `scripts/v2_local_runtime.py` injects credentials into child processes at launch time and never writes secrets into `v2-runtime.json`, logs, or Admin API responses.
+- The single private bucket `adora-system` uses logical prefixes `private/` (raw unprocessed originals), `published/` (optimized WebP variants `thumbnail` / `card` / `hero`), and `verification/` (isolated live-verification campaigns). Prefixes are never relied on for access control: PostgreSQL (`adora.cms_media_assets`, `adora.cms_media_variants`, `adora.cms_media_revisions`) enforces `status = 'published'` and `allowed_scope = 'customer_presentation'` on every customer request.
+
+### Required Credentials & Least-Privilege Permissions
+
+- Bucket-scoped Cloudflare R2 S3 API credentials only (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME=adora-system`, `R2_ENDPOINT_URL`, `R2_REGION=auto`).
+- Required permissions: `Object Read & Write` scoped strictly to bucket `adora-system` (`ListObjectsV2 MaxKeys=1`, `PutObject`, `GetObject`, `HeadObject`, `DeleteObject`). Account-wide `ListBuckets`, bucket creation/deletion, public-bucket changes, and Cloudflare REST API tokens are **not required** and must not be granted.
+- Note on `boto3 >= 1.36` and HTTPS proxies: ADORA's `CloudflareR2MediaStorage` explicitly configures `request_checksum_calculation="when_required"`, `response_checksum_validation="when_required"`, `signature_version="s3v4"`, `addressing_style="path"`, `retries={"max_attempts": 1}`, normalizes bucket-suffixed dashboard endpoints (`https://<account>.r2.cloudflarestorage.com/adora-system` → `https://<account>.r2.cloudflarestorage.com`), and strips `Expect: 100-continue` for proxy reliability.
+
+### Image Processing Limits & Cost Profile
+
+- Accepted inputs: verified JPEG, PNG, and WebP magic bytes + Pillow decode (SVG, HTML, GIF, BMP, polyglots rejected with `422`).
+- Limits: `MEDIA_MAX_UPLOAD_MB=15`, `MEDIA_MAX_BATCH_FILES=10`, `MEDIA_MAX_IMAGE_PIXELS=40000000` (decompression-bomb guard).
+- Processing: EXIF orientation applied before stripping all EXIF/GPS/XMP/IPTC metadata; alpha transparency preserved; WebP Q85 variants generated (`thumbnail <= 480px`, `card <= 960px`, `hero <= 1920px`, never upscaled). Original unprocessed uploads are retained privately and never served directly to customers.
+- Cost profile: Cloudflare R2 charges zero egress fees; storage (~$0.015/GB-month above free 10 GB) and Class A/B operations remain minimal due to WebP compression (~70–95% size reduction) and bounded single-attempt S3 calls.
+
+### Exact Launcher Commands
+
+1. **Read-only Cloudflare R2 connectivity check (`ListObjectsV2 MaxKeys=1`, zero writes):**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py check-r2 `
+     --r2-env "F:\Coding\Adora System Mega Project\adora-local-secrets\r2.env"
+   ```
+2. **Prepare an isolated local runtime (schema `0010_cloud_media_assets`, offline defaults):**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py prepare `
+     --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run" `
+     --ports 15482 16402 8152 3157 `
+     --use-existing-build `
+     --r2-env "F:\Coding\Adora System Mega Project\adora-local-secrets\r2.env"
+   ```
+3. **Start in Local Offline Media + Local Sink mode (default):**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py start `
+     --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run"
+   ```
+4. **Start in R2-Enabled Operations mode (Customer & Admin media backed by `adora-system`):**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py start `
+     --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run" `
+     --r2-env "F:\Coding\Adora System Mega Project\adora-local-secrets\r2.env" `
+     --enable-r2
+   ```
+5. **Start in Bounded Controlled Live R2 Verification mode (strictly under `verification/<campaign_id>/`):**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py start `
+     --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run" `
+     --r2-env "F:\Coding\Adora System Mega Project\adora-local-secrets\r2.env" `
+     --enable-r2 --enable-r2-live-test `
+     --r2-campaign-id "adora-r2-verify-YYYYMMDD" `
+     --r2-campaign-ledger "F:\Coding\Adora System Mega Project\adora-local-secrets\adora-r2-verify-YYYYMMDD-ledger.json"
+   ```
+6. **Health check, status, safe provider rollback to local, and stop:**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py check --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run"
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py status --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run"
+   # Rollback to offline local media provider: stop and start without --enable-r2
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py stop --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run"
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py start --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run"
+   # Clean shutdown preserving DB volumes
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py stop --run "F:\Coding\Adora System Mega Project\v2-1-02-owner-run" --stop-containers
+   ```
+7. **Clean up exact verification manifest objects & close campaign ledger:**
+   ```powershell
+   services\api\.venv\Scripts\python.exe scripts/v2_local_runtime.py close-r2-campaign `
+     --r2-campaign-ledger "F:\Coding\Adora System Mega Project\adora-local-secrets\adora-r2-verify-YYYYMMDD-ledger.json" `
+     --r2-env "F:\Coding\Adora System Mega Project\adora-local-secrets\r2.env" `
+     --cleanup-manifest
+   ```
+
+### Publication, Withdrawal, Caching, Key Rotation & Backup Coordination
+
+- **Publication & Withdrawal:** Lifecycle follows `Draft → Review (in_review) → Approved → Published → Withdrawn`. Customer delivery routes (`/api/customer/concierge?action=media&id=<uuid>&variant=<kind>&v=<ver>`) set `Cache-Control: private, no-store, must-revalidate` (API `no-store`) and Next.js `unoptimized` pass-through so replacements (`?v=2`) and withdrawals (`404`) take effect immediately across all workers without stale Next.js image cache. Short-lived presigned URLs (when used) are capped at `300s` (hard ceiling `900s`).
+- **Key Rotation:** Create a new bucket-scoped R2 API token in Cloudflare dashboard, update only the external `r2.env` file (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`), verify via `check-r2`, restart ADORA runtime, and revoke the previous token in Cloudflare. No database keys or object keys change.
+- **Backup Coordination:** Back up PostgreSQL (`adora.cms_media_assets`, `cms_media_variants`, `cms_media_revisions`) alongside R2 object versions; because object keys are immutable (`v1/`, `v2/`), restoring PostgreSQL to an earlier point in time resolves cleanly against retained immutable R2 objects.
+- **Historical Asset Migration Prerequisites:** Existing local filesystem assets (`storage_provider='local'`) remain 100% readable via `LocalFilesystemMediaStorage` without modification. Any future migration of legacy owner assets to R2 requires a separately approved migration manifest recording source SHA-256, destination R2 keys, per-asset verification, and zero destructive deletion until verified.
+

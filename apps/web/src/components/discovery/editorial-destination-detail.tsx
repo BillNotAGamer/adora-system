@@ -22,6 +22,7 @@ import {
   type EditorialMotif,
   type SchematicPoint,
 } from "@/components/journey/editorial-destination-art";
+import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { ORIGIN_VI, formatMinutes, formatVnd } from "@/lib/concierge-v2";
 
 interface RepresentativeActivity {
@@ -33,6 +34,14 @@ interface RepresentativeActivity {
   quality: string;
   latitude: number;
   longitude: number;
+  media?: {
+    id: string;
+    thumbnail_url: string;
+    card_url: string;
+    alt_text?: string;
+    caption?: string;
+    attribution_text?: string;
+  } | null;
 }
 
 interface TransportPreviewGroup {
@@ -43,6 +52,15 @@ interface TransportPreviewGroup {
     carrier: string;
     estimated_door_to_door_minutes: number;
     illustrative_fare_vnd: number;
+    illustrative_media?: {
+      id: string;
+      thumbnail_url: string;
+      card_url: string;
+      alt_text?: string;
+      caption?: string;
+      attribution_text?: string;
+      illustrative_notice?: string;
+    } | null;
   }>;
 }
 
@@ -75,10 +93,14 @@ interface DestinationDetailPayload {
   governed_media?: Array<{
     id: string;
     url: string;
+    hero_url?: string;
+    card_url?: string;
+    thumbnail_url?: string;
     alt_text?: string;
     caption?: string;
     attribution_text?: string;
     license_code?: string;
+    storage_provider?: string;
   }>;
   latitude?: number;
   longitude?: number;
@@ -87,6 +109,14 @@ interface DestinationDetailPayload {
   representative_activities?: RepresentativeActivity[];
   accommodation_area_note?: string;
   accommodation_alternatives?: string[];
+  accommodation_media?: Array<{
+    id: string;
+    card_url?: string;
+    thumbnail_url?: string;
+    alt_text?: string;
+    caption?: string;
+    attribution_text?: string;
+  }>;
   transport_previews?: TransportPreviewGroup[];
   sibling_references?: SiblingReference[];
   disclosures: string[];
@@ -265,50 +295,45 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
     <div data-v2j-destination-detail={detail.slug}>
       {/* Editorial Masthead */}
       <section className="v2j-ws-hero">
-        {detail.hero_image ? (
-          <>
-            <Image
-              src={detail.hero_image}
-              alt={detail.governed_media?.[0]?.alt_text || detail.name}
-              fill
-              priority
-              unoptimized={detail.hero_image.startsWith("/api/")}
-              sizes="100vw"
-              className="object-cover opacity-50"
-            />
+        <div className="absolute inset-0">
+          <GovernedMediaFrame
+            src={detail.hero_image}
+            alt={detail.governed_media?.[0]?.alt_text || detail.name}
+            priority
+            sizes="100vw"
+            imgClassName="object-cover opacity-50"
+            testId={`detail-hero-${detail.slug}`}
+            badge={
+              detail.hero_image
+                ? detail.governed_media?.[0]?.attribution_text
+                  ? `Ảnh tư liệu ${detail.name} · ${detail.governed_media[0].attribution_text}`
+                  : `Ảnh tư liệu ${detail.name} · ADORA`
+                : null
+            }
+            fallback={
+              <div className="h-full w-full opacity-85">
+                <EditorialDestinationArt
+                  title={detail.name}
+                  regionLabel={detail.region_label}
+                  motif={motif}
+                  latitude={detail.latitude}
+                  longitude={detail.longitude}
+                  hideTitle
+                  caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
+                />
+              </div>
+            }
+          />
+          {detail.hero_image ? (
             <div
-              className="absolute inset-0"
+              className="pointer-events-none absolute inset-0"
               style={{
                 background:
                   "linear-gradient(180deg, rgba(11,20,17,0.45) 0%, rgba(11,20,17,0.92) 100%)",
               }}
             />
-            <span
-              className="pointer-events-none absolute right-4 bottom-4 z-10 px-2.5 py-1 text-[10px] tracking-[0.12em] uppercase"
-              style={{
-                background: "rgba(9, 17, 14, 0.72)",
-                color: "#e6decb",
-                border: "1px solid rgba(244, 238, 228, 0.16)",
-              }}
-            >
-              {detail.governed_media?.[0]?.attribution_text
-                ? `Ảnh tư liệu ${detail.name} · ${detail.governed_media[0].attribution_text}`
-                : `Ảnh tư liệu ${detail.name} · ADORA`}
-            </span>
-          </>
-        ) : (
-          <div className="absolute inset-0 opacity-85">
-            <EditorialDestinationArt
-              title={detail.name}
-              regionLabel={detail.region_label}
-              motif={motif}
-              latitude={detail.latitude}
-              longitude={detail.longitude}
-              hideTitle
-              caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
-            />
-          </div>
-        )}
+          ) : null}
+        </div>
 
         <div className="v2j-container v2j-ws-hero-inner v2j-editorial-enter">
           <div>
@@ -401,8 +426,36 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
               {detail.exploration_style}
             </p>
 
-            {/* Verified Da Lat Photography Triptych — ONLY for Da Lat! */}
-            {detail.cluster === "dalat" ? (
+            {/* Governed Cloud/CMS Gallery (published card variants for this destination) */}
+            {detail.governed_media && detail.governed_media.length > 0 ? (
+              <div className="mt-7 grid gap-3 sm:grid-cols-3" data-v2j-governed-gallery>
+                {detail.governed_media.slice(0, 6).map((photo) => (
+                  <figure key={photo.id} className="overflow-hidden bg-[#101c18]">
+                    <div className="relative aspect-[4/3] w-full">
+                      <GovernedMediaFrame
+                        src={photo.card_url || photo.url}
+                        alt={photo.alt_text || photo.caption || detail.name}
+                        sizes="(max-width: 640px) 100vw, 280px"
+                        testId={`gallery-${photo.id}`}
+                        fallback={
+                          <EditorialDestinationArt
+                            title={detail.name}
+                            regionLabel={detail.region_label}
+                            motif={motif}
+                            hideTitle
+                            caption="Ảnh đã thu hồi hoặc đang cập nhật"
+                          />
+                        }
+                      />
+                    </div>
+                    <figcaption className="px-2.5 py-2 text-[11px] text-[#d6cebe]">
+                      {photo.caption || detail.name}
+                      {photo.attribution_text ? ` · ${photo.attribution_text}` : ""}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : detail.cluster === "dalat" ? (
               <div className="mt-7 grid gap-3 sm:grid-cols-3">
                 {DALAT_VERIFIED_GALLERY.map((photo) => (
                   <figure key={photo.src} className="overflow-hidden bg-[#101c18]">
@@ -467,14 +520,35 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     key={act.id}
                     className="flex gap-3.5 border-b border-[var(--v2j-hairline)] py-4 pr-4"
                   >
-                    <span className="v2j-serif text-xl text-[var(--v2j-gold)]">
-                      {String(idx + 1).padStart(2, "0")}
-                    </span>
+                    {act.media?.thumbnail_url ? (
+                      <div className="relative h-16 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
+                        <GovernedMediaFrame
+                          src={act.media.thumbnail_url}
+                          alt={act.media.alt_text || act.name}
+                          sizes="96px"
+                          testId={`activity-${act.id}`}
+                          fallback={
+                            <div className="flex h-full w-full items-center justify-center text-xs text-[#cfc6b6]">
+                              {String(idx + 1).padStart(2, "0")}
+                            </div>
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <span className="v2j-serif text-xl text-[var(--v2j-gold)]">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                    )}
                     <div>
                       <p className="text-sm font-semibold text-[var(--v2j-ink)]">{act.name}</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
                         {act.taxonomy} · Giờ mở cửa &amp; giá vé cần xác nhận trực tiếp
                       </p>
+                      {act.media?.attribution_text ? (
+                        <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
+                          {act.media.attribution_text}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                 ))}
@@ -501,6 +575,34 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     </li>
                   ))}
                 </ul>
+              ) : null}
+              {detail.accommodation_media && detail.accommodation_media.length > 0 ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2" data-v2j-accommodation-media>
+                  {detail.accommodation_media.slice(0, 2).map((photo) => (
+                    <figure key={photo.id} className="overflow-hidden bg-[#101c18]">
+                      <div className="relative aspect-[16/9] w-full">
+                        <GovernedMediaFrame
+                          src={photo.card_url || photo.thumbnail_url}
+                          alt={photo.alt_text || detail.accommodation_area_note || detail.name}
+                          sizes="(max-width: 640px) 100vw, 380px"
+                          testId={`accom-${photo.id}`}
+                          fallback={
+                            <EditorialDestinationArt
+                              title={detail.name}
+                              regionLabel="Khu vực lưu trú gợi ý"
+                              motif={motif}
+                              hideTitle
+                            />
+                          }
+                        />
+                      </div>
+                      <figcaption className="px-2.5 py-2 text-[11px] text-[#d6cebe]">
+                        {photo.caption || "Ảnh minh hoạ khu vực lưu trú"}
+                        {photo.attribution_text ? ` · ${photo.attribution_text}` : ""}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
               ) : null}
               <p className="mt-4 text-xs text-[var(--v2j-ink-muted)]">
                 Chỉ mang tính định hướng vị trí địa lý biên tập — ADORA không bịa tên khách sạn,
@@ -544,22 +646,45 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     key={opt.id}
                     className="flex flex-wrap items-center justify-between gap-4 border border-[var(--v2j-hairline)] bg-white p-4"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--v2j-ink)]">
-                        {opt.mode === "flight"
-                          ? "Máy bay mô phỏng"
-                          : opt.mode === "coach"
-                            ? "Xe khách mô phỏng"
-                            : "Di chuyển nội vùng"}{" "}
-                        · {opt.carrier}
-                      </p>
-                      <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                        {opt.mode === "coach"
-                          ? `Điểm đón: ${COACH_ORIGIN_CITY_VI[selectedOrigin]} · `
-                          : ""}
-                        Tổng thời gian cửa-tới-cửa ước tính:{" "}
-                        {formatMinutes(opt.estimated_door_to_door_minutes)}
-                      </p>
+                    <div className="flex items-center gap-3.5">
+                      {opt.illustrative_media?.thumbnail_url ? (
+                        <div className="relative h-14 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
+                          <GovernedMediaFrame
+                            src={opt.illustrative_media.thumbnail_url}
+                            alt={opt.illustrative_media.alt_text || `Ảnh minh hoạ ${opt.carrier}`}
+                            sizes="96px"
+                            testId={`transport-${opt.id}`}
+                            fallback={
+                              <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
+                                Minh hoạ
+                              </div>
+                            }
+                          />
+                        </div>
+                      ) : null}
+                      <div>
+                        <p className="text-sm font-semibold text-[var(--v2j-ink)]">
+                          {opt.mode === "flight"
+                            ? "Máy bay mô phỏng"
+                            : opt.mode === "coach"
+                              ? "Xe khách mô phỏng"
+                              : "Di chuyển nội vùng"}{" "}
+                          · {opt.carrier}
+                        </p>
+                        <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                          {opt.mode === "coach"
+                            ? `Điểm đón: ${COACH_ORIGIN_CITY_VI[selectedOrigin]} · `
+                            : ""}
+                          Tổng thời gian cửa-tới-cửa ước tính:{" "}
+                          {formatMinutes(opt.estimated_door_to_door_minutes)}
+                        </p>
+                        {opt.illustrative_media ? (
+                          <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
+                            {opt.illustrative_media.illustrative_notice ??
+                              "Ảnh minh hoạ cho dịch vụ di chuyển mô phỏng"}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="text-right">
                       <p className="text-base font-bold text-[var(--v2j-ink)]">

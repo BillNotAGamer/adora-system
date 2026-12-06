@@ -39,9 +39,36 @@ WEB_DIR = ROOT / "apps" / "web"
 PYTHON = API_DIR / ".venv" / "Scripts" / "python.exe"
 DEFAULT_WORKSPACE = ROOT.parent / "adora-data-workspace"
 DEFAULT_CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
-EXPECTED_REVISION = "0009_email_live_campaign_quota"
+EXPECTED_REVISION = "0010_cloud_media_assets"
 LABEL_KEY = "adora.v2-runtime.owner"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+ALLOWED_R2_ENV_KEYS = frozenset(
+    {
+        "MEDIA_STORAGE_PROVIDER",
+        "R2_ENABLED",
+        "R2_ACCOUNT_ID",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_BUCKET_NAME",
+        "R2_ENDPOINT_URL",
+        "R2_REGION",
+        "R2_PRIVATE_PREFIX",
+        "R2_PUBLISHED_PREFIX",
+        "R2_TEST_PREFIX",
+        "R2_PUBLIC_ACCESS",
+        "R2_PUBLIC_BASE_URL",
+        "R2_PRESIGNED_URL_EXPIRY_SECONDS",
+        "R2_LIVE_TEST_ENABLED",
+        "MEDIA_MAX_UPLOAD_MB",
+        "MEDIA_MAX_BATCH_FILES",
+        "MEDIA_MAX_IMAGE_PIXELS",
+        "MEDIA_OPTIMIZED_FORMAT",
+        "MEDIA_WEBP_QUALITY",
+        "MEDIA_THUMBNAIL_WIDTH",
+        "MEDIA_CARD_WIDTH",
+        "MEDIA_HERO_WIDTH",
+    }
+)
 ALLOWED_BREVO_ENV_KEYS = frozenset(
     {
         "EMAIL_PROVIDER",
@@ -83,14 +110,16 @@ def _ensure_external_dir(path: Path) -> Path:
     return resolved
 
 
-def _load_external_brevo_env(path: Path) -> dict[str, str]:
-    """Read an authorized external brevo.env file without copying or logging secret values."""
+def _load_external_env_file(
+    path: Path, allowed_keys: frozenset[str], label: str
+) -> dict[str, str]:
+    """Read an authorized external .env file without copying or logging secret values."""
     resolved = path.resolve()
     repo_root = ROOT.resolve()
     if resolved == repo_root or repo_root in resolved.parents:
-        raise ValueError("brevo.env must reside outside the Git repository")
+        raise ValueError(f"{label} must reside outside the Git repository")
     if not resolved.is_file():
-        raise FileNotFoundError(f"External brevo.env file not found: {resolved}")
+        raise FileNotFoundError(f"External {label} file not found: {resolved}")
     parsed: dict[str, str] = {}
     for raw_line in resolved.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
@@ -98,13 +127,21 @@ def _load_external_brevo_env(path: Path) -> dict[str, str]:
             continue
         key, _, val = line.partition("=")
         k = key.strip()
-        if k not in ALLOWED_BREVO_ENV_KEYS:
+        if k not in allowed_keys:
             continue
         v = val.strip()
         if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
             v = v[1:-1]
         parsed[k] = v
     return parsed
+
+
+def _load_external_brevo_env(path: Path) -> dict[str, str]:
+    return _load_external_env_file(path, ALLOWED_BREVO_ENV_KEYS, "brevo.env")
+
+
+def _load_external_r2_env(path: Path) -> dict[str, str]:
+    return _load_external_env_file(path, ALLOWED_R2_ENV_KEYS, "r2.env")
 
 
 def _query_email_queue_summary(db_url: str) -> dict[str, Any]:
@@ -505,6 +542,10 @@ def cmd_prepare(args: argparse.Namespace) -> None:
         "EMAIL_OTP_HMAC_KEY": otp_hmac_key,
         "EMAIL_OUTBOX_ENCRYPTION_KEY": outbox_enc_key,
         "ADORA_ADMIN_MEDIA_DIR": str(admin_media_dir),
+        "MEDIA_STORAGE_PROVIDER": "local",
+        "R2_ENABLED": "false",
+        "R2_PUBLIC_ACCESS": "false",
+        "R2_LIVE_TEST_ENABLED": "false",
         "ADORA_PUBLIC_WEB_ORIGIN": web_origin,
         "ADORA_CORS_ORIGINS": json.dumps([web_origin, f"http://localhost:{web_port}"]),
         "JWT_SIGNING_KEY": jwt_key,
@@ -562,6 +603,11 @@ def cmd_prepare(args: argparse.Namespace) -> None:
             "logs_dir": str(logs_dir),
             "workspace": str(workspace),
             "brevo_env_file": brevo_env_path,
+            "r2_env_file": (
+                str(Path(args.r2_env).resolve())
+                if getattr(args, "r2_env", None)
+                else None
+            ),
         },
         "expected_alembic_revision": EXPECTED_REVISION,
         "environment": environment,
@@ -613,6 +659,69 @@ def cmd_start(args: argparse.Namespace) -> None:
     if brevo_env_ref:
         brevo_loaded = _load_external_brevo_env(Path(brevo_env_ref))
         env_map.update(brevo_loaded)
+
+    # Load external r2.env at process launch time (never persisted into v2-runtime.json)
+    r2_env_ref = getattr(args, "r2_env", None) or state.get("paths", {}).get(
+        "r2_env_file"
+    )
+    r2_loaded: dict[str, str] = {}
+    if r2_env_ref:
+        r2_loaded = _load_external_r2_env(Path(r2_env_ref))
+
+    requested_provider = getattr(args, "media_storage_provider", None)
+    enable_r2 = bool(
+        getattr(args, "enable_r2", False)
+        or getattr(args, "enable_r2_live_test", False)
+        or requested_provider == "r2"
+    )
+    if enable_r2:
+        if (
+            not r2_env_ref
+            or not r2_loaded.get("R2_ACCESS_KEY_ID")
+            or not r2_loaded.get("R2_SECRET_ACCESS_KEY")
+        ):
+            raise ValueError(
+                "Enabling Cloudflare R2 requires an external --r2-env with S3 credentials"
+            )
+        env_map.update(r2_loaded)
+        env_map["MEDIA_STORAGE_PROVIDER"] = "r2"
+        env_map["R2_ENABLED"] = "true"
+        env_map["R2_PUBLIC_ACCESS"] = "false"
+        if getattr(args, "enable_r2_live_test", False):
+            r2_campaign_id = (
+                getattr(args, "r2_campaign_id", None)
+                or f"adora-v2-1-02-r2-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
+            ).strip()
+            r2_ledger_ref = getattr(args, "r2_campaign_ledger", None)
+            r2_ledger_path = (
+                Path(r2_ledger_ref).resolve()
+                if r2_ledger_ref
+                else Path(r2_env_ref).resolve().parent / f"{r2_campaign_id}-ledger.json"
+            )
+            env_map["R2_LIVE_TEST_ENABLED"] = "true"
+            env_map["R2_LIVE_CAMPAIGN_ID"] = r2_campaign_id
+            env_map["R2_LIVE_CAMPAIGN_LEDGER_FILE"] = str(r2_ledger_path)
+            state.setdefault("paths", {})["r2_live_campaign_ledger_file"] = str(
+                r2_ledger_path
+            )
+            _write_json(run_dir / "v2-runtime.json", state)
+        else:
+            env_map["R2_LIVE_TEST_ENABLED"] = "false"
+            env_map.pop("R2_LIVE_CAMPAIGN_ID", None)
+            env_map.pop("R2_LIVE_CAMPAIGN_LEDGER_FILE", None)
+    else:
+        # Safe offline default / provider rollback
+        env_map["MEDIA_STORAGE_PROVIDER"] = "local"
+        env_map["R2_ENABLED"] = "false"
+        env_map["R2_PUBLIC_ACCESS"] = "false"
+        env_map["R2_LIVE_TEST_ENABLED"] = "false"
+        for k in (
+            "R2_ACCESS_KEY_ID",
+            "R2_SECRET_ACCESS_KEY",
+            "R2_LIVE_CAMPAIGN_ID",
+            "R2_LIVE_CAMPAIGN_LEDGER_FILE",
+        ):
+            env_map.pop(k, None)
 
     # Safe-by-default delivery guard: never activate live Brevo sending silently!
     live_campaign_meta: dict[str, Any] | None = None
@@ -877,6 +986,10 @@ def cmd_start(args: argparse.Namespace) -> None:
             "email_worker_pid": worker_pid,
             "email_delivery_mode": env_map["EMAIL_DELIVERY_MODE"],
             "brevo_live_test_enabled": env_map["BREVO_LIVE_TEST_ENABLED"] == "true",
+            "media_storage_provider": env_map.get("MEDIA_STORAGE_PROVIDER", "local"),
+            "r2_enabled": env_map.get("R2_ENABLED") == "true",
+            "r2_live_test_enabled": env_map.get("R2_LIVE_TEST_ENABLED") == "true",
+            "r2_live_campaign_id": env_map.get("R2_LIVE_CAMPAIGN_ID"),
             "api_url": f"http://127.0.0.1:{api_port}",
             "web_url": f"http://127.0.0.1:{web_port}",
         },
@@ -893,6 +1006,12 @@ def cmd_start(args: argparse.Namespace) -> None:
                 "email_worker_pid": worker_pid,
                 "email_delivery_mode": env_map["EMAIL_DELIVERY_MODE"],
                 "brevo_live_test_enabled": env_map["BREVO_LIVE_TEST_ENABLED"] == "true",
+                "media_storage_provider": env_map.get(
+                    "MEDIA_STORAGE_PROVIDER", "local"
+                ),
+                "r2_enabled": env_map.get("R2_ENABLED") == "true",
+                "r2_live_test_enabled": env_map.get("R2_LIVE_TEST_ENABLED") == "true",
+                "r2_live_campaign_id": env_map.get("R2_LIVE_CAMPAIGN_ID"),
                 "email_sink_dir": state["paths"]["email_sink_dir"],
                 "gemini_enabled": False,
             },
@@ -1336,6 +1455,131 @@ def cmd_close_live_campaign(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_check_r2(args: argparse.Namespace) -> None:
+    """Minimal read-only Cloudflare R2 connectivity check (ListObjectsV2 MaxKeys=1; zero secret logs)."""
+    import asyncio
+
+    r2_loaded = _load_external_r2_env(Path(args.r2_env))
+    from app.core.config import Settings
+    from app.modules.media.storage import CloudflareR2MediaStorage
+
+    cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        media_storage_provider="r2",
+        r2_enabled=True,
+        r2_account_id=r2_loaded.get("R2_ACCOUNT_ID", ""),
+        r2_access_key_id=r2_loaded.get("R2_ACCESS_KEY_ID"),
+        r2_secret_access_key=r2_loaded.get("R2_SECRET_ACCESS_KEY"),
+        r2_bucket_name=r2_loaded.get("R2_BUCKET_NAME", "adora-system"),
+        r2_endpoint_url=r2_loaded.get("R2_ENDPOINT_URL", ""),
+        r2_region=r2_loaded.get("R2_REGION", "auto"),
+        r2_public_access=False,
+    )
+    storage = CloudflareR2MediaStorage(settings=cfg)
+    result = asyncio.run(storage.check_connectivity())
+    print(
+        json.dumps(
+            {
+                "ok": result.ok,
+                "provider": result.provider,
+                "bucket": result.bucket,
+                "region": result.region,
+                "status_code": result.status_code,
+                "http_status": result.http_status,
+                "detail": result.detail,
+            },
+            indent=2,
+        )
+    )
+    if not result.ok:
+        sys.exit(1)
+
+
+def cmd_close_r2_campaign(args: argparse.Namespace) -> None:
+    """Clean up ONLY exact manifest keys created in a controlled live R2 campaign and close ledger."""
+    import asyncio
+
+    from app.core.config import Settings
+    from app.modules.media.campaign_ledger import R2LiveCampaignLedger
+    from app.modules.media.storage import (
+        CloudflareR2MediaStorage,
+        MediaStorageNotFoundError,
+    )
+
+    ledger_path = Path(args.r2_campaign_ledger).resolve()
+    raw = json.loads(ledger_path.read_text(encoding="utf-8"))
+    campaign_id = str(raw["campaign_id"])
+    bucket = str(raw["bucket"])
+    ledger = R2LiveCampaignLedger(
+        ledger_file=ledger_path,
+        campaign_id=campaign_id,
+        bucket=bucket,
+    )
+
+    cleanup_report: list[dict[str, Any]] = []
+    if args.cleanup_manifest:
+        if not args.r2_env:
+            raise ValueError("--cleanup-manifest requires --r2-env")
+        r2_loaded = _load_external_r2_env(Path(args.r2_env))
+        cfg = Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            media_storage_provider="r2",
+            r2_enabled=True,
+            r2_account_id=r2_loaded.get("R2_ACCOUNT_ID", ""),
+            r2_access_key_id=r2_loaded.get("R2_ACCESS_KEY_ID"),
+            r2_secret_access_key=r2_loaded.get("R2_SECRET_ACCESS_KEY"),
+            r2_bucket_name=bucket,
+            r2_endpoint_url=r2_loaded.get("R2_ENDPOINT_URL", ""),
+            r2_region=r2_loaded.get("R2_REGION", "auto"),
+            r2_public_access=False,
+            r2_live_test_enabled=True,
+            r2_live_campaign_id=campaign_id,
+            r2_live_campaign_ledger_file=ledger_path,
+        )
+        storage = CloudflareR2MediaStorage(settings=cfg, campaign_ledger=ledger)
+
+        async def _cleanup() -> None:
+            for key in ledger.list_manifest_keys():
+                deleted = await storage.delete_object(key=key)
+                verified_absent = False
+                try:
+                    await storage.head_object(key=key)
+                except MediaStorageNotFoundError:
+                    verified_absent = True
+                ledger.record_deleted_object(key=key, verified_absent=verified_absent)
+                cleanup_report.append(
+                    {
+                        "key": key,
+                        "deleted": deleted,
+                        "verified_absent_404": verified_absent,
+                    }
+                )
+
+        asyncio.run(_cleanup())
+
+    closed = ledger.close(reason=args.reason)
+    print(
+        json.dumps(
+            {
+                "status": "R2_CAMPAIGN_CLOSED",
+                "campaign_id": campaign_id,
+                "bucket": bucket,
+                "source_images_used": closed.get("source_images_used"),
+                "objects_created_count": closed.get("objects_created_count"),
+                "bytes_uploaded": closed.get("bytes_uploaded"),
+                "api_attempts_used": closed.get("api_attempts_used"),
+                "cleaned_objects_count": len(cleanup_report),
+                "all_cleaned_verified_absent": all(
+                    item["verified_absent_404"] for item in cleanup_report
+                ),
+                "cleanup_report": cleanup_report,
+                "closed_at": closed.get("closed_at"),
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="ADORA V2 reproducible local runtime CLI"
@@ -1369,6 +1613,11 @@ def main() -> None:
         default=None,
         help="Optional external brevo.env file path (outside Git repo; values never copied to state)",
     )
+    p_prep.add_argument(
+        "--r2-env",
+        default=None,
+        help="Optional external r2.env file path (outside Git repo; values never copied to state)",
+    )
     p_prep.set_defaults(func=cmd_prepare)
 
     p_start = sub.add_parser(
@@ -1379,6 +1628,37 @@ def main() -> None:
         "--brevo-env",
         default=None,
         help="Optional override path to external brevo.env file",
+    )
+    p_start.add_argument(
+        "--r2-env",
+        default=None,
+        help="Optional path to external r2.env file (outside Git repo; never copied to state)",
+    )
+    p_start.add_argument(
+        "--media-storage-provider",
+        choices=["local", "r2"],
+        default=None,
+        help="Explicit media storage provider selection (default: local offline)",
+    )
+    p_start.add_argument(
+        "--enable-r2",
+        action="store_true",
+        help="Explicitly activate Cloudflare R2 media storage using --r2-env",
+    )
+    p_start.add_argument(
+        "--enable-r2-live-test",
+        action="store_true",
+        help="Activate bounded controlled live R2 verification under verification/<campaign_id>/",
+    )
+    p_start.add_argument(
+        "--r2-campaign-id",
+        default=None,
+        help="Unique campaign identifier for bounded live R2 verification",
+    )
+    p_start.add_argument(
+        "--r2-campaign-ledger",
+        default=None,
+        help="External file-locked R2 live campaign ledger JSON path outside Git",
     )
     p_start.add_argument(
         "--enable-controlled-live-test",
@@ -1465,6 +1745,25 @@ def main() -> None:
         "--reason", default="Controlled live verification campaign completed"
     )
     p_close.set_defaults(func=cmd_close_live_campaign)
+
+    p_check_r2 = sub.add_parser(
+        "check-r2",
+        help="Perform minimal read-only Cloudflare R2 connectivity preflight (ListObjectsV2 MaxKeys=1)",
+    )
+    p_check_r2.add_argument("--r2-env", required=True)
+    p_check_r2.set_defaults(func=cmd_check_r2)
+
+    p_close_r2 = sub.add_parser(
+        "close-r2-campaign",
+        help="Clean up exact manifest objects from a controlled R2 campaign and close its ledger",
+    )
+    p_close_r2.add_argument("--r2-campaign-ledger", required=True)
+    p_close_r2.add_argument("--r2-env", default=None)
+    p_close_r2.add_argument("--cleanup-manifest", action="store_true")
+    p_close_r2.add_argument(
+        "--reason", default="Controlled live R2 verification campaign completed"
+    )
+    p_close_r2.set_defaults(func=cmd_close_r2_campaign)
 
     parsed = parser.parse_args()
     parsed.func(parsed)

@@ -9,11 +9,13 @@ description = "ADORA modular-monolith FastAPI service"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "alembic>=1.17,<2",
+  "boto3>=1.35,<2",
   "email-validator>=2.3,<3",
   "fastapi>=0.119,<1",
   "geoalchemy2>=0.18,<1",
   "google-genai>=1.46,<2",
   "httpx>=0.28,<1",
+  "pillow>=11.0,<13",
   "psycopg[binary]>=3.2,<4",
   "pwdlib[argon2]>=0.3,<1",
   "pydantic>=2.12,<3",
@@ -57,5 +59,5 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["geoalchemy2.*"]
+module = ["geoalchemy2.*", "boto3.*", "botocore.*"]
 ignore_missing_imports = true

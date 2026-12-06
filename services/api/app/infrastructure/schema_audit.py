@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0009_email_live_campaign_quota"
-EXPECTED_TABLE_COUNT = 51
+EXPECTED_REVISION = "0010_cloud_media_assets"
+EXPECTED_TABLE_COUNT = 53
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},
@@ -49,6 +49,8 @@ V204_TABLES = {
     "cms_catalog_publications",
     "cms_editorial_entries",
     "cms_media_assets",
+    "cms_media_variants",
+    "cms_media_revisions",
     "cms_source_governance",
     "cms_transport_templates",
     "cms_accommodation_areas",

@@ -50,6 +50,7 @@ export const STATUS_TONE_MAP: Record<string, "success" | "warn" | "danger" | "ne
   retry_scheduled: "warn",
   uncertain_delivery: "warn",
   draft: "neutral",
+  withdrawn: "warn",
   archived: "neutral",
   superseded: "neutral",
   suspended: "danger",
@@ -181,6 +182,53 @@ export async function adminUploadMedia<T = Record<string, unknown>>(
     );
   }
   return data as T;
+}
+
+export async function adminUploadMediaBatch<T = Record<string, unknown>>(
+  formData: FormData,
+): Promise<T> {
+  const res = await fetch("/api/admin?path=media/upload-batch", {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new AdminApiError(
+      res.status,
+      String(data?.message ?? data?.detail ?? `Tải lên nhiều ảnh thất bại (${res.status})`),
+    );
+  }
+  return data as T;
+}
+
+export async function adminReplaceMedia<T = Record<string, unknown>>(
+  assetId: string,
+  formData: FormData,
+): Promise<T> {
+  const res = await fetch(`/api/admin?path=${encodeURIComponent(`media/${assetId}/replace`)}`, {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new AdminApiError(
+      res.status,
+      String(data?.message ?? data?.detail ?? `Thay thế ảnh thất bại (${res.status})`),
+    );
+  }
+  return data as T;
+}
+
+export function adminMediaPreviewUrl(
+  assetId: string,
+  variant: "thumbnail" | "card" | "hero" = "card",
+  version = 1,
+): string {
+  return `/api/admin?path=${encodeURIComponent(`media/${assetId}/preview`)}&variant=${variant}&v=${version}`;
 }
 
 export function adminTravelPackDownloadUrl(orderId: string): string {

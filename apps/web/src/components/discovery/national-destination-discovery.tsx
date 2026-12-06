@@ -9,7 +9,6 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -19,6 +18,7 @@ import {
   EditorialDestinationArt,
   type EditorialMotif,
 } from "@/components/journey/editorial-destination-art";
+import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
 
 interface ProvinceOption {
@@ -39,6 +39,9 @@ interface FeaturedCluster {
   exploration_style: string;
   intents: string[];
   hero_image: string | null;
+  card_image?: string | null;
+  media_alt_text?: string | null;
+  media_attribution?: string | null;
   planning_eligible: boolean;
   eligible_activity_count: number;
   accommodation_area_note: string;
@@ -63,6 +66,10 @@ interface NationalEntry {
   planning_eligible: boolean;
   intent_tags: string[];
   editorial_summary: string;
+  hero_image?: string | null;
+  card_image?: string | null;
+  media_alt_text?: string | null;
+  media_attribution?: string | null;
   latitude: number;
   longitude: number;
   quality: string;
@@ -318,29 +325,29 @@ export function NationalDestinationDiscovery() {
                   data-v2j-pilot-card={primaryCluster.slug}
                 >
                   <div className="v2j-feature-spread-media">
-                    {primaryCluster.hero_image ? (
-                      <>
-                        <Image
-                          src={primaryCluster.hero_image}
-                          alt={`Rừng thông và cao nguyên ${primaryCluster.name}`}
-                          fill
-                          priority
-                          unoptimized={primaryCluster.hero_image.startsWith("/api/")}
-                          sizes="(max-width: 960px) 100vw, 58vw"
-                          className="object-cover"
+                    <GovernedMediaFrame
+                      src={primaryCluster.card_image || primaryCluster.hero_image}
+                      alt={
+                        primaryCluster.media_alt_text ||
+                        `Rừng thông và cao nguyên ${primaryCluster.name}`
+                      }
+                      priority
+                      sizes="(max-width: 960px) 100vw, 58vw"
+                      badge={
+                        primaryCluster.media_attribution
+                          ? `Ảnh tư liệu ${primaryCluster.name} · ${primaryCluster.media_attribution}`
+                          : `Ảnh tư liệu ${primaryCluster.name} · ADORA`
+                      }
+                      testId={`cluster-${primaryCluster.slug}`}
+                      fallback={
+                        <EditorialDestinationArt
+                          title={primaryCluster.name}
+                          regionLabel={primaryCluster.region_label}
+                          motif={CLUSTER_MOTIF[primaryCluster.cluster] ?? "highland"}
+                          caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
                         />
-                        <span
-                          className="pointer-events-none absolute right-3 bottom-3 px-2 py-0.5 text-[10px] tracking-[0.12em] uppercase"
-                          style={{
-                            background: "rgba(9, 17, 14, 0.72)",
-                            color: "#e6decb",
-                            border: "1px solid rgba(244, 238, 228, 0.16)",
-                          }}
-                        >
-                          Ảnh tư liệu Đà Lạt · ADORA
-                        </span>
-                      </>
-                    ) : null}
+                      }
+                    />
                   </div>
 
                   <div className="v2j-feature-spread-body">
@@ -421,23 +428,25 @@ export function NationalDestinationDiscovery() {
                     data-v2j-pilot-card={item.slug}
                   >
                     <div className="relative aspect-[16/9] w-full overflow-hidden">
-                      {item.hero_image ? (
-                        <Image
-                          src={item.hero_image}
-                          alt={item.name}
-                          fill
-                          unoptimized={item.hero_image.startsWith("/api/")}
-                          sizes="(max-width: 960px) 100vw, 48vw"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <EditorialDestinationArt
-                          title={item.name}
-                          regionLabel={item.region_label}
-                          motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
-                          caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
-                        />
-                      )}
+                      <GovernedMediaFrame
+                        src={item.card_image || item.hero_image}
+                        alt={item.media_alt_text || item.name}
+                        sizes="(max-width: 960px) 100vw, 48vw"
+                        badge={
+                          item.media_attribution
+                            ? `Ảnh tư liệu ${item.name} · ${item.media_attribution}`
+                            : null
+                        }
+                        testId={`cluster-${item.slug}`}
+                        fallback={
+                          <EditorialDestinationArt
+                            title={item.name}
+                            regionLabel={item.region_label}
+                            motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
+                            caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
+                          />
+                        }
+                      />
                     </div>
 
                     <div className="flex flex-1 flex-col justify-between p-6 sm:p-7">
@@ -664,6 +673,26 @@ export function NationalDestinationDiscovery() {
                 className="v2j-gazetteer-item"
                 data-v2j-entry-card={entry.slug}
               >
+                {entry.card_image ? (
+                  <div className="relative mb-3 aspect-[16/9] w-full overflow-hidden bg-[#131f1a]">
+                    <GovernedMediaFrame
+                      src={entry.card_image}
+                      alt={entry.media_alt_text || entry.display_name}
+                      sizes="(max-width: 768px) 100vw, 380px"
+                      badge={entry.media_attribution ?? null}
+                      testId={`entry-${entry.slug}`}
+                      fallback={
+                        <EditorialDestinationArt
+                          title={entry.display_name}
+                          regionLabel={entry.province_name}
+                          motif="discovery"
+                          hideTitle
+                          caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
+                        />
+                      }
+                    />
+                  </div>
+                ) : null}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--v2j-ink-muted)]">
                     <span className="inline-flex items-center gap-1 font-medium text-[var(--v2j-forest)]">

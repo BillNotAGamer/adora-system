@@ -35,6 +35,7 @@ import {
   type EditorialMotif,
   type SchematicPoint,
 } from "@/components/journey/editorial-destination-art";
+import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import {
   INTEREST_VI,
   ORIGIN_VI,
@@ -62,6 +63,20 @@ interface EligibleAlternative {
   longitude: number;
   editorial_note: string | null;
 }
+
+interface WorkspaceGovernedMedia {
+  heroImage: string | null;
+  heroAttribution: string | null;
+  activityMediaById: Record<string, { thumbnail_url: string; alt_text?: string }>;
+  transportMediaByMode: Record<string, { thumbnail_url: string; alt_text?: string }>;
+  accommodationMedia: Array<{ id: string; card_url?: string; alt_text?: string; caption?: string }>;
+}
+
+const CLUSTER_TO_SLUG: Record<string, string> = {
+  dalat: "da-lat",
+  hanoi: "ha-noi",
+  "danang-hoian": "da-nang-hoi-an",
+};
 
 const TAB_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "Tổng quan" },
@@ -234,6 +249,7 @@ export function PersonalJourneyWorkspace({
   const [conversation, setConversation] = useState<ConciergeConversation | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [alternatives, setAlternatives] = useState<EligibleAlternative[]>([]);
+  const [governedMedia, setGovernedMedia] = useState<WorkspaceGovernedMedia | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   const [activeDayChapter, setActiveDayChapter] = useState<number>(1);
   const [showFrameControls, setShowFrameControls] = useState(false);
@@ -370,6 +386,79 @@ export function PersonalJourneyWorkspace({
     return map;
   }, [conversation]);
 
+  const activeClusterKey = conversation?.canvas.preferences.destination_cluster ?? null;
+
+  useEffect(() => {
+    const slug = activeClusterKey ? CLUSTER_TO_SLUG[activeClusterKey] : null;
+    if (!slug) {
+      setGovernedMedia(null);
+      return;
+    }
+    let active = true;
+    (async () => {
+      try {
+        const resp = await fetch(
+          `/api/customer/concierge?action=destination-detail&slug=${encodeURIComponent(slug)}`,
+          { cache: "no-store" },
+        );
+        if (!resp.ok) return;
+        const data = (await resp.json()) as {
+          hero_image?: string | null;
+          governed_media?: Array<{ attribution_text?: string }>;
+          representative_activities?: Array<{
+            id: string;
+            media?: { thumbnail_url?: string; alt_text?: string } | null;
+          }>;
+          transport_previews?: Array<{
+            options: Array<{
+              mode: string;
+              illustrative_media?: { thumbnail_url?: string; alt_text?: string } | null;
+            }>;
+          }>;
+          accommodation_media?: Array<{
+            id: string;
+            card_url?: string;
+            alt_text?: string;
+            caption?: string;
+          }>;
+        };
+        if (!active) return;
+        const actMap: Record<string, { thumbnail_url: string; alt_text?: string }> = {};
+        for (const act of data.representative_activities ?? []) {
+          if (act.media?.thumbnail_url) {
+            actMap[act.id] = {
+              thumbnail_url: act.media.thumbnail_url,
+              alt_text: act.media.alt_text,
+            };
+          }
+        }
+        const trMap: Record<string, { thumbnail_url: string; alt_text?: string }> = {};
+        for (const group of data.transport_previews ?? []) {
+          for (const opt of group.options) {
+            if (opt.illustrative_media?.thumbnail_url && !trMap[opt.mode]) {
+              trMap[opt.mode] = {
+                thumbnail_url: opt.illustrative_media.thumbnail_url,
+                alt_text: opt.illustrative_media.alt_text,
+              };
+            }
+          }
+        }
+        setGovernedMedia({
+          heroImage: data.hero_image ?? null,
+          heroAttribution: data.governed_media?.[0]?.attribution_text ?? null,
+          activityMediaById: actMap,
+          transportMediaByMode: trMap,
+          accommodationMedia: data.accommodation_media ?? [],
+        });
+      } catch {
+        // Keep existing journey structurally valid if media metadata is temporarily unavailable
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeClusterKey]);
+
   if (loading) {
     return <JourneyWorkspaceSkeleton />;
   }
@@ -403,7 +492,13 @@ export function PersonalJourneyWorkspace({
   const tripSpan = canvas.trip_span ?? null;
   const cluster = prefs.destination_cluster;
   const destName = canvas.selected_destination?.name ?? prefs.destination_name ?? "Chưa chọn điểm đến";
-  const heroPhoto = cluster === "dalat" ? "/images/home/dalat-pine-trail.webp" : null;
+  const heroPhoto =
+    governedMedia?.heroImage || (cluster === "dalat" ? "/images/home/dalat-pine-trail.webp" : null);
+  const heroBadge = governedMedia?.heroAttribution
+    ? `Ảnh tư liệu ${destName} · ${governedMedia.heroAttribution}`
+    : cluster === "dalat"
+      ? "Ảnh tư liệu Đà Lạt · ADORA"
+      : null;
   const motif: EditorialMotif =
     cluster === "hanoi" ? "heritage" : cluster === "danang-hoian" ? "coastal" : "highland";
 
@@ -423,45 +518,37 @@ export function PersonalJourneyWorkspace({
     <div data-v2j-workspace-root data-v2j-revision={conversation.revision}>
       {/* Luxury Editorial Travel Journal Hero */}
       <section className="v2j-ws-hero">
-        {heroPhoto ? (
-          <>
-            <Image
-              src={heroPhoto}
-              alt={destName}
-              fill
-              priority
-              sizes="100vw"
-              className="object-cover opacity-50"
-            />
+        <div className="absolute inset-0">
+          <GovernedMediaFrame
+            src={heroPhoto}
+            alt={destName}
+            priority
+            sizes="100vw"
+            imgClassName="object-cover opacity-50"
+            badge={heroPhoto ? heroBadge : null}
+            testId="workspace-hero"
+            fallback={
+              <div className="h-full w-full opacity-85">
+                <EditorialDestinationArt
+                  title={destName}
+                  regionLabel={cluster === "hanoi" ? "Đồng bằng sông Hồng" : "Duyên hải miền Trung"}
+                  motif={motif}
+                  hideTitle
+                  caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
+                />
+              </div>
+            }
+          />
+          {heroPhoto ? (
             <div
-              className="absolute inset-0"
+              className="pointer-events-none absolute inset-0"
               style={{
                 background:
                   "linear-gradient(180deg, rgba(11,20,17,0.45) 0%, rgba(11,20,17,0.92) 100%)",
               }}
             />
-            <span
-              className="pointer-events-none absolute top-3 right-4 z-10 px-2.5 py-1 text-[10px] tracking-[0.12em] uppercase"
-              style={{
-                background: "rgba(9, 17, 14, 0.72)",
-                color: "#e6decb",
-                border: "1px solid rgba(244, 238, 228, 0.16)",
-              }}
-            >
-              Ảnh tư liệu Đà Lạt · ADORA
-            </span>
-          </>
-        ) : (
-          <div className="absolute inset-0 opacity-85">
-            <EditorialDestinationArt
-              title={destName}
-              regionLabel={cluster === "hanoi" ? "Đồng bằng sông Hồng" : "Duyên hải miền Trung"}
-              motif={motif}
-              hideTitle
-              caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
-            />
-          </div>
-        )}
+          ) : null}
+        </div>
 
         <div className="v2j-container v2j-ws-hero-inner v2j-editorial-enter">
           <div>
@@ -1017,6 +1104,23 @@ export function PersonalJourneyWorkspace({
                                           Điểm tham chiếu có nguồn · Giờ mở cửa, giá vé và điều kiện
                                           tiếp cận cần tự xác nhận trực tiếp.
                                         </p>
+                                        {governedMedia?.activityMediaById[stopId] ? (
+                                          <div className="relative mt-2.5 h-20 w-32 overflow-hidden bg-[#131f1a]">
+                                            <GovernedMediaFrame
+                                              src={
+                                                governedMedia.activityMediaById[stopId]!
+                                                  .thumbnail_url
+                                              }
+                                              alt={
+                                                governedMedia.activityMediaById[stopId]!.alt_text ||
+                                                visit.place.name
+                                              }
+                                              sizes="128px"
+                                              testId={`workspace-stop-${stopId}`}
+                                              fallback={<div className="h-full w-full bg-[#1a2822]" />}
+                                            />
+                                          </div>
+                                        ) : null}
                                       </div>
 
                                       {/* Contextual Edit Trigger (reveals reorder / replace / remove cleanly on demand) */}
@@ -1346,23 +1450,50 @@ export function PersonalJourneyWorkspace({
                         data-v2j-transport-option={opt.mode}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-base font-semibold text-[var(--v2j-ink)]">
-                                {MODE_VI[opt.mode] ?? opt.mode} · {opt.carrier}
-                              </span>
-                              {isSelected ? (
-                                <span className="v2j-pill v2j-pill--pilot">Đang áp dụng</span>
+                          <div className="flex items-start gap-3.5">
+                            {governedMedia?.transportMediaByMode[opt.mode] ? (
+                              <div className="relative h-14 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
+                                <GovernedMediaFrame
+                                  src={
+                                    governedMedia.transportMediaByMode[opt.mode]!.thumbnail_url
+                                  }
+                                  alt={
+                                    governedMedia.transportMediaByMode[opt.mode]!.alt_text ||
+                                    `Ảnh minh hoạ ${opt.carrier}`
+                                  }
+                                  sizes="96px"
+                                  testId={`workspace-transport-${opt.mode}`}
+                                  fallback={
+                                    <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
+                                      Minh hoạ
+                                    </div>
+                                  }
+                                />
+                              </div>
+                            ) : null}
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-base font-semibold text-[var(--v2j-ink)]">
+                                  {MODE_VI[opt.mode] ?? opt.mode} · {opt.carrier}
+                                </span>
+                                {isSelected ? (
+                                  <span className="v2j-pill v2j-pill--pilot">Đang áp dụng</span>
+                                ) : null}
+                              </div>
+                              <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                                {originText} → {destText}
+                              </p>
+                              <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                                Cửa-tới-cửa ước tính:{" "}
+                                <strong>{formatMinutes(opt.estimated_door_to_door_minutes)}</strong> ·
+                                Chặng chính: {formatMinutes(opt.estimated_minutes)}
+                              </p>
+                              {governedMedia?.transportMediaByMode[opt.mode] ? (
+                                <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
+                                  Ảnh minh hoạ cho dịch vụ di chuyển mô phỏng
+                                </p>
                               ) : null}
                             </div>
-                            <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                              {originText} → {destText}
-                            </p>
-                            <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                              Cửa-tới-cửa ước tính:{" "}
-                              <strong>{formatMinutes(opt.estimated_door_to_door_minutes)}</strong> ·
-                              Chặng chính: {formatMinutes(opt.estimated_minutes)}
-                            </p>
                           </div>
 
                           <div className="text-right">
@@ -1461,6 +1592,33 @@ export function PersonalJourneyWorkspace({
                         </li>
                       ))}
                     </ul>
+                    {governedMedia?.accommodationMedia?.length ? (
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        {governedMedia.accommodationMedia.slice(0, 2).map((photo) => (
+                          <figure key={photo.id} className="overflow-hidden bg-[#101c18]">
+                            <div className="relative aspect-[16/9] w-full">
+                              <GovernedMediaFrame
+                                src={photo.card_url}
+                                alt={photo.alt_text || "Ảnh minh hoạ khu vực lưu trú"}
+                                sizes="(max-width: 640px) 100vw, 340px"
+                                testId={`workspace-accom-${photo.id}`}
+                                fallback={
+                                  <EditorialDestinationArt
+                                    title={destName}
+                                    regionLabel="Khu vực lưu trú gợi ý"
+                                    motif={motif}
+                                    hideTitle
+                                  />
+                                }
+                              />
+                            </div>
+                            <figcaption className="px-2.5 py-2 text-[11px] text-[#d6cebe]">
+                              {photo.caption || "Ảnh minh hoạ khu vực lưu trú"}
+                            </figcaption>
+                          </figure>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
 

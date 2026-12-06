@@ -30,6 +30,9 @@ class PublishedRuntimeOverlay:
     entries_by_source_id: dict[str, dict[str, Any]] = field(default_factory=dict)
     clusters_by_key: dict[str, dict[str, Any]] = field(default_factory=dict)
     media_by_slug: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    media_by_activity: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    media_by_transport: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    media_by_accommodation: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     transport_by_route: dict[tuple[str, str], list[dict[str, Any]]] = field(default_factory=dict)
     accommodation_by_cluster: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     ai_force_fallback_only: bool = False
@@ -52,7 +55,9 @@ _WATERMARK_QUERY = text(
       COALESCE(
         (SELECT md5(
                   string_agg(
-                    id::text || ':' || display_order::text || ':'
+                    id::text || ':' || version_no::text || ':' || revision_no::text || ':'
+                    || is_representative::text || ':' || display_order::text || ':'
+                    || entity_type || ':' || COALESCE(entity_id, target_slug) || ':'
                     || extract(epoch FROM updated_at)::text,
                     ',' ORDER BY id
                   )
@@ -163,24 +168,54 @@ async def load_published_runtime_overlay(
                     CmsMediaAsset.status == "published",
                     CmsMediaAsset.allowed_scope == "customer_presentation",
                 )
-                .order_by(CmsMediaAsset.display_order.asc(), CmsMediaAsset.created_at.desc())
-                .limit(200)
+                .order_by(
+                    CmsMediaAsset.is_representative.desc(),
+                    CmsMediaAsset.display_order.asc(),
+                    CmsMediaAsset.created_at.desc(),
+                )
+                .limit(300)
             )
         ).all()
         media_by_slug: dict[str, list[dict[str, Any]]] = {}
+        media_by_activity: dict[str, list[dict[str, Any]]] = {}
+        media_by_transport: dict[str, list[dict[str, Any]]] = {}
+        media_by_accommodation: dict[str, list[dict[str, Any]]] = {}
         for asset in media_rows:
-            media_by_slug.setdefault(asset.target_slug, []).append(
-                {
-                    "id": str(asset.id),
-                    "url": f"/api/customer/concierge?action=media&id={asset.id}",
-                    "api_url": f"/api/v1/concierge/media/{asset.id}",
-                    "alt_text": asset.alt_text,
-                    "caption": asset.caption,
-                    "attribution_text": asset.attribution_text,
-                    "license_code": asset.license_code,
-                    "display_order": asset.display_order,
-                }
-            )
+            ver = max(1, int(asset.version_no or 1))
+            base_media_url = f"/api/customer/concierge?action=media&id={asset.id}"
+            entry = {
+                "id": str(asset.id),
+                "url": f"{base_media_url}&variant=hero&v={ver}",
+                "hero_url": f"{base_media_url}&variant=hero&v={ver}",
+                "card_url": f"{base_media_url}&variant=card&v={ver}",
+                "thumbnail_url": f"{base_media_url}&variant=thumbnail&v={ver}",
+                "api_url": f"/api/v1/concierge/media/{asset.id}?variant=hero&v={ver}",
+                "alt_text": asset.alt_text,
+                "caption": asset.caption,
+                "attribution_text": asset.attribution_text,
+                "license_code": asset.license_code,
+                "display_order": asset.display_order,
+                "is_representative": bool(asset.is_representative),
+                "category": asset.category,
+                "storage_provider": asset.storage_provider,
+                "version_no": ver,
+                "width": asset.width,
+                "height": asset.height,
+                "entity_type": asset.entity_type,
+                "entity_id": asset.entity_id or asset.target_slug,
+            }
+            eid = asset.entity_id or asset.target_slug
+            if asset.entity_type == "destination":
+                media_by_slug.setdefault(asset.target_slug, []).append(entry)
+                if eid != asset.target_slug:
+                    media_by_slug.setdefault(eid, []).append(entry)
+            elif asset.entity_type == "activity":
+                media_by_activity.setdefault(eid, []).append(entry)
+            elif asset.entity_type in {"transport_flight", "transport_coach", "transport_local"}:
+                media_by_transport.setdefault(eid, []).append(entry)
+            elif asset.entity_type == "accommodation_area":
+                media_by_accommodation.setdefault(eid, []).append(entry)
+                media_by_accommodation.setdefault(asset.target_slug, []).append(entry)
 
         transport_rows = (
             await session.scalars(
@@ -263,6 +298,9 @@ async def load_published_runtime_overlay(
             entries_by_source_id=entries_map,
             clusters_by_key=clusters_map,
             media_by_slug=media_by_slug,
+            media_by_activity=media_by_activity,
+            media_by_transport=media_by_transport,
+            media_by_accommodation=media_by_accommodation,
             transport_by_route=transport_by_route,
             accommodation_by_cluster=accommodation_by_cluster,
             ai_force_fallback_only=kill_switch or bool(ai_cfg and ai_cfg.force_fallback_only),

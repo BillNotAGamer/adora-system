@@ -128,24 +128,44 @@ async function handle(request: Request) {
     } else if (action === "destinations" && request.method === "GET") {
       upstreamPath = "/api/v1/concierge/destinations";
     } else if (action === "media" && request.method === "GET" && id) {
-      const upstreamMedia = await fetch(`${target}/api/v1/concierge/media/${id}`, {
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(8000),
-      });
+      const rawVariant = query.get("variant") ?? "card";
+      const safeVariant =
+        rawVariant === "thumbnail" || rawVariant === "card" || rawVariant === "hero"
+          ? rawVariant
+          : "card";
+      const rawVersion = query.get("v");
+      const versionParam = rawVersion && /^\d+$/.test(rawVersion) ? `&v=${rawVersion}` : "";
+      const upstreamMedia = await fetch(
+        `${target}/api/v1/concierge/media/${id}?variant=${safeVariant}${versionParam}`,
+        {
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(12000),
+        },
+      );
       if (!upstreamMedia.ok) return fail(upstreamMedia.status);
       const mime = upstreamMedia.headers.get("Content-Type") ?? "";
       if (!["image/webp", "image/jpeg", "image/png"].includes(mime.split(";")[0]!.trim())) {
         return fail(502);
       }
       const bytes = await upstreamMedia.arrayBuffer();
+      const respHeaders: Record<string, string> = {
+        "Content-Type": mime,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store, must-revalidate",
+      };
+      for (const h of [
+        "etag",
+        "x-adora-media-provider",
+        "x-adora-media-version",
+        "x-adora-media-variant",
+      ]) {
+        const val = upstreamMedia.headers.get(h);
+        if (val) respHeaders[h] = val;
+      }
       return new NextResponse(bytes, {
         status: 200,
-        headers: {
-          "Content-Type": mime,
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "no-store",
-        },
+        headers: respHeaders,
       });
     } else if (action === "destination-detail" && request.method === "GET") {
       const slug = query.get("slug") ?? "";

@@ -57,7 +57,9 @@ def test_single_additive_revision_and_static_ddl() -> None:
     configuration = Config(str(service / "alembic.ini"))
     configuration.set_main_option("script_location", str(service / "alembic"))
     scripts = ScriptDirectory.from_config(configuration)
-    assert scripts.get_heads() == ["0009_email_live_campaign_quota"]
+    assert scripts.get_heads() == ["0010_cloud_media_assets"]
+    cloud_media = scripts.get_revision("0010_cloud_media_assets")
+    assert cloud_media is not None and cloud_media.down_revision == "0009_email_live_campaign_quota"
     campaign_ops = scripts.get_revision("0009_email_live_campaign_quota")
     assert campaign_ops is not None and campaign_ops.down_revision == "0008_transactional_email"
     email_ops = scripts.get_revision("0008_transactional_email")

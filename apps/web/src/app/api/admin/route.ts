@@ -47,7 +47,11 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
     "knowledge/publications",
     "knowledge/publish",
     "media",
+    "media/status",
+    "media/check-storage",
+    "media/entities",
     "media/upload",
+    "media/upload-batch",
     "sources",
     "transport/templates",
     "accommodation/areas",
@@ -111,13 +115,16 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
   ) {
     return `/api/v1/admin/knowledge/publications/${s2}/rollback`;
   }
+  if (s0 === "media" && segs.length === 2 && UUID_RE.test(s1)) {
+    return `/api/v1/admin/media/${s1}`;
+  }
   if (
     s0 === "media" &&
     segs.length === 3 &&
     UUID_RE.test(s1) &&
-    s2 === "transition"
+    (s2 === "transition" || s2 === "preview" || s2 === "replace" || s2 === "revisions")
   ) {
-    return `/api/v1/admin/media/${s1}/transition`;
+    return `/api/v1/admin/media/${s1}/${s2}`;
   }
   if (s0 === "sources" && segs.length === 2 && UUID_RE.test(s1)) {
     return `/api/v1/admin/sources/${s1}`;
@@ -263,7 +270,7 @@ async function handle(request: Request) {
       request.method !== "GET" && request.method !== "HEAD"
         ? await request.arrayBuffer()
         : undefined;
-    if (bodyBuffer && bodyBuffer.byteLength > (isMultipart ? 6 * 1024 * 1024 : 256 * 1024)) {
+    if (bodyBuffer && bodyBuffer.byteLength > (isMultipart ? 64 * 1024 * 1024 : 256 * 1024)) {
       return fail(413, "Kích thước dữ liệu vượt giới hạn an toàn.");
     }
 
@@ -274,13 +281,18 @@ async function handle(request: Request) {
       return h;
     };
 
+    const reqTimeoutMs =
+      apiPath.endsWith("/travel-pack") || isMultipart || apiPath.endsWith("/check-storage")
+        ? 45000
+        : 15000;
+
     let upstream = await fetch(upstreamUrl, {
       method: request.method,
       cache: "no-store",
       redirect: "error",
       headers: forwardHeaders(access),
       body: bodyBuffer,
-      signal: AbortSignal.timeout(apiPath.endsWith("/travel-pack") ? 30000 : 12000),
+      signal: AbortSignal.timeout(reqTimeoutMs),
     });
 
     if (upstream.status === 401 && refresh && !rotated) {
@@ -293,7 +305,7 @@ async function handle(request: Request) {
           redirect: "error",
           headers: forwardHeaders(access),
           body: bodyBuffer,
-          signal: AbortSignal.timeout(apiPath.endsWith("/travel-pack") ? 30000 : 12000),
+          signal: AbortSignal.timeout(reqTimeoutMs),
         });
       }
     }
@@ -306,6 +318,25 @@ async function handle(request: Request) {
       }
       return resp;
     };
+
+    if (apiPath.endsWith("/preview") && upstream.ok) {
+      const mime = upstream.headers.get("content-type") ?? "";
+      if (!["image/webp", "image/jpeg", "image/png"].includes(mime.split(";")[0]!.trim())) {
+        return attachRotated(fail(502, "Định dạng ảnh xem trước không hợp lệ."));
+      }
+      const bytes = await upstream.arrayBuffer();
+      const resp = new NextResponse(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": mime,
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, no-store, must-revalidate",
+          "X-Adora-Media-Provider": upstream.headers.get("x-adora-media-provider") ?? "",
+          "X-Adora-Media-Version": upstream.headers.get("x-adora-media-version") ?? "",
+        },
+      });
+      return attachRotated(resp);
+    }
 
     if (apiPath.endsWith("/travel-pack") && upstream.ok) {
       const pdf = await upstream.arrayBuffer();

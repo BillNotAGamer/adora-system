@@ -210,17 +210,50 @@ class CmsMediaAsset(Base):
         CheckConstraint(
             "mime_type IN ('image/webp', 'image/jpeg', 'image/png')", name="ck_cms_media_mime"
         ),
-        CheckConstraint("byte_size > 0 AND byte_size <= 5242880", name="ck_cms_media_bytes"),
+        CheckConstraint("byte_size > 0 AND byte_size <= 15728640", name="ck_cms_media_bytes"),
         CheckConstraint("length(sha256) = 64", name="ck_cms_media_sha"),
         CheckConstraint(
             "allowed_scope IN ('internal_only', 'customer_presentation', 'restricted')",
             name="ck_cms_media_scope",
         ),
         CheckConstraint(
-            "status IN ('draft', 'in_review', 'approved', 'published', 'rejected', 'archived')",
+            "status IN ('draft', 'in_review', 'approved', 'published', "
+            "'withdrawn', 'rejected', 'archived')",
             name="ck_cms_media_status",
         ),
+        CheckConstraint(
+            "storage_provider IN ('local', 'r2')", name="ck_cms_media_storage_provider"
+        ),
+        CheckConstraint(
+            "entity_type IN ('destination', 'activity', 'transport_flight', "
+            "'transport_coach', 'transport_local', 'accommodation_area')",
+            name="ck_cms_media_entity_type",
+        ),
+        CheckConstraint(
+            "category IN ('hero', 'gallery', 'activity', 'transport', "
+            "'accommodation', 'editorial')",
+            name="ck_cms_media_category",
+        ),
+        CheckConstraint(
+            "(width IS NULL OR width > 0) AND (height IS NULL OR height > 0)",
+            name="ck_cms_media_dimensions",
+        ),
+        CheckConstraint(
+            "processing_status IN ('pending', 'processing', 'ready', "
+            "'failed', 'replaced', 'withdrawn')",
+            name="ck_cms_media_processing_status",
+        ),
+        CheckConstraint("version_no > 0 AND revision_no > 0", name="ck_cms_media_version_rev"),
         Index("ix_cms_media_slug_status", "target_slug", "status", "display_order"),
+        Index(
+            "ix_cms_media_entity_pub",
+            "entity_type",
+            "entity_id",
+            "status",
+            "is_representative",
+            "display_order",
+        ),
+        Index("ix_cms_media_provider_status", "storage_provider", "status", "created_at"),
         {"schema": SCHEMA_NAME},
     )
 
@@ -230,6 +263,41 @@ class CmsMediaAsset(Base):
     target_slug: Mapped[str] = mapped_column(Text, nullable=False)
     target_entry_id: Mapped[str | None] = mapped_column(Text)
     storage_rel_path: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    storage_provider: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'local'::text")
+    )
+    storage_bucket: Mapped[str | None] = mapped_column(Text)
+    storage_key: Mapped[str | None] = mapped_column(Text)
+    entity_type: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'destination'::text")
+    )
+    entity_id: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'gallery'::text")
+    )
+    is_representative: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    source_reference: Mapped[str | None] = mapped_column(Text)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    processing_status: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'ready'::text")
+    )
+    processing_error: Mapped[str | None] = mapped_column(Text)
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    revision_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    replaced_by_asset_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA_NAME}.cms_media_assets.id", ondelete="SET NULL"),
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    withdrawn_by: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey(f"{SCHEMA_NAME}.users.id", ondelete="SET NULL")
+    )
+    withdrawal_reason: Mapped[str | None] = mapped_column(Text)
+    campaign_id: Mapped[str | None] = mapped_column(Text)
     mime_type: Mapped[str] = mapped_column(Text, nullable=False)
     byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(Text, nullable=False)
@@ -258,6 +326,110 @@ class CmsMediaAsset(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class CmsMediaVariant(Base):
+    __tablename__ = "cms_media_variants"
+    __table_args__ = (
+        UniqueConstraint(
+            "asset_id", "version_no", "variant_kind", name="uq_cms_media_variant_asset_ver_kind"
+        ),
+        CheckConstraint("version_no > 0", name="ck_cms_media_variant_version"),
+        CheckConstraint(
+            "variant_kind IN ('thumbnail', 'card', 'hero')", name="ck_cms_media_variant_kind"
+        ),
+        CheckConstraint(
+            "storage_provider IN ('local', 'r2')", name="ck_cms_media_variant_provider"
+        ),
+        CheckConstraint(
+            "mime_type IN ('image/webp', 'image/jpeg', 'image/png')",
+            name="ck_cms_media_variant_mime",
+        ),
+        CheckConstraint(
+            "byte_size > 0 AND byte_size <= 15728640", name="ck_cms_media_variant_bytes"
+        ),
+        CheckConstraint("width > 0 AND height > 0", name="ck_cms_media_variant_dims"),
+        CheckConstraint("length(sha256) = 64", name="ck_cms_media_variant_sha"),
+        Index("ix_cms_media_variants_asset_active", "asset_id", "is_active", "variant_kind"),
+        {"schema": SCHEMA_NAME},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    asset_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA_NAME}.cms_media_assets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    variant_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_provider: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'local'::text")
+    )
+    storage_bucket: Mapped[str | None] = mapped_column(Text)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    mime_type: Mapped[str] = mapped_column(Text, nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class CmsMediaRevision(Base):
+    __tablename__ = "cms_media_revisions"
+    __table_args__ = (
+        CheckConstraint("version_no > 0", name="ck_cms_media_rev_version"),
+        CheckConstraint(
+            "event_type IN ('uploaded', 'replaced', 'metadata_updated', 'submitted', "
+            "'approved', 'published', 'withdrawn', 'rejected', 'archived', 'cleanup_orphan')",
+            name="ck_cms_media_rev_event",
+        ),
+        CheckConstraint("storage_provider IN ('local', 'r2')", name="ck_cms_media_rev_provider"),
+        CheckConstraint("length(original_sha256) = 64", name="ck_cms_media_rev_sha"),
+        CheckConstraint(
+            "original_byte_size > 0 AND original_byte_size <= 15728640",
+            name="ck_cms_media_rev_bytes",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(variant_manifest) = 'array'", name="ck_cms_media_rev_manifest"
+        ),
+        Index("ix_cms_media_revisions_asset_ver", "asset_id", "version_no", "created_at"),
+        {"schema": SCHEMA_NAME},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    asset_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(f"{SCHEMA_NAME}.cms_media_assets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    operation_id: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_provider: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'local'::text")
+    )
+    storage_bucket: Mapped[str | None] = mapped_column(Text)
+    original_storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    original_sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    original_byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    variant_manifest: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    actor_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey(f"{SCHEMA_NAME}.users.id", ondelete="SET NULL")
+    )
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 

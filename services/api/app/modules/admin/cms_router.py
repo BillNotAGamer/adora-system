@@ -4,24 +4,34 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Annotated, Any, Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import REPOSITORY_ROOT, get_settings
+from app.core.config import get_settings
 from app.domain.models.admin_ops import (
     AdminSystemSetting,
     CmsAccommodationArea,
     CmsCatalogPublication,
     CmsEditorialEntry,
     CmsMediaAsset,
+    CmsMediaRevision,
+    CmsMediaVariant,
     CmsSourceGovernance,
     CmsTransportTemplate,
 )
@@ -43,6 +53,22 @@ from app.modules.concierge.editorial_catalog import (
 )
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.local_safety import local_customer_target
+from app.modules.media.image_pipeline import VariantKind
+from app.modules.media.service import (
+    AllowedScope,
+    EntityType,
+    MediaCategory,
+    UploadInput,
+    fetch_governed_media_bytes,
+    list_associable_entities,
+    replace_media_asset_image,
+    sanitized_storage_status,
+    serialize_media_asset,
+    transition_media_status,
+    update_media_metadata,
+    upload_media_asset,
+)
+from app.modules.media.storage import MediaStorageError, get_storage_backend
 
 router = APIRouter(
     prefix="/admin",
@@ -53,7 +79,6 @@ router = APIRouter(
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 KnowledgeDep = Annotated[Knowledge, Depends(get_cached_knowledge)]
 
-MAX_MEDIA_BYTES = 5 * 1024 * 1024  # 5 MB
 ALLOWED_INTENTS = frozenset(
     {
         "culture",
@@ -221,9 +246,28 @@ class RollbackPublicationRequest(StrictDTO):
 
 
 class MediaTransitionRequest(StrictDTO):
-    action: Literal["submit", "approve", "publish", "reject", "archive"]
+    action: Literal["submit", "approve", "publish", "withdraw", "reject", "archive"]
     review_notes: str | None = Field(default=None, max_length=400)
-    allowed_scope: Literal["internal_only", "customer_presentation", "restricted"] | None = None
+    allowed_scope: AllowedScope | None = None
+    expected_revision_no: int | None = Field(default=None, ge=1)
+
+
+class UpdateMediaMetadataRequest(StrictDTO):
+    expected_revision_no: int = Field(ge=1)
+    alt_text: str | None = Field(default=None, min_length=3, max_length=240)
+    caption: str | None = Field(default=None, min_length=3, max_length=300)
+    category: MediaCategory | None = None
+    source_reference: str | None = Field(default=None, max_length=300)
+    source_creator: str | None = Field(default=None, min_length=2, max_length=160)
+    rights_holder: str | None = Field(default=None, max_length=160)
+    license_code: str | None = Field(default=None, min_length=2, max_length=80)
+    attribution_text: str | None = Field(default=None, min_length=3, max_length=240)
+    allowed_scope: AllowedScope | None = None
+    entity_type: EntityType | None = None
+    entity_id: str | None = Field(default=None, min_length=2, max_length=160)
+    target_slug: str | None = Field(default=None, min_length=2, max_length=80)
+    display_order: int | None = Field(default=None, ge=0, le=9999)
+    is_representative: bool | None = None
 
 
 class UpdateSourceGovernanceRequest(StrictDTO):
@@ -309,34 +353,6 @@ def _editorial_dict(row: CmsEditorialEntry) -> dict[str, Any]:
         "created_at": row.created_at.isoformat(),
         "updated_at": row.updated_at.isoformat(),
     }
-
-
-def _detect_image_mime(raw: bytes) -> tuple[str, str] | None:
-    """Inspect magic bytes strictly; reject SVG, HTML, scripts, and disguised binaries."""
-    if len(raw) < 12:
-        return None
-    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-        return "image/webp", ".webp"
-    if raw[:3] == b"\xff\xd8\xff":
-        return "image/jpeg", ".jpg"
-    if raw[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png", ".png"
-    return None
-
-
-def _resolve_media_dir() -> Path:
-    settings = get_settings()
-    if settings.admin_media_dir is None:
-        raise HTTPException(
-            status_code=503,
-            detail="ADORA_ADMIN_MEDIA_DIR is not configured for local media storage",
-        )
-    resolved = settings.admin_media_dir.resolve()
-    repo = REPOSITORY_ROOT.resolve()
-    if resolved == repo or repo in resolved.parents:
-        raise HTTPException(status_code=503, detail="Media storage directory must be outside Git")
-    resolved.mkdir(parents=True, exist_ok=True)
-    return resolved
 
 
 # ======================== TRAVEL KNOWLEDGE CMS ========================
@@ -548,8 +564,7 @@ async def create_editorial_draft(
             raise HTTPException(
                 status_code=422,
                 detail=(
-                    "Unknown baseline discovery source_entry_id; "
-                    "original source identity required"
+                    "Unknown baseline discovery source_entry_id; original source identity required"
                 ),
             )
     else:
@@ -635,8 +650,7 @@ async def update_editorial_draft(
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    "Only draft or rejected revisions may be edited directly; "
-                    "create a new revision"
+                    "Only draft or rejected revisions may be edited directly; create a new revision"
                 ),
             )
         if payload.expected_updated_at is not None:
@@ -748,8 +762,7 @@ async def review_editorial_entry(
             raise HTTPException(
                 status_code=403,
                 detail=(
-                    "Author cannot self-approve their own draft; "
-                    "a distinct reviewer is required"
+                    "Author cannot self-approve their own draft; a distinct reviewer is required"
                 ),
             )
 
@@ -1019,33 +1032,65 @@ async def rollback_catalog_publication(
 # ======================== GOVERNED MEDIA ========================
 
 
-def _media_dict(row: CmsMediaAsset) -> dict[str, Any]:
+@router.get("/media/status")
+async def get_media_storage_status(
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+) -> dict[str, Any]:
+    del admin
+    return sanitized_storage_status()
+
+
+@router.post("/media/check-storage")
+async def check_media_storage_connectivity(
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+) -> dict[str, Any]:
+    try:
+        backend = get_storage_backend()
+        res = await backend.check_connectivity()
+    except MediaStorageError as exc:
+        return {
+            "ok": False,
+            "provider": get_settings().media_storage_provider,
+            "bucket": None,
+            "region": None,
+            "status_code": exc.code,
+            "http_status": None,
+            "detail": str(exc),
+        }
+    async with session.begin():
+        record_admin_audit(
+            session,
+            admin,
+            action="cms.media_storage_checked",
+            entity_type="media_storage",
+            after={
+                "provider": res.provider,
+                "bucket": res.bucket,
+                "ok": res.ok,
+                "status_code": res.status_code,
+            },
+        )
     return {
-        "id": str(row.id),
-        "target_slug": row.target_slug,
-        "target_entry_id": row.target_entry_id,
-        "mime_type": row.mime_type,
-        "byte_size": row.byte_size,
-        "sha256": row.sha256,
-        "alt_text": row.alt_text,
-        "caption": row.caption,
-        "display_order": row.display_order,
-        "source_creator": row.source_creator,
-        "rights_holder": row.rights_holder,
-        "license_code": row.license_code,
-        "attribution_text": row.attribution_text,
-        "allowed_scope": row.allowed_scope,
-        "expires_at": row.expires_at.isoformat() if row.expires_at else None,
-        "status": row.status,
-        "review_notes": row.review_notes,
-        "public_url": (
-            f"/api/customer/concierge?action=media&id={row.id}"
-            if row.status == "published" and row.allowed_scope == "customer_presentation"
-            else None
-        ),
-        "created_at": row.created_at.isoformat(),
-        "updated_at": row.updated_at.isoformat(),
+        "ok": res.ok,
+        "provider": res.provider,
+        "bucket": res.bucket,
+        "region": res.region,
+        "status_code": res.status_code,
+        "http_status": res.http_status,
+        "detail": res.detail,
     }
+
+
+@router.get("/media/entities")
+async def get_media_associable_entities(
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+) -> dict[str, Any]:
+    del admin
+    async with session.begin():
+        return await list_associable_entities(session, knowledge)
 
 
 @router.get("/media")
@@ -1053,23 +1098,177 @@ async def list_media_assets(
     admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
     session: SessionDep,
     target_slug: str | None = Query(default=None, max_length=100),
+    entity_type: str | None = Query(default=None, max_length=40),
+    entity_id: str | None = Query(default=None, max_length=160),
+    storage_provider: str | None = Query(default=None, max_length=16),
+    category: str | None = Query(default=None, max_length=32),
     media_status: str | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None, max_length=120),
 ) -> dict[str, Any]:
     del admin
     async with session.begin():
-        stmt = select(CmsMediaAsset).order_by(CmsMediaAsset.created_at.desc())
+        stmt = select(CmsMediaAsset).order_by(
+            CmsMediaAsset.is_representative.desc(),
+            CmsMediaAsset.display_order.asc(),
+            CmsMediaAsset.created_at.desc(),
+        )
         if target_slug:
             stmt = stmt.where(CmsMediaAsset.target_slug == target_slug)
+        if entity_type and entity_type != "all":
+            stmt = stmt.where(CmsMediaAsset.entity_type == entity_type)
+        if entity_id:
+            stmt = stmt.where(CmsMediaAsset.entity_id == entity_id)
+        if storage_provider and storage_provider != "all":
+            stmt = stmt.where(CmsMediaAsset.storage_provider == storage_provider)
+        if category and category != "all":
+            stmt = stmt.where(CmsMediaAsset.category == category)
         if media_status and media_status != "all":
             stmt = stmt.where(CmsMediaAsset.status == media_status)
-        rows = (await session.scalars(stmt.limit(100))).all()
-    return {"items": [_media_dict(r) for r in rows], "total": len(rows)}
+        rows = list((await session.scalars(stmt.limit(200))).all())
+        if q and q.strip():
+            needle = q.strip().lower()
+            rows = [
+                r
+                for r in rows
+                if needle in r.target_slug.lower()
+                or needle in (r.entity_id or "").lower()
+                or needle in r.caption.lower()
+                or needle in r.alt_text.lower()
+                or needle in r.source_creator.lower()
+                or needle in r.license_code.lower()
+            ]
+        asset_ids = [r.id for r in rows]
+        variants_by_asset: dict[UUID, list[CmsMediaVariant]] = {}
+        if asset_ids:
+            vrows = (
+                await session.scalars(
+                    select(CmsMediaVariant).where(
+                        CmsMediaVariant.asset_id.in_(asset_ids),
+                        CmsMediaVariant.is_active.is_(True),
+                    )
+                )
+            ).all()
+            for vr in vrows:
+                variants_by_asset.setdefault(vr.asset_id, []).append(vr)
+    return {
+        "items": [serialize_media_asset(r, variants_by_asset.get(r.id, [])) for r in rows],
+        "total": len(rows),
+        "storage": sanitized_storage_status(),
+    }
+
+
+@router.get("/media/{asset_id}")
+async def get_media_asset_detail(
+    asset_id: UUID,
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+) -> dict[str, Any]:
+    del admin
+    async with session.begin():
+        row = await session.scalar(select(CmsMediaAsset).where(CmsMediaAsset.id == asset_id))
+        if row is None:
+            raise HTTPException(status_code=404, detail="Media asset not found")
+        variants = list(
+            (
+                await session.scalars(
+                    select(CmsMediaVariant).where(
+                        CmsMediaVariant.asset_id == row.id,
+                        CmsMediaVariant.is_active.is_(True),
+                    )
+                )
+            ).all()
+        )
+        revisions = list(
+            (
+                await session.scalars(
+                    select(CmsMediaRevision)
+                    .where(CmsMediaRevision.asset_id == row.id)
+                    .order_by(CmsMediaRevision.created_at.desc())
+                    .limit(30)
+                )
+            ).all()
+        )
+    payload = serialize_media_asset(row, variants)
+    payload["revisions"] = [
+        {
+            "id": str(rev.id),
+            "version_no": rev.version_no,
+            "operation_id": rev.operation_id,
+            "event_type": rev.event_type,
+            "storage_provider": rev.storage_provider,
+            "original_sha256": rev.original_sha256,
+            "original_byte_size": rev.original_byte_size,
+            "variant_count": len(rev.variant_manifest or []),
+            "notes": rev.notes,
+            "created_at": rev.created_at.isoformat(),
+        }
+        for rev in revisions
+    ]
+    return payload
+
+
+@router.get("/media/{asset_id}/revisions")
+async def list_media_asset_revisions(
+    asset_id: UUID,
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+) -> dict[str, Any]:
+    del admin
+    async with session.begin():
+        exists = await session.scalar(select(CmsMediaAsset.id).where(CmsMediaAsset.id == asset_id))
+        if exists is None:
+            raise HTTPException(status_code=404, detail="Media asset not found")
+        revisions = list(
+            (
+                await session.scalars(
+                    select(CmsMediaRevision)
+                    .where(CmsMediaRevision.asset_id == asset_id)
+                    .order_by(CmsMediaRevision.created_at.desc())
+                    .limit(50)
+                )
+            ).all()
+        )
+    return {
+        "items": [
+            {
+                "id": str(rev.id),
+                "version_no": rev.version_no,
+                "operation_id": rev.operation_id,
+                "event_type": rev.event_type,
+                "storage_provider": rev.storage_provider,
+                "original_sha256": rev.original_sha256,
+                "original_byte_size": rev.original_byte_size,
+                "variant_manifest": rev.variant_manifest,
+                "notes": rev.notes,
+                "created_at": rev.created_at.isoformat(),
+            }
+            for rev in revisions
+        ]
+    }
+
+
+@router.get("/media/{asset_id}/preview")
+async def preview_admin_media_asset(
+    asset_id: UUID,
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+    variant: Annotated[VariantKind, Query()] = "card",
+) -> Response:
+    del admin
+    raw, mime_type, _sha, headers = await fetch_governed_media_bytes(
+        session,
+        asset_id=asset_id,
+        variant_kind=variant,
+        admin_preview=True,
+    )
+    return Response(content=raw, media_type=mime_type, headers=headers)
 
 
 @router.post("/media/upload", status_code=status.HTTP_201_CREATED)
 async def upload_governed_media(
     admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
     session: SessionDep,
+    knowledge: KnowledgeDep,
     file: Annotated[UploadFile, File(...)],
     target_slug: Annotated[str, Form(..., min_length=2, max_length=80)],
     alt_text: Annotated[str, Form(..., min_length=3, max_length=240)],
@@ -1077,84 +1276,172 @@ async def upload_governed_media(
     source_creator: Annotated[str, Form(..., min_length=2, max_length=160)],
     license_code: Annotated[str, Form(..., min_length=2, max_length=80)],
     attribution_text: Annotated[str, Form(..., min_length=3, max_length=240)],
+    entity_type: Annotated[EntityType, Form()] = "destination",
+    entity_id: Annotated[str | None, Form(max_length=160)] = None,
+    category: Annotated[MediaCategory, Form()] = "gallery",
+    source_reference: Annotated[str | None, Form(max_length=300)] = None,
     rights_holder: Annotated[str | None, Form(max_length=160)] = None,
-    allowed_scope: Annotated[
-        Literal["internal_only", "customer_presentation", "restricted"], Form()
-    ] = "internal_only",
+    allowed_scope: Annotated[AllowedScope, Form()] = "internal_only",
     display_order: Annotated[int, Form()] = 0,
+    is_representative: Annotated[bool, Form()] = False,
 ) -> dict[str, Any]:
-    if not target_slug.replace("-", "").isalnum():
-        raise HTTPException(status_code=422, detail="Invalid target_slug format")
+    settings = get_settings()
+    max_bytes = settings.media_max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    return await upload_media_asset(
+        session,
+        knowledge,
+        admin,
+        UploadInput(
+            raw_bytes=raw,
+            filename=file.filename or "upload.bin",
+            target_slug=target_slug,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            category=category,
+            alt_text=alt_text,
+            caption=caption,
+            source_creator=source_creator,
+            license_code=license_code,
+            attribution_text=attribution_text,
+            source_reference=source_reference,
+            rights_holder=rights_holder,
+            allowed_scope=allowed_scope,
+            display_order=display_order,
+            is_representative=is_representative,
+        ),
+    )
 
-    validate_safe_editorial_text(alt_text, "alt_text")
-    validate_safe_editorial_text(caption, "caption")
-    validate_safe_editorial_text(attribution_text, "attribution_text")
 
-    raw = await file.read(MAX_MEDIA_BYTES + 1)
-    if not raw or len(raw) > MAX_MEDIA_BYTES:
-        raise HTTPException(status_code=413, detail="Media file must be between 1 byte and 5 MB")
-
-    detected = _detect_image_mime(raw)
-    if detected is None:
+@router.post("/media/upload-batch", status_code=status.HTTP_201_CREATED)
+async def upload_governed_media_batch(
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+    files: Annotated[list[UploadFile], File(...)],
+    target_slug: Annotated[str, Form(..., min_length=2, max_length=80)],
+    alt_text: Annotated[str, Form(..., min_length=3, max_length=240)],
+    caption: Annotated[str, Form(..., min_length=3, max_length=300)],
+    source_creator: Annotated[str, Form(..., min_length=2, max_length=160)],
+    license_code: Annotated[str, Form(..., min_length=2, max_length=80)],
+    attribution_text: Annotated[str, Form(..., min_length=3, max_length=240)],
+    entity_type: Annotated[EntityType, Form()] = "destination",
+    entity_id: Annotated[str | None, Form(max_length=160)] = None,
+    category: Annotated[MediaCategory, Form()] = "gallery",
+    source_reference: Annotated[str | None, Form(max_length=300)] = None,
+    rights_holder: Annotated[str | None, Form(max_length=160)] = None,
+    allowed_scope: Annotated[AllowedScope, Form()] = "internal_only",
+    display_order_start: Annotated[int, Form()] = 0,
+    first_is_representative: Annotated[bool, Form()] = False,
+) -> dict[str, Any]:
+    settings = get_settings()
+    if not files or len(files) > settings.media_max_batch_files:
         raise HTTPException(
             status_code=422,
-            detail=(
-                "Unsupported or unsafe file signature; "
-                "only verified WebP, JPEG, and PNG images are permitted"
-            ),
+            detail=f"Batch upload accepts between 1 and {settings.media_max_batch_files} files",
         )
-    mime_type, ext = detected
-    digest = hashlib.sha256(raw).hexdigest()
-    media_dir = _resolve_media_dir()
-    asset_uuid = uuid4()
-    rel_name = f"{asset_uuid.hex}{ext}"
-    final_path = (media_dir / rel_name).resolve()
-    if final_path.parent != media_dir:
-        raise HTTPException(status_code=422, detail="Unsafe storage path rejected")
+    max_bytes = settings.media_max_upload_mb * 1024 * 1024
+    uploaded: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    for idx, up in enumerate(files):
+        fname = up.filename or f"file-{idx + 1}"
+        try:
+            raw = await up.read(max_bytes + 1)
+            suffix = f" ({idx + 1})" if len(files) > 1 else ""
+            item = await upload_media_asset(
+                session,
+                knowledge,
+                admin,
+                UploadInput(
+                    raw_bytes=raw,
+                    filename=fname,
+                    target_slug=target_slug,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                    category=category,
+                    alt_text=f"{alt_text.strip()}{suffix}",
+                    caption=f"{caption.strip()}{suffix}",
+                    source_creator=source_creator,
+                    license_code=license_code,
+                    attribution_text=attribution_text,
+                    source_reference=source_reference,
+                    rights_holder=rights_holder,
+                    allowed_scope=allowed_scope,
+                    display_order=display_order_start + idx,
+                    is_representative=first_is_representative and idx == 0,
+                ),
+            )
+            uploaded.append(item)
+        except HTTPException as exc:
+            failed.append(
+                {
+                    "filename": fname,
+                    "status_code": exc.status_code,
+                    "error": str(exc.detail),
+                }
+            )
+    return {
+        "total_submitted": len(files),
+        "uploaded_count": len(uploaded),
+        "failed_count": len(failed),
+        "partial_failure": bool(uploaded and failed),
+        "uploaded": uploaded,
+        "failed": failed,
+    }
 
-    tmp_path = media_dir / f".{rel_name}.tmp"
-    tmp_path.write_bytes(raw)
-    os.replace(tmp_path, final_path)
 
-    now = datetime.now(UTC)
-    async with session.begin():
-        row = CmsMediaAsset(
-            id=asset_uuid,
-            target_slug=target_slug.lower().strip(),
-            storage_rel_path=rel_name,
-            mime_type=mime_type,
-            byte_size=len(raw),
-            sha256=digest,
-            alt_text=alt_text.strip(),
-            caption=caption.strip(),
-            display_order=display_order,
-            source_creator=source_creator.strip(),
-            rights_holder=rights_holder.strip() if rights_holder else None,
-            license_code=license_code.strip(),
-            attribution_text=attribution_text.strip(),
-            allowed_scope=allowed_scope,
-            status="draft",
-            uploaded_by=admin.user.id,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(row)
-        await session.flush()
-        record_admin_audit(
-            session,
-            admin,
-            action="cms.media_uploaded",
-            entity_type="cms_media_asset",
-            entity_id=row.id,
-            after={
-                "target_slug": row.target_slug,
-                "mime_type": row.mime_type,
-                "byte_size": row.byte_size,
-                "license_code": row.license_code,
-            },
-        )
-        result = _media_dict(row)
-    return result
+@router.patch("/media/{asset_id}")
+async def patch_governed_media(
+    asset_id: UUID,
+    payload: UpdateMediaMetadataRequest,
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+    knowledge: KnowledgeDep,
+) -> dict[str, Any]:
+    return await update_media_metadata(
+        session,
+        knowledge,
+        admin,
+        asset_id=asset_id,
+        expected_revision_no=payload.expected_revision_no,
+        alt_text=payload.alt_text,
+        caption=payload.caption,
+        category=payload.category,
+        source_reference=payload.source_reference,
+        source_creator=payload.source_creator,
+        rights_holder=payload.rights_holder,
+        license_code=payload.license_code,
+        attribution_text=payload.attribution_text,
+        allowed_scope=payload.allowed_scope,
+        entity_type=payload.entity_type,
+        entity_id=payload.entity_id,
+        target_slug=payload.target_slug,
+        display_order=payload.display_order,
+        is_representative=payload.is_representative,
+    )
+
+
+@router.post("/media/{asset_id}/replace")
+async def replace_governed_media(
+    asset_id: UUID,
+    admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
+    session: SessionDep,
+    file: Annotated[UploadFile, File(...)],
+    expected_revision_no: Annotated[int, Form(..., ge=1)],
+    notes: Annotated[str | None, Form(max_length=400)] = None,
+) -> dict[str, Any]:
+    settings = get_settings()
+    max_bytes = settings.media_max_upload_mb * 1024 * 1024
+    raw = await file.read(max_bytes + 1)
+    return await replace_media_asset_image(
+        session,
+        admin,
+        asset_id=asset_id,
+        raw_bytes=raw,
+        filename=file.filename or "replacement.bin",
+        expected_revision_no=expected_revision_no,
+        notes=notes,
+    )
 
 
 @router.post("/media/{asset_id}/transition")
@@ -1164,65 +1451,15 @@ async def transition_media_asset(
     admin: Annotated[AdminPrincipal, Depends(require_admin_permission("media.manage"))],
     session: SessionDep,
 ) -> dict[str, Any]:
-    if (
-        payload.action in {"approve", "publish", "reject"}
-        and "knowledge.publish" not in admin.permissions
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Publishing or reviewing media requires knowledge.publish permission",
-        )
-    now = datetime.now(UTC)
-    async with session.begin():
-        row = await session.scalar(
-            select(CmsMediaAsset).where(CmsMediaAsset.id == asset_id).with_for_update()
-        )
-        if row is None:
-            raise HTTPException(status_code=404, detail="Media asset not found")
-
-        if payload.allowed_scope is not None:
-            row.allowed_scope = payload.allowed_scope
-
-        if payload.action == "publish":
-            if row.allowed_scope != "customer_presentation":
-                raise HTTPException(
-                    status_code=422,
-                    detail="Only media with allowed_scope=customer_presentation can be published",
-                )
-            if row.license_code.lower() in {"unknown", "unverified", "restricted"}:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Media with unknown or restricted rights cannot be published",
-                )
-
-        mapping = {
-            "submit": "in_review",
-            "approve": "approved",
-            "publish": "published",
-            "reject": "rejected",
-            "archive": "archived",
-        }
-        before_status = row.status
-        row.status = mapping[payload.action]
-        if payload.action in {"approve", "publish", "reject"}:
-            row.reviewed_by = admin.user.id
-        if payload.review_notes:
-            row.review_notes = validate_safe_editorial_text(payload.review_notes, "review_notes")
-        row.updated_at = now
-        record_admin_audit(
-            session,
-            admin,
-            action=f"cms.media_{payload.action}",
-            entity_type="cms_media_asset",
-            entity_id=row.id,
-            reason=payload.review_notes,
-            before={"status": before_status},
-            after={"status": row.status, "allowed_scope": row.allowed_scope},
-        )
-        result = _media_dict(row)
-
-    invalidate_runtime_overlay_cache()
-    return result
+    return await transition_media_status(
+        session,
+        admin,
+        asset_id=asset_id,
+        action=payload.action,
+        review_notes=payload.review_notes,
+        allowed_scope=payload.allowed_scope,
+        expected_revision_no=payload.expected_revision_no,
+    )
 
 
 # ======================== SOURCE GOVERNANCE ========================
@@ -1293,8 +1530,7 @@ async def update_source_governance(
         raise HTTPException(
             status_code=403,
             detail=(
-                "External AI transmission of raw source datasets is blocked "
-                "by ADORA privacy policy"
+                "External AI transmission of raw source datasets is blocked by ADORA privacy policy"
             ),
         )
     if payload.allow_public_redistribution is True:
@@ -1331,8 +1567,7 @@ async def update_source_governance(
                 raise HTTPException(
                     status_code=422,
                     detail=(
-                        "Unknown or restricted sources cannot be approved "
-                        "for customer presentation"
+                        "Unknown or restricted sources cannot be approved for customer presentation"
                     ),
                 )
             row.allow_customer_presentation = payload.allow_customer_presentation

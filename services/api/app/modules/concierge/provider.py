@@ -8,7 +8,7 @@ import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 import httpx
 from google import genai
@@ -509,7 +509,7 @@ class GeminiConciergeProvider:
                 async with asyncio.timeout(self.settings.gemini_timeout_seconds):
                     stream = await asynchronous.models.generate_content_stream(
                         model=model,
-                        contents=sdk_contents,
+                        contents=cast(Any, sdk_contents),
                         config=config,
                     )
                     async for chunk in stream:

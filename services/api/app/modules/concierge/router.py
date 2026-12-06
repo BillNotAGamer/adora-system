@@ -11,14 +11,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.domain.models.admin_ops import AdminAiTelemetry, CmsMediaAsset
+from app.domain.models.admin_ops import AdminAiTelemetry
 from app.domain.models.atelier import AtelierMessage, AtelierSession
 from app.infrastructure.database import AsyncSessionFactory, get_session
 from app.infrastructure.rate_limit import (
@@ -391,9 +391,7 @@ def _add_turn_summary_telemetry(
     invocations_recorded: int,
 ) -> None:
     """Record turn-level lifecycle telemetry without double-counting provider invocation tokens."""
-    turn_event_kind = (
-        "turn:completed" if outcome.mode == "live-ai" else "turn:fallback"
-    )
+    turn_event_kind = "turn:completed" if outcome.mode == "live-ai" else "turn:fallback"
     # When per-invocation rows already carry token/cost totals, keep turn-summary tokens at 0
     # so aggregate queries never double-count; direct turns without invocation rows retain totals.
     tokens_in = 0 if invocations_recorded > 0 else max(0, int(outcome.input_tokens))
@@ -410,9 +408,7 @@ def _add_turn_summary_telemetry(
             event_kind=turn_event_kind,
             mode=outcome.mode,
             provider_status=outcome.provider_status,
-            model_name=(
-                outcome.runtime_model or settings.gemini_planner_model or "unconfigured"
-            ),
+            model_name=(outcome.runtime_model or settings.gemini_planner_model or "unconfigured"),
             latency_ms=max(0, int(elapsed_ms)),
             input_tokens=tokens_in,
             output_tokens=tokens_out,
@@ -1038,33 +1034,20 @@ async def read_editorial_destination(
 async def read_published_media_asset(
     asset_id: UUID,
     session: SessionDep,
+    variant: Literal["thumbnail", "card", "hero"] = Query(default="card"),
+    v: int | None = Query(default=None, ge=1),
 ) -> Response:
-    """Serve ONLY published, customer_presentation-approved media from external storage."""
-    settings = get_settings()
-    if settings.admin_media_dir is None:
-        raise HTTPException(status_code=404, detail="Media unavailable")
-    async with session.begin():
-        asset = await session.scalar(
-            select(CmsMediaAsset).where(
-                CmsMediaAsset.id == asset_id,
-                CmsMediaAsset.status == "published",
-                CmsMediaAsset.allowed_scope == "customer_presentation",
-            )
-        )
-    if asset is None:
-        raise HTTPException(status_code=404, detail="Media unavailable")
-    media_root = settings.admin_media_dir.resolve()
-    file_path = (media_root / asset.storage_rel_path).resolve()
-    if file_path.parent != media_root or not file_path.is_file():
-        raise HTTPException(status_code=404, detail="Media file unavailable")
-    return Response(
-        content=file_path.read_bytes(),
-        media_type=asset.mime_type,
-        headers={
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-        },
+    """Serve ONLY published, customer_presentation-approved optimized media variants."""
+    del v
+    from app.modules.media.service import fetch_governed_media_bytes
+
+    raw, mime_type, _sha, headers = await fetch_governed_media_bytes(
+        session,
+        asset_id=asset_id,
+        variant_kind=variant,
+        admin_preview=False,
     )
+    return Response(content=raw, media_type=mime_type, headers=headers)
 
 
 @router.get(

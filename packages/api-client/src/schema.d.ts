@@ -273,7 +273,7 @@ export interface paths {
         };
         /**
          * Read Published Media Asset
-         * @description Serve ONLY published, customer_presentation-approved media from external storage.
+         * @description Serve ONLY published, customer_presentation-approved optimized media variants.
          */
         get: operations["read_published_media_asset_api_v1_concierge_media__asset_id__get"];
         put?: never;
@@ -1300,6 +1300,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/media/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Media Storage Status */
+        get: operations["get_media_storage_status_api_v1_admin_media_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/check-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Media Storage Connectivity */
+        post: operations["check_media_storage_connectivity_api_v1_admin_media_check_storage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/entities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Media Associable Entities */
+        get: operations["get_media_associable_entities_api_v1_admin_media_entities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/media": {
         parameters: {
             query?: never;
@@ -1309,6 +1360,58 @@ export interface paths {
         };
         /** List Media Assets */
         get: operations["list_media_assets_api_v1_admin_media_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Media Asset Detail */
+        get: operations["get_media_asset_detail_api_v1_admin_media__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Governed Media */
+        patch: operations["patch_governed_media_api_v1_admin_media__asset_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/media/{asset_id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Media Asset Revisions */
+        get: operations["list_media_asset_revisions_api_v1_admin_media__asset_id__revisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/{asset_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Admin Media Asset */
+        get: operations["preview_admin_media_asset_api_v1_admin_media__asset_id__preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1328,6 +1431,40 @@ export interface paths {
         put?: never;
         /** Upload Governed Media */
         post: operations["upload_governed_media_api_v1_admin_media_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/upload-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Governed Media Batch */
+        post: operations["upload_governed_media_batch_api_v1_admin_media_upload_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/media/{asset_id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Governed Media */
+        post: operations["replace_governed_media_api_v1_admin_media__asset_id__replace_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2882,6 +3019,15 @@ export interface components {
              */
             confirm_attach: true;
         };
+        /** Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post */
+        Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post: {
+            /** File */
+            file: string;
+            /** Expected Revision No */
+            expected_revision_no: number;
+            /** Notes */
+            notes?: string | null;
+        };
         /** Body_upload_governed_media_api_v1_admin_media_upload_post */
         Body_upload_governed_media_api_v1_admin_media_upload_post: {
             /** File */
@@ -2898,6 +3044,22 @@ export interface components {
             license_code: string;
             /** Attribution Text */
             attribution_text: string;
+            /**
+             * Entity Type
+             * @default destination
+             * @enum {string}
+             */
+            entity_type: "destination" | "activity" | "transport_flight" | "transport_coach" | "transport_local" | "accommodation_area";
+            /** Entity Id */
+            entity_id?: string | null;
+            /**
+             * Category
+             * @default gallery
+             * @enum {string}
+             */
+            category: "hero" | "gallery" | "activity" | "transport" | "accommodation" | "editorial";
+            /** Source Reference */
+            source_reference?: string | null;
             /** Rights Holder */
             rights_holder?: string | null;
             /**
@@ -2911,6 +3073,62 @@ export interface components {
              * @default 0
              */
             display_order: number;
+            /**
+             * Is Representative
+             * @default false
+             */
+            is_representative: boolean;
+        };
+        /** Body_upload_governed_media_batch_api_v1_admin_media_upload_batch_post */
+        Body_upload_governed_media_batch_api_v1_admin_media_upload_batch_post: {
+            /** Files */
+            files: string[];
+            /** Target Slug */
+            target_slug: string;
+            /** Alt Text */
+            alt_text: string;
+            /** Caption */
+            caption: string;
+            /** Source Creator */
+            source_creator: string;
+            /** License Code */
+            license_code: string;
+            /** Attribution Text */
+            attribution_text: string;
+            /**
+             * Entity Type
+             * @default destination
+             * @enum {string}
+             */
+            entity_type: "destination" | "activity" | "transport_flight" | "transport_coach" | "transport_local" | "accommodation_area";
+            /** Entity Id */
+            entity_id?: string | null;
+            /**
+             * Category
+             * @default gallery
+             * @enum {string}
+             */
+            category: "hero" | "gallery" | "activity" | "transport" | "accommodation" | "editorial";
+            /** Source Reference */
+            source_reference?: string | null;
+            /** Rights Holder */
+            rights_holder?: string | null;
+            /**
+             * Allowed Scope
+             * @default internal_only
+             * @enum {string}
+             */
+            allowed_scope: "internal_only" | "customer_presentation" | "restricted";
+            /**
+             * Display Order Start
+             * @default 0
+             */
+            display_order_start: number;
+            /**
+             * First Is Representative
+             * @default false
+             */
+            first_is_representative: boolean;
         };
         /** BudgetEstimate */
         BudgetEstimate: {
@@ -3904,11 +4122,13 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "submit" | "approve" | "publish" | "reject" | "archive";
+            action: "submit" | "approve" | "publish" | "withdraw" | "reject" | "archive";
             /** Review Notes */
             review_notes?: string | null;
             /** Allowed Scope */
             allowed_scope?: ("internal_only" | "customer_presentation" | "restricted") | null;
+            /** Expected Revision No */
+            expected_revision_no?: number | null;
         };
         /** MembershipAssignment */
         MembershipAssignment: {
@@ -5395,6 +5615,39 @@ export interface components {
             /** Expected Updated At */
             expected_updated_at?: string | null;
         };
+        /** UpdateMediaMetadataRequest */
+        UpdateMediaMetadataRequest: {
+            /** Expected Revision No */
+            expected_revision_no: number;
+            /** Alt Text */
+            alt_text?: string | null;
+            /** Caption */
+            caption?: string | null;
+            /** Category */
+            category?: ("hero" | "gallery" | "activity" | "transport" | "accommodation" | "editorial") | null;
+            /** Source Reference */
+            source_reference?: string | null;
+            /** Source Creator */
+            source_creator?: string | null;
+            /** Rights Holder */
+            rights_holder?: string | null;
+            /** License Code */
+            license_code?: string | null;
+            /** Attribution Text */
+            attribution_text?: string | null;
+            /** Allowed Scope */
+            allowed_scope?: ("internal_only" | "customer_presentation" | "restricted") | null;
+            /** Entity Type */
+            entity_type?: ("destination" | "activity" | "transport_flight" | "transport_coach" | "transport_local" | "accommodation_area") | null;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Target Slug */
+            target_slug?: string | null;
+            /** Display Order */
+            display_order?: number | null;
+            /** Is Representative */
+            is_representative?: boolean | null;
+        };
         /** UpdatePendingEmailRequest */
         UpdatePendingEmailRequest: {
             /**
@@ -6264,7 +6517,10 @@ export interface operations {
     };
     read_published_media_asset_api_v1_concierge_media__asset_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                variant?: "thumbnail" | "card" | "hero";
+                v?: number | null;
+            };
             header?: never;
             path: {
                 asset_id: string;
@@ -8364,11 +8620,82 @@ export interface operations {
             };
         };
     };
+    get_media_storage_status_api_v1_admin_media_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    check_media_storage_connectivity_api_v1_admin_media_check_storage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_media_associable_entities_api_v1_admin_media_entities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     list_media_assets_api_v1_admin_media_get: {
         parameters: {
             query?: {
                 target_slug?: string | null;
+                entity_type?: string | null;
+                entity_id?: string | null;
+                storage_provider?: string | null;
+                category?: string | null;
                 status?: string | null;
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -8398,6 +8725,142 @@ export interface operations {
             };
         };
     };
+    get_media_asset_detail_api_v1_admin_media__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_governed_media_api_v1_admin_media__asset_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMediaMetadataRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_media_asset_revisions_api_v1_admin_media__asset_id__revisions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_admin_media_asset_api_v1_admin_media__asset_id__preview_get: {
+        parameters: {
+            query?: {
+                variant?: "thumbnail" | "card" | "hero";
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_governed_media_api_v1_admin_media_upload_post: {
         parameters: {
             query?: never;
@@ -8413,6 +8876,78 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_governed_media_batch_api_v1_admin_media_upload_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_governed_media_batch_api_v1_admin_media_upload_batch_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_governed_media_api_v1_admin_media__asset_id__replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

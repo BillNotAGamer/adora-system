@@ -660,7 +660,7 @@ async def test_travel_knowledge_cms_live_runtime_media_and_governance(
         )
         served = await api_client.get(f"/api/v1/concierge/media/{media_id}")
         assert served.status_code == 200
-        assert served.headers.get("content-type") == "image/png"
+        assert served.headers.get("content-type") == "image/webp"
         assert served.headers.get("x-content-type-options") == "nosniff"
 
         # 6. Source Governance: external AI transmission & public redistribution HARD BLOCKED (403)

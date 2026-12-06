@@ -1,8 +1,10 @@
 """Environment-backed application configuration."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -208,6 +210,132 @@ class Settings(BaseSettings):
         ),
     )
     admin_media_dir: Path | None = None
+    media_storage_provider: Literal["local", "r2"] = Field(
+        default="local",
+        validation_alias=AliasChoices("MEDIA_STORAGE_PROVIDER", "ADORA_MEDIA_STORAGE_PROVIDER"),
+    )
+    r2_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("R2_ENABLED", "ADORA_R2_ENABLED"),
+    )
+    r2_account_id: str = Field(
+        default="",
+        validation_alias=AliasChoices("R2_ACCOUNT_ID", "ADORA_R2_ACCOUNT_ID"),
+    )
+    r2_access_key_id: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("R2_ACCESS_KEY_ID", "ADORA_R2_ACCESS_KEY_ID"),
+    )
+    r2_secret_access_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("R2_SECRET_ACCESS_KEY", "ADORA_R2_SECRET_ACCESS_KEY"),
+    )
+    r2_bucket_name: str = Field(
+        default="adora-system",
+        validation_alias=AliasChoices("R2_BUCKET_NAME", "ADORA_R2_BUCKET_NAME"),
+    )
+    r2_endpoint_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("R2_ENDPOINT_URL", "ADORA_R2_ENDPOINT_URL"),
+    )
+    r2_region: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("R2_REGION", "ADORA_R2_REGION"),
+    )
+    r2_private_prefix: str = Field(
+        default="private/",
+        validation_alias=AliasChoices("R2_PRIVATE_PREFIX", "ADORA_R2_PRIVATE_PREFIX"),
+    )
+    r2_published_prefix: str = Field(
+        default="published/",
+        validation_alias=AliasChoices("R2_PUBLISHED_PREFIX", "ADORA_R2_PUBLISHED_PREFIX"),
+    )
+    r2_test_prefix: str = Field(
+        default="verification/",
+        validation_alias=AliasChoices("R2_TEST_PREFIX", "ADORA_R2_TEST_PREFIX"),
+    )
+    r2_public_access: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("R2_PUBLIC_ACCESS", "ADORA_R2_PUBLIC_ACCESS"),
+    )
+    r2_public_base_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("R2_PUBLIC_BASE_URL", "ADORA_R2_PUBLIC_BASE_URL"),
+    )
+    r2_presigned_url_expiry_seconds: int = Field(
+        default=300,
+        ge=30,
+        le=900,
+        validation_alias=AliasChoices(
+            "R2_PRESIGNED_URL_EXPIRY_SECONDS", "ADORA_R2_PRESIGNED_URL_EXPIRY_SECONDS"
+        ),
+    )
+    r2_live_test_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("R2_LIVE_TEST_ENABLED", "ADORA_R2_LIVE_TEST_ENABLED"),
+    )
+    r2_live_campaign_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("R2_LIVE_CAMPAIGN_ID", "ADORA_R2_LIVE_CAMPAIGN_ID"),
+    )
+    r2_live_campaign_ledger_file: Path | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "R2_LIVE_CAMPAIGN_LEDGER_FILE", "ADORA_R2_LIVE_CAMPAIGN_LEDGER_FILE"
+        ),
+    )
+    r2_timeout_seconds: int = Field(
+        default=15,
+        ge=2,
+        le=60,
+        validation_alias=AliasChoices("R2_TIMEOUT_SECONDS", "ADORA_R2_TIMEOUT_SECONDS"),
+    )
+    media_max_upload_mb: int = Field(
+        default=15,
+        ge=1,
+        le=25,
+        validation_alias=AliasChoices("MEDIA_MAX_UPLOAD_MB", "ADORA_MEDIA_MAX_UPLOAD_MB"),
+    )
+    media_max_batch_files: int = Field(
+        default=10,
+        ge=1,
+        le=20,
+        validation_alias=AliasChoices("MEDIA_MAX_BATCH_FILES", "ADORA_MEDIA_MAX_BATCH_FILES"),
+    )
+    media_max_image_pixels: int = Field(
+        default=40_000_000,
+        ge=100_000,
+        le=100_000_000,
+        validation_alias=AliasChoices("MEDIA_MAX_IMAGE_PIXELS", "ADORA_MEDIA_MAX_IMAGE_PIXELS"),
+    )
+    media_optimized_format: Literal["webp"] = Field(
+        default="webp",
+        validation_alias=AliasChoices("MEDIA_OPTIMIZED_FORMAT", "ADORA_MEDIA_OPTIMIZED_FORMAT"),
+    )
+    media_webp_quality: int = Field(
+        default=85,
+        ge=50,
+        le=95,
+        validation_alias=AliasChoices("MEDIA_WEBP_QUALITY", "ADORA_MEDIA_WEBP_QUALITY"),
+    )
+    media_thumbnail_width: int = Field(
+        default=480,
+        ge=120,
+        le=800,
+        validation_alias=AliasChoices("MEDIA_THUMBNAIL_WIDTH", "ADORA_MEDIA_THUMBNAIL_WIDTH"),
+    )
+    media_card_width: int = Field(
+        default=960,
+        ge=480,
+        le=1600,
+        validation_alias=AliasChoices("MEDIA_CARD_WIDTH", "ADORA_MEDIA_CARD_WIDTH"),
+    )
+    media_hero_width: int = Field(
+        default=1920,
+        ge=960,
+        le=2560,
+        validation_alias=AliasChoices("MEDIA_HERO_WIDTH", "ADORA_MEDIA_HERO_WIDTH"),
+    )
     public_web_origin: str = "http://127.0.0.1:3000"
     email_verification_ttl_minutes: int = Field(default=60, ge=5, le=1440)
     password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
@@ -269,7 +397,77 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "brevo_live_campaign_ledger_file must be outside the Git repository"
                 )
+        if self.r2_live_campaign_ledger_file is not None:
+            resolved_r2_ledger = self.r2_live_campaign_ledger_file.resolve()
+            resolved_repo = REPOSITORY_ROOT.resolve()
+            if resolved_r2_ledger == resolved_repo or resolved_repo in resolved_r2_ledger.parents:
+                raise ValueError("r2_live_campaign_ledger_file must be outside the Git repository")
+        if self.r2_public_access:
+            raise ValueError("R2_PUBLIC_ACCESS must remain false; ADORA uses a private R2 bucket")
+        for attr in ("r2_private_prefix", "r2_published_prefix", "r2_test_prefix"):
+            raw_prefix = str(getattr(self, attr)).strip()
+            if (
+                not raw_prefix
+                or raw_prefix.startswith("/")
+                or "\\" in raw_prefix
+                or ".." in raw_prefix
+                or not re.fullmatch(r"[a-z0-9][a-z0-9/_-]{0,60}/?", raw_prefix)
+            ):
+                raise ValueError(f"Invalid R2 prefix configured for {attr}")
+            setattr(self, attr, raw_prefix.rstrip("/") + "/")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", self.r2_bucket_name):
+            raise ValueError("Invalid R2_BUCKET_NAME format")
+        if self.r2_live_campaign_id is not None:
+            cid = self.r2_live_campaign_id.strip()
+            if cid and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,63}", cid):
+                raise ValueError("Invalid R2_LIVE_CAMPAIGN_ID format")
+            self.r2_live_campaign_id = cid or None
+        if self.media_storage_provider == "r2" or self.r2_enabled or self.r2_live_test_enabled:
+            self.normalized_r2_endpoint_url()
+            if self.media_storage_provider == "r2" and not self.r2_enabled:
+                raise ValueError("MEDIA_STORAGE_PROVIDER=r2 requires R2_ENABLED=true")
+            if self.r2_live_test_enabled and (
+                not self.r2_enabled or self.media_storage_provider != "r2"
+            ):
+                raise ValueError(
+                    "R2_LIVE_TEST_ENABLED=true requires R2_ENABLED=true "
+                    "and MEDIA_STORAGE_PROVIDER=r2"
+                )
+            if self.r2_live_test_enabled and not self.r2_live_campaign_id:
+                raise ValueError("R2_LIVE_TEST_ENABLED=true requires R2_LIVE_CAMPAIGN_ID")
+            if self.r2_live_test_enabled and self.r2_live_campaign_ledger_file is None:
+                raise ValueError(
+                    "R2_LIVE_TEST_ENABLED=true requires an external R2_LIVE_CAMPAIGN_LEDGER_FILE"
+                )
         return self
+
+    def normalized_r2_endpoint_url(self) -> str:
+        """Validate and normalize the Cloudflare R2 S3 API endpoint for boto3."""
+        raw = self.r2_endpoint_url.strip()
+        acct = self.r2_account_id.strip().lower()
+        if not acct or not re.fullmatch(r"[a-f0-9]{16,64}", acct):
+            raise ValueError("R2_ACCOUNT_ID must be a valid Cloudflare account identifier")
+        if not raw:
+            raise ValueError("R2_ENDPOINT_URL is required when Cloudflare R2 is enabled")
+        parsed = urlparse(raw)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("R2_ENDPOINT_URL must use HTTPS")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.port:
+            raise ValueError(
+                "R2_ENDPOINT_URL must not include credentials, port, query, or fragment"
+            )
+        host = parsed.hostname.lower()
+        expected_pattern = rf"^{re.escape(acct)}(?:\.[a-z0-9-]+)?\.r2\.cloudflarestorage\.com$"
+        if not re.fullmatch(expected_pattern, host):
+            raise ValueError(
+                "R2_ENDPOINT_URL host must match the authorized Cloudflare R2 account endpoint"
+            )
+        clean_path = parsed.path.strip("/")
+        if clean_path and clean_path != self.r2_bucket_name:
+            raise ValueError(
+                "R2_ENDPOINT_URL path must be empty or match the configured R2_BUCKET_NAME"
+            )
+        return f"https://{host}"
 
 
 @lru_cache

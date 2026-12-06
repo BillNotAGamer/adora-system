@@ -514,7 +514,10 @@ def build_editorial_catalog(
                 "planning_eligible": is_pilot,
                 "intent_tags": intent_tags,
                 "editorial_summary": editorial_summary,
-                "hero_image": media_list[0]["url"] if media_list else None,
+                "hero_image": media_list[0]["hero_url"] if media_list else None,
+                "card_image": media_list[0]["card_url"] if media_list else None,
+                "media_alt_text": media_list[0]["alt_text"] if media_list else None,
+                "media_attribution": media_list[0]["attribution_text"] if media_list else None,
                 "latitude": float(entry["latitude"]),
                 "longitude": float(entry["longitude"]),
                 "quality": entry.get("quality", "R1"),
@@ -574,7 +577,16 @@ def build_editorial_catalog(
                     c_ov.get("exploration_style") or meta["exploration_style"]
                 ),
                 "intents": list(c_ov.get("intent_tags") or meta["intents"]),
-                "hero_image": cluster_media[0]["url"] if cluster_media else meta["hero_image"],
+                "hero_image": (
+                    cluster_media[0]["hero_url"] if cluster_media else meta["hero_image"]
+                ),
+                "card_image": (
+                    cluster_media[0]["card_url"] if cluster_media else meta["hero_image"]
+                ),
+                "media_alt_text": cluster_media[0]["alt_text"] if cluster_media else None,
+                "media_attribution": (
+                    cluster_media[0]["attribution_text"] if cluster_media else None
+                ),
                 "planning_eligible": True,
                 "eligible_activity_count": len(eligible_places),
                 "accommodation_area_note": accom_note,
@@ -626,6 +638,9 @@ def get_destination_detail(
     normalized = slug.strip().lower()
     cms_clusters = overlay.clusters_by_key if overlay else {}
     cms_media = overlay.media_by_slug if overlay else {}
+    cms_activity_media = overlay.media_by_activity if overlay else {}
+    cms_transport_media = overlay.media_by_transport if overlay else {}
+    cms_accom_media = overlay.media_by_accommodation if overlay else {}
     cms_accom = overlay.accommodation_by_cluster if overlay else {}
     cms_transport = overlay.transport_by_route if overlay else {}
 
@@ -654,6 +669,18 @@ def get_destination_detail(
                 "latitude": p.latitude,
                 "longitude": p.longitude,
                 "licenses": list(p.licenses),
+                "media": (
+                    {
+                        "id": cms_activity_media[p.id][0]["id"],
+                        "thumbnail_url": cms_activity_media[p.id][0]["thumbnail_url"],
+                        "card_url": cms_activity_media[p.id][0]["card_url"],
+                        "alt_text": cms_activity_media[p.id][0]["alt_text"],
+                        "caption": cms_activity_media[p.id][0]["caption"],
+                        "attribution_text": cms_activity_media[p.id][0]["attribution_text"],
+                    }
+                    if cms_activity_media.get(p.id)
+                    else None
+                ),
             }
             for p in ranked_places[:8]
         ]
@@ -675,11 +702,32 @@ def get_destination_detail(
                 for o in smart_transport_options(req, CLUSTER_HUB[cluster_key])
             ]
             for extra_t in cms_transport.get((origin, cluster_key), []):
-                opts.append(extra_t)
+                opts.append(dict(extra_t))
+            for opt in opts:
+                mode_val = str(opt.get("mode") or "")
+                t_key = str(opt.get("id") or "")
+                t_media_list = (
+                    cms_transport_media.get(t_key.split(":")[1] if t_key.startswith("cms:") else "")
+                    or cms_transport_media.get(f"mode:{mode_val}")
+                    or []
+                )
+                if t_media_list:
+                    opt["illustrative_media"] = {
+                        "id": t_media_list[0]["id"],
+                        "thumbnail_url": t_media_list[0]["thumbnail_url"],
+                        "card_url": t_media_list[0]["card_url"],
+                        "alt_text": t_media_list[0]["alt_text"],
+                        "caption": t_media_list[0]["caption"],
+                        "attribution_text": t_media_list[0]["attribution_text"],
+                        "illustrative_notice": "Ảnh minh hoạ cho dịch vụ di chuyển mô phỏng",
+                    }
             transport_previews.append({"origin": origin, "options": opts})
 
         cluster_media = cms_media.get(meta["slug"], [])
         cluster_accom = cms_accom.get(cluster_key, [])
+        accom_media = (
+            cms_accom_media.get(f"cluster:{cluster_key}") or cms_accom_media.get(meta["slug"]) or []
+        )
         accom_note = (
             f"{cluster_accom[0]['area_name']} — {cluster_accom[0]['editorial_rationale']}"
             if cluster_accom
@@ -706,12 +754,13 @@ def get_destination_detail(
             "planning_eligible": True,
             "reference_kind": "cluster",
             "intents": list(c_ov.get("intent_tags") or meta["intents"]),
-            "hero_image": cluster_media[0]["url"] if cluster_media else meta["hero_image"],
+            "hero_image": cluster_media[0]["hero_url"] if cluster_media else meta["hero_image"],
             "governed_media": cluster_media,
             "eligible_activity_count": len(places),
             "representative_activities": representative,
             "accommodation_area_note": accom_note,
             "accommodation_alternatives": accom_alts,
+            "accommodation_media": accom_media,
             "transport_previews": transport_previews,
             "disclosures": [
                 (
@@ -776,7 +825,7 @@ def get_destination_detail(
         "planning_eligible": match["planning_eligible"],
         "reference_kind": match["reference_kind"],
         "intents": match["intent_tags"],
-        "hero_image": entry_media[0]["url"] if entry_media else None,
+        "hero_image": entry_media[0]["hero_url"] if entry_media else None,
         "governed_media": entry_media,
         "latitude": match["latitude"],
         "longitude": match["longitude"],
