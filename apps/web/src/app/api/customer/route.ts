@@ -1,6 +1,12 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { loopbackPreviewUrl } from "@/lib/reference-planning";
+import {
+  buildBackendHeaders,
+  isSecureOrigin,
+  verifyAttestedBackend,
+} from "@/lib/backend-origin";
+
+export const maxDuration = 60;
 
 const ACCESS = "adora_customer_access";
 const REFRESH = "adora_customer_refresh";
@@ -19,35 +25,19 @@ function fail(status: number, message?: string) {
 }
 
 async function backend(request: Request) {
-  const target = new URL(loopbackPreviewUrl(process.env.ADORA_DEMO_API_BASE_URL)).origin;
-  const token = process.env.ADORA_CUSTOMER_LOCAL_ATTESTATION;
-  if (!token) throw new Error("Local customer runtime not configured");
-  const proof = await fetch(`${target}/api/v1/demo-planning/runtime`, {
-    cache: "no-store",
-    headers: { "X-Adora-Local-Attestation": token },
-    signal: AbortSignal.timeout(3000),
-  });
-  if (!proof.ok || (await proof.json()).local_disposable !== true) {
-    throw new Error("Local runtime rejected");
-  }
-  const origin = new URL(request.url);
-  origin.host = request.headers.get("host") ?? origin.host;
-  return { target, origin: origin.origin };
+  return verifyAttestedBackend(request);
 }
 
 function cookieOptionsFor(origin: string) {
-  const parsed = new URL(origin);
-  const secure =
-    parsed.protocol === "https:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
-  return { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/customer" };
+  return { httpOnly: true, secure: isSecureOrigin(origin), sameSite: "strict" as const, path: "/api/customer" };
 }
 
 async function handle(request: Request) {
   try {
     const jar = await cookies();
-    const { target, origin } = await backend(request);
+    const { config, target, origin } = await backend(request);
     if (request.method !== "GET" && request.headers.get("origin") !== origin) return fail(403);
+    const hdr = (extra?: Record<string, string>) => buildBackendHeaders(config, extra);
     const query = new URL(request.url).searchParams;
     const id = query.get("id");
     if (id && !/^[0-9a-f-]{36}$/.test(id)) return fail(422);
@@ -55,7 +45,7 @@ async function handle(request: Request) {
     const options = {
       cache: "no-store" as const,
       redirect: "error" as const,
-      signal: AbortSignal.timeout(query.get("action") === "travel-pack" ? 30000 : 8000),
+      signal: AbortSignal.timeout(query.get("action") === "travel-pack" ? 30000 : 15000),
     };
     const access = jar.get(ACCESS)?.value;
     const clientUa = request.headers.get("user-agent") ?? "";
@@ -64,7 +54,7 @@ async function handle(request: Request) {
       if (!access) return fail(401);
       const identity = await fetch(`${target}/api/v1/auth/me`, {
         ...options,
-        headers: { Authorization: `Bearer ${access}` },
+        headers: hdr({ Authorization: `Bearer ${access}` }),
       });
       if (!identity.ok) return fail(identity.status);
       const actualCustomer = await identity.json();
@@ -103,7 +93,7 @@ async function handle(request: Request) {
       const upstream = await fetch(`${target}/api/v1${resourcePath}`, {
         ...options,
         method: request.method,
-        headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+        headers: hdr({ Authorization: `Bearer ${access}`, "Content-Type": "application/json" }),
         body,
       });
       if (!upstream.ok) return fail(upstream.status);
@@ -137,7 +127,7 @@ async function handle(request: Request) {
       }
       const profile = await fetch(`${target}/api/v1/auth/me`, {
         ...options,
-        headers: { Authorization: `Bearer ${access}` },
+        headers: hdr({ Authorization: `Bearer ${access}` }),
       });
       if (profile.status === 401) {
         return NextResponse.json(
@@ -191,7 +181,7 @@ async function handle(request: Request) {
       const upstream = await fetch(`${target}/api/v1/auth/verify-email`, {
         ...options,
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: hdr({ "Content-Type": "application/json" }),
         body: JSON.stringify({ token: body.token }),
       });
       if (!upstream.ok) return fail(upstream.status);
@@ -199,7 +189,7 @@ async function handle(request: Request) {
     }
 
     if (body.action === "verify-email-otp") {
-      const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      const upstreamHeaders = hdr({ "Content-Type": "application/json" });
       if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
       const upstream = await fetch(`${target}/api/v1/auth/verify-email-otp`, {
         ...options,
@@ -226,7 +216,7 @@ async function handle(request: Request) {
     }
 
     if (body.action === "resend-verification") {
-      const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      const upstreamHeaders = hdr({ "Content-Type": "application/json" });
       if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
       const upstream = await fetch(`${target}/api/v1/auth/resend-verification`, {
         ...options,
@@ -239,7 +229,7 @@ async function handle(request: Request) {
     }
 
     if (body.action === "resend-verification-otp") {
-      const upstreamHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      const upstreamHeaders = hdr({ "Content-Type": "application/json" });
       if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
       const upstream = await fetch(`${target}/api/v1/auth/resend-verification-otp`, {
         ...options,
@@ -257,7 +247,7 @@ async function handle(request: Request) {
       if (expectedCustomer) {
         const identity = await fetch(`${target}/api/v1/auth/me`, {
           ...options,
-          headers: { Authorization: `Bearer ${access}` },
+          headers: hdr({ Authorization: `Bearer ${access}` }),
         });
         if (!identity.ok) return fail(401);
         const actual = (await identity.json()) as { id?: string };
@@ -266,10 +256,10 @@ async function handle(request: Request) {
       const upstream = await fetch(`${target}/api/v1/auth/update-pending-email`, {
         ...options,
         method: "POST",
-        headers: {
+        headers: hdr({
           "Content-Type": "application/json",
           Authorization: `Bearer ${access}`,
-        },
+        }),
         body: JSON.stringify({
           new_email: body.new_email,
           current_password: body.current_password,
@@ -301,7 +291,7 @@ async function handle(request: Request) {
       const upstream = await fetch(`${target}/api/v1/auth/forgot-password`, {
         ...options,
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: hdr({ "Content-Type": "application/json" }),
         body: JSON.stringify({ email: body.email }),
       });
       if (!upstream.ok) return fail(upstream.status);
@@ -312,7 +302,7 @@ async function handle(request: Request) {
       const upstream = await fetch(`${target}/api/v1/auth/reset-password`, {
         ...options,
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: hdr({ "Content-Type": "application/json" }),
         body: JSON.stringify({ token: body.token, new_password: body.new_password }),
       });
       if (!upstream.ok) return fail(upstream.status);
@@ -328,7 +318,7 @@ async function handle(request: Request) {
       if (expectedCustomer) {
         const identity = await fetch(`${target}/api/v1/auth/me`, {
           ...options,
-          headers: { Authorization: `Bearer ${access}` },
+          headers: hdr({ Authorization: `Bearer ${access}` }),
         });
         if (!identity.ok) return fail(401);
         const actual = (await identity.json()) as { id?: string };
@@ -337,12 +327,12 @@ async function handle(request: Request) {
       const upstream = await fetch(`${target}/api/v1/auth/change-password`, {
         ...options,
         method: "POST",
-        headers: {
+        headers: hdr({
           "Content-Type": "application/json",
           Authorization: `Bearer ${access}`,
           Origin: origin,
           ...(clientUa ? { "X-Adora-Client-UA": clientUa } : {}),
-        },
+        }),
         body: JSON.stringify({
           current_password: body.current_password,
           new_password: body.new_password,
@@ -401,12 +391,12 @@ async function handle(request: Request) {
     const upstream = await fetch(`${target}/api/v1/auth/${action}`, {
       ...options,
       method: "POST",
-      headers: {
+      headers: hdr({
         "Content-Type": "application/json",
         Origin: origin,
         ...(clientUa ? { "X-Adora-Client-UA": clientUa } : {}),
         ...(refresh ? { Cookie: `adora_refresh=${refresh}` } : {}),
-      },
+      }),
       body: JSON.stringify(payload),
     });
 

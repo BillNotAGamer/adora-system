@@ -1,24 +1,28 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { loopbackPreviewUrl } from "@/lib/reference-planning";
+import {
+  buildBackendHeaders,
+  isSecureOrigin,
+  resolveBackendConfig,
+  resolveRequestOrigin,
+  type ResolvedBackendConfig,
+} from "@/lib/backend-origin";
 
 const ADMIN_ACCESS = "adora_admin_access";
 const ADMIN_REFRESH = "adora_admin_refresh";
 const NO_STORE = { "Cache-Control": "no-store" };
 
-function resolveOrigin(request: Request): { target: string; origin: string } {
-  const target = new URL(loopbackPreviewUrl(process.env.ADORA_DEMO_API_BASE_URL)).origin;
-  const parsed = new URL(request.url);
-  parsed.host = request.headers.get("host") ?? parsed.host;
-  return { target, origin: parsed.origin };
+function resolveOrigin(request: Request): {
+  config: ResolvedBackendConfig;
+  target: string;
+  origin: string;
+} {
+  const config = resolveBackendConfig();
+  return { config, target: config.origin, origin: resolveRequestOrigin(request) };
 }
 
 function adminCookieOptions(origin: string) {
-  const parsed = new URL(origin);
-  const secure =
-    parsed.protocol === "https:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
-  return { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/admin" };
+  return { httpOnly: true, secure: isSecureOrigin(origin), sameSite: "strict" as const, path: "/api/admin" };
 }
 
 function errorResponse(status: number, message: string) {
@@ -56,6 +60,7 @@ function normalizeStaff(raw: unknown) {
 }
 
 async function tryRefresh(
+  config: ResolvedBackendConfig,
   target: string,
   origin: string,
   refreshToken: string,
@@ -63,10 +68,10 @@ async function tryRefresh(
   const res = await fetch(`${target}/api/v1/admin/auth/refresh`, {
     method: "POST",
     cache: "no-store",
-    headers: {
+    headers: buildBackendHeaders(config, {
       "Content-Type": "application/json",
       Origin: origin,
-    },
+    }),
     body: JSON.stringify({ refresh_token: refreshToken, client_type: "api" }),
     signal: AbortSignal.timeout(8000),
   });
@@ -83,13 +88,13 @@ async function tryRefresh(
 export async function GET(request: Request) {
   try {
     const jar = await cookies();
-    const { target, origin } = resolveOrigin(request);
+    const { config, target, origin } = resolveOrigin(request);
     let access = jar.get(ADMIN_ACCESS)?.value;
     const refresh = jar.get(ADMIN_REFRESH)?.value;
     let rotated: { accessToken: string; refreshToken: string; expiresIn: number } | null = null;
 
     if (!access && refresh) {
-      rotated = await tryRefresh(target, origin, refresh);
+      rotated = await tryRefresh(config, target, origin, refresh);
       if (rotated) access = rotated.accessToken;
     }
 
@@ -99,17 +104,17 @@ export async function GET(request: Request) {
 
     let upstream = await fetch(`${target}/api/v1/admin/auth/me`, {
       cache: "no-store",
-      headers: { Authorization: `Bearer ${access}` },
+      headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
       signal: AbortSignal.timeout(8000),
     });
 
     if (upstream.status === 401 && refresh && !rotated) {
-      rotated = await tryRefresh(target, origin, refresh);
+      rotated = await tryRefresh(config, target, origin, refresh);
       if (rotated) {
         access = rotated.accessToken;
         upstream = await fetch(`${target}/api/v1/admin/auth/me`, {
           cache: "no-store",
-          headers: { Authorization: `Bearer ${access}` },
+          headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
           signal: AbortSignal.timeout(8000),
         });
       }
@@ -143,7 +148,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const jar = await cookies();
-    const { target, origin } = resolveOrigin(request);
+    const { config, target, origin } = resolveOrigin(request);
     if (request.headers.get("origin") !== origin) {
       return errorResponse(403, "Yêu cầu khác nguồn không được phép.");
     }
@@ -163,10 +168,10 @@ export async function POST(request: Request) {
       const upstream = await fetch(`${target}/api/v1/admin/auth/login`, {
         method: "POST",
         cache: "no-store",
-        headers: {
+        headers: buildBackendHeaders(config, {
           "Content-Type": "application/json",
           "User-Agent": request.headers.get("user-agent") ?? "",
-        },
+        }),
         body: JSON.stringify({
           email: parsedBody.email,
           password: parsedBody.password,
@@ -205,7 +210,7 @@ export async function POST(request: Request) {
     if (action === "refresh") {
       const refreshToken = jar.get(ADMIN_REFRESH)?.value;
       if (!refreshToken) return errorResponse(401, "Phiên quản trị đã hết hạn.");
-      const rotated = await tryRefresh(target, origin, refreshToken);
+      const rotated = await tryRefresh(config, target, origin, refreshToken);
       if (!rotated) {
         const resp = errorResponse(401, "Không thể làm mới phiên quản trị.");
         resp.cookies.delete({ name: ADMIN_ACCESS, path: "/api/admin" });
@@ -224,7 +229,7 @@ export async function POST(request: Request) {
         await fetch(`${target}/api/v1/admin/auth/logout`, {
           method: "POST",
           cache: "no-store",
-          headers: { "Content-Type": "application/json", Origin: origin },
+          headers: buildBackendHeaders(config, { "Content-Type": "application/json", Origin: origin }),
           body: JSON.stringify({ refresh_token: refreshToken }),
           signal: AbortSignal.timeout(5000),
         }).catch(() => undefined);

@@ -1,6 +1,14 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { loopbackPreviewUrl } from "@/lib/reference-planning";
+import {
+  buildBackendHeaders,
+  isSecureOrigin,
+  resolveBackendConfig,
+  resolveRequestOrigin,
+  type ResolvedBackendConfig,
+} from "@/lib/backend-origin";
+
+export const maxDuration = 60;
 
 const ADMIN_ACCESS = "adora_admin_access";
 const ADMIN_REFRESH = "adora_admin_refresh";
@@ -10,19 +18,17 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ROLE_CODE_RE = /^[a-z][a-z0-9_]{2,40}$/;
 const SETTING_KEY_RE = /^[a-z][a-z0-9_.]{2,80}$/;
 
-function resolveOrigin(request: Request): { target: string; origin: string } {
-  const target = new URL(loopbackPreviewUrl(process.env.ADORA_DEMO_API_BASE_URL)).origin;
-  const parsed = new URL(request.url);
-  parsed.host = request.headers.get("host") ?? parsed.host;
-  return { target, origin: parsed.origin };
+function resolveOrigin(request: Request): {
+  config: ResolvedBackendConfig;
+  target: string;
+  origin: string;
+} {
+  const config = resolveBackendConfig();
+  return { config, target: config.origin, origin: resolveRequestOrigin(request) };
 }
 
 function adminCookieOptions(origin: string) {
-  const parsed = new URL(origin);
-  const secure =
-    parsed.protocol === "https:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
-  return { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/admin" };
+  return { httpOnly: true, secure: isSecureOrigin(origin), sameSite: "strict" as const, path: "/api/admin" };
 }
 
 function fail(status: number, message: string) {
@@ -209,6 +215,7 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
 }
 
 async function tryRefresh(
+  config: ResolvedBackendConfig,
   target: string,
   origin: string,
   refreshToken: string,
@@ -216,7 +223,7 @@ async function tryRefresh(
   const res = await fetch(`${target}/api/v1/admin/auth/refresh`, {
     method: "POST",
     cache: "no-store",
-    headers: { "Content-Type": "application/json", Origin: origin },
+    headers: buildBackendHeaders(config, { "Content-Type": "application/json", Origin: origin }),
     body: JSON.stringify({ refresh_token: refreshToken, client_type: "api" }),
     signal: AbortSignal.timeout(8000),
   });
@@ -233,7 +240,7 @@ async function tryRefresh(
 async function handle(request: Request) {
   try {
     const jar = await cookies();
-    const { target, origin } = resolveOrigin(request);
+    const { config, target, origin } = resolveOrigin(request);
 
     if (request.method !== "GET" && request.headers.get("origin") !== origin) {
       return fail(403, "Yêu cầu khác nguồn bị từ chối.");
@@ -251,7 +258,7 @@ async function handle(request: Request) {
     let rotated: { accessToken: string; refreshToken: string; expiresIn: number } | null = null;
 
     if (!access && refresh) {
-      rotated = await tryRefresh(target, origin, refresh);
+      rotated = await tryRefresh(config, target, origin, refresh);
       if (rotated) access = rotated.accessToken;
     }
     if (!access) {
@@ -275,7 +282,9 @@ async function handle(request: Request) {
     }
 
     const forwardHeaders = (token: string): Record<string, string> => {
-      const h: Record<string, string> = { Authorization: `Bearer ${token}` };
+      const h: Record<string, string> = buildBackendHeaders(config, {
+        Authorization: `Bearer ${token}`,
+      });
       const ct = request.headers.get("content-type");
       if (ct) h["Content-Type"] = ct;
       return h;
@@ -296,7 +305,7 @@ async function handle(request: Request) {
     });
 
     if (upstream.status === 401 && refresh && !rotated) {
-      rotated = await tryRefresh(target, origin, refresh);
+      rotated = await tryRefresh(config, target, origin, refresh);
       if (rotated) {
         access = rotated.accessToken;
         upstream = await fetch(upstreamUrl, {

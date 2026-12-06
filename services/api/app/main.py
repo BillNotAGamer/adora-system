@@ -15,18 +15,28 @@ from app.core.errors import (
     validation_error_handler,
 )
 from app.core.logging import configure_logging
-from app.core.middleware import RequestContextMiddleware
+from app.core.middleware import OriginAuthMiddleware, RequestContextMiddleware
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
 
+    hide_docs = (
+        settings.disable_api_docs
+        or settings.origin_auth_required
+        or settings.environment in {"staging", "production"}
+    )
+
     application = FastAPI(
         title="ADORA API",
         version="1.0.0",
         description="Authoritative API contract for ADORA web and mobile clients.",
+        docs_url=None if hide_docs else "/docs",
+        redoc_url=None if hide_docs else "/redoc",
+        openapi_url=None if hide_docs else "/openapi.json",
     )
+    application.add_middleware(OriginAuthMiddleware)
     application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
         CORSMiddleware,

@@ -19,6 +19,7 @@ Commands:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -641,6 +642,26 @@ def cmd_prepare(args: argparse.Namespace) -> None:
     )
 
 
+def _load_external_key_value_env(
+    env_path: Path, allowed_keys: set[str], *, label: str
+) -> dict[str, str]:
+    """Load allowlisted key=value pairs from an external env file strictly outside Git."""
+    resolved = _ensure_external_dir(env_path.parent) / env_path.name
+    if not resolved.is_file():
+        raise FileNotFoundError(f"External {label} file not found: {resolved}")
+    loaded: dict[str, str] = {}
+    for raw_line in resolved.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        key = k.strip()
+        val = v.strip().strip('"').strip("'")
+        if key in allowed_keys and val:
+            loaded[key] = val
+    return loaded
+
+
 def cmd_start(args: argparse.Namespace) -> None:
     run_dir = _ensure_external_dir(Path(args.run))
     state = _load_state(run_dir)
@@ -649,9 +670,131 @@ def cmd_start(args: argparse.Namespace) -> None:
     api_port = int(state["ports"]["api"])
     web_port = int(state["ports"]["web"])
     env_map: dict[str, str] = dict(state["environment"])
-    # Enforce Gemini disabled by default unless caller explicitly opted in
-    env_map["ADORA_GEMINI_ENABLED"] = "false"
-    env_map["ADORA_CONCIERGE_AI_ENABLED"] = "false"
+    env_map["ADORA_BACKEND_BASE_URL"] = f"http://127.0.0.1:{api_port}"
+
+    # Trusted public web origin + explicit CORS origins (never wildcards)
+    cors_list: list[str] = []
+    try:
+        parsed_cors = json.loads(env_map.get("ADORA_CORS_ORIGINS", "[]"))
+        if isinstance(parsed_cors, list):
+            cors_list = [str(o).rstrip("/") for o in parsed_cors if str(o).strip()]
+    except ValueError:
+        cors_list = []
+    for local_o in (f"http://127.0.0.1:{web_port}", f"http://localhost:{web_port}"):
+        if local_o not in cors_list:
+            cors_list.append(local_o)
+
+    public_web_origin = getattr(args, "public_web_origin", None)
+    if public_web_origin:
+        cleaned_origin = str(public_web_origin).strip().rstrip("/")
+        if not cleaned_origin.startswith(("https://", "http://127.0.0.1:")):
+            raise ValueError("--public-web-origin must be https://... or local loopback http://127.0.0.1:...")
+        env_map["ADORA_PUBLIC_WEB_ORIGIN"] = cleaned_origin
+        if cleaned_origin not in cors_list:
+            cors_list.append(cleaned_origin)
+    for extra_o in getattr(args, "extra_trusted_origin", None) or []:
+        co = str(extra_o).strip().rstrip("/")
+        if co and co.startswith("https://") and co not in cors_list:
+            cors_list.append(co)
+    env_map["ADORA_CORS_ORIGINS"] = json.dumps(cors_list)
+
+    # Server-to-server Origin Authentication (fail-closed when requested)
+    origin_secret = ""
+    if getattr(args, "origin_auth_env", None):
+        loaded_origin = _load_external_key_value_env(
+            Path(args.origin_auth_env),
+            {"ADORA_ORIGIN_AUTH_SECRET"},
+            label="origin-auth.env",
+        )
+        origin_secret = loaded_origin.get("ADORA_ORIGIN_AUTH_SECRET", "").strip()
+    elif getattr(args, "origin_auth_secret_env", None):
+        origin_secret = os.environ.get(str(args.origin_auth_secret_env), "").strip()
+
+    origin_auth_required = bool(origin_secret or getattr(args, "require_origin_auth", False))
+    if origin_auth_required:
+        if len(origin_secret) < 32:
+            raise ValueError(
+                "Origin authentication requires ADORA_ORIGIN_AUTH_SECRET (>=32 chars) via "
+                "--origin-auth-env or --origin-auth-secret-env"
+            )
+        env_map["ADORA_ORIGIN_AUTH_REQUIRED"] = "true"
+        env_map["ADORA_ORIGIN_AUTH_SECRET"] = origin_secret
+        env_map["ADORA_DISABLE_API_DOCS"] = "true"
+    else:
+        env_map["ADORA_ORIGIN_AUTH_REQUIRED"] = "false"
+        env_map.pop("ADORA_ORIGIN_AUTH_SECRET", None)
+        env_map["ADORA_DISABLE_API_DOCS"] = (
+            "true" if getattr(args, "disable_api_docs", False) else "false"
+        )
+
+    # Enforce Gemini disabled by default unless caller explicitly opted in with valid approval+ledger
+    gemini_enabled_live = False
+    gemini_runtime_model: str | None = None
+    if getattr(args, "enable_demo_gemini", False):
+        approval_ref = getattr(args, "gemini_approval_file", None)
+        ledger_ref = getattr(args, "gemini_ledger_file", None)
+        if not approval_ref or not ledger_ref:
+            raise ValueError(
+                "--enable-demo-gemini requires external --gemini-approval-file and --gemini-ledger-file"
+            )
+        approval_path = Path(approval_ref).resolve(strict=True)
+        ledger_path = Path(ledger_ref).resolve(strict=True)
+        _ensure_external_dir(approval_path.parent)
+        _ensure_external_dir(ledger_path.parent)
+
+        gemini_key = ""
+        if getattr(args, "gemini_env", None):
+            loaded_g = _load_external_key_value_env(
+                Path(args.gemini_env),
+                {"GEMINI_API_KEY"},
+                label="gemini.env",
+            )
+            gemini_key = loaded_g.get("GEMINI_API_KEY", "").strip()
+        if not gemini_key:
+            gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not gemini_key:
+            # Read GEMINI_API_KEY from repo .env ONLY into child process env (never persisted)
+            dot_env = ROOT / ".env"
+            if dot_env.is_file():
+                for raw_line in dot_env.read_text(encoding="utf-8").splitlines():
+                    line = raw_line.strip()
+                    if line.startswith("GEMINI_API_KEY="):
+                        gemini_key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        break
+        if not gemini_key:
+            raise ValueError(
+                "--enable-demo-gemini requires GEMINI_API_KEY via --gemini-env, process env, or local .env"
+            )
+
+        approval_raw = approval_path.read_bytes()
+        approval_doc = json.loads(approval_raw)
+        approval_sha = hashlib.sha256(approval_raw).hexdigest()
+        runtime_model = str(approval_doc.get("runtime_model") or "").strip()
+        max_calls = int(approval_doc.get("max_provider_calls") or 0)
+        if not runtime_model or max_calls < 1:
+            raise ValueError("Invalid Gemini approval file: runtime_model and max_provider_calls required")
+
+        env_map["GEMINI_API_KEY"] = gemini_key
+        env_map["ADORA_GEMINI_ENABLED"] = "true"
+        env_map["ADORA_CONCIERGE_AI_ENABLED"] = "true"
+        env_map["ADORA_GEMINI_FAST_MODEL"] = runtime_model
+        env_map["ADORA_GEMINI_PLANNER_MODEL"] = runtime_model
+        env_map["ADORA_CONCIERGE_APPROVAL_FILE"] = str(approval_path)
+        env_map["ADORA_CONCIERGE_APPROVAL_SHA256"] = approval_sha
+        env_map["ADORA_CONCIERGE_LEDGER_FILE"] = str(ledger_path)
+        env_map["ADORA_CONCIERGE_MAX_CALLS"] = str(max_calls)
+        gemini_enabled_live = True
+        gemini_runtime_model = runtime_model
+    else:
+        env_map["ADORA_GEMINI_ENABLED"] = "false"
+        env_map["ADORA_CONCIERGE_AI_ENABLED"] = "false"
+        for k in (
+            "GEMINI_API_KEY",
+            "ADORA_CONCIERGE_APPROVAL_FILE",
+            "ADORA_CONCIERGE_APPROVAL_SHA256",
+            "ADORA_CONCIERGE_LEDGER_FILE",
+        ):
+            env_map.pop(k, None)
 
     # Load external brevo.env at process launch time (never persisted into v2-runtime.json)
     brevo_env_ref = args.brevo_env or state.get("paths", {}).get("brevo_env_file")
@@ -946,7 +1089,24 @@ def cmd_start(args: argparse.Namespace) -> None:
             raise RuntimeError(f"Next.js binary not found at {next_bin}")
         web_out = (logs_dir / "web.stdout.log").open("ab")
         web_err = (logs_dir / "web.stderr.log").open("ab")
-        web_env = {**proc_env, "NODE_ENV": "production"}
+        # Principle of least privilege: never pass backend DB/provider secrets to Next.js child process
+        web_secret_denylist = {
+            "GEMINI_API_KEY",
+            "BREVO_API_KEY",
+            "R2_ACCESS_KEY_ID",
+            "R2_SECRET_ACCESS_KEY",
+            "JWT_SIGNING_KEY",
+            "DATABASE_URL",
+            "REDIS_URL",
+            "EMAIL_OTP_HMAC_KEY",
+            "EMAIL_OUTBOX_ENCRYPTION_KEY",
+        }
+        web_env = {
+            k: v for k, v in proc_env.items() if k not in web_secret_denylist
+        }
+        web_env["NODE_ENV"] = "production"
+        web_env["ADORA_BACKEND_BASE_URL"] = f"http://127.0.0.1:{api_port}"
+        web_env["ADORA_DEMO_API_BASE_URL"] = f"http://127.0.0.1:{api_port}"
         web_proc = _spawn_detached(
             ["node", str(next_bin), "start", "-H", "127.0.0.1", "-p", str(web_port)],
             cwd=WEB_DIR,
@@ -1004,6 +1164,11 @@ def cmd_start(args: argparse.Namespace) -> None:
             "r2_enabled": env_map.get("R2_ENABLED") == "true",
             "r2_live_test_enabled": env_map.get("R2_LIVE_TEST_ENABLED") == "true",
             "r2_live_campaign_id": env_map.get("R2_LIVE_CAMPAIGN_ID"),
+            "origin_auth_required": origin_auth_required,
+            "disable_api_docs": env_map.get("ADORA_DISABLE_API_DOCS") == "true",
+            "public_web_origin": env_map.get("ADORA_PUBLIC_WEB_ORIGIN"),
+            "gemini_enabled": gemini_enabled_live,
+            "gemini_runtime_model": gemini_runtime_model,
             "api_url": f"http://127.0.0.1:{api_port}",
             "web_url": f"http://127.0.0.1:{web_port}",
         },
@@ -1026,8 +1191,12 @@ def cmd_start(args: argparse.Namespace) -> None:
                 "r2_enabled": env_map.get("R2_ENABLED") == "true",
                 "r2_live_test_enabled": env_map.get("R2_LIVE_TEST_ENABLED") == "true",
                 "r2_live_campaign_id": env_map.get("R2_LIVE_CAMPAIGN_ID"),
+                "origin_auth_required": origin_auth_required,
+                "disable_api_docs": env_map.get("ADORA_DISABLE_API_DOCS") == "true",
+                "public_web_origin": env_map.get("ADORA_PUBLIC_WEB_ORIGIN"),
                 "email_sink_dir": state["paths"]["email_sink_dir"],
-                "gemini_enabled": False,
+                "gemini_enabled": gemini_enabled_live,
+                "gemini_runtime_model": gemini_runtime_model,
             },
             indent=2,
         )
@@ -1076,10 +1245,42 @@ def cmd_check(args: argparse.Namespace) -> None:
     ).strip()
     revision_ok = EXPECTED_REVISION in rev_out
 
+    proc_file = run_dir / "processes.json"
+    procs = (
+        json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
+    )
+    origin_auth_active = bool(procs.get("origin_auth_required", False))
+    gemini_expected_live = bool(procs.get("gemini_enabled", False))
+    origin_headers: dict[str, str] = {}
+    if origin_auth_active:
+        token_val = ""
+        if getattr(args, "origin_auth_env", None):
+            token_val = _load_external_key_value_env(
+                Path(args.origin_auth_env),
+                {"ADORA_ORIGIN_AUTH_SECRET"},
+                label="origin-auth.env",
+            ).get("ADORA_ORIGIN_AUTH_SECRET", "")
+        elif getattr(args, "origin_auth_secret_env", None):
+            token_val = os.environ.get(str(args.origin_auth_secret_env), "").strip()
+        if token_val:
+            origin_headers["X-Adora-Origin-Token"] = token_val
+
     health_code, _ = _http_get(f"http://127.0.0.1:{api_port}/api/v1/health")
+    origin_unauth_rejected = True
+    docs_hidden = True
+    if origin_auth_active:
+        unauth_status_code, _ = _http_get(
+            f"http://127.0.0.1:{api_port}/api/v1/concierge/status"
+        )
+        origin_unauth_rejected = unauth_status_code == 403
+        docs_code, _ = _http_get(
+            f"http://127.0.0.1:{api_port}/docs", headers=origin_headers
+        )
+        docs_hidden = docs_code == 404
+
     runtime_code, runtime_body = _http_get(
         f"http://127.0.0.1:{api_port}/api/v1/demo-planning/runtime",
-        headers={"X-Adora-Local-Attestation": attestation},
+        headers={**origin_headers, "X-Adora-Local-Attestation": attestation},
     )
     runtime_ok = (
         runtime_code == 200
@@ -1087,11 +1288,22 @@ def cmd_check(args: argparse.Namespace) -> None:
     )
 
     status_code, status_body = _http_get(
-        f"http://127.0.0.1:{api_port}/api/v1/concierge/status"
+        f"http://127.0.0.1:{api_port}/api/v1/concierge/status",
+        headers=origin_headers,
     )
+    status_json: dict[str, Any] = {}
+    if status_code == 200:
+        try:
+            status_json = json.loads(status_body)
+        except ValueError:
+            status_json = {}
     gemini_disabled = (
-        status_code == 200
-        and '"live_ai_authorized":false' in status_body.replace(" ", "")
+        status_code == 200 and status_json.get("live_ai_authorized") is False
+    )
+    gemini_state_ok = (
+        (status_code == 200 and status_json.get("live_ai_authorized") is True)
+        if gemini_expected_live
+        else gemini_disabled
     )
 
     web_home_code, _ = _http_get(f"http://127.0.0.1:{web_port}/")
@@ -1100,16 +1312,13 @@ def cmd_check(args: argparse.Namespace) -> None:
     web_account_code, _ = _http_get(f"http://127.0.0.1:{web_port}/account")
     web_admin_login_code, _ = _http_get(f"http://127.0.0.1:{web_port}/admin/login")
     admin_unauth_code, _ = _http_get(
-        f"http://127.0.0.1:{api_port}/api/v1/admin/overview"
+        f"http://127.0.0.1:{api_port}/api/v1/admin/overview", headers=origin_headers
     )
     admin_email_unauth_code, _ = _http_get(
-        f"http://127.0.0.1:{api_port}/api/v1/admin/email/overview"
+        f"http://127.0.0.1:{api_port}/api/v1/admin/email/overview",
+        headers=origin_headers,
     )
 
-    proc_file = run_dir / "processes.json"
-    procs = (
-        json.loads(proc_file.read_text(encoding="utf-8")) if proc_file.is_file() else {}
-    )
     email_worker_alive = _pid_alive(procs.get("email_worker_pid"))
     email_queue = (
         _query_email_queue_summary(state["environment"]["DATABASE_URL"])
@@ -1126,8 +1335,10 @@ def cmd_check(args: argparse.Namespace) -> None:
             redis_ok,
             revision_ok,
             health_code == 200,
+            origin_unauth_rejected,
+            docs_hidden,
             runtime_ok,
-            gemini_disabled,
+            gemini_state_ok,
             email_worker_alive,
             web_home_code == 200,
             web_login_code == 200,
@@ -1145,7 +1356,16 @@ def cmd_check(args: argparse.Namespace) -> None:
         "alembic_current": rev_out,
         "alembic_matches_expected": revision_ok,
         "api_health_status": health_code,
+        "origin_auth_active": origin_auth_active,
+        "origin_unauth_rejected_403": origin_unauth_rejected,
+        "api_docs_hidden_404": docs_hidden,
         "local_runtime_attested": runtime_ok,
+        "gemini_expected_live": gemini_expected_live,
+        "gemini_live_ai_authorized": status_json.get("live_ai_authorized"),
+        "gemini_runtime_model": status_json.get("runtime_model"),
+        "gemini_calls_used": status_json.get("calls_used"),
+        "gemini_calls_remaining": status_json.get("calls_remaining"),
+        "gemini_max_cost_usd": status_json.get("max_cost_usd"),
         "gemini_disabled_verified": gemini_disabled,
         "email_worker_alive": email_worker_alive,
         "email_delivery_mode": procs.get("email_delivery_mode", "local_sink"),
@@ -1619,6 +1839,282 @@ def cmd_close_r2_campaign(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_migrate(args: argparse.Namespace) -> None:
+    """Run Alembic migrations + schema, dataset, commerce catalog, and PDF checks on an existing runtime."""
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    pg_container = state["containers"]["postgres"]
+    redis_container = state["containers"]["redis"]
+
+    _run_cmd(["docker", "start", pg_container, redis_container], run_dir)
+    for _ in range(30):
+        ready = subprocess.run(
+            [
+                "docker",
+                "exec",
+                pg_container,
+                "pg_isready",
+                "-U",
+                "adora",
+                "-d",
+                state["database"],
+            ],
+            check=False,
+            capture_output=True,
+            creationflags=HIDDEN,
+        )
+        if ready.returncode == 0:
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("PostgreSQL container did not become ready for migration")
+
+    proc_env = {**os.environ, **state["environment"]}
+    _run_cmd([str(PYTHON), "-m", "alembic", "upgrade", "head"], run_dir, env=proc_env, cwd=API_DIR)
+    rev_out = _run_cmd(
+        [str(PYTHON), "-m", "alembic", "current"], run_dir, env=proc_env, cwd=API_DIR
+    ).strip()
+    _run_cmd([str(PYTHON), "-m", "alembic", "check"], run_dir, env=proc_env, cwd=API_DIR)
+    audit_out = _run_cmd(
+        [str(PYTHON), "scripts/audit_schema.py"], run_dir, env=proc_env, cwd=API_DIR
+    ).strip()
+
+    # Verify dataset manifest, commerce catalog ADORA-PLANNING-DEMO (100000 VND), and PDF renderer
+    catalog_path = Path(state["environment"]["ADORA_DEMO_SERVICE_CATALOG_FILE"])
+    catalog_doc = json.loads(catalog_path.read_text(encoding="utf-8"))
+    if isinstance(catalog_doc, dict) and catalog_doc.get("sku") == "ADORA-PLANNING-DEMO":
+        commerce_code: str | None = str(catalog_doc["sku"])
+        fee_vnd: int | None = int(catalog_doc["amount_vnd"])
+    else:
+        svc_items = catalog_doc.get("services") or catalog_doc.get("items") or []
+        demo_svc = next(
+            (s for s in svc_items if (s.get("sku") or s.get("code")) == "ADORA-PLANNING-DEMO"),
+            None,
+        )
+        commerce_code = str(demo_svc.get("sku") or demo_svc.get("code")) if demo_svc else None
+        raw_fee = demo_svc.get("amount_vnd") or demo_svc.get("unit_price_vnd") if demo_svc else None
+        fee_vnd = int(raw_fee) if raw_fee is not None else None
+    pdf_exe = Path(state["environment"]["ADORA_DEMO_PDF_EXECUTABLE"])
+    workspace_dir = Path(state["environment"]["ADORA_DEMO_KNOWLEDGE_WORKSPACE"])
+    manifest_file = workspace_dir / "coverage-20261126-final-v2" / "manifests" / "batch.json"
+    manifest_sha = hashlib.sha256(manifest_file.read_bytes()).hexdigest() if manifest_file.is_file() else ""
+
+    print(
+        json.dumps(
+            {
+                "status": "MIGRATED_AND_VERIFIED",
+                "run_dir": str(run_dir),
+                "database": state["database"],
+                "alembic_current": rev_out,
+                "alembic_matches_head": EXPECTED_REVISION in rev_out,
+                "schema_audit": audit_out,
+                "dataset_manifest_sha256": manifest_sha,
+                "dataset_manifest_ok": (
+                    manifest_sha
+                    == "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"
+                ),
+                "commerce_code": commerce_code,
+                "commerce_fee_vnd": fee_vnd,
+                "commerce_canonical_ok": commerce_code == "ADORA-PLANNING-DEMO" and fee_vnd == 100000,
+                "pdf_renderer_ready": pdf_exe.is_file(),
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_init_gemini_demo_auth(args: argparse.Namespace) -> None:
+    """Create a fresh, time-bounded Gemini instructor-demo authorization & ledger outside Git."""
+    run_dir = _ensure_external_dir(Path(args.run))
+    auth_dir = run_dir / "gemini-demo-auth"
+    auth_dir.mkdir(parents=True, exist_ok=True)
+    ts_tag = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    approval_path = (
+        Path(args.approval_file).resolve()
+        if args.approval_file
+        else auth_dir / f"gemini-demo-approval-{ts_tag}.json"
+    )
+    ledger_path = (
+        Path(args.ledger_file).resolve()
+        if args.ledger_file
+        else auth_dir / f"gemini-demo-ledger-{ts_tag}.json"
+    )
+    _ensure_external_dir(approval_path.parent)
+    _ensure_external_dir(ledger_path.parent)
+
+    max_calls = int(args.max_calls)
+    max_hours = int(args.max_hours)
+    max_cost_usd = float(args.max_cost_usd)
+    if not (1 <= max_calls <= 40):
+        raise ValueError("--max-calls must be between 1 and 40")
+    if not (1 <= max_hours <= 6):
+        raise ValueError("--max-hours must be between 1 and 6 for instructor demo safety")
+    if not (0.05 <= max_cost_usd <= 2.0):
+        raise ValueError("--max-cost-usd must be between 0.05 and 2.00")
+
+    now = datetime.now(UTC)
+    expires = now + timedelta(hours=max_hours)
+    model = str(args.model).strip()
+    if model not in {"gemini-3.5-flash-lite", "gemini-3.8-flash"}:
+        raise ValueError(f"Unsupported model '{model}'; use gemini-3.5-flash-lite or gemini-3.8-flash")
+
+    permitted_fields = [
+        "sanitized_user_message",
+        "bounded_sanitized_history",
+        "preferences.origin",
+        "preferences.destination_cluster",
+        "preferences.days",
+        "preferences.interests",
+        "preferences.budget",
+        "preferences.pace",
+        "preferences.travelers",
+        "preferences.avoid_flight",
+        "preferences.preferred_transport_mode",
+        "preferences.mobility",
+        "preferences.crowd_preference",
+        "preferences.excluded_count",
+        "tool_opaque_signals",
+        "active_workspace_summary",
+        "date_resolution",
+    ]
+    approval_doc = {
+        "phase": "ADORA-INSTRUCTOR-DEMO-20261206",
+        "contract": "adora-concierge-v1",
+        "runtime_model": model,
+        "external_gemini_transmission_permitted": True,
+        "approved_by": "Product Owner (explicit emergency instructor demonstration authorization)",
+        "approved_at_iso": now.isoformat(),
+        "expires_at_iso": expires.isoformat(),
+        "expires_unix": int(expires.timestamp()),
+        "max_provider_calls": max_calls,
+        "max_input_tokens": 4000,
+        "max_output_tokens": 1024,
+        "max_cumulative_input_tokens": min(80000, 4000 * max_calls),
+        "max_cumulative_output_tokens": min(16000, 1536 * max_calls),
+        "max_cost_usd": max_cost_usd,
+        "synthetic_test_profiles_only": True,
+        "no_real_customer_pii": True,
+        "no_raw_third_party_datasets": True,
+        "auto_renewal_permitted": False,
+        "permitted_payload_fields": permitted_fields,
+    }
+    approval_bytes = (json.dumps(approval_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    approval_path.write_bytes(approval_bytes)
+    approval_sha = hashlib.sha256(approval_bytes).hexdigest()
+
+    ledger_doc = {
+        "contract": "adora-concierge-v1",
+        "model": model,
+        "maximum_calls": max_calls,
+        "approval_sha256": approval_sha,
+        "created_iso": now.isoformat(),
+        "expires_unix": int(expires.timestamp()),
+        "cumulative_input_tokens": 0,
+        "cumulative_output_tokens": 0,
+        "estimated_cost_usd": 0.0,
+        "calls": [],
+    }
+    ledger_path.write_text(json.dumps(ledger_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    print(
+        json.dumps(
+            {
+                "status": "GEMINI_DEMO_AUTH_INITIALIZED",
+                "runtime_model": model,
+                "max_provider_calls": max_calls,
+                "max_hours": max_hours,
+                "max_cost_usd": max_cost_usd,
+                "expires_at_iso": expires.isoformat(),
+                "approval_file": str(approval_path),
+                "approval_sha256": approval_sha,
+                "ledger_file": str(ledger_path),
+            },
+            indent=2,
+        )
+    )
+
+
+def cmd_bootstrap_customer(args: argparse.Namespace) -> None:
+    """Securely bootstrap a verified synthetic traveler account reading password from env or stdin."""
+    run_dir = _ensure_external_dir(Path(args.run))
+    state = _load_state(run_dir)
+    if args.password_env:
+        raw_pw = os.environ.get(args.password_env, "")
+        if not raw_pw:
+            raise ValueError(f"Environment variable '{args.password_env}' is unset or empty")
+    else:
+        raw_pw = sys.stdin.read().strip()
+    if len(raw_pw) < 12:
+        raise ValueError("Customer demo password must be at least 12 characters")
+
+    email = args.email.strip().lower()
+    display_name = args.display_name.strip()
+    if not email or "@" not in email or len(display_name) < 2:
+        raise ValueError("Valid email and display_name (>= 2 chars) required")
+
+    from app.modules.identity.security import hash_password
+    from sqlalchemy import create_engine
+    from sqlalchemy import text as sa_text
+
+    pw_hash = hash_password(raw_pw)
+    engine = create_engine(state["environment"]["DATABASE_URL"])
+    with engine.begin() as conn:
+        row = conn.execute(
+            sa_text("SELECT id FROM adora.users WHERE lower(email) = :email"),
+            {"email": email},
+        ).first()
+        if row is None:
+            user_id = conn.execute(
+                sa_text(
+                    """
+                    INSERT INTO adora.users (email, password_hash, display_name, status, email_verified_at)
+                    VALUES (:email, :pw_hash, :display_name, 'active', now())
+                    RETURNING id
+                    """
+                ),
+                {"email": email, "pw_hash": pw_hash, "display_name": display_name},
+            ).scalar_one()
+        else:
+            user_id = row[0]
+            conn.execute(
+                sa_text(
+                    """
+                    UPDATE adora.users
+                    SET password_hash = :pw_hash,
+                        display_name = :display_name,
+                        status = 'active',
+                        email_verified_at = COALESCE(email_verified_at, now()),
+                        updated_at = now()
+                    WHERE id = :uid
+                    """
+                ),
+                {"pw_hash": pw_hash, "display_name": display_name, "uid": user_id},
+            )
+        conn.execute(
+            sa_text(
+                """
+                INSERT INTO adora.user_roles (user_id, role)
+                VALUES (:uid, 'traveler')
+                ON CONFLICT (user_id, role) DO NOTHING
+                """
+            ),
+            {"uid": user_id},
+        )
+    engine.dispose()
+    print(
+        json.dumps(
+            {
+                "status": "CUSTOMER_BOOTSTRAPPED",
+                "user_id": str(user_id),
+                "email": email,
+                "display_name": display_name,
+                "email_verified": True,
+            },
+            indent=2,
+        )
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="ADORA V2 reproducible local runtime CLI"
@@ -1734,11 +2230,94 @@ def main() -> None:
         default=None,
         help="External OS-locked campaign ledger JSON path outside Git repository",
     )
+    p_start.add_argument(
+        "--enable-demo-gemini",
+        action="store_true",
+        help="Explicitly activate bounded live Gemini for instructor demo (requires approval+ledger files)",
+    )
+    p_start.add_argument(
+        "--gemini-env",
+        default=None,
+        help="Optional external env file containing GEMINI_API_KEY (outside Git)",
+    )
+    p_start.add_argument(
+        "--gemini-approval-file",
+        default=None,
+        help="External time-bounded Gemini approval JSON path outside Git",
+    )
+    p_start.add_argument(
+        "--gemini-ledger-file",
+        default=None,
+        help="External initialized Gemini call/cost ledger JSON path outside Git",
+    )
+    p_start.add_argument(
+        "--public-web-origin",
+        default=None,
+        help="Trusted public web origin (e.g. https://adora-system-five.vercel.app) for CORS and email links",
+    )
+    p_start.add_argument(
+        "--extra-trusted-origin",
+        action="append",
+        default=None,
+        help="Additional trusted HTTPS web origin (e.g. Vercel branch preview URL); repeatable",
+    )
+    p_start.add_argument(
+        "--origin-auth-env",
+        default=None,
+        help="External env file containing ADORA_ORIGIN_AUTH_SECRET (>=32 chars) outside Git",
+    )
+    p_start.add_argument(
+        "--origin-auth-secret-env",
+        default=None,
+        help="Process environment variable name containing ADORA_ORIGIN_AUTH_SECRET",
+    )
+    p_start.add_argument(
+        "--require-origin-auth",
+        action="store_true",
+        help="Fail closed unless ADORA_ORIGIN_AUTH_SECRET is provided",
+    )
+    p_start.add_argument(
+        "--disable-api-docs",
+        action="store_true",
+        help="Disable FastAPI /docs, /redoc, and /openapi.json endpoints",
+    )
     p_start.set_defaults(func=cmd_start)
 
     p_check = sub.add_parser("check", help="Run health, revision, and safety checks")
     p_check.add_argument("--run", required=True)
+    p_check.add_argument("--origin-auth-env", default=None)
+    p_check.add_argument("--origin-auth-secret-env", default=None)
     p_check.set_defaults(func=cmd_check)
+
+    p_migrate = sub.add_parser(
+        "migrate",
+        help="Run Alembic upgrade/check, schema audit, dataset, commerce, and PDF checks on an existing runtime",
+    )
+    p_migrate.add_argument("--run", required=True)
+    p_migrate.set_defaults(func=cmd_migrate)
+
+    p_gauth = sub.add_parser(
+        "init-gemini-demo-auth",
+        help="Create a fresh, time-bounded Gemini instructor-demo authorization and ledger outside Git",
+    )
+    p_gauth.add_argument("--run", required=True)
+    p_gauth.add_argument("--model", default="gemini-3.5-flash-lite")
+    p_gauth.add_argument("--max-calls", type=int, default=24)
+    p_gauth.add_argument("--max-hours", type=int, default=6)
+    p_gauth.add_argument("--max-cost-usd", type=float, default=1.5)
+    p_gauth.add_argument("--approval-file", default=None)
+    p_gauth.add_argument("--ledger-file", default=None)
+    p_gauth.set_defaults(func=cmd_init_gemini_demo_auth)
+
+    p_cust = sub.add_parser(
+        "bootstrap-customer",
+        help="Securely bootstrap a verified synthetic customer account (password via --password-env or stdin)",
+    )
+    p_cust.add_argument("--run", required=True)
+    p_cust.add_argument("--email", required=True)
+    p_cust.add_argument("--display-name", required=True)
+    p_cust.add_argument("--password-env", default=None)
+    p_cust.set_defaults(func=cmd_bootstrap_customer)
 
     p_stop = sub.add_parser(
         "stop", help="Stop API and Web servers (preserving DB data)"

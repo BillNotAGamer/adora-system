@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { loopbackPreviewUrl } from "@/lib/reference-planning";
+import {
+  buildBackendHeaders,
+  isSecureOrigin,
+  verifyAttestedBackend,
+} from "@/lib/backend-origin";
 
 const ACCESS = "adora_customer_access";
 const REFRESH = "adora_customer_refresh";
@@ -25,34 +29,17 @@ function fail(status: number, message?: string) {
 }
 
 async function resolveBackend(request: Request) {
-  const target = new URL(loopbackPreviewUrl(process.env.ADORA_DEMO_API_BASE_URL)).origin;
-  const token = process.env.ADORA_CUSTOMER_LOCAL_ATTESTATION;
-  if (!token) throw new Error("Local account runtime not configured");
-  const proof = await fetch(`${target}/api/v1/demo-planning/runtime`, {
-    cache: "no-store",
-    headers: { "X-Adora-Local-Attestation": token },
-    signal: AbortSignal.timeout(3000),
-  });
-  if (!proof.ok || (await proof.json()).local_disposable !== true) {
-    throw new Error("Local runtime attestation rejected");
-  }
-  const url = new URL(request.url);
-  url.host = request.headers.get("host") ?? url.host;
-  return { target, origin: url.origin };
+  return verifyAttestedBackend(request);
 }
 
 function cookieOptionsFor(origin: string) {
-  const parsed = new URL(origin);
-  const secure =
-    parsed.protocol === "https:" ||
-    !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname);
-  return { httpOnly: true, secure, sameSite: "strict" as const, path: "/api/customer" };
+  return { httpOnly: true, secure: isSecureOrigin(origin), sameSite: "strict" as const, path: "/api/customer" };
 }
 
 async function handle(request: Request) {
   try {
     const jar = await cookies();
-    const { target, origin } = await resolveBackend(request);
+    const { config, target, origin } = await resolveBackend(request);
     if (request.method !== "GET" && request.headers.get("origin") !== origin) {
       return fail(403, "Origin không hợp lệ.");
     }
@@ -64,7 +51,7 @@ async function handle(request: Request) {
     if (expectedCustomer) {
       const me = await fetch(`${target}/api/v1/auth/me`, {
         cache: "no-store",
-        headers: { Authorization: `Bearer ${access}` },
+        headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
         signal: AbortSignal.timeout(5000),
       });
       if (!me.ok) return fail(401);
@@ -82,9 +69,9 @@ async function handle(request: Request) {
       ? createHash("sha256").update(refresh, "utf8").digest("hex")
       : null;
 
-    const upstreamHeaders: Record<string, string> = {
+    const upstreamHeaders: Record<string, string> = buildBackendHeaders(config, {
       Authorization: `Bearer ${access}`,
-    };
+    });
     if (currentSessionHash) {
       upstreamHeaders["X-Adora-Current-Session-Hash"] = currentSessionHash;
     }

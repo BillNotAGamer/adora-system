@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from time import perf_counter
@@ -25,6 +26,8 @@ from app.modules.concierge.privacy import (
     reserve_concierge_call,
 )
 from app.modules.concierge.schemas import CONCIERGE_OPERATION
+
+logger = logging.getLogger("adora.concierge.provider")
 
 CONCIERGE_SYSTEM_INSTRUCTION = (
     "Bạn là ADORA Travel Concierge — trợ lý du lịch cao cấp bằng tiếng Việt cho nền tảng ADORA. "
@@ -580,6 +583,15 @@ class GeminiConciergeProvider:
                 404: "ai_model_unavailable",
                 429: "ai_rate_limited",
             }.get(error.code, "ai_unavailable")
+            logger.warning(
+                "Gemini concierge API error: correlation_id=%s code=%s "
+                "http_status=%s stage=%s exc=%s",
+                correlation_id,
+                error_code,
+                error.code,
+                stage,
+                type(error).__name__,
+            )
             raise AIError(
                 error_code,
                 http_status=error.code,
@@ -588,6 +600,12 @@ class GeminiConciergeProvider:
             ) from None
         except TimeoutError:
             error_code = "ai_timeout_usage_unknown"
+            logger.warning(
+                "Gemini concierge timeout: correlation_id=%s http_status=%s stage=%s",
+                correlation_id,
+                http_status,
+                stage,
+            )
             raise AIError(error_code, http_status, stage, "TimeoutError") from None
         except asyncio.CancelledError:
             error_code = "cancelled"
@@ -597,6 +615,14 @@ class GeminiConciergeProvider:
             raise
         except Exception as error:
             error_code = "ai_unavailable"
+            logger.warning(
+                "Gemini concierge stream exception: correlation_id=%s "
+                "http_status=%s stage=%s exc=%s",
+                correlation_id,
+                http_status,
+                stage,
+                type(error).__name__,
+            )
             raise AIError(error_code, http_status, stage, type(error).__name__) from None
         finally:
             final_latency_ms = max(0, int((perf_counter() - started) * 1000))

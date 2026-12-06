@@ -343,6 +343,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("MEDIA_HERO_WIDTH", "ADORA_MEDIA_HERO_WIDTH"),
     )
     public_web_origin: str = "http://127.0.0.1:3000"
+    origin_auth_required: bool = False
+    origin_auth_secret: SecretStr | None = None
+    disable_api_docs: bool = False
     email_verification_ttl_minutes: int = Field(default=60, ge=5, le=1440)
     password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
 
@@ -380,6 +383,17 @@ class Settings(BaseSettings):
             raise ValueError("BREVO_API_URL must use official HTTPS host https://api.brevo.com/...")
         if "*" in self.cors_origins:
             raise ValueError("Wildcard CORS origins are forbidden for credentialed requests")
+        if self.origin_auth_required:
+            raw_origin_secret = (
+                self.origin_auth_secret.get_secret_value().strip()
+                if self.origin_auth_secret is not None
+                else ""
+            )
+            if len(raw_origin_secret) < 32:
+                raise ValueError(
+                    "ADORA_ORIGIN_AUTH_SECRET (>=32 chars) is required when "
+                    "ADORA_ORIGIN_AUTH_REQUIRED=true"
+                )
         self.public_web_origin = self.public_web_origin.rstrip("/")
         if not (
             self.public_web_origin.startswith("http://")
