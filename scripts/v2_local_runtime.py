@@ -698,6 +698,20 @@ def cmd_start(args: argparse.Namespace) -> None:
                 if r2_ledger_ref
                 else Path(r2_env_ref).resolve().parent / f"{r2_campaign_id}-ledger.json"
             )
+            r2_auth_id = getattr(args, "r2_authorization_id", None)
+            if r2_auth_id:
+                from app.modules.media.campaign_ledger import R2LiveCampaignLedger
+
+                # Bind/verify single campaign per authorization before starting runtime
+                R2LiveCampaignLedger(
+                    ledger_file=r2_ledger_path,
+                    campaign_id=r2_campaign_id,
+                    bucket=r2_loaded.get("R2_BUCKET_NAME", "adora-system"),
+                    authorization_id=str(r2_auth_id).strip(),
+                )
+                env_map["R2_LIVE_AUTHORIZATION_ID"] = str(r2_auth_id).strip()
+            else:
+                env_map.pop("R2_LIVE_AUTHORIZATION_ID", None)
             env_map["R2_LIVE_TEST_ENABLED"] = "true"
             env_map["R2_LIVE_CAMPAIGN_ID"] = r2_campaign_id
             env_map["R2_LIVE_CAMPAIGN_LEDGER_FILE"] = str(r2_ledger_path)
@@ -1539,17 +1553,27 @@ def cmd_close_r2_campaign(args: argparse.Namespace) -> None:
         storage = CloudflareR2MediaStorage(settings=cfg, campaign_ledger=ledger)
 
         async def _cleanup() -> None:
-            for key in ledger.list_manifest_keys():
-                deleted = await storage.delete_object(key=key)
+            # Reconcile ALL unresolved keys (both confirmed manifest keys AND ambiguous writes)
+            for key in ledger.list_unresolved_keys():
+                deleted = False
                 verified_absent = False
                 try:
                     await storage.head_object(key=key)
+                    exists = True
                 except MediaStorageNotFoundError:
+                    exists = False
                     verified_absent = True
-                ledger.record_deleted_object(key=key, verified_absent=verified_absent)
+                if exists:
+                    deleted = await storage.delete_object(key=key)
+                    try:
+                        await storage.head_object(key=key)
+                    except MediaStorageNotFoundError:
+                        verified_absent = True
+                    ledger.record_deleted_object(key=key, verified_absent=verified_absent)
                 cleanup_report.append(
                     {
                         "key": key,
+                        "existed_before_cleanup": exists,
                         "deleted": deleted,
                         "verified_absent_404": verified_absent,
                     }
@@ -1558,6 +1582,7 @@ def cmd_close_r2_campaign(args: argparse.Namespace) -> None:
         asyncio.run(_cleanup())
 
     closed = ledger.close(reason=args.reason)
+    summary = closed.get("cleanup_summary") or ledger.cleanup_summary()
     print(
         json.dumps(
             {
@@ -1565,13 +1590,27 @@ def cmd_close_r2_campaign(args: argparse.Namespace) -> None:
                 "campaign_id": campaign_id,
                 "bucket": bucket,
                 "source_images_used": closed.get("source_images_used"),
-                "objects_created_count": closed.get("objects_created_count"),
-                "bytes_uploaded": closed.get("bytes_uploaded"),
+                "source_images_reserved": closed.get(
+                    "source_images_reserved", closed.get("source_images_used")
+                ),
+                "objects_reserved_count": closed.get(
+                    "objects_reserved_count", closed.get("objects_created_count")
+                ),
+                "objects_confirmed_created_count": summary["confirmed_created_count"],
+                "objects_ambiguous_count": summary["ambiguous_count"],
+                "objects_failed_before_send_count": summary[
+                    "failed_before_transmission_count"
+                ],
+                "bytes_reserved": closed.get(
+                    "bytes_reserved", closed.get("bytes_uploaded")
+                ),
+                "bytes_confirmed_uploaded": closed.get("bytes_confirmed_uploaded"),
                 "api_attempts_used": closed.get("api_attempts_used"),
                 "cleaned_objects_count": len(cleanup_report),
-                "all_cleaned_verified_absent": all(
-                    item["verified_absent_404"] for item in cleanup_report
-                ),
+                "unresolved_count": summary["unresolved_count"],
+                "unresolved_keys": summary["unresolved_keys"],
+                "all_cleaned_verified_absent": summary["all_cleaned_verified_absent"],
+                "cleanup_verdict": summary["cleanup_verdict"],
                 "cleanup_report": cleanup_report,
                 "closed_at": closed.get("closed_at"),
             },
@@ -1654,6 +1693,11 @@ def main() -> None:
         "--r2-campaign-id",
         default=None,
         help="Unique campaign identifier for bounded live R2 verification",
+    )
+    p_start.add_argument(
+        "--r2-authorization-id",
+        default=None,
+        help="Written authorization identifier enforcing strictly one live R2 campaign per authorization",
     )
     p_start.add_argument(
         "--r2-campaign-ledger",

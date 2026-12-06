@@ -215,7 +215,8 @@ async def load_published_runtime_overlay(
                 media_by_transport.setdefault(eid, []).append(entry)
             elif asset.entity_type == "accommodation_area":
                 media_by_accommodation.setdefault(eid, []).append(entry)
-                media_by_accommodation.setdefault(asset.target_slug, []).append(entry)
+                if asset.target_slug != eid:
+                    media_by_accommodation.setdefault(asset.target_slug, []).append(entry)
 
         transport_rows = (
             await session.scalars(

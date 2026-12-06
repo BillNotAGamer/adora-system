@@ -30,7 +30,11 @@ from botocore.exceptions import (
 )
 
 from app.core.config import REPOSITORY_ROOT, Settings, get_settings
-from app.modules.media.campaign_ledger import R2CampaignLimitError, R2LiveCampaignLedger
+from app.modules.media.campaign_ledger import (
+    AttemptOutcome,
+    R2CampaignLimitError,
+    R2LiveCampaignLedger,
+)
 
 StorageProviderName = Literal["local", "r2"]
 
@@ -374,7 +378,9 @@ class CloudflareR2MediaStorage:
             region_name=self._region,
             config=Config(
                 signature_version="s3v4",
-                retries={"max_attempts": 1, "mode": "standard"},
+                # total_max_attempts=1 enforces 1 initial attempt + 0 automatic SDK retries
+                # (note: botocore's legacy max_attempts=1 translates to total_max_attempts=2!).
+                retries={"total_max_attempts": 1, "mode": "standard"},
                 connect_timeout=settings.r2_timeout_seconds,
                 read_timeout=settings.r2_timeout_seconds,
                 request_checksum_calculation="when_required",
@@ -428,6 +434,29 @@ class CloudflareR2MediaStorage:
             return MediaStorageNetworkError(f"Cloudflare R2 client error ({type(exc).__name__})")
         return MediaStorageError(f"Unexpected Cloudflare R2 error ({type(exc).__name__})")
 
+    @staticmethod
+    def _classify_write_failure(exc: Exception) -> tuple[AttemptOutcome, int | None]:
+        """Distinguish pre-transmission / 4xx rejections from network/timeout/5xx ambiguity."""
+        if isinstance(exc, NoCredentialsError):
+            return "failed_before_transmission", None
+        if isinstance(exc, ClientError):
+            meta = exc.response.get("ResponseMetadata") or {}
+            raw_status = meta.get("HTTPStatusCode")
+            http_status = int(raw_status) if raw_status else None
+            if http_status is not None and 400 <= http_status < 500:
+                return "failed_before_transmission", http_status
+            return "ambiguous", http_status
+        # Network timeouts, dropped connections (e.g. ConnectionClosedError), DNS/endpoint stalls,
+        # or unknown BotoCore errors leave remote object existence uncertain until reconciled.
+        return "ambiguous", None
+
+    @staticmethod
+    def _extract_http_status(exc: Exception) -> int | None:
+        if isinstance(exc, ClientError):
+            raw = (exc.response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+            return int(raw) if raw else None
+        return None
+
     def _validate_key(self, key: str) -> str:
         validated = validate_storage_key(key, allowed_prefixes=self._allowed_prefixes)
         if self._campaign_ledger is not None:
@@ -458,8 +487,9 @@ class CloudflareR2MediaStorage:
         }
         operation_id = safe_meta.get("operation-id", "unknown")
 
+        attempt_seq: int | None = None
         if self._campaign_ledger is not None:
-            self._campaign_ledger.reserve_api_attempt(
+            attempt_seq = self._campaign_ledger.reserve_api_attempt(
                 action="put_object",
                 key=validated_key,
                 upload_bytes=len(data),
@@ -476,8 +506,21 @@ class CloudflareR2MediaStorage:
                     Metadata=safe_meta,
                 )
             except Exception as exc:  # noqa: BLE001
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    outcome, http_status = self._classify_write_failure(exc)
+                    self._campaign_ledger.record_attempt_outcome(
+                        seq=attempt_seq,
+                        outcome=outcome,
+                        key=validated_key,
+                        http_status=http_status,
+                        error_type=type(exc).__name__,
+                        detail=str(self._map_client_error(exc)),
+                    )
                 raise self._map_client_error(exc) from exc
             etag = str(resp.get("ETag") or "").strip('"') or None
+            http_status_ok = int(
+                (resp.get("ResponseMetadata") or {}).get("HTTPStatusCode") or 200
+            )
             if self._campaign_ledger is not None:
                 self._campaign_ledger.record_created_object(
                     key=validated_key,
@@ -485,6 +528,8 @@ class CloudflareR2MediaStorage:
                     byte_size=len(data),
                     content_type=content_type,
                     operation_id=operation_id,
+                    attempt_seq=attempt_seq,
+                    http_status=http_status_ok,
                 )
             return StoredObjectMeta(
                 provider="r2",
@@ -508,15 +553,42 @@ class CloudflareR2MediaStorage:
     ) -> tuple[bytes, StoredObjectMeta]:
         del allow_legacy_flat
         validated_key = self._validate_key(key)
+        attempt_seq: int | None = None
         if self._campaign_ledger is not None:
-            self._campaign_ledger.reserve_api_attempt(action="get_object", key=validated_key)
+            attempt_seq = self._campaign_ledger.reserve_api_attempt(
+                action="get_object", key=validated_key
+            )
 
         def _get() -> tuple[bytes, StoredObjectMeta]:
             try:
                 resp = self._client.get_object(Bucket=self.bucket_name, Key=validated_key)
                 body = resp["Body"].read()
             except Exception as exc:  # noqa: BLE001
-                raise self._map_client_error(exc) from exc
+                mapped = self._map_client_error(exc)
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    outcome: AttemptOutcome = (
+                        "not_found"
+                        if isinstance(mapped, MediaStorageNotFoundError)
+                        else "ambiguous"
+                    )
+                    self._campaign_ledger.record_attempt_outcome(
+                        seq=attempt_seq,
+                        outcome=outcome,
+                        key=validated_key,
+                        http_status=self._extract_http_status(exc),
+                        error_type=type(exc).__name__,
+                        detail=str(mapped),
+                    )
+                raise mapped from exc
+            if self._campaign_ledger is not None and attempt_seq is not None:
+                self._campaign_ledger.record_attempt_outcome(
+                    seq=attempt_seq,
+                    outcome="confirmed_successful",
+                    key=validated_key,
+                    http_status=int(
+                        (resp.get("ResponseMetadata") or {}).get("HTTPStatusCode") or 200
+                    ),
+                )
             actual_sha = hashlib.sha256(body).hexdigest()
             if expected_sha256 and actual_sha != expected_sha256:
                 raise MediaStorageIntegrityError("Cloudflare R2 object SHA-256 verification failed")
@@ -544,14 +616,57 @@ class CloudflareR2MediaStorage:
     ) -> StoredObjectMeta:
         del allow_legacy_flat
         validated_key = self._validate_key(key)
+        attempt_seq: int | None = None
         if self._campaign_ledger is not None:
-            self._campaign_ledger.reserve_api_attempt(action="head_object", key=validated_key)
+            attempt_seq = self._campaign_ledger.reserve_api_attempt(
+                action="head_object", key=validated_key
+            )
 
         def _head() -> StoredObjectMeta:
             try:
                 resp = self._client.head_object(Bucket=self.bucket_name, Key=validated_key)
             except Exception as exc:  # noqa: BLE001
-                raise self._map_client_error(exc) from exc
+                mapped = self._map_client_error(exc)
+                http_status = self._extract_http_status(exc)
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    if isinstance(mapped, MediaStorageNotFoundError):
+                        self._campaign_ledger.record_attempt_outcome(
+                            seq=attempt_seq,
+                            outcome="not_found",
+                            key=validated_key,
+                            http_status=http_status or 404,
+                            error_type=type(exc).__name__,
+                        )
+                        self._campaign_ledger.record_head_verification(
+                            key=validated_key,
+                            exists=False,
+                            http_status=http_status or 404,
+                        )
+                    else:
+                        self._campaign_ledger.record_attempt_outcome(
+                            seq=attempt_seq,
+                            outcome="ambiguous",
+                            key=validated_key,
+                            http_status=http_status,
+                            error_type=type(exc).__name__,
+                            detail=str(mapped),
+                        )
+                raise mapped from exc
+            http_status_ok = int(
+                (resp.get("ResponseMetadata") or {}).get("HTTPStatusCode") or 200
+            )
+            if self._campaign_ledger is not None and attempt_seq is not None:
+                self._campaign_ledger.record_attempt_outcome(
+                    seq=attempt_seq,
+                    outcome="confirmed_successful",
+                    key=validated_key,
+                    http_status=http_status_ok,
+                )
+                self._campaign_ledger.record_head_verification(
+                    key=validated_key,
+                    exists=True,
+                    http_status=http_status_ok,
+                )
             meta = resp.get("Metadata") if isinstance(resp.get("Metadata"), dict) else {}
             return StoredObjectMeta(
                 provider="r2",
@@ -581,15 +696,37 @@ class CloudflareR2MediaStorage:
                 raise MediaStoragePermissionError(
                     "Refusing to delete R2 object whose operation-id ownership cannot be proven"
                 )
+        attempt_seq: int | None = None
         if self._campaign_ledger is not None:
-            self._campaign_ledger.reserve_api_attempt(action="delete_object", key=validated_key)
+            attempt_seq = self._campaign_ledger.reserve_api_attempt(
+                action="delete_object", key=validated_key
+            )
 
         def _delete() -> bool:
             try:
-                self._client.delete_object(Bucket=self.bucket_name, Key=validated_key)
+                resp = self._client.delete_object(Bucket=self.bucket_name, Key=validated_key)
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    self._campaign_ledger.record_attempt_outcome(
+                        seq=attempt_seq,
+                        outcome="confirmed_successful",
+                        key=validated_key,
+                        http_status=int(
+                            (resp.get("ResponseMetadata") or {}).get("HTTPStatusCode") or 204
+                        ),
+                    )
                 return True
             except Exception as exc:  # noqa: BLE001
-                raise self._map_client_error(exc) from exc
+                mapped = self._map_client_error(exc)
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    self._campaign_ledger.record_attempt_outcome(
+                        seq=attempt_seq,
+                        outcome="ambiguous",
+                        key=validated_key,
+                        http_status=self._extract_http_status(exc),
+                        error_type=type(exc).__name__,
+                        detail=str(mapped),
+                    )
+                raise mapped from exc
 
         return await asyncio.to_thread(_delete)
 
@@ -619,20 +756,30 @@ class CloudflareR2MediaStorage:
 
     async def check_connectivity(self) -> ConnectivityCheckResult:
         """Minimal read-only bucket-scoped ListObjectsV2(MaxKeys=1) check; never logs keys."""
+        attempt_seq: int | None = None
         if self._campaign_ledger is not None:
-            self._campaign_ledger.reserve_api_attempt(action="list_objects_v2_preflight")
+            attempt_seq = self._campaign_ledger.reserve_api_attempt(
+                action="list_objects_v2_preflight"
+            )
 
         def _check() -> ConnectivityCheckResult:
             try:
                 resp = self._client.list_objects_v2(Bucket=self.bucket_name, MaxKeys=1)
                 meta = resp.get("ResponseMetadata") or {}
+                http_status_ok = int(meta.get("HTTPStatusCode") or 200)
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    self._campaign_ledger.record_attempt_outcome(
+                        seq=attempt_seq,
+                        outcome="confirmed_successful",
+                        http_status=http_status_ok,
+                    )
                 return ConnectivityCheckResult(
                     ok=True,
                     provider="r2",
                     bucket=self.bucket_name,
                     region=self._region,
                     status_code="connected",
-                    http_status=int(meta.get("HTTPStatusCode") or 200),
+                    http_status=http_status_ok,
                     detail=(
                         "Cloudflare R2 private bucket connectivity verified "
                         "(read-only MaxKeys=1)"
@@ -640,10 +787,23 @@ class CloudflareR2MediaStorage:
                 )
             except Exception as exc:  # noqa: BLE001
                 mapped = self._map_client_error(exc)
-                http_status: int | None = None
-                if isinstance(exc, ClientError):
-                    raw_status = (exc.response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
-                    http_status = int(raw_status) if raw_status else None
+                http_status = self._extract_http_status(exc)
+                if self._campaign_ledger is not None and attempt_seq is not None:
+                    outcome: AttemptOutcome = (
+                        "failed_before_transmission"
+                        if (
+                            isinstance(exc, NoCredentialsError)
+                            or (http_status is not None and 400 <= http_status < 500)
+                        )
+                        else "ambiguous"
+                    )
+                    self._campaign_ledger.record_attempt_outcome(
+                        seq=attempt_seq,
+                        outcome=outcome,
+                        http_status=http_status,
+                        error_type=type(exc).__name__,
+                        detail=str(mapped),
+                    )
                 return ConnectivityCheckResult(
                     ok=False,
                     provider="r2",
@@ -669,6 +829,7 @@ def build_campaign_ledger(settings: Settings | None = None) -> R2LiveCampaignLed
             campaign_id=cfg.r2_live_campaign_id,
             bucket=cfg.r2_bucket_name,
             test_prefix=cfg.r2_test_prefix,
+            authorization_id=cfg.r2_live_authorization_id,
         )
     return None
 

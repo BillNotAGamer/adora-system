@@ -37,6 +37,12 @@ import {
 } from "@/components/journey/editorial-destination-art";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import {
+  createGovernedMediaLoader,
+  resolveDestinationSlug,
+  selectGovernedMediaForSlug,
+  type WorkspaceGovernedMediaEntry,
+} from "@/components/journey/workspace-governed-media";
+import {
   INTEREST_VI,
   ORIGIN_VI,
   PACE_VI,
@@ -63,20 +69,6 @@ interface EligibleAlternative {
   longitude: number;
   editorial_note: string | null;
 }
-
-interface WorkspaceGovernedMedia {
-  heroImage: string | null;
-  heroAttribution: string | null;
-  activityMediaById: Record<string, { thumbnail_url: string; alt_text?: string }>;
-  transportMediaByMode: Record<string, { thumbnail_url: string; alt_text?: string }>;
-  accommodationMedia: Array<{ id: string; card_url?: string; alt_text?: string; caption?: string }>;
-}
-
-const CLUSTER_TO_SLUG: Record<string, string> = {
-  dalat: "da-lat",
-  hanoi: "ha-noi",
-  "danang-hoian": "da-nang-hoi-an",
-};
 
 const TAB_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "Tổng quan" },
@@ -249,7 +241,8 @@ export function PersonalJourneyWorkspace({
   const [conversation, setConversation] = useState<ConciergeConversation | null>(null);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [alternatives, setAlternatives] = useState<EligibleAlternative[]>([]);
-  const [governedMedia, setGovernedMedia] = useState<WorkspaceGovernedMedia | null>(null);
+  const [governedMediaEntry, setGovernedMediaEntry] =
+    useState<WorkspaceGovernedMediaEntry | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   const [activeDayChapter, setActiveDayChapter] = useState<number>(1);
   const [showFrameControls, setShowFrameControls] = useState(false);
@@ -387,77 +380,19 @@ export function PersonalJourneyWorkspace({
   }, [conversation]);
 
   const activeClusterKey = conversation?.canvas.preferences.destination_cluster ?? null;
+  const activeDestinationSlug = resolveDestinationSlug(activeClusterKey);
+  const governedMedia = useMemo(
+    () => selectGovernedMediaForSlug(governedMediaEntry, activeDestinationSlug),
+    [governedMediaEntry, activeDestinationSlug],
+  );
 
   useEffect(() => {
-    const slug = activeClusterKey ? CLUSTER_TO_SLUG[activeClusterKey] : null;
-    if (!slug) {
-      setGovernedMedia(null);
+    if (!activeDestinationSlug) {
       return;
     }
-    let active = true;
-    (async () => {
-      try {
-        const resp = await fetch(
-          `/api/customer/concierge?action=destination-detail&slug=${encodeURIComponent(slug)}`,
-          { cache: "no-store" },
-        );
-        if (!resp.ok) return;
-        const data = (await resp.json()) as {
-          hero_image?: string | null;
-          governed_media?: Array<{ attribution_text?: string }>;
-          representative_activities?: Array<{
-            id: string;
-            media?: { thumbnail_url?: string; alt_text?: string } | null;
-          }>;
-          transport_previews?: Array<{
-            options: Array<{
-              mode: string;
-              illustrative_media?: { thumbnail_url?: string; alt_text?: string } | null;
-            }>;
-          }>;
-          accommodation_media?: Array<{
-            id: string;
-            card_url?: string;
-            alt_text?: string;
-            caption?: string;
-          }>;
-        };
-        if (!active) return;
-        const actMap: Record<string, { thumbnail_url: string; alt_text?: string }> = {};
-        for (const act of data.representative_activities ?? []) {
-          if (act.media?.thumbnail_url) {
-            actMap[act.id] = {
-              thumbnail_url: act.media.thumbnail_url,
-              alt_text: act.media.alt_text,
-            };
-          }
-        }
-        const trMap: Record<string, { thumbnail_url: string; alt_text?: string }> = {};
-        for (const group of data.transport_previews ?? []) {
-          for (const opt of group.options) {
-            if (opt.illustrative_media?.thumbnail_url && !trMap[opt.mode]) {
-              trMap[opt.mode] = {
-                thumbnail_url: opt.illustrative_media.thumbnail_url,
-                alt_text: opt.illustrative_media.alt_text,
-              };
-            }
-          }
-        }
-        setGovernedMedia({
-          heroImage: data.hero_image ?? null,
-          heroAttribution: data.governed_media?.[0]?.attribution_text ?? null,
-          activityMediaById: actMap,
-          transportMediaByMode: trMap,
-          accommodationMedia: data.accommodation_media ?? [],
-        });
-      } catch {
-        // Keep existing journey structurally valid if media metadata is temporarily unavailable
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [activeClusterKey]);
+    const loader = createGovernedMediaLoader((input, init) => fetch(input, init));
+    return loader.loadForSlug(activeDestinationSlug, setGovernedMediaEntry);
+  }, [activeDestinationSlug, syncVersion]);
 
   if (loading) {
     return <JourneyWorkspaceSkeleton />;
@@ -1529,6 +1464,41 @@ export function PersonalJourneyWorkspace({
                     );
                   })}
                 </div>
+
+                {/* Local Transfer Illustrative Media (mode:local) */}
+                {governedMedia?.transportMediaByMode.local ? (
+                  <div
+                    className="mt-5 flex flex-wrap items-center gap-3.5 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] p-3.5"
+                    data-v2j-local-transfer-media
+                  >
+                    <div className="relative h-14 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
+                      <GovernedMediaFrame
+                        src={governedMedia.transportMediaByMode.local.thumbnail_url}
+                        alt={
+                          governedMedia.transportMediaByMode.local.alt_text ||
+                          "Ảnh minh hoạ di chuyển nội vùng"
+                        }
+                        sizes="96px"
+                        testId="workspace-transport-local"
+                        fallback={
+                          <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
+                            Minh hoạ
+                          </div>
+                        }
+                      />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--v2j-ink)]">
+                        Di chuyển nội vùng mô phỏng ·{" "}
+                        {prefs.mobility === "minibus" ? "Xe 8 chỗ / Minibus" : "Xe 4 chỗ riêng"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
+                        {governedMedia.transportMediaByMode.local.illustrative_notice ??
+                          "Ảnh minh hoạ cho dịch vụ di chuyển nội vùng mô phỏng"}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
 
                 <p className="mt-5 text-xs leading-6 text-[var(--v2j-ink-muted)]">
                   Mọi lịch trình, điểm đón/trả nội đô xe khách và mức giá di chuyển đều là mô phỏng

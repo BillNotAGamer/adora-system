@@ -505,7 +505,11 @@ async def upload_media_asset(
         ledger = build_campaign_ledger(cfg)
         if ledger is not None:
             try:
-                ledger.reserve_source_image(operation_id=operation_id, asset_id=str(asset_uuid))
+                ledger.reserve_source_image(
+                    operation_id=operation_id,
+                    asset_id=str(asset_uuid),
+                    source_sha256=bundle.original_sha256,
+                )
             except R2CampaignLimitError as exc:
                 raise HTTPException(status_code=429, detail=str(exc)) from exc
 
@@ -741,7 +745,11 @@ async def replace_media_asset_image(
         ledger = build_campaign_ledger(cfg)
         if ledger is not None:
             try:
-                ledger.reserve_source_image(operation_id=operation_id, asset_id=str(asset_id))
+                ledger.reserve_source_image(
+                    operation_id=operation_id,
+                    asset_id=str(asset_id),
+                    source_sha256=bundle.original_sha256,
+                )
             except R2CampaignLimitError as exc:
                 raise HTTPException(status_code=429, detail=str(exc)) from exc
 

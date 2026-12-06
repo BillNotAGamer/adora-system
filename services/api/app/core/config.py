@@ -278,6 +278,12 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("R2_LIVE_CAMPAIGN_ID", "ADORA_R2_LIVE_CAMPAIGN_ID"),
     )
+    r2_live_authorization_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "R2_LIVE_AUTHORIZATION_ID", "ADORA_R2_LIVE_AUTHORIZATION_ID"
+        ),
+    )
     r2_live_campaign_ledger_file: Path | None = Field(
         default=None,
         validation_alias=AliasChoices(

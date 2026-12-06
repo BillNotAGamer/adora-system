@@ -117,6 +117,15 @@ interface DestinationDetailPayload {
     caption?: string;
     attribution_text?: string;
   }>;
+  local_transfer_media?: {
+    id: string;
+    thumbnail_url: string;
+    card_url: string;
+    alt_text?: string;
+    caption?: string;
+    attribution_text?: string;
+    illustrative_notice?: string;
+  } | null;
   transport_previews?: TransportPreviewGroup[];
   sibling_references?: SiblingReference[];
   disclosures: string[];
@@ -697,6 +706,38 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                   </div>
                 ))}
               </div>
+              {detail.local_transfer_media?.thumbnail_url ? (
+                <div
+                  className="mt-3 flex flex-wrap items-center gap-3.5 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] p-4"
+                  data-v2j-detail-local-transfer
+                >
+                  <div className="relative h-14 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
+                    <GovernedMediaFrame
+                      src={detail.local_transfer_media.thumbnail_url}
+                      alt={
+                        detail.local_transfer_media.alt_text ||
+                        `Ảnh minh hoạ di chuyển nội vùng tại ${detail.name}`
+                      }
+                      sizes="96px"
+                      testId="transport-local"
+                      fallback={
+                        <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
+                          Minh hoạ
+                        </div>
+                      }
+                    />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--v2j-ink)]">
+                      Di chuyển nội vùng mô phỏng tại {detail.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
+                      {detail.local_transfer_media.illustrative_notice ??
+                        "Ảnh minh hoạ cho dịch vụ di chuyển nội vùng mô phỏng"}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 

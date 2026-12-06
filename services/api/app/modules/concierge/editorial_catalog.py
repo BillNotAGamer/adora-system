@@ -723,6 +723,21 @@ def get_destination_detail(
                     }
             transport_previews.append({"origin": origin, "options": opts})
 
+        local_tr_list = cms_transport_media.get("mode:local") or []
+        local_transfer_media = (
+            {
+                "id": local_tr_list[0]["id"],
+                "thumbnail_url": local_tr_list[0]["thumbnail_url"],
+                "card_url": local_tr_list[0]["card_url"],
+                "alt_text": local_tr_list[0]["alt_text"],
+                "caption": local_tr_list[0]["caption"],
+                "attribution_text": local_tr_list[0]["attribution_text"],
+                "illustrative_notice": "Ảnh minh hoạ cho dịch vụ di chuyển nội vùng mô phỏng",
+            }
+            if local_tr_list
+            else None
+        )
+
         cluster_media = cms_media.get(meta["slug"], [])
         cluster_accom = cms_accom.get(cluster_key, [])
         accom_media = (
@@ -761,6 +776,7 @@ def get_destination_detail(
             "accommodation_area_note": accom_note,
             "accommodation_alternatives": accom_alts,
             "accommodation_media": accom_media,
+            "local_transfer_media": local_transfer_media,
             "transport_previews": transport_previews,
             "disclosures": [
                 (
