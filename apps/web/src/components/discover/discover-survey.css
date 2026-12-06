@@ -1,0 +1,488 @@
+/* ADORA V2.1-03 Editorial Discovery Survey & Customer Selection Surfaces
+   Preserves forest-green (#112219), warm ivory (#f6f2ea), paper (#fbf9f4),
+   and muted brass (#b89552) monograph typography without SaaS card clutter. */
+
+.disc-shell {
+  min-height: calc(100vh - 5rem);
+  background: var(--adora-paper, #fbf9f4);
+  color: var(--adora-ink, #112219);
+  padding-bottom: 5rem;
+}
+
+.disc-hero {
+  border-bottom: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.14));
+  background: var(--adora-ivory, #f6f2ea);
+  padding: clamp(2.5rem, 5vw, 4.25rem) 0 clamp(2rem, 4vw, 3rem);
+}
+
+.disc-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--adora-gold, #9b7a3c);
+  margin-bottom: 0.75rem;
+}
+
+.disc-title {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(2rem, 4.2vw, 3.35rem);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  font-weight: 500;
+  max-width: 19ch;
+  margin: 0;
+}
+
+.disc-lead {
+  margin-top: 1rem;
+  max-width: 60ch;
+  font-size: 0.98rem;
+  line-height: 1.65;
+  color: var(--adora-text-secondary, #47524b);
+}
+
+/* Progress rail */
+.disc-stepper {
+  margin-top: 2rem;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5rem;
+  border-top: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.14));
+  padding-top: 1.15rem;
+}
+
+@media (max-width: 900px) {
+  .disc-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .disc-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.disc-step-btn {
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, opacity 180ms ease;
+}
+
+.disc-step-btn[disabled] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.disc-step-btn[data-state="active"] {
+  border-color: var(--adora-ink, #112219);
+  background: var(--adora-paper, #fbf9f4);
+}
+
+.disc-step-btn[data-state="done"] {
+  border-color: var(--adora-hairline, rgba(17, 34, 25, 0.16));
+  background: rgba(17, 34, 25, 0.03);
+}
+
+.disc-step-num {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--adora-gold, #9b7a3c);
+}
+
+.disc-step-label {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--adora-ink, #112219);
+}
+
+/* Main workspace */
+.disc-stage {
+  padding-top: clamp(2rem, 4vw, 3.25rem);
+  animation: discFadeIn 220ms ease-out;
+}
+
+@keyframes discFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc-stage {
+    animation: none;
+  }
+  .disc-step-btn,
+  .disc-chip,
+  .disc-cat-card,
+  .disc-dest-card,
+  .disc-act-row {
+    transition: none;
+  }
+}
+
+.disc-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.14));
+  margin-bottom: 2rem;
+}
+
+.disc-h2 {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.55rem, 2.8vw, 2.25rem);
+  font-weight: 500;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.disc-sub {
+  margin-top: 0.45rem;
+  font-size: 0.93rem;
+  color: var(--adora-text-secondary, #47524b);
+  max-width: 62ch;
+}
+
+/* Form blocks */
+.disc-field-stack {
+  display: grid;
+  gap: 2rem;
+}
+
+.disc-field-block {
+  border-bottom: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.1));
+  padding-bottom: 1.75rem;
+}
+
+.disc-label {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin-bottom: 0.45rem;
+}
+
+.disc-hint {
+  font-size: 0.82rem;
+  color: var(--adora-text-secondary, #536058);
+  margin-bottom: 0.75rem;
+}
+
+.disc-textarea,
+.disc-input,
+.disc-select {
+  width: 100%;
+  border: 1px solid rgba(17, 34, 25, 0.24);
+  background: #ffffff;
+  color: var(--adora-ink, #112219);
+  padding: 0.78rem 0.95rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  border-radius: 0;
+}
+
+.disc-input-search {
+  padding-left: 2.5rem;
+}
+
+.disc-textarea:focus,
+.disc-input:focus,
+.disc-select:focus {
+  outline: 2px solid var(--adora-gold, #9b7a3c);
+  outline-offset: 1px;
+  border-color: var(--adora-ink, #112219);
+}
+
+.disc-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.disc-chip {
+  border: 1px solid rgba(17, 34, 25, 0.22);
+  background: transparent;
+  color: var(--adora-ink, #112219);
+  padding: 0.48rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  min-height: 2.4rem;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.disc-chip:hover {
+  border-color: var(--adora-ink, #112219);
+}
+
+.disc-chip[aria-pressed="true"] {
+  background: var(--adora-ink, #112219);
+  color: var(--adora-paper, #fbf9f4);
+  border-color: var(--adora-ink, #112219);
+}
+
+/* Stage B category matrix */
+.disc-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 960px) {
+  .disc-cat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .disc-cat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.disc-cat-card {
+  text-align: left;
+  border: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.16));
+  background: #ffffff;
+  padding: 1.15rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.disc-cat-card:hover {
+  border-color: var(--adora-ink, #112219);
+}
+
+.disc-cat-card[aria-pressed="true"] {
+  border-color: var(--adora-ink, #112219);
+  background: var(--adora-ivory, #f6f2ea);
+  box-shadow: inset 3px 0 0 var(--adora-gold, #9b7a3c);
+}
+
+.disc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid currentColor;
+  width: fit-content;
+}
+
+.disc-badge[data-tone="ready"] {
+  color: #164e36;
+  background: rgba(22, 78, 54, 0.06);
+}
+
+.disc-badge[data-tone="limited"] {
+  color: #7a5819;
+  background: rgba(155, 122, 60, 0.08);
+}
+
+.disc-badge[data-tone="discovery"] {
+  color: #36526b;
+  background: rgba(54, 82, 107, 0.06);
+}
+
+.disc-badge[data-tone="empty"] {
+  color: #7c3a2d;
+  background: rgba(124, 58, 45, 0.06);
+}
+
+/* Stage C profile grid */
+.disc-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+}
+
+@media (max-width: 760px) {
+  .disc-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.disc-notice {
+  border-left: 2px solid var(--adora-gold, #9b7a3c);
+  background: var(--adora-ivory, #f6f2ea);
+  padding: 0.9rem 1.15rem;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--adora-text-secondary, #47524b);
+}
+
+.disc-alert {
+  border: 1px solid #8a3c2f;
+  background: #fdf4f2;
+  color: #5c2117;
+  padding: 1rem 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+/* Recommendations grid */
+.disc-dest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+@media (max-width: 860px) {
+  .disc-dest-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.disc-dest-card {
+  border: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.16));
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.disc-dest-media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #182920;
+  overflow: hidden;
+  border-bottom: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.12));
+}
+
+.disc-dest-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.disc-dest-body {
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  flex: 1;
+}
+
+/* Activity selection list */
+.disc-act-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  gap: 2rem;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .disc-act-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.disc-act-row {
+  border: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.15));
+  background: #ffffff;
+  padding: 1rem 1.15rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.disc-act-row[data-selected="true"] {
+  border-color: var(--adora-ink, #112219);
+  background: var(--adora-ivory, #f6f2ea);
+  box-shadow: inset 3px 0 0 var(--adora-gold, #9b7a3c);
+}
+
+.disc-summary-panel {
+  border: 1px solid var(--adora-ink, #112219);
+  background: var(--adora-ivory, #f6f2ea);
+  padding: 1.35rem;
+  position: sticky;
+  top: 6.5rem;
+}
+
+/* Action bar */
+.disc-actions {
+  margin-top: 2.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--adora-hairline, rgba(17, 34, 25, 0.16));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.disc-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.85rem;
+  padding: 0.7rem 1.45rem;
+  background: var(--adora-ink, #112219);
+  color: var(--adora-paper, #fbf9f4);
+  border: 1px solid var(--adora-ink, #112219);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.disc-btn-primary:hover:not(:disabled) {
+  background: #1c3829;
+}
+
+.disc-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.disc-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.85rem;
+  padding: 0.7rem 1.25rem;
+  background: transparent;
+  color: var(--adora-ink, #112219);
+  border: 1px solid rgba(17, 34, 25, 0.32);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.disc-btn-secondary:hover:not(:disabled) {
+  border-color: var(--adora-ink, #112219);
+  background: rgba(17, 34, 25, 0.04);
+}

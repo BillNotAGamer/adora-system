@@ -12,14 +12,20 @@ import {
   type CustomerSessionUser,
 } from "@/lib/account-client";
 
-export type NavSection = "destinations" | "journey" | "experiences" | "trips" | "account";
+export type NavSection =
+  | "discover"
+  | "destinations"
+  | "journey"
+  | "experiences"
+  | "trips"
+  | "account";
 
 const navigation: { href: string; label: string; section?: NavSection }[] = [
+  { href: "/discover", label: "Khám phá", section: "discover" },
   { href: "/destinations", label: "Điểm đến", section: "destinations" },
   { href: "/journey", label: "Hành trình", section: "journey" },
   { href: "/experiences", label: "Trải nghiệm", section: "experiences" },
   { href: "/trips", label: "Chuyến đi mẫu", section: "trips" },
-  { href: "/#how-it-works", label: "Cách hoạt động" },
 ];
 
 type SiteHeaderProps = {
@@ -158,7 +164,7 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
             </Link>
           )}
           <ConciergeTrigger href="/ai-planner" className={ctaClass}>
-            Travel Atelier
+            Trợ lý AI
           </ConciergeTrigger>
         </nav>
 
@@ -234,7 +240,7 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
           className={`${isDark ? "light-cta" : "dark-cta"} mt-6 inline-flex min-h-12 items-center justify-center px-5 text-xs font-bold tracking-[0.1em]`}
           onClick={() => updateMenu(false)}
         >
-          Travel Atelier
+          Trợ lý AI
         </ConciergeTrigger>
       </nav>
     </header>

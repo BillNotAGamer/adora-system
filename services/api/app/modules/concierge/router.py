@@ -32,6 +32,7 @@ from app.modules.concierge.editorial_catalog import (
     get_cached_knowledge,
     get_destination_detail,
 )
+from app.modules.concierge.operational_budget import combined_ai_runtime_summary
 from app.modules.concierge.orchestrator import ConciergeOrchestrator, TurnOutcome
 from app.modules.concierge.privacy import (
     CONCIERGE_ALLOWED_TRANSFER_FIELDS,
@@ -49,6 +50,7 @@ from app.modules.concierge.schemas import (
     CreateConversationRequest,
     DestinationCard,
     JourneyCanvasState,
+    PendingItineraryProposal,
     RenameConversationRequest,
     SaveFromConversationRequest,
     SaveFromConversationResponse,
@@ -320,6 +322,87 @@ def _apply_turn_to_session(
         request_key=f"{request_key}:assistant",
     )
     doc = dict(row.preferences)
+    prior_canvas_dict = doc.get("canvas") or {}
+    locked_confirmed = bool(
+        doc.get("confirmed_selections_locked")
+        or prior_canvas_dict.get("confirmed_selections_locked")
+    )
+    final_canvas = outcome.canvas
+    assistant_content = outcome.assistant_text[:10000]
+
+    if locked_confirmed and prior_canvas_dict.get("composition"):
+        prior_canvas = JourneyCanvasState.model_validate(prior_canvas_dict)
+        prior_stops = [
+            (d.day, v.place.id)
+            for d in (prior_canvas.composition.days if prior_canvas.composition else [])
+            for v in d.visits
+        ]
+        new_stops = [
+            (d.day, v.place.id)
+            for d in (outcome.canvas.composition.days if outcome.canvas.composition else [])
+            for v in d.visits
+        ]
+        prior_transport_id = (
+            prior_canvas.selected_transport.id if prior_canvas.selected_transport else None
+        )
+        new_transport_id = (
+            outcome.canvas.selected_transport.id if outcome.canvas.selected_transport else None
+        )
+        composition_changed = (
+            prior_stops != new_stops
+            or prior_canvas.preferences.days != outcome.canvas.preferences.days
+            or prior_canvas.preferences.pace != outcome.canvas.preferences.pace
+            or prior_transport_id != new_transport_id
+        )
+        if composition_changed:
+            changes_vi: list[str] = []
+            if prior_canvas.preferences.days != outcome.canvas.preferences.days:
+                changes_vi.append(
+                    f"Số ngày: {prior_canvas.preferences.days} → "
+                    f"{outcome.canvas.preferences.days} ngày"
+                )
+            if prior_canvas.preferences.pace != outcome.canvas.preferences.pace:
+                changes_vi.append(
+                    f"Nhịp độ: {prior_canvas.preferences.pace} → {outcome.canvas.preferences.pace}"
+                )
+            if prior_transport_id != new_transport_id:
+                changes_vi.append("Thay đổi phương tiện mô phỏng")
+            if prior_stops != new_stops:
+                changes_vi.append(
+                    f"Cập nhật sắp xếp/danh sách điểm tham quan ({len(prior_stops)} → "
+                    f"{len(new_stops)} điểm)"
+                )
+            proposal = PendingItineraryProposal(
+                id=f"prop_{secrets.token_hex(6)}",
+                summary_vi="Đề xuất điều chỉnh lịch trình từ ADORA Concierge (chờ bạn xác nhận)",
+                proposed_changes_vi=changes_vi or ["Đề xuất điều chỉnh cấu trúc hành trình"],
+                proposed_canvas=outcome.canvas.model_dump(mode="json"),
+                status="pending",
+                created_at=now,
+            )
+            # Keep the customer's confirmed canvas untouched until explicit confirmation!
+            prior_canvas.confirmed_selections_locked = True
+            prior_canvas.pending_proposals = [
+                p for p in prior_canvas.pending_proposals if p.status == "pending"
+            ][-4:] + [proposal]
+            final_canvas = prior_canvas
+            assistant_content = (
+                f"{assistant_content}\n\n"
+                "[Cần xác nhận] Đề xuất thay đổi trên chưa tự động ghi đè lịch trình bạn đã chốt. "
+                'Hãy chọn "Xác nhận áp dụng" hoặc "Giữ nguyên lịch trình" '
+                "trong bảng hành trình."
+            )[:10000]
+            assistant_msg.content = assistant_content
+        else:
+            final_canvas.confirmed_selections_locked = True
+            final_canvas.source_survey_id = prior_canvas.source_survey_id or doc.get(
+                "source_survey_id"
+            )
+            final_canvas.commercial_selection = prior_canvas.commercial_selection or doc.get(
+                "commercial_selection"
+            )
+            final_canvas.pending_proposals = prior_canvas.pending_proposals
+
     meta_map = dict(doc.get("message_meta") or {})
     meta_map[str(next_seq)] = {"redaction_notices": outcome.redaction_notices}
     meta_map[str(next_seq + 1)] = {
@@ -339,14 +422,14 @@ def _apply_turn_to_session(
     doc["provider_calls_used"] = (
         int(doc.get("provider_calls_used") or 0) + outcome.provider_calls_increment
     )
-    doc["canvas"] = outcome.canvas.model_dump(mode="json")
+    doc["canvas"] = final_canvas.model_dump(mode="json")
     if not doc.get("custom_title"):
         doc["title"] = _derive_title(
-            outcome.canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
+            final_canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
         )
     doc["message_meta"] = meta_map
     row.preferences = doc
-    row.phase = "refinement" if outcome.canvas.composition is not None else "discovery"
+    row.phase = "refinement" if final_canvas.composition is not None else "discovery"
     row.updated_at = now
     return user_msg, assistant_msg
 
@@ -442,11 +525,14 @@ async def get_concierge_status(
         datetime.fromtimestamp(auth.expires_unix, tz=UTC) if auth.expires_unix is not None else None
     )
     kill_active = overlay.ai_force_fallback_only
+    op_summary = await combined_ai_runtime_summary(
+        session, settings, kill_switch_active=kill_active
+    )
     return ConciergeStatusResponse(
         runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
         fast_model=settings.gemini_fast_model or "unconfigured",
-        live_ai_authorized=False if kill_active else auth.authorized,
-        authorization_reason=("admin_runtime_kill_switch_active" if kill_active else auth.reason),
+        live_ai_authorized=bool(op_summary["active_authorized"]),
+        authorization_reason=str(op_summary["active_reason"]),
         streaming_supported=True,
         proposed_max_calls_ceiling=PROPOSED_MAX_CALLS_CEILING,
         approved_max_calls=auth.max_calls,
@@ -465,6 +551,7 @@ async def get_concierge_status(
         retention_policy_authenticated_days=AUTHENTICATED_RETENTION_DAYS,
         planning_clusters=["hanoi", "dalat", "danang-hoian"],
         discovery_entry_count=int(catalog["verified_source_identity_entries"]),
+        operational_profile=op_summary,
     )
 
 
@@ -1139,6 +1226,92 @@ async def rename_conversation(
         doc["title"] = body.title
         doc["custom_title"] = True
         doc["revision"] = int(doc.get("revision") or 0) + 1
+        row.preferences = doc
+        row.updated_at = now
+        messages = await _load_messages(session, row.id)
+    return _build_conversation_view(row, messages, get_settings())
+
+
+@router.post(
+    "/conversations/{conversation_id}/proposals/{proposal_id}/confirm",
+    response_model=ConciergeConversationView,
+)
+async def confirm_pending_itinerary_proposal(
+    conversation_id: UUID,
+    proposal_id: str,
+    session: SessionDep,
+    principal: OptionalPrincipalDep = None,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    """Explicitly apply a Concierge-proposed itinerary modification after customer approval."""
+    now = datetime.now(UTC)
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        doc = dict(row.preferences)
+        canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+        target = next(
+            (p for p in canvas.pending_proposals if p.id == proposal_id and p.status == "pending"),
+            None,
+        )
+        if target is None:
+            raise HTTPException(status_code=404, detail="Pending itinerary proposal not found")
+
+        applied_canvas = JourneyCanvasState.model_validate(target.proposed_canvas)
+        applied_canvas.confirmed_selections_locked = True
+        applied_canvas.source_survey_id = canvas.source_survey_id or doc.get("source_survey_id")
+        applied_canvas.commercial_selection = canvas.commercial_selection or doc.get(
+            "commercial_selection"
+        )
+        updated_proposals = []
+        for p in canvas.pending_proposals:
+            if p.id == proposal_id:
+                updated_proposals.append(p.model_copy(update={"status": "confirmed"}))
+            else:
+                updated_proposals.append(p)
+        applied_canvas.pending_proposals = updated_proposals
+
+        doc["revision"] = int(doc.get("revision") or 0) + 1
+        doc["canvas"] = applied_canvas.model_dump(mode="json")
+        row.preferences = doc
+        row.updated_at = now
+        messages = await _load_messages(session, row.id)
+    return _build_conversation_view(row, messages, get_settings())
+
+
+@router.post(
+    "/conversations/{conversation_id}/proposals/{proposal_id}/dismiss",
+    response_model=ConciergeConversationView,
+)
+async def dismiss_pending_itinerary_proposal(
+    conversation_id: UUID,
+    proposal_id: str,
+    session: SessionDep,
+    principal: OptionalPrincipalDep = None,
+    guest_token: GuestHeader = None,
+) -> ConciergeConversationView:
+    """Dismiss a Concierge-proposed itinerary modification while keeping confirmed selections."""
+    now = datetime.now(UTC)
+    async with session.begin():
+        row = await _load_owned_conversation(
+            session, conversation_id, principal, guest_token, for_update=True
+        )
+        doc = dict(row.preferences)
+        canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
+        found = False
+        updated_proposals = []
+        for p in canvas.pending_proposals:
+            if p.id == proposal_id and p.status == "pending":
+                found = True
+                updated_proposals.append(p.model_copy(update={"status": "dismissed"}))
+            else:
+                updated_proposals.append(p)
+        if not found:
+            raise HTTPException(status_code=404, detail="Pending itinerary proposal not found")
+        canvas.pending_proposals = updated_proposals
+        doc["revision"] = int(doc.get("revision") or 0) + 1
+        doc["canvas"] = canvas.model_dump(mode="json")
         row.preferences = doc
         row.updated_at = now
         messages = await _load_messages(session, row.id)

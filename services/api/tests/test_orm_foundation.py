@@ -15,12 +15,14 @@ from app.infrastructure.schema_audit import audit_schema
 
 
 def test_all_baseline_and_additive_tables_are_mapped() -> None:
-    assert len(Base.metadata.tables) == 53
+    assert len(Base.metadata.tables) == 55
     assert {table.name for table in Base.metadata.tables.values()} == {
         "email_otp_challenges",
         "email_outbox_messages",
         "email_outbox_events",
         "email_live_quota_ledger",
+        "discovery_surveys",
+        "ai_operational_usage",
         "admin_roles",
         "staff_role_assignments",
         "cms_catalog_publications",
@@ -106,8 +108,8 @@ async def test_live_schema_has_zero_meaningful_drift(
     database_connection: AsyncConnection,
 ) -> None:
     result = await audit_schema(database_connection)
-    assert result.table_count == 53
-    assert result.revision == "0010_cloud_media_assets"
+    assert result.table_count == 55
+    assert result.revision == "0011_survey_discovery_ai"
     assert result.checked_columns >= 600
     assert result.checked_foreign_keys == 9
 

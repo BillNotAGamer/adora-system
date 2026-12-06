@@ -189,6 +189,17 @@ async function handle(request: Request) {
     } else if (action === "save-journey" && request.method === "POST" && id) {
       if (!access) return fail(401);
       upstreamPath = `/api/v1/concierge/conversations/${id}/save-journey`;
+    } else if (
+      (action === "confirm-proposal" || action === "dismiss-proposal") &&
+      request.method === "POST" &&
+      id
+    ) {
+      const proposalId = query.get("proposal_id") ?? "";
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(proposalId)) {
+        return fail(422, "Mã đề xuất không hợp lệ.");
+      }
+      const verb = action === "confirm-proposal" ? "confirm" : "dismiss";
+      upstreamPath = `/api/v1/concierge/conversations/${id}/proposals/${proposalId}/${verb}`;
     } else if (action === "rename" && request.method === "PATCH" && id) {
       upstreamPath = `/api/v1/concierge/conversations/${id}`;
       upstreamMethod = "PATCH";

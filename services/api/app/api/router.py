@@ -14,6 +14,7 @@ from app.modules.concierge.router import router as concierge_router
 from app.modules.demo_planning.journeys import router as reference_journeys_router
 from app.modules.demo_planning.router import router as demo_planning_router
 from app.modules.demo_planning.smart import router as smart_router
+from app.modules.discovery_survey.router import router as discovery_survey_router
 from app.modules.email.admin_router import router as admin_email_router
 from app.modules.geospatial.router import router as geospatial_router
 from app.modules.identity.router import router as identity_router
@@ -25,6 +26,7 @@ from app.modules.service_commerce.travel_pack import router as pack_router
 api_router = APIRouter()
 
 api_router.include_router(smart_router)
+api_router.include_router(discovery_survey_router)
 api_router.include_router(concierge_router)
 api_router.include_router(pack_router)
 api_router.include_router(simulation_router)

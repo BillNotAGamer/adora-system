@@ -51,6 +51,7 @@ from app.modules.admin.runtime_catalog import (
     invalidate_runtime_overlay_cache,
     load_published_runtime_overlay,
 )
+from app.modules.concierge.operational_budget import combined_ai_runtime_summary
 from app.modules.concierge.privacy import evaluate_live_authorization
 from app.modules.concierge.schemas import CONCIERGE_CONTRACT
 from app.modules.demo_planning.journeys import CONTRACT as SAVED_CONTRACT
@@ -1247,6 +1248,9 @@ async def get_ai_operations_overview(
             )
         ).all()
         all_telemetry = (await session.scalars(select(AdminAiTelemetry))).all()
+        op_profile = await combined_ai_runtime_summary(
+            session, settings, kill_switch_active=overlay.ai_force_fallback_only
+        )
 
     inv_rows = [t for t in all_telemetry if t.event_kind.startswith("provider_invocation:")]
     turn_rows = [t for t in all_telemetry if t.event_kind.startswith("turn:")]
@@ -1310,19 +1314,14 @@ async def get_ai_operations_overview(
 
     return {
         "policy": {
-            "external_ai_spend_authorized": bool(
-                auth.authorized and not overlay.ai_force_fallback_only
-            ),
+            "external_ai_spend_authorized": bool(op_profile["active_authorized"]),
             "deployment_gemini_enabled": settings.gemini_enabled,
             "deployment_concierge_ai_enabled": settings.concierge_ai_enabled,
-            "runtime_model": auth.runtime_model or settings.gemini_planner_model or "unconfigured",
-            "authorization_status": (
-                "admin_runtime_kill_switch_active"
-                if overlay.ai_force_fallback_only
-                else auth.reason
-            ),
+            "runtime_model": str(op_profile["runtime_model"]),
+            "authorization_status": str(op_profile["active_reason"]),
             "kill_switch_active": overlay.ai_force_fallback_only,
             "effective_max_calls_cap": overlay.ai_max_calls_cap,
+            "operational_profile": op_profile,
             "historical_ledger": {
                 "calls_used": auth.calls_used,
                 "max_calls": auth.max_calls,

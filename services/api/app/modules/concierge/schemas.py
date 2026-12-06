@@ -50,7 +50,7 @@ class TravelPreferences(ConciergeDTO):
     destination_name: str | None = Field(default=None, max_length=140)
     requested_unsupported_destination: str | None = Field(default=None, max_length=140)
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
-    days: int | None = Field(default=None, ge=2, le=7)
+    days: int | None = Field(default=None, ge=1, le=7)
     interests: list[Intent] = Field(default_factory=list, max_length=5)
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
@@ -158,6 +158,15 @@ class TripSpanSemantics(ConciergeDTO):
     outbound_destination_label: str | None = None
 
 
+class PendingItineraryProposal(ConciergeDTO):
+    id: str = Field(min_length=4, max_length=64)
+    summary_vi: str = Field(min_length=1, max_length=400)
+    proposed_changes_vi: list[str] = Field(default_factory=list)
+    proposed_canvas: dict[str, Any]
+    status: Literal["pending", "confirmed", "dismissed"] = "pending"
+    created_at: datetime
+
+
 class JourneyCanvasState(ConciergeDTO):
     selected_destination: DestinationCard | None = None
     recommendations: list[DestinationCard] = Field(default_factory=list)
@@ -173,6 +182,10 @@ class JourneyCanvasState(ConciergeDTO):
     can_save_journey: bool = False
     save_preview: SaveJourneyPreview | None = None
     updated_sections: list[str] = Field(default_factory=list)
+    confirmed_selections_locked: bool = False
+    source_survey_id: str | None = None
+    commercial_selection: dict[str, Any] | None = None
+    pending_proposals: list[PendingItineraryProposal] = Field(default_factory=list)
 
 
 class ConciergeMessageView(ConciergeDTO):
@@ -249,6 +262,7 @@ class ConciergeStatusResponse(ConciergeDTO):
     retention_policy_authenticated_days: int = 30
     planning_clusters: list[str]
     discovery_entry_count: int
+    operational_profile: dict[str, Any] | None = None
 
 
 class CreateConversationRequest(ConciergeDTO):

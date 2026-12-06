@@ -33,6 +33,7 @@ from app.domain.models.booking import (
     InventoryHold,
 )
 from app.domain.models.catalog import Destination, Place, PlaceMedia, ServiceOffer
+from app.domain.models.discovery_survey import AiOperationalUsage, DiscoverySurvey
 from app.domain.models.email_ops import (
     EmailLiveQuotaLedger,
     EmailOtpChallenge,
@@ -55,6 +56,7 @@ __all__ = [
     "AdminRole",
     "AdminServiceCatalogVersion",
     "AdminSystemSetting",
+    "AiOperationalUsage",
     "CmsAccommodationArea",
     "CmsCatalogPublication",
     "CmsEditorialEntry",
@@ -83,6 +85,7 @@ __all__ = [
     "BookingQuote",
     "BookingQuoteItem",
     "Destination",
+    "DiscoverySurvey",
     "EmailLiveQuotaLedger",
     "EmailOtpChallenge",
     "EmailOutboxEvent",

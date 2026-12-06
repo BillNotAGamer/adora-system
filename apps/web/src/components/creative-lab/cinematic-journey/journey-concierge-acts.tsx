@@ -129,29 +129,29 @@ export function JourneyConciergeActs({
         data-concierge-inline={conciergeInteractive ? "true" : undefined}
       >
         <div className="cxp02-concierge-inner">
-          <span className="cxp02-eyebrow">Movement 06 · ADORA Travel Concierge</span>
+          <span className="cxp02-eyebrow">Movement 06 · Khám phá hành trình có chủ đích</span>
           <h2 className="cxp02-concierge-headline">
-            Hành trình của bạn bắt đầu từ một câu hỏi.
+            Bắt đầu từ cảm nhận của riêng bạn.
           </h2>
           <p className="cxp02-concierge-copy">
-            Trò chuyện tự nhiên bằng tiếng Việt về điểm xuất phát, số ngày và gu trải nghiệm của bạn.
-            ADORA Travel Concierge đối chiếu điểm đến có nguồn và cập nhật bảng hành trình sống ngay trên trang.
+            Hoàn thành ba bước khảo sát ngắn để ADORA đối chiếu cơ sở dữ liệu điểm đến có nguồn, gợi ý nơi phù hợp nhất và để bạn tự chọn hoạt động trước khi ghép lịch trình.
           </p>
           <div className="cxp02-concierge-actions">
-            <ConciergeTrigger
-              href="/ai-planner"
+            <Link
+              href="/discover"
               className="cxp01-primary-cta"
               tabIndex={conciergeInteractive ? 0 : -1}
+              data-home-discover-cta
             >
-              Mở ADORA Travel Concierge
-            </ConciergeTrigger>
-            <Link
+              Khám phá &amp; Khảo sát hành trình
+            </Link>
+            <ConciergeTrigger
               href="/ai-planner"
               className="cxp01-secondary-cta"
               tabIndex={conciergeInteractive ? 0 : -1}
             >
-              Mở không gian toàn màn hình
-            </Link>
+              Hỏi trợ lý AI Concierge
+            </ConciergeTrigger>
             {mode === "lab" ? (
               <Link
                 href="/creative-lab/typography-world"
@@ -163,7 +163,7 @@ export function JourneyConciergeActs({
             ) : null}
           </div>
           <p className="cxp02-concierge-disclosure">
-            Đối chiếu 170 tham chiếu địa lý trên 34 tỉnh/đơn vị · Ghép lịch trình chi tiết cho Hà Nội, Đà Lạt và Đà Nẵng – Hội An · Không phải giá bán hay đặt chỗ thật.
+            Đối chiếu 170 tham chiếu địa lý trên 34 tỉnh/đơn vị và 407 hoạt động có nguồn · Khách hàng chủ động chọn điểm đến &amp; hoạt động · Không phải giá bán hay đặt chỗ thật.
           </p>
         </div>
       </section>
@@ -231,18 +231,18 @@ export function ReducedMotionJourneyAndConcierge({
         data-concierge-inline="true"
       >
         <div className="cxp02-concierge-inner" style={{ marginInline: "auto" }}>
-          <span className="cxp02-eyebrow">Movement 06 · ADORA Travel Concierge</span>
-          <h2 className="cxp02-concierge-headline">Hành trình của bạn bắt đầu từ một câu hỏi.</h2>
+          <span className="cxp02-eyebrow">Movement 06 · Khám phá hành trình có chủ đích</span>
+          <h2 className="cxp02-concierge-headline">Bắt đầu từ cảm nhận của riêng bạn.</h2>
           <p className="cxp02-concierge-copy">
-            Mở ADORA Travel Concierge để trò chuyện bằng tiếng Việt, nhận gợi ý điểm đến có nguồn và cập nhật bảng hành trình sống.
+            Thực hiện khảo sát 3 bước để nhận gợi ý điểm đến từ cơ sở dữ liệu có nguồn, tự tay chọn hoạt động và khởi tạo lịch trình cá nhân hóa.
           </p>
           <div className="cxp02-concierge-actions">
-            <ConciergeTrigger href="/ai-planner" className="cxp01-primary-cta">
-              Mở ADORA Travel Concierge
-            </ConciergeTrigger>
-            <Link href="/ai-planner" className="cxp01-secondary-cta">
-              Mở không gian toàn màn hình
+            <Link href="/discover" className="cxp01-primary-cta" data-home-discover-cta>
+              Khám phá &amp; Khảo sát hành trình
             </Link>
+            <ConciergeTrigger href="/ai-planner" className="cxp01-secondary-cta">
+              Hỏi trợ lý AI Concierge
+            </ConciergeTrigger>
           </div>
         </div>
       </section>

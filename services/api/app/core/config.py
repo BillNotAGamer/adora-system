@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     gemini_fast_model: str = ""
     gemini_planner_model: str = ""
     gemini_enabled: bool = False
+    gemini_profile_mode: Literal["bounded_verification", "operational"] = "bounded_verification"
+    gemini_operational_enabled: bool = False
+    gemini_daily_budget_usd: float = Field(default=0.0, ge=0.0, le=500.0)
+    gemini_monthly_budget_usd: float = Field(default=0.0, ge=0.0, le=5000.0)
+    gemini_max_requests_per_day: int = Field(default=0, ge=0, le=50000)
+    gemini_max_tokens_per_request: int = Field(default=6000, ge=512, le=32000)
+    gemini_customer_rpm_limit: int = Field(default=6, ge=1, le=120)
+    gemini_app_rpm_limit: int = Field(default=60, ge=1, le=2000)
     atelier_synthetic_inputs_only: bool = False
     gemini_timeout_seconds: int = Field(default=20, ge=1, le=60)
     atelier_project_calls_per_minute: int = Field(default=20, ge=1, le=100)

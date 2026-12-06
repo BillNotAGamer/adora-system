@@ -96,6 +96,15 @@ export interface TripSpanSemantics {
   outbound_destination_label: string | null;
 }
 
+export interface PendingItineraryProposal {
+  id: string;
+  summary_vi: string;
+  proposed_changes_vi: string[];
+  proposed_canvas: Record<string, unknown>;
+  status: "pending" | "confirmed" | "dismissed";
+  created_at: string;
+}
+
 export interface JourneyCanvasState {
   selected_destination: DestinationCard | null;
   recommendations: DestinationCard[];
@@ -111,6 +120,17 @@ export interface JourneyCanvasState {
   can_save_journey: boolean;
   save_preview: SaveJourneyPreview | null;
   updated_sections: string[];
+  confirmed_selections_locked?: boolean;
+  source_survey_id?: string | null;
+  commercial_selection?: {
+    contract_version?: string;
+    totals?: {
+      estimated_travel_subtotal_vnd?: number;
+      chargeable_service_total_vnd?: number;
+      disclaimer_vi?: string;
+    };
+  } | null;
+  pending_proposals?: PendingItineraryProposal[];
 }
 
 export interface ConciergeMessage {

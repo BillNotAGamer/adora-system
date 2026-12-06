@@ -1712,13 +1712,90 @@ export function PersonalJourneyWorkspace({
                     {transportSubtotal !== null ? formatVnd(transportSubtotal) : "Chưa tính"}
                   </span>
                 </div>
+
+                {conversation.canvas.commercial_selection?.contract_version ? (
+                  <div className="v2j-alert mt-4" data-v2j-commercial-contract>
+                    <strong>
+                      Hợp đồng lựa chọn thương mại ({conversation.canvas.commercial_selection.contract_version}):
+                    </strong>{" "}
+                    {conversation.canvas.commercial_selection.totals?.disclaimer_vi ??
+                      "Phân tách rõ chi phí vận chuyển ước tính và phí lập kế hoạch ADORA-PLANNING-DEMO (100.000 VND mô phỏng)."}
+                  </div>
+                ) : null}
               </section>
             </div>
           ) : null}
         </div>
 
-        {/* Right Calm Sidebar: Save & Checkout Handoff + Secondary Technical Disclosure */}
+        {/* Right Calm Sidebar: Pending Proposals + Save & Checkout Handoff */}
         <aside className="grid gap-5">
+          {(conversation.canvas.pending_proposals ?? []).filter((p) => p.status === "pending")
+            .length > 0 ? (
+            <section
+              className="border border-[var(--v2j-gold)] bg-[#faf6ee] p-4"
+              aria-label="Đề xuất điều chỉnh từ AI Concierge chờ xác nhận"
+              data-v2j-pending-proposals
+            >
+              <p className="text-xs font-bold tracking-[0.1em] uppercase text-[var(--v2j-forest)]">
+                Đề xuất từ AI Concierge (Chờ bạn xác nhận)
+              </p>
+              {(conversation.canvas.pending_proposals ?? [])
+                .filter((p) => p.status === "pending")
+                .map((prop) => (
+                  <div
+                    key={prop.id}
+                    className="mt-3 border-t border-[var(--v2j-hairline)] pt-3"
+                    data-proposal-id={prop.id}
+                  >
+                    <p className="text-xs font-semibold text-[var(--v2j-ink)]">{prop.summary_vi}</p>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[var(--v2j-ink-muted)]">
+                      {prop.proposed_changes_vi.map((ch) => (
+                        <li key={ch}>{ch}</li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="v2j-btn-primary v2j-btn-sm"
+                        data-confirm-proposal-btn={prop.id}
+                        onClick={async () => {
+                          const res = await fetch(
+                            `/api/customer/concierge?action=confirm-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
+                            { method: "POST" },
+                          );
+                          if (res.ok) {
+                            const updated = (await res.json()) as ConciergeConversation;
+                            setConversation(updated);
+                            notifyConversationUpdated();
+                          }
+                        }}
+                      >
+                        Xác nhận áp dụng
+                      </button>
+                      <button
+                        type="button"
+                        className="v2j-btn-secondary v2j-btn-sm"
+                        data-dismiss-proposal-btn={prop.id}
+                        onClick={async () => {
+                          const res = await fetch(
+                            `/api/customer/concierge?action=dismiss-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
+                            { method: "POST" },
+                          );
+                          if (res.ok) {
+                            const updated = (await res.json()) as ConciergeConversation;
+                            setConversation(updated);
+                            notifyConversationUpdated();
+                          }
+                        }}
+                      >
+                        Giữ nguyên lịch trình
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </section>
+          ) : null}
+
           <AuthHandoffCard
             conversation={conversation}
             customer={customer}

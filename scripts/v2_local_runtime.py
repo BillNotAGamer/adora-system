@@ -40,7 +40,7 @@ WEB_DIR = ROOT / "apps" / "web"
 PYTHON = API_DIR / ".venv" / "Scripts" / "python.exe"
 DEFAULT_WORKSPACE = ROOT.parent / "adora-data-workspace"
 DEFAULT_CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
-EXPECTED_REVISION = "0010_cloud_media_assets"
+EXPECTED_REVISION = "0011_survey_discovery_ai"
 LABEL_KEY = "adora.v2-runtime.owner"
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 ALLOWED_R2_ENV_KEYS = frozenset(
