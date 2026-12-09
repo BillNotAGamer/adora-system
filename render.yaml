@@ -19,6 +19,8 @@ services:
         value: production
       - key: ADORA_CLOUD_RUNTIME_ENABLED
         value: "true"
+      - key: ADORA_CLOUD_CATALOG_PROFILE
+        value: academic_preview
       - key: ADORA_DEMO_REFERENCE_ENABLED
         value: "true"
       - key: ADORA_DEMO_PAYMENT_ENABLED

@@ -371,3 +371,61 @@ async def test_inprocess_email_worker_lifespan_starts_and_stops_cleanly(
     stop.set()
     await asyncio.wait_for(task, timeout=2.0)
     assert task.done()
+
+
+@pytest.mark.asyncio
+async def test_cloud_knowledge_db_loader_enforces_catalog_profile_and_supports_planning() -> None:
+    """CLOUD-D01: Verify DB-backed cloud catalog without local adora-data-workspace disk access."""
+    import os
+
+    from app.modules.demo_planning.knowledge import (
+        MANIFEST_HASH,
+        clear_database_knowledge_cache,
+        load_from_database,
+    )
+    from app.modules.demo_planning.schemas import ReferenceRequest
+    from app.modules.demo_planning.service import plan as plan_itinerary
+    from scripts.cloud_knowledge_bootstrap import run_idempotent_bootstrap
+
+    db_url = os.environ.get("DATABASE_URL")
+    ws = os.environ.get("ADORA_DEMO_KNOWLEDGE_WORKSPACE")
+    if not db_url or not ws or not await asyncio.to_thread(os.path.isdir, ws):
+        pytest.skip(
+            "Requires local PostgreSQL DATABASE_URL and external ADORA_DEMO_KNOWLEDGE_WORKSPACE"
+        )
+
+    # 1. Idempotent academic_preview bootstrap (Run 1 + Run 2 -> 0 duplicates)
+    r1 = run_idempotent_bootstrap(
+        db_url, profile="academic_preview", knowledge_workspace=Path(ws)
+    )
+    r2 = run_idempotent_bootstrap(
+        db_url, profile="academic_preview", knowledge_workspace=Path(ws)
+    )
+    assert r1["pilot_cluster_coverage"] == {"dalat": 54, "danang-hoian": 138, "hanoi": 215}
+    assert r2["destinations_inserted"] == 0
+    assert r2["discovery_places_inserted"] == 0
+    assert r2["pilot_activities_inserted"] == 0
+
+    clear_database_knowledge_cache()
+
+    # 2. academic_preview loads all 407 eligible pilot activity references from PostgreSQL
+    academic_k = load_from_database(db_url, catalog_profile="academic_preview", use_cache=False)
+    assert academic_k.manifest_sha256 == MANIFEST_HASH
+    assert len(academic_k.places) == 407
+
+    # 3. public_unrestricted strictly excludes ODbL-1.0 records (loads 110 CDLA-Permissive-2.0 only)
+    public_k = load_from_database(db_url, catalog_profile="public_unrestricted", use_cache=False)
+    assert len(public_k.places) == 110
+    assert all("ODbL-1.0" not in p.licenses for p in public_k.places.values())
+
+    # 4. Verify itinerary generation across all 3 itinerary-ready clusters from DB-loaded catalog
+    for cluster in ("hanoi", "dalat", "danang-hoian"):
+        res = await plan_itinerary(
+            academic_k,
+            ReferenceRequest(
+                cluster=cluster, days=2, interests=["culture", "nature"], pace="balanced"
+            ),
+        )
+        assert len(res.days) == 2
+        assert sum(len(day.visits) for day in res.days) >= 2
+

@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.config import get_settings
-from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.knowledge import Knowledge, load, load_from_database
 from app.modules.demo_planning.local_safety import runtime_proof
 from app.modules.demo_planning.schemas import ReferenceRequest, ReferenceResult
 from app.modules.demo_planning.service import PreviewError
@@ -22,12 +22,24 @@ def get_knowledge() -> Knowledge:
     )
     if not settings.demo_reference_enabled or not runtime_allowed:
         raise HTTPException(404, detail={"code": "reference_preview_disabled"})
-    if settings.demo_knowledge_workspace is None:
-        raise HTTPException(503, detail={"code": "reference_data_unavailable"})
-    try:
-        return load(settings.demo_knowledge_workspace)
-    except (ValueError, OSError, KeyError, TypeError):
-        raise HTTPException(503, detail={"code": "reference_data_integrity_unavailable"}) from None
+    if settings.demo_knowledge_workspace is not None:
+        try:
+            return load(settings.demo_knowledge_workspace)
+        except (ValueError, OSError, KeyError, TypeError):
+            raise HTTPException(
+                503, detail={"code": "reference_data_integrity_unavailable"}
+            ) from None
+    if settings.cloud_runtime_enabled:
+        try:
+            return load_from_database(
+                settings.database_url,
+                catalog_profile=settings.cloud_catalog_profile,
+            )
+        except Exception:
+            raise HTTPException(
+                503, detail={"code": "reference_data_unavailable"}
+            ) from None
+    raise HTTPException(503, detail={"code": "reference_data_unavailable"})
 
 
 @router.post("/preview", response_model=ReferenceResult)

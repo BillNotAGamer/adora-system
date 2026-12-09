@@ -4,11 +4,15 @@ import hashlib
 import json
 import math
 import re
+import threading
+import time
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from sqlalchemy import create_engine, text
 
 from app.modules.demo_planning.schemas import (
     Eligibility,
@@ -221,3 +225,97 @@ def adapt(
             decision.reasons.append("possible_duplicate_reference")
             places.pop(decision.id, None)
     return Knowledge(places, decisions)
+
+
+_DB_KNOWLEDGE_LOCK = threading.Lock()
+_DB_KNOWLEDGE_CACHE: dict[tuple[str, str], tuple[float, Knowledge]] = {}
+_DB_KNOWLEDGE_TTL_SECONDS = 300.0
+
+_PUBLIC_UNRESTRICTED_LICENSES = frozenset({"CDLA-Permissive-2.0", "CC-BY-4.0", "CC0-1.0"})
+
+
+def clear_database_knowledge_cache() -> None:
+    """Clear the process-local DB knowledge cache (used by tests or after re-bootstrap)."""
+    with _DB_KNOWLEDGE_LOCK:
+        _DB_KNOWLEDGE_CACHE.clear()
+
+
+def load_from_database(
+    database_url: str,
+    *,
+    catalog_profile: str = "public_unrestricted",
+    use_cache: bool = True,
+) -> Knowledge:
+    """Load checksum-pinned pilot Knowledge directly from PostgreSQL `adora.places`.
+
+    Eliminates dependency on local Windows filesystem workspaces (`adora-data-workspace`)
+    in managed cloud containers while strictly enforcing deployment catalog profiles:
+    - `academic_preview`: loads all authorized pilot activity references (OSM ODbL-1.0 +
+      Overture CDLA-Permissive-2.0) for authenticated academic preview deployments.
+    - `public_unrestricted`: excludes ODbL-1.0 records whose unrestricted public derivative-
+      database redistribution requires separate legal clearance.
+    """
+    cache_key = (database_url, catalog_profile)
+    now = time.monotonic()
+    if use_cache:
+        with _DB_KNOWLEDGE_LOCK:
+            cached = _DB_KNOWLEDGE_CACHE.get(cache_key)
+            if cached is not None and now < cached[0]:
+                return cached[1]
+
+    sync_url = database_url.strip()
+    if sync_url.startswith("postgres://"):
+        sync_url = "postgresql+psycopg://" + sync_url[len("postgres://") :]
+    elif sync_url.startswith("postgresql://"):
+        sync_url = "postgresql+psycopg://" + sync_url[len("postgresql://") :]
+
+    engine = create_engine(sync_url, hide_parameters=True, connect_args={"connect_timeout": 10})
+    places: dict[str, ReferencePlace] = {}
+    decisions: list[Eligibility] = []
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT attributes FROM adora.places "
+                    "WHERE attributes ? 'reference_place' "
+                    "AND attributes->>'record_kind' = 'pilot_activity' "
+                    "ORDER BY slug"
+                )
+            ).all()
+    finally:
+        engine.dispose()
+
+    for (attrs,) in rows:
+        if not isinstance(attrs, dict):
+            continue
+        if attrs.get("manifest_sha256") != MANIFEST_HASH:
+            continue
+        raw_place = attrs.get("reference_place")
+        if not isinstance(raw_place, dict):
+            continue
+        place = ReferencePlace.model_validate(raw_place)
+        if catalog_profile == "public_unrestricted":
+            if not set(place.licenses).issubset(_PUBLIC_UNRESTRICTED_LICENSES):
+                continue
+        elif catalog_profile != "academic_preview":
+            raise ValueError("unsupported_cloud_catalog_profile")
+
+        places[place.id] = place
+        decisions.append(
+            Eligibility(
+                id=place.id,
+                cluster=place.cluster,
+                reference_eligible=True,
+                suggestion_eligible=True,
+                reasons=[],
+            )
+        )
+
+    if not places:
+        raise ValueError("cloud_catalog_empty_or_unbootstrapped")
+
+    knowledge = Knowledge(places=places, decisions=decisions, manifest_sha256=MANIFEST_HASH)
+    if use_cache:
+        with _DB_KNOWLEDGE_LOCK:
+            _DB_KNOWLEDGE_CACHE[cache_key] = (now + _DB_KNOWLEDGE_TTL_SECONDS, knowledge)
+    return knowledge

@@ -26,6 +26,9 @@ class Settings(BaseSettings):
 
     app_name: str = "ADORA API"
     cloud_runtime_enabled: bool = False
+    cloud_catalog_profile: Literal["public_unrestricted", "academic_preview"] = (
+        "public_unrestricted"
+    )
     demo_reference_enabled: bool = False
     demo_payment_enabled: bool = False
     demo_pdf_executable: Path | None = None
