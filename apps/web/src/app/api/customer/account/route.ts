@@ -4,9 +4,12 @@ import { NextResponse } from "next/server";
 
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
   verifyAttestedBackend,
 } from "@/lib/backend-origin";
+
+export const maxDuration = 60;
 
 const ACCESS = "adora_customer_access";
 const REFRESH = "adora_customer_refresh";
@@ -52,7 +55,7 @@ async function handle(request: Request) {
       const me = await fetch(`${target}/api/v1/auth/me`, {
         cache: "no-store",
         headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
       });
       if (!me.ok) return fail(401);
       const actual = (await me.json()) as { id?: string };
@@ -122,7 +125,7 @@ async function handle(request: Request) {
       body: bodyText,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
 
     if (!upstream.ok) return fail(upstream.status);

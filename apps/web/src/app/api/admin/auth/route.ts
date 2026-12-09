@@ -2,11 +2,14 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
   resolveBackendConfig,
   resolveRequestOrigin,
   type ResolvedBackendConfig,
 } from "@/lib/backend-origin";
+
+export const maxDuration = 60;
 
 const ADMIN_ACCESS = "adora_admin_access";
 const ADMIN_REFRESH = "adora_admin_refresh";
@@ -73,7 +76,7 @@ async function tryRefresh(
       Origin: origin,
     }),
     body: JSON.stringify({ refresh_token: refreshToken, client_type: "api" }),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const payload = await res.json();
@@ -105,7 +108,7 @@ export async function GET(request: Request) {
     let upstream = await fetch(`${target}/api/v1/admin/auth/me`, {
       cache: "no-store",
       headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
 
     if (upstream.status === 401 && refresh && !rotated) {
@@ -115,7 +118,7 @@ export async function GET(request: Request) {
         upstream = await fetch(`${target}/api/v1/admin/auth/me`, {
           cache: "no-store",
           headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
         });
       }
     }
@@ -177,7 +180,7 @@ export async function POST(request: Request) {
           password: parsedBody.password,
           client_type: "api",
         }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
       });
       if (!upstream.ok) {
         const msg = await parseErrorDetail(
@@ -231,7 +234,7 @@ export async function POST(request: Request) {
           cache: "no-store",
           headers: buildBackendHeaders(config, { "Content-Type": "application/json", Origin: origin }),
           body: JSON.stringify({ refresh_token: refreshToken }),
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
         }).catch(() => undefined);
       }
       const resp = NextResponse.json({ authenticated: false }, { status: 200, headers: NO_STORE });

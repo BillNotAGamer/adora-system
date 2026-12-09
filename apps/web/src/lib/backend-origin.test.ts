@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   resolveBackendConfig,
   resolveRequestOrigin,
   verifyAttestedBackend,
@@ -138,4 +139,5 @@ test("academic access gate proxy matcher exempts self-hosted WOFF2 fonts while g
   );
   assert.equal(proxySource.includes('pathname.startsWith("/fonts/")'), true);
   assert.equal(proxySource.includes("images/|fonts/"), true);
+  assert.equal(CLOUD_BACKEND_TIMEOUT_MS >= 45000 && CLOUD_BACKEND_TIMEOUT_MS <= 55000, true);
 });

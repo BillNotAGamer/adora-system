@@ -1,10 +1,13 @@
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   resolveBackendConfig,
   resolveRequestOrigin,
   type ResolvedBackendConfig,
 } from "@/lib/backend-origin";
 import { parseReferenceResult, referenceRequestSchema } from "@/lib/reference-planning";
+
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -32,7 +35,7 @@ export async function POST(request: Request) {
       redirect: "error",
       headers: buildBackendHeaders(config, { "Content-Type": "application/json" }),
       body: JSON.stringify(body.data),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
     if (!response.ok) return error(503, "Nguồn tham chiếu chưa sẵn sàng. Không có hành trình giả được thay thế.");
     const raw = await response.text();

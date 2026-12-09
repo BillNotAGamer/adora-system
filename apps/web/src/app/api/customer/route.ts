@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
   verifyAttestedBackend,
 } from "@/lib/backend-origin";
@@ -45,7 +46,7 @@ async function handle(request: Request) {
     const options = {
       cache: "no-store" as const,
       redirect: "error" as const,
-      signal: AbortSignal.timeout(query.get("action") === "travel-pack" ? 30000 : 15000),
+      signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     };
     const access = jar.get(ACCESS)?.value;
     const clientUa = request.headers.get("user-agent") ?? "";

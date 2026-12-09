@@ -7,9 +7,10 @@ export interface ResolvedBackendConfig {
 }
 
 /**
- * Timeout tuned for Render Free cold starts (~30–60s after 15 min idle) while remaining bounded.
+ * Timeout tuned for Render Free cold starts (~25–45s after 15 min idle) while staying
+ * safely below Vercel's 60s function maxDuration ceiling. Never auto-retries mutations.
  */
-export const CLOUD_BACKEND_TIMEOUT_MS = 25000;
+export const CLOUD_BACKEND_TIMEOUT_MS = 50000;
 
 export function isLoopbackHostname(hostname: string): boolean {
   return LOOPBACK_HOSTS.has(hostname.toLowerCase());

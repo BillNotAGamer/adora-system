@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   resolveBackendConfig,
   resolveRequestOrigin,
 } from "@/lib/backend-origin";
@@ -12,6 +13,8 @@ import {
   rankedSchema,
   smartRequestSchema,
 } from "@/lib/smart-travel";
+
+export const maxDuration = 60;
 
 async function handle(request: Request) {
   const headers = { "Cache-Control": "no-store" };
@@ -44,7 +47,7 @@ async function handle(request: Request) {
       headers: buildBackendHeaders(config, { "Content-Type": "application/json" }),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(action === "intent-recommend" ? 25000 : 12000),
+      signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
     if (!response.ok) {
       return NextResponse.json(

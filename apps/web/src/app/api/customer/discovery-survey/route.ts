@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
   verifyAttestedBackend,
 } from "@/lib/backend-origin";
@@ -131,7 +132,7 @@ async function handle(request: Request) {
       body: bodyText,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
 
     if (!upstream.ok) {

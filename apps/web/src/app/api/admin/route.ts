@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
   resolveBackendConfig,
   resolveRequestOrigin,
@@ -225,7 +226,7 @@ async function tryRefresh(
     cache: "no-store",
     headers: buildBackendHeaders(config, { "Content-Type": "application/json", Origin: origin }),
     body: JSON.stringify({ refresh_token: refreshToken, client_type: "api" }),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
   });
   if (!res.ok) return null;
   const payload = await res.json();
@@ -290,10 +291,7 @@ async function handle(request: Request) {
       return h;
     };
 
-    const reqTimeoutMs =
-      apiPath.endsWith("/travel-pack") || isMultipart || apiPath.endsWith("/check-storage")
-        ? 45000
-        : 15000;
+    const reqTimeoutMs = CLOUD_BACKEND_TIMEOUT_MS;
 
     let upstream = await fetch(upstreamUrl, {
       method: request.method,

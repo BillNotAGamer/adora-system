@@ -70,10 +70,27 @@ async def provision(args: argparse.Namespace, password: str) -> None:
                 f"Required admin RBAC role '{args.role_code}' is absent from adora.admin_roles"
             )
         existing = await session.scalar(
-            select(User.id).where(User.email == str(validated.email).lower())
+            select(User).where(User.email == str(validated.email).lower())
         )
         if existing is not None:
-            raise SystemExit("Refusing to modify an existing account")
+            existing_base_roles = {r.role for r in existing.roles}
+            existing_staff = await session.scalar(
+                select(StaffRoleAssignment.id).where(
+                    StaffRoleAssignment.user_id == existing.id,
+                    StaffRoleAssignment.role_code == args.role_code,
+                    StaffRoleAssignment.revoked_at.is_(None),
+                )
+            )
+            if "admin" in existing_base_roles and existing_staff is not None:
+                print(
+                    f"Administrator {validated.email} already provisioned with role "
+                    f"'{args.role_code}' (idempotent no-op)"
+                )
+                await engine.dispose()
+                return
+            raise SystemExit(
+                "Refusing to modify or elevate an existing non-matching account"
+            )
         user = User(
             email=str(validated.email).lower(),
             display_name=validated.display_name,

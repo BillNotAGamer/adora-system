@@ -16,8 +16,8 @@
 - **Render Free limitation:** Background in-process outbox polling (`EMAIL_INPROCESS_WORKER_ENABLED=true`, 5s interval) pauses while the Render Free instance sleeps after ~15 minutes of inactivity. Do **not** claim always-on delivery SLAs on Free tier; emails drain automatically upon wake-up via `SELECT ... FOR UPDATE SKIP LOCKED` with lease recovery.
 - **Incident response:**
   1. Inspect `adora.email_outbox_messages` (or **Operations Studio → Email Operations**) for `retry_scheduled`, `uncertain_delivery`, or `permanent_failure` (`401 unauthorized IP` indicates Render's shared Singapore outbound CIDR is not allowlisted in Brevo Security → Authorized IPs).
-  2. To halt external sends immediately without losing queued business events, set `EMAIL_DELIVERY_MODE=local_sink` and `BREVO_LIVE_TEST_ENABLED=false` on Render (ensure `ADORA_EMAIL_SINK_DIR=/tmp/adora-runtime/email-sink`).
-  3. **Never** blindly replay `uncertain_delivery` or historical `local_sink` rows; reconcile provider delivery logs first.
+  2. To halt external sends during a provider outage without losing pending customer emails, set **`EMAIL_DELIVERY_MODE=disabled`** on Render. This pauses the in-process worker while retaining all `queued` / `retry_scheduled` events durably in PostgreSQL. **Never** route genuine customer email into `local_sink` during an outage (doing so would mark messages `provider_accepted` by `local_sink` even though no external email was sent).
+  3. Once Brevo recovers (or outbound IP authorization is verified), restore `EMAIL_DELIVERY_MODE=brevo` so durable pending rows resume cleanly. **Never** blindly replay `uncertain_delivery` or historical `local_sink` rows without reconciling provider logs first.
 
 ## 3. Cloudflare R2 Storage Unavailability
 

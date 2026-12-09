@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import {
   buildBackendHeaders,
+  CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
   verifyAttestedBackend,
 } from "@/lib/backend-origin";
@@ -104,7 +105,7 @@ async function handle(request: Request) {
       const me = await fetch(`${target}/api/v1/auth/me`, {
         cache: "no-store",
         headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
       });
       if (!me.ok) return fail(401);
       const profile = (await me.json()) as { id?: string };
@@ -133,7 +134,7 @@ async function handle(request: Request) {
           cache: "no-store",
           redirect: "error",
           headers: buildBackendHeaders(config),
-          signal: AbortSignal.timeout(12000),
+          signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
         },
       );
       if (!upstreamMedia.ok) return fail(upstreamMedia.status);
@@ -223,7 +224,7 @@ async function handle(request: Request) {
       body: bodyText,
       cache: "no-store",
       redirect: "error",
-      signal: isStream ? request.signal : AbortSignal.timeout(25000),
+      signal: isStream ? request.signal : AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
 
     if (!upstream.ok) {
