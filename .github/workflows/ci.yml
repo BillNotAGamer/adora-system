@@ -55,6 +55,11 @@ jobs:
       DATABASE_URL: postgresql+psycopg://adora:ci_only_password@127.0.0.1:5432/adora_pe01_ci
       REDIS_URL: redis://127.0.0.1:6379/0
       JWT_SIGNING_KEY: ci-only-signing-key-that-is-never-used-outside-ci
+      ADORA_DEMO_REFERENCE_ENABLED: "true"
+      ADORA_EMAIL_SINK_DIR: /tmp/adora-ci-email-sink
+      ADORA_ADMIN_MEDIA_DIR: /tmp/adora-ci-media
+      ADORA_DEMO_DOCUMENT_WORKSPACE: /tmp/adora-ci-docs
+      ADORA_DEMO_SERVICE_CATALOG_FILE: /tmp/adora-ci-catalog.json
     defaults:
       run:
         working-directory: services/api
@@ -66,6 +71,14 @@ jobs:
           cache: pip
           cache-dependency-path: services/api/requirements.lock
       - run: python -m pip install --requirement requirements.lock
+      - name: Prepare ephemeral CI runtime directories and canonical demo catalog
+        run: |
+          mkdir -p /tmp/adora-ci-email-sink /tmp/adora-ci-media /tmp/adora-ci-docs
+          python -c "from pathlib import Path; from app.modules.service_commerce.service import _CLOUD_CANONICAL_CATALOG_JSON; Path('/tmp/adora-ci-catalog.json').write_bytes(_CLOUD_CANONICAL_CATALOG_JSON)"
+          CHROME_BIN="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)"
+          if [ -n "$CHROME_BIN" ]; then
+            echo "ADORA_DEMO_PDF_EXECUTABLE=$CHROME_BIN" >> "$GITHUB_ENV"
+          fi
       - run: python scripts/attest_ci_database.py
       - run: python -m alembic -c alembic.ini upgrade head
       - run: python -m alembic -c alembic.ini check

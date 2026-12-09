@@ -84,6 +84,7 @@ def test_access_token_rejects_missing_required_claims() -> None:
         decode_access_token(token, settings)
 
 
-def test_production_rejects_development_signing_secret() -> None:
+def test_production_rejects_development_signing_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("JWT_SIGNING_KEY", raising=False)
     with pytest.raises(ValueError, match="strong JWT_SIGNING_KEY"):
         Settings(_env_file=None, environment="production")
