@@ -31,7 +31,7 @@ def run():
             cur.execute("SELECT PostGIS_Version()")
             assert cur.fetchone()[0]
             cur.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema='adora' AND table_type='BASE TABLE'")
-            assert cur.fetchone()[0] == 30
+            assert cur.fetchone()[0] == 55
 
             suffix = uuid.uuid4().hex[:12]
             cur.execute("INSERT INTO adora.users(email,password_hash,display_name) VALUES (%s,%s,%s) RETURNING id",
@@ -82,7 +82,7 @@ def run():
             finally:
                 cur.execute("ROLLBACK TO SAVEPOINT ownership_test")
                 cur.execute("RELEASE SAVEPOINT ownership_test")
-        print("PASS: 30 tables, PostGIS lookup, inventory guard, quote ownership FK")
+        print("PASS: 55 tables, PostGIS lookup, inventory guard, quote ownership FK")
     finally:
         conn.rollback()  # Do not persist fixture rows.
         conn.close()
