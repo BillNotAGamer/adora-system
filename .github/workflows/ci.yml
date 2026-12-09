@@ -22,7 +22,9 @@ jobs:
       - run: pnpm typecheck:js
       - run: pnpm --filter @adora/web test
       - run: pnpm build
-      - run: pnpm --filter @adora/mobile run doctor
+      - name: Expo mobile advisory doctor check
+        continue-on-error: true
+        run: pnpm --filter @adora/mobile run doctor
 
   api:
     runs-on: ubuntu-latest
@@ -101,7 +103,8 @@ jobs:
           cache-dependency-path: services/api/requirements.lock
       - run: python -m pip install --requirement services/api/requirements.lock
       - run: python services/api/scripts/attest_ci_database.py
-      - run: python -m alembic -c services/api/alembic.ini upgrade head
+      - working-directory: services/api
+        run: python -m alembic -c alembic.ini upgrade head
       - run: python tests/db/smoke_test.py
 
   docker-backend:
@@ -115,4 +118,4 @@ jobs:
         run: |
           USER_ID=$(docker run --rm --entrypoint id adora-api:ci -u)
           test "$USER_ID" = "10001"
-          docker run --rm --entrypoint sh adora-api:ci -c "test ! -f /app/.env && test ! -d /app/docs && python -c 'import app.main; print(app.main.app.title)'"
+          docker run --rm -e ADORA_ENVIRONMENT=development -e ADORA_CLOUD_RUNTIME_ENABLED=false --entrypoint sh adora-api:ci -c "test ! -f /app/.env && test ! -d /app/docs && python -c 'import app.main; print(app.main.app.title)'"

@@ -16,7 +16,6 @@ import contextlib
 import json
 import logging
 import os
-import platform
 import signal
 import socket
 import sys
@@ -65,7 +64,7 @@ async def _run_loop(*, poll_interval: float, batch_size: int, once: bool, worker
 
 
 def main() -> None:
-    if platform.system() == "Windows":
+    if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
     parser = argparse.ArgumentParser(description="ADORA Transactional Email Outbox Worker")
