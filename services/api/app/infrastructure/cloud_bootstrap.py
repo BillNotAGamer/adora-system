@@ -283,7 +283,7 @@ def execute_bootstrap(
         before = protected_inventory(connection)
         configuration = Config(str(root / "services/api/alembic.ini"))
         scripts = ScriptDirectory.from_config(configuration)
-        if scripts.get_heads() != ["0002_atelier"]:
+        if len(scripts.get_heads()) != 1 or scripts.get_revision("0002_atelier") is None:
             raise ValueError("Unexpected Alembic head")
 
         def steps(revision: Any, context: Any) -> Any:

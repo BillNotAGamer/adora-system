@@ -151,6 +151,8 @@ async def test_history_survives_price_changes_and_catalog_failure(
     settings = get_settings()
     assert settings.demo_service_catalog_file is not None
     changed = json.loads(settings.demo_service_catalog_file.read_text(encoding="utf-8"))
+    original_price_version = changed["price_version"]
+    assert original_price_version != "illustrative-changed-v2"
     changed["amount_vnd"] = 200000
     changed["price_version"] = "illustrative-changed-v2"
     different = tmp_path / "new-price.json"
@@ -161,9 +163,7 @@ async def test_history_survives_price_changes_and_catalog_failure(
     ] == 200000
     historical = await api_client.get("/api/v1/service-commerce/orders", headers=headers)
     assert historical.json()[0]["amount_vnd"] == 100000
-    assert (
-        historical.json()[0]["service_snapshot"]["price_version"] == "illustrative-test-fixture-v1"
-    )
+    assert historical.json()[0]["service_snapshot"]["price_version"] == original_price_version
     monkeypatch.setattr(get_settings(), "demo_service_catalog_file", None)
     assert (
         await api_client.get("/api/v1/service-commerce/catalog", headers=headers)

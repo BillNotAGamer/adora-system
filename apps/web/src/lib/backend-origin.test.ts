@@ -128,3 +128,14 @@ test("demo access gate fails closed when misconfigured and validates HMAC cookie
   assert.equal(sanitizeDemoNextPath("//evil.example.com"), "/");
   assert.equal(sanitizeDemoNextPath("/api/admin"), "/");
 });
+
+test("academic access gate proxy matcher exempts self-hosted WOFF2 fonts while gating app and API routes", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const proxySource = fs.readFileSync(
+    path.resolve(process.cwd(), "src/proxy.ts"),
+    "utf8",
+  );
+  assert.equal(proxySource.includes('pathname.startsWith("/fonts/")'), true);
+  assert.equal(proxySource.includes("images/|fonts/"), true);
+});

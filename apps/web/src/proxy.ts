@@ -18,6 +18,7 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (
     pathname.startsWith("/_next/") ||
+    pathname.startsWith("/fonts/") ||
     PUBLIC_PATHS.has(pathname)
   ) {
     return NextResponse.next();
@@ -57,5 +58,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|images/).*)"],
+  matcher: ["/((?!_next/static|_next/image|images/|fonts/).*)"],
 };

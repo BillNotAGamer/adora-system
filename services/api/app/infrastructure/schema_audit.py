@@ -60,6 +60,29 @@ V204_TABLES = {
     "admin_system_settings",
 }
 
+POST_V204_TABLES = {
+    "email_outbox_messages",
+    "email_outbox_events",
+    "email_otp_challenges",
+    "email_live_quota_ledger",
+    "discovery_surveys",
+    "ai_operational_usage",
+}
+
+V206_ADDED_COLUMNS: dict[str, set[str]] = {
+    "users": {
+        "tokens_valid_after",
+        "preferred_language",
+        "travel_preferences",
+        "ai_consent_default",
+    },
+    "refresh_sessions": {
+        "last_used_at",
+        "client_label",
+        "session_scope",
+    },
+}
+
 ADDITIVE_TABLES = {
     *V204_TABLES,
     "auth_action_tokens",
@@ -123,7 +146,7 @@ def _audit_sync(
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
     if expected_revision != EXPECTED_REVISION:
-        for table_name in V204_TABLES:
+        for table_name in (*V204_TABLES, *POST_V204_TABLES):
             model_tables.pop(table_name, None)
     if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}:
         model_tables.pop("auth_action_tokens", None)
@@ -170,10 +193,18 @@ def _audit_sync(
             column["name"]: column
             for column in inspector.get_columns(table_name, schema=SCHEMA_NAME)
         }
-        if set(reflected_columns) != set(model_table.columns.keys()):
+        excluded_cols = (
+            V206_ADDED_COLUMNS.get(table_name, set())
+            if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}
+            else set()
+        )
+        expected_model_cols = {
+            c.name: c for c in model_table.columns if c.name not in excluded_cols
+        }
+        if set(reflected_columns) != set(expected_model_cols.keys()):
             findings.append(f"{table_name}: column names differ")
             continue
-        for model_column in model_table.columns:
+        for model_column in expected_model_cols.values():
             reflected = reflected_columns[model_column.name]
             checked_columns += 1
             # PostgreSQL reports generated columns as nullable even though their
