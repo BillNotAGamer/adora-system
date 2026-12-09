@@ -32,10 +32,44 @@ from app.modules.service_commerce.schemas import (
 OPERATION = "adora-demo-service-checkout-v1"
 
 
+_CLOUD_CANONICAL_CATALOG_JSON = json.dumps(
+    {
+        "contract": "adora-demo-service-catalog-v1",
+        "sku": "ADORA-PLANNING-DEMO",
+        "name": "Gói lập kế hoạch hành trình cá nhân hóa ADORA (Demo)",
+        "description": (
+            "Dịch vụ tổ chức lịch trình tham khảo có nguồn kiểm chứng và hồ sơ hành trình "
+            "Travel Dossier PDF. Mọi phương tiện và thanh toán đều ở chế độ mô phỏng."
+        ),
+        "category": "adora_owned_planning",
+        "demo_only": True,
+        "currency": "VND",
+        "amount_vnd": 100000,
+        "price_version": "adora-v2-demo-2026-01",
+        "available": True,
+        "exclusions": (
+            "Không bao gồm vé máy bay, vé xe khách, phòng khách sạn, bảo hiểm du lịch, "
+            "hóa đơn thuế VAT hoặc xác nhận đặt chỗ từ nhà cung cấp bên thứ ba."
+        ),
+        "tax_status": "undetermined",
+    },
+    ensure_ascii=False,
+    sort_keys=True,
+    separators=(",", ":"),
+).encode("utf-8")
+
+
 def catalog() -> CatalogView:
     settings = get_settings()
     path = settings.demo_service_catalog_file
-    if settings.environment not in {"development", "test"} or path is None:
+    if settings.cloud_runtime_enabled and settings.environment in {"staging", "production"}:
+        if path is None:
+            data = DemoCatalog.model_validate_json(_CLOUD_CANONICAL_CATALOG_JSON)
+            return CatalogView(
+                **data.model_dump(),
+                configuration_sha256=hashlib.sha256(_CLOUD_CANONICAL_CATALOG_JSON).hexdigest(),
+            )
+    elif settings.environment not in {"development", "test"} or path is None:
         raise HTTPException(503, "Demo catalog is not configured")
     try:
         if path.stat().st_size > 4096:

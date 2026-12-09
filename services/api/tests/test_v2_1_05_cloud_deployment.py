@@ -1,0 +1,373 @@
+"""Focused tests for ADORA V2.1-05 fullstack cloud deployment & Gemini Free Operational Mode."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from pydantic import SecretStr, ValidationError
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import REPOSITORY_ROOT, Settings
+from app.infrastructure.cache import _build_redis_kwargs
+from app.infrastructure.cloud_migration import (
+    EXPECTED_CLOUD_HEAD,
+    UpgradeBackupEvidence,
+    validate_cloud_migration_url,
+    verify_backup_evidence,
+    verify_migration_ancestry,
+)
+from app.modules.atelier.ai_provider import AIError
+from app.modules.concierge.operational_budget import (
+    combined_ai_runtime_summary,
+    evaluate_operational_status,
+    free_tier_pii_blocked,
+    get_gemini_concurrency_semaphore,
+    reconcile_operational_budget,
+    reserve_operational_budget,
+)
+from app.modules.demo_planning.local_safety import local_customer_target
+from app.modules.discovery_survey.matching import normalize_survey_intent
+from app.modules.discovery_survey.schemas import (
+    DestinationPreferences,
+    EmotionalAnswers,
+    TravelProfile,
+)
+from app.modules.service_commerce.travel_pack import (
+    render_pdf_lightweight,
+    travel_pack_r2_key,
+)
+
+STRONG_SECRET = "adora-v2105-test-strong-secret-0123456789abcdef"
+
+
+def _cloud_settings(**overrides: Any) -> Settings:
+    base: dict[str, Any] = {
+        "environment": "production",
+        "cloud_runtime_enabled": True,
+        "demo_reference_enabled": True,
+        "origin_auth_required": True,
+        "origin_auth_secret": SecretStr(STRONG_SECRET),
+        "auth_cookie_secure": True,
+        "jwt_signing_key": SecretStr(STRONG_SECRET),
+        "email_otp_hmac_key": SecretStr(STRONG_SECRET + "-otp"),
+        "email_outbox_encryption_key": SecretStr(STRONG_SECRET + "-outbox"),
+        "public_web_origin": "https://adora.name.vn",
+    }
+    base.update(overrides)
+    return Settings(**base)
+
+
+def test_settings_normalizes_cloud_database_urls_and_enforces_cloud_origin_auth() -> None:
+    cfg = _cloud_settings(
+        database_url="postgres://user:pass@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    )
+    assert cfg.database_url.startswith("postgresql+psycopg://")
+
+    cfg2 = _cloud_settings(
+        database_url="postgresql://user:pass@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    )
+    assert cfg2.database_url.startswith("postgresql+psycopg://")
+
+    # Fail-closed: production cloud runtime MUST require origin auth
+    with pytest.raises(ValidationError, match="ADORA_ORIGIN_AUTH_REQUIRED"):
+        _cloud_settings(origin_auth_required=False)
+
+    # Fail-closed: document_storage_provider=r2 requires r2_enabled=True
+    with pytest.raises(ValidationError, match="DOCUMENT_STORAGE_PROVIDER=r2"):
+        _cloud_settings(document_storage_provider="r2", r2_enabled=False)
+
+
+@pytest.mark.asyncio
+async def test_local_customer_target_supports_explicit_cloud_mode_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cloud_cfg = _cloud_settings()
+    monkeypatch.setattr("app.modules.demo_planning.local_safety.get_settings", lambda: cloud_cfg)
+    await local_customer_target()  # Succeeds cleanly in explicit cloud mode
+
+    disabled_cfg = _cloud_settings(demo_reference_enabled=False)
+    monkeypatch.setattr("app.modules.demo_planning.local_safety.get_settings", lambda: disabled_cfg)
+    with pytest.raises(HTTPException) as exc:
+        await local_customer_target()
+    assert exc.value.status_code == 404
+
+
+def test_cloud_migration_url_and_ancestry_and_backup_guards(tmp_path: Path) -> None:
+    # Valid Session Pooler + TLS
+    validate_cloud_migration_url(
+        make_url(
+            "postgresql+psycopg://u:p@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
+        )
+    )
+    # Reject Transaction Pooler :6543
+    with pytest.raises(ValueError, match="6543"):
+        validate_cloud_migration_url(
+            make_url(
+                "postgresql+psycopg://u:p@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?sslmode=require"
+            )
+        )
+    # Reject missing TLS
+    with pytest.raises(ValueError, match="sslmode"):
+        validate_cloud_migration_url(
+            make_url(
+                "postgresql+psycopg://u:p@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres"
+            )
+        )
+    # Reject loopback for cloud apply
+    with pytest.raises(ValueError, match="loopback"):
+        validate_cloud_migration_url(
+            make_url("postgresql+psycopg://u:p@127.0.0.1:5432/adora?sslmode=require")
+        )
+
+    # Verify exact linear ancestry from 0002_atelier to 0011_survey_discovery_ai
+    chain = verify_migration_ancestry(
+        REPOSITORY_ROOT, from_revision="0002_atelier", to_revision=EXPECTED_CLOUD_HEAD
+    )
+    assert len(chain) == 9
+    assert chain[0] == "0003_service_commerce"
+    assert chain[-1] == "0011_survey_discovery_ai"
+
+    # Valid external backup evidence passes
+    archive = tmp_path / "supabase-backup.dump"
+    archive.write_bytes(b"PGDMP-TEST-ONLY")
+    report = tmp_path / "restore-report.json"
+    report.write_bytes(b'{"restored": true}')
+    good = UpgradeBackupEvidence(
+        archive_path=archive,
+        archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
+        restore_report_path=report,
+        restore_report_sha256=hashlib.sha256(report.read_bytes()).hexdigest(),
+        restored_on_disposable=True,
+        verified_at=datetime.now(UTC) - timedelta(minutes=5),
+    )
+    verify_backup_evidence(good, REPOSITORY_ROOT)
+
+    # Stale (>24h) backup rejected
+    stale = good.model_copy(update={"verified_at": datetime.now(UTC) - timedelta(hours=25)})
+    with pytest.raises(ValueError, match="24 hours"):
+        verify_backup_evidence(stale, REPOSITORY_ROOT)
+
+    # Repo-local backup path rejected
+    in_repo = good.model_copy(update={"archive_path": REPOSITORY_ROOT / "README.md"})
+    with pytest.raises(ValueError, match="outside Git"):
+        verify_backup_evidence(in_repo, REPOSITORY_ROOT)
+
+
+def test_redis_pooled_tls_kwargs() -> None:
+    tls_kwargs = _build_redis_kwargs(
+        "rediss://default:pass@example.upstash.io:6379", decode_responses=True
+    )
+    assert tls_kwargs["ssl_cert_reqs"] == "required"
+    assert tls_kwargs["socket_connect_timeout"] == 5.0
+    assert tls_kwargs["max_connections"] == 10
+    assert tls_kwargs["decode_responses"] is True
+
+    plain_kwargs = _build_redis_kwargs("redis://127.0.0.1:6379/0", decode_responses=False)
+    assert "ssl_cert_reqs" not in plain_kwargs
+
+
+def test_lightweight_cloud_pdf_renderer_and_r2_key() -> None:
+    sample_html = (
+        "<html><body><h1>Hồ sơ hành trình Đà Lạt</h1>"
+        "<p>Ngày 1: Hồ Xuân Hương &amp; Đồi chè Cầu Đất — 100,000 VND (Demo).</p>"
+        "</body></html>"
+    )
+    pdf1 = render_pdf_lightweight(sample_html, "order-stamp-001")
+    pdf2 = render_pdf_lightweight(sample_html, "order-stamp-001")
+    assert pdf1.startswith(b"%PDF-")
+    assert len(pdf1) < 2 * 1024**2
+    assert hashlib.sha256(pdf1).hexdigest() == hashlib.sha256(pdf2).hexdigest()
+
+    oid = uuid4()
+    key = travel_pack_r2_key(oid, "a" * 64)
+    assert key.startswith("private/documents/orders/")
+    assert str(oid) in key
+    assert key.endswith(".pdf")
+
+
+@pytest.mark.asyncio
+async def test_gemini_free_operational_mode_lifecycle_and_protections(
+    db_session: AsyncSession,
+) -> None:
+    free_cfg = Settings(
+        gemini_enabled=True,
+        gemini_profile_mode="free_operational",
+        gemini_planner_model="gemini-3.5-flash-lite",
+        gemini_api_key=SecretStr("AIzaSyTestFreeOperationalPlaceholderKey123456"),
+        gemini_customer_rpm_limit=3,
+        gemini_app_rpm_limit=10,
+        gemini_max_concurrent_requests=2,
+        # Explicitly zero paid budgets & zero artificial daily cap!
+        gemini_operational_enabled=False,
+        gemini_daily_budget_usd=0.0,
+        gemini_monthly_budget_usd=0.0,
+        gemini_max_requests_per_day=0,
+    )
+
+    # 1. Status is authorized without paid budgets, 24-call cap, or 6-hour approval file
+    status = await evaluate_operational_status(db_session, free_cfg)
+    assert status.profile_mode == "free_operational"
+    assert status.operational_authorized is True
+    assert status.reason == "free_operational_authorized"
+    assert status.daily_budget_usd == 0.0
+    assert status.max_requests_per_day == 0
+
+    summary = await combined_ai_runtime_summary(db_session, free_cfg)
+    assert summary["profile_mode"] == "free_operational"
+    assert summary["active_authorized"] is True
+    assert summary["free_tier_model_verified"] is True
+
+    # 2. Admin kill-switch immediately disables free_operational
+    killed = await evaluate_operational_status(db_session, free_cfg, kill_switch_active=True)
+    assert killed.operational_authorized is False
+    assert killed.reason == "admin_runtime_kill_switch_active"
+
+    # 3. Unverified paid model fails closed in free_operational
+    paid_model_cfg = free_cfg.model_copy(update={"gemini_planner_model": "gemini-3.8-flash"})
+    rejected = await evaluate_operational_status(db_session, paid_model_cfg)
+    assert rejected.operational_authorized is False
+    assert rejected.reason == "unverified_free_tier_model"
+
+    # 4. Disabled profile fails closed
+    disabled_cfg = free_cfg.model_copy(update={"gemini_profile_mode": "disabled"})
+    disabled_status = await evaluate_operational_status(db_session, disabled_cfg)
+    assert disabled_status.operational_authorized is False
+    assert disabled_status.reason == "gemini_profile_disabled"
+
+    # 5. Reservation, $0.00 cost accounting, reconciliation (including HTTP 429), and RPM limit
+    actor = f"free-tier-actor-{uuid4().hex}"
+    for i in range(3):
+        key = f"test-free-{uuid4().hex}"
+        row = await reserve_operational_budget(
+            db_session,
+            free_cfg,
+            reservation_key=key,
+            actor_key=actor,
+            operation="concierge_turn",
+            estimated_input_tokens=600,
+            max_output_tokens=256,
+        )
+        assert row.reservation_key.startswith("free_op:")
+        assert row.reserved_cost_microusd == 0
+        reconciled = await reconcile_operational_budget(
+            db_session,
+            key,
+            status="completed" if i < 2 else "failed_unknown",
+            actual_input_tokens=500 if i < 2 else None,
+            actual_output_tokens=180 if i < 2 else None,
+            http_status=200 if i < 2 else 429,
+            error_code=None if i < 2 else "ai_rate_limited",
+        )
+        assert reconciled is not None
+        assert reconciled.actual_cost_microusd == 0
+        if i == 2:
+            assert reconciled.http_status == 429
+
+    # 4th call within 60s for same actor hits per-customer RPM abuse protection
+    with pytest.raises(AIError) as rpm_exc:
+        await reserve_operational_budget(
+            db_session,
+            free_cfg,
+            reservation_key=f"test-free-rpm-{uuid4().hex}",
+            actor_key=actor,
+            operation="concierge_turn",
+            estimated_input_tokens=400,
+            max_output_tokens=200,
+        )
+    assert rpm_exc.value.code == "ai_rate_limited"
+
+    # 6. Concurrency semaphore honors configured limit
+    sem = get_gemini_concurrency_semaphore(2)
+    await sem.acquire()
+    await sem.acquire()
+    assert sem.locked()
+    sem.release()
+    sem.release()
+
+
+@pytest.mark.asyncio
+async def test_free_tier_pii_guard_blocks_sensitive_survey_input_before_provider(
+    db_session: AsyncSession,
+) -> None:
+    assert free_tier_pii_blocked(["email"]) is True
+    assert free_tier_pii_blocked(["phone_number"]) is True
+    assert free_tier_pii_blocked([]) is False
+
+    free_cfg = Settings(
+        gemini_enabled=True,
+        gemini_profile_mode="free_operational",
+        gemini_planner_model="gemini-3.5-flash-lite",
+        gemini_api_key=SecretStr("AIzaSyTestFreeOperationalPlaceholderKey123456"),
+    )
+    profile = await normalize_survey_intent(
+        db_session,
+        free_cfg,
+        emotional=EmotionalAnswers(
+            mood_text=(
+                "Tôi muốn đi nghỉ dưỡng yên tĩnh, liên hệ tôi qua email "
+                "test.user@example.com"
+            ),
+            mood_tags=["need_calm"],
+        ),
+        prefs=DestinationPreferences(category_codes=["mountains_highlands"]),
+        profile=TravelProfile(
+            companions="couple",
+            travelers=2,
+            departure_origin="SGN",
+            duration_kind="multi_day",
+            days=3,
+            budget_scope="total_group",
+            total_budget_vnd=8_000_000,
+            pace="slow",
+        ),
+        actor_key="pii-test-actor",
+        ai_consent=True,
+    )
+    assert profile.normalization_source == "deterministic_fallback"
+    assert profile.fallback_reason == "free_tier_pii_blocked"
+
+
+@pytest.mark.asyncio
+async def test_inprocess_email_worker_lifespan_starts_and_stops_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.main import _inprocess_email_outbox_loop
+
+    calls = 0
+
+    async def fake_batch(*_args: Any, **_kwargs: Any) -> dict[str, int]:
+        nonlocal calls
+        calls += 1
+        return {"claimed": 0, "sent": 0}
+
+    monkeypatch.setattr("app.main.run_outbox_batch_once", fake_batch)
+
+    class _DummyCtx:
+        async def __aenter__(self) -> object:
+            return object()
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+    monkeypatch.setattr("app.main.AsyncSessionFactory", lambda: _DummyCtx())
+
+    cfg = Settings(
+        email_inprocess_worker_enabled=True,
+        email_inprocess_worker_poll_seconds=1,
+        email_delivery_mode="local_sink",
+    )
+    stop = asyncio.Event()
+    task = asyncio.create_task(_inprocess_email_outbox_loop(cfg, stop))
+    await asyncio.sleep(0.05)
+    assert calls >= 1
+    stop.set()
+    await asyncio.wait_for(task, timeout=2.0)
+    assert task.done()

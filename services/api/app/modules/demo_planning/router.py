@@ -17,7 +17,10 @@ router.add_api_route("/runtime", runtime_proof, methods=["GET"], include_in_sche
 
 def get_knowledge() -> Knowledge:
     settings = get_settings()
-    if not settings.demo_reference_enabled or settings.environment not in {"development", "test"}:
+    runtime_allowed = settings.environment in {"development", "test"} or (
+        settings.cloud_runtime_enabled and settings.environment in {"staging", "production"}
+    )
+    if not settings.demo_reference_enabled or not runtime_allowed:
         raise HTTPException(404, detail={"code": "reference_preview_disabled"})
     if settings.demo_knowledge_workspace is None:
         raise HTTPException(503, detail={"code": "reference_data_unavailable"})

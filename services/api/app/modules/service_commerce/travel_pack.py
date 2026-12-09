@@ -3,25 +3,33 @@
 import asyncio
 import hashlib
 import html
+import io
 import json
+import logging
 import re
 import subprocess
 import tempfile
+import textwrap
 from collections import defaultdict
 from datetime import datetime
+from html.parser import HTMLParser
 from pathlib import Path
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.domain.models import ServiceOrderJourney, ServicePaymentEvent
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.schemas import ReferenceResult
+from app.modules.media.storage import MediaStorageError, get_storage_backend
 from app.modules.service_commerce.router import owned_order
 from app.modules.service_commerce.simulation import enabled, receipt_pdf
+
+logger = logging.getLogger("adora.service_commerce.travel_pack")
 
 router = APIRouter(
     prefix="/service-commerce", tags=["travel-pack"], dependencies=[Depends(enabled)]
@@ -278,10 +286,149 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
     )
 
 
+class _HtmlTextExtractor(HTMLParser):
+    """Extract clean Vietnamese editorial lines from pack_html for lightweight cloud PDFs."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._skip_depth = 0
+        self._chunks: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"style", "script", "head"}:
+            self._skip_depth += 1
+        elif tag in {"h1", "h2", "h3", "p", "li", "tr", "section", "article", "br", "div"}:
+            self._chunks.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"style", "script", "head"} and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif tag in {"h1", "h2", "h3", "p", "li", "tr", "section", "article"}:
+            self._chunks.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0:
+            cleaned = re.sub(r"\s+", " ", data).strip()
+            if cleaned:
+                self._chunks.append(cleaned + " ")
+
+    def lines(self) -> list[str]:
+        raw = "".join(self._chunks)
+        return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def _load_unicode_font(
+    size: int, *, bold: bool = False
+) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+        ]
+    )
+    for path in candidates:
+        if Path(path).is_file():
+            return ImageFont.truetype(path, size=size)
+    return ImageFont.load_default()
+
+
+def render_pdf_lightweight(document: str, stamp: str) -> bytes:
+    """Memory-safe (<25 MB RSS) Vietnamese-Unicode PDF renderer for 512 MB cloud containers."""
+    extractor = _HtmlTextExtractor()
+    extractor.feed(document)
+    lines = extractor.lines()
+
+    page_w, page_h = 1240, 1754  # A4 @ 150 DPI
+    margin_x, margin_y = 84, 84
+    header_font = _load_unicode_font(28, bold=True)
+    body_font = _load_unicode_font(20, bold=False)
+    small_font = _load_unicode_font(16, bold=False)
+
+    wrapped_lines: list[str] = []
+    for line in lines:
+        wrapped_lines.extend(textwrap.wrap(line, width=76) or [""])
+
+    pages: list[Image.Image] = []
+    idx = 0
+    page_no = 1
+    while idx < len(wrapped_lines) or not pages:
+        img = Image.new("RGB", (page_w, page_h), color=(252, 250, 245))
+        draw = ImageDraw.Draw(img)
+        # Editorial header bar
+        draw.rectangle([0, 0, page_w, 128], fill=(24, 34, 46))
+        draw.text(
+            (margin_x, 34), "ADORA · TRAVEL DOSSIER (DEMO)", fill=(247, 236, 206), font=header_font
+        )
+        draw.text(
+            (margin_x, 78),
+            f"Tài liệu tham khảo hành trình · Không phải vé hoặc hóa đơn thuế · Trang {page_no}",
+            fill=(212, 207, 194),
+            font=small_font,
+        )
+        y = 158
+        while idx < len(wrapped_lines) and y < page_h - margin_y - 40:
+            text_line = wrapped_lines[idx]
+            draw.text((margin_x, y), text_line, fill=(32, 36, 42), font=body_font)
+            y += 30
+            idx += 1
+        draw.line(
+            [(margin_x, page_h - 68), (page_w - margin_x, page_h - 68)],
+            fill=(210, 202, 188),
+            width=2,
+        )
+        stamp_short = hashlib.sha256(stamp.encode()).hexdigest()[:16]
+        draw.text(
+            (margin_x, page_h - 52),
+            f"ADORA V2 · Stamp {stamp_short} · DEMO - NOT VALID FOR TRAVEL",
+            fill=(110, 108, 102),
+            font=small_font,
+        )
+        pages.append(img)
+        page_no += 1
+        if page_no > 12:
+            break
+
+    buffer = io.BytesIO()
+    pages[0].save(
+        buffer,
+        format="PDF",
+        resolution=150.0,
+        save_all=True,
+        append_images=pages[1:],
+        title="ADORA Travel Dossier (Demo)",
+        author="ADORA",
+    )
+    raw = buffer.getvalue()
+    if not raw.startswith(b"%PDF-") or len(raw) > 2 * 1024**2:
+        raise ValueError("invalid_document_output")
+    return raw
+
+
+def travel_pack_r2_key(order_id: UUID, pdf_sha256: str) -> str:
+    """Return collision-resistant private R2 object key for a paid order Travel Dossier."""
+    settings = get_settings()
+    return (
+        f"{settings.r2_private_prefix}documents/orders/{order_id}/travel-pack-{pdf_sha256[:16]}.pdf"
+    )
+
+
 def render_pdf(document: str, stamp: str) -> bytes:
     settings = get_settings()
     executable, root = settings.demo_pdf_executable, settings.demo_document_workspace
     repo = Path(__file__).resolve().parents[5]
+    if (
+        settings.cloud_runtime_enabled
+        and settings.environment in {"staging", "production"}
+        and executable is None
+    ):
+        return render_pdf_lightweight(document, stamp)
     if (
         executable is None
         or not executable.is_file()
@@ -350,6 +497,30 @@ async def download(identifier: UUID, principal: Principal, db: Session) -> Respo
                 snapshot.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
                 snapshot.renderer_version = RENDERER
                 await db.flush()
+                settings = get_settings()
+                if settings.document_storage_provider == "r2" and settings.r2_enabled:
+                    try:
+                        storage = get_storage_backend("r2", settings=settings)
+                        await storage.put_object(
+                            key=travel_pack_r2_key(order.id, snapshot.pdf_sha256),
+                            data=pdf,
+                            content_type="application/pdf",
+                            sha256=snapshot.pdf_sha256,
+                            metadata={
+                                "order_id": str(order.id),
+                                "template_version": TEMPLATE_VERSION,
+                            },
+                        )
+                    except MediaStorageError as exc:
+                        logger.warning(
+                            "R2 private archival copy failed for order %s: %s",
+                            order.id,
+                            exc.code,
+                        )
+                        raise HTTPException(
+                            503,
+                            "Cloud document storage unavailable; snapshot remains preserved",
+                        ) from None
             except (ValueError, OSError, subprocess.SubprocessError):
                 raise HTTPException(
                     503, "Travel Pack renderer unavailable; snapshot remains preserved"

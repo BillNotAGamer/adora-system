@@ -14,11 +14,13 @@ interface AiOverviewPayload {
     kill_switch_active: boolean;
     effective_max_calls_cap: number;
     operational_profile?: {
-      profile_mode: "operational" | "bounded_verification";
+      profile_mode: "disabled" | "operational" | "free_operational" | "bounded_verification";
       active_authorized: boolean;
       active_reason: string;
       runtime_model: string;
       model_pricing_verified: boolean;
+      free_tier_model_verified?: boolean;
+      max_concurrent_requests?: number;
       operational: {
         enabled: boolean;
         configured: boolean;
@@ -199,38 +201,46 @@ function AiOpsWorkspace() {
             <div className="ops-card" style={{ marginBottom: 16 }} data-admin-operational-ai-card>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div>
-                  <div className="ops-kpi-label">Hồ sơ Gemini Vận hành (Operational Profile · V2.1-03)</div>
+                  <div className="ops-kpi-label">Hồ sơ Gemini Vận hành (Operational Profile · V2.1-05)</div>
                   <div style={{ fontSize: 15, fontWeight: 600, marginTop: 4 }}>
                     Chế độ hoạt động:{" "}
-                    {data.policy.operational_profile.profile_mode === "operational"
-                      ? "Vận hành trả phí (PostgreSQL Budget Ledger)"
-                      : "Kiểm thử giới hạn (Bounded Verification Profile)"}
+                    {data.policy.operational_profile.profile_mode === "free_operational"
+                      ? "Gemini Free Operational Mode (Free Tier · Không ngân sách trả phí)"
+                      : data.policy.operational_profile.profile_mode === "operational"
+                        ? "Vận hành trả phí (PostgreSQL Budget Ledger)"
+                        : data.policy.operational_profile.profile_mode === "disabled"
+                          ? "Đã tắt (Disabled · Deterministic Fallback)"
+                          : "Kiểm thử giới hạn (Bounded Verification Profile)"}
                   </div>
                 </div>
                 <StatusBadge
-                  status={data.policy.operational_profile.operational.authorized ? "published" : "draft"}
+                  status={data.policy.operational_profile.active_authorized ? "published" : "draft"}
                 />
               </div>
               <div className="ops-grid-4" style={{ marginTop: 12 }}>
                 <div>
                   <div className="ops-kpi-label">Ngân sách ngày ({data.policy.operational_profile.operational.usage_day_vn})</div>
                   <div style={{ fontSize: 15, fontWeight: 600 }}>
-                    ${data.policy.operational_profile.operational.daily_spend_usd.toFixed(4)} / $
-                    {data.policy.operational_profile.operational.daily_budget_usd.toFixed(2)}
+                    {data.policy.operational_profile.profile_mode === "free_operational"
+                      ? "$0.00 (Free Tier)"
+                      : `$${data.policy.operational_profile.operational.daily_spend_usd.toFixed(4)} / $${data.policy.operational_profile.operational.daily_budget_usd.toFixed(2)}`}
                   </div>
                 </div>
                 <div>
                   <div className="ops-kpi-label">Ngân sách tháng ({data.policy.operational_profile.operational.usage_month_vn})</div>
                   <div style={{ fontSize: 15, fontWeight: 600 }}>
-                    ${data.policy.operational_profile.operational.monthly_spend_usd.toFixed(4)} / $
-                    {data.policy.operational_profile.operational.monthly_budget_usd.toFixed(2)}
+                    {data.policy.operational_profile.profile_mode === "free_operational"
+                      ? "$0.00 (Free Tier)"
+                      : `$${data.policy.operational_profile.operational.monthly_spend_usd.toFixed(4)} / $${data.policy.operational_profile.operational.monthly_budget_usd.toFixed(2)}`}
                   </div>
                 </div>
                 <div>
                   <div className="ops-kpi-label">Lượt gọi trong ngày</div>
                   <div style={{ fontSize: 15, fontWeight: 600 }}>
-                    {data.policy.operational_profile.operational.daily_requests_used} /{" "}
-                    {data.policy.operational_profile.operational.max_requests_per_day}
+                    {data.policy.operational_profile.operational.daily_requests_used}
+                    {data.policy.operational_profile.profile_mode === "free_operational"
+                      ? " (Hạn mức Gemini Free)"
+                      : ` / ${data.policy.operational_profile.operational.max_requests_per_day}`}
                   </div>
                 </div>
                 <div>

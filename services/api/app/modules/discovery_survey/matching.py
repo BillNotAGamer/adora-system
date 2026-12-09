@@ -11,6 +11,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,8 +22,12 @@ from app.modules.atelier.ai_provider import AIError
 from app.modules.concierge.editorial_catalog import PILOT_CLUSTER_METADATA, build_editorial_catalog
 from app.modules.concierge.operational_budget import (
     evaluate_operational_status,
+    free_tier_pii_blocked,
+    get_dedup_cached,
+    get_gemini_concurrency_semaphore,
     reconcile_operational_budget,
     reserve_operational_budget,
+    set_dedup_cached,
 )
 from app.modules.concierge.privacy import (
     audit_outbound_payload,
@@ -257,8 +262,13 @@ async def normalize_survey_intent(
             emotional, prefs, profile, fallback_reason="ai_consent_not_granted"
         )
 
-    # Check active Gemini authorization profile (operational DB profile vs bounded verification)
-    if settings.gemini_profile_mode == "operational":
+    # Check active Gemini profile (free_operational / operational / bounded / disabled)
+    use_db_operational = settings.gemini_profile_mode in {"operational", "free_operational"}
+    if settings.gemini_profile_mode == "disabled":
+        return _deterministic_normalize(
+            emotional, prefs, profile, fallback_reason="gemini_profile_disabled"
+        )
+    if use_db_operational:
         op_status = await evaluate_operational_status(
             session, settings, kill_switch_active=kill_switch_active
         )
@@ -274,9 +284,24 @@ async def normalize_survey_intent(
         runtime_model = auth.runtime_model
 
     # Sanitize & audit outbound payload strictly (zero PII, zero raw dataset IDs)
-    mood_clean, _ = sanitize_for_external_ai(emotional.mood_text)
-    outcome_clean, _ = sanitize_for_external_ai(emotional.desired_outcome_text)
-    meaningful_clean, _ = sanitize_for_external_ai(emotional.meaningful_text)
+    mood_clean, r1 = sanitize_for_external_ai(emotional.mood_text)
+    outcome_clean, r2 = sanitize_for_external_ai(emotional.desired_outcome_text)
+    meaningful_clean, r3 = sanitize_for_external_ai(emotional.meaningful_text)
+    if settings.gemini_profile_mode == "free_operational" and free_tier_pii_blocked(
+        [*r1, *r2, *r3]
+    ):
+        return _deterministic_normalize(
+            emotional, prefs, profile, fallback_reason="free_tier_pii_blocked"
+        )
+
+    # Short-lived deduplication protects Gemini Free Tier RPM against rapid repeated clicks.
+    dedup_key = (
+        f"survey:{runtime_model}:{mood_clean}|{outcome_clean}|{meaningful_clean}"
+        f"|{profile.companions}|{profile.pace}"
+    )
+    cached_profile = get_dedup_cached(dedup_key)
+    if isinstance(cached_profile, AiInterpretedProfile):
+        return cached_profile
     payload_contents = [
         {
             "role": "user",
@@ -318,7 +343,7 @@ async def normalize_survey_intent(
 
     reservation_key = f"survey_norm:{uuid4().hex}"
     reserved_in_db = False
-    if settings.gemini_profile_mode == "operational":
+    if use_db_operational:
         try:
             await reserve_operational_budget(
                 session,
@@ -349,7 +374,8 @@ async def normalize_survey_intent(
             '"summary_vi": "1 concise Vietnamese sentence"}. '
             "Never diagnose mental health or promise therapeutic outcomes. Return JSON only."
         )
-        async with client.aio as asynchronous:
+        semaphore = get_gemini_concurrency_semaphore(settings.gemini_max_concurrent_requests)
+        async with semaphore, client.aio as asynchronous:
             prompt_payload = json.dumps(
                 {
                     "task": "normalize_travel_survey_intents",
@@ -424,7 +450,7 @@ async def normalize_survey_intent(
         if not summary_vi:
             raise ValueError("empty_summary")
 
-        return AiInterpretedProfile(
+        result_profile = AiInterpretedProfile(
             normalization_source="gemini",
             model_name=runtime_model,
             fallback_reason=None,
@@ -436,6 +462,20 @@ async def normalize_survey_intent(
                 "đến do cơ sở dữ liệu ADORA quyết định."
             ],
         )
+        set_dedup_cached(dedup_key, result_profile)
+        return result_profile
+    except genai_errors.APIError as api_exc:
+        fb_code = "ai_rate_limited" if api_exc.code == 429 else "provider_unavailable"
+        logger.warning("Survey Gemini API error fallback: status=%s code=%s", api_exc.code, fb_code)
+        if reserved_in_db:
+            await reconcile_operational_budget(
+                session,
+                reservation_key,
+                status="failed_unknown",
+                http_status=api_exc.code,
+                error_code=fb_code,
+            )
+        return _deterministic_normalize(emotional, prefs, profile, fallback_reason=fb_code)
     except Exception as exc:
         logger.warning("Survey Gemini normalization fallback: exc=%s", type(exc).__name__)
         if reserved_in_db:
@@ -776,9 +816,7 @@ async def compute_recommendations(
                 display_name=meta["name"],
                 province_code=meta["province_code"],
                 province_name=meta["province_name"],
-                cluster=cast(
-                    Literal["hanoi", "dalat", "danang-hoian", "discovery-only"], cluster
-                ),
+                cluster=cast(Literal["hanoi", "dalat", "danang-hoian", "discovery-only"], cluster),
                 coverage_tier="itinerary_ready",
                 itinerary_ready=True,
                 activity_count=len(c_places),

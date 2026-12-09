@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "ADORA API"
+    cloud_runtime_enabled: bool = False
     demo_reference_enabled: bool = False
     demo_payment_enabled: bool = False
     demo_pdf_executable: Path | None = None
@@ -49,8 +50,11 @@ class Settings(BaseSettings):
     gemini_fast_model: str = ""
     gemini_planner_model: str = ""
     gemini_enabled: bool = False
-    gemini_profile_mode: Literal["bounded_verification", "operational"] = "bounded_verification"
+    gemini_profile_mode: Literal[
+        "disabled", "bounded_verification", "free_operational", "operational"
+    ] = "bounded_verification"
     gemini_operational_enabled: bool = False
+    gemini_max_concurrent_requests: int = Field(default=3, ge=1, le=20)
     gemini_daily_budget_usd: float = Field(default=0.0, ge=0.0, le=500.0)
     gemini_monthly_budget_usd: float = Field(default=0.0, ge=0.0, le=5000.0)
     gemini_max_requests_per_day: int = Field(default=0, ge=0, le=50000)
@@ -67,6 +71,9 @@ class Settings(BaseSettings):
         default=("postgresql+psycopg://adora:change_me_for_local_development@localhost:5432/adora"),
         validation_alias=AliasChoices("DATABASE_URL", "ADORA_DATABASE_URL"),
     )
+    db_pool_size: int = Field(default=5, ge=1, le=20)
+    db_max_overflow: int = Field(default=5, ge=0, le=20)
+    db_pool_recycle_seconds: int = Field(default=300, ge=30, le=3600)
     redis_url: str = Field(
         default="redis://localhost:6379/0",
         validation_alias=AliasChoices("REDIS_URL", "ADORA_REDIS_URL"),
@@ -217,6 +224,26 @@ class Settings(BaseSettings):
             "EMAIL_INLINE_DISPATCH_IN_LOCAL_SINK", "ADORA_EMAIL_INLINE_DISPATCH_IN_LOCAL_SINK"
         ),
     )
+    email_inprocess_worker_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "EMAIL_INPROCESS_WORKER_ENABLED", "ADORA_EMAIL_INPROCESS_WORKER_ENABLED"
+        ),
+    )
+    email_inprocess_worker_poll_seconds: int = Field(
+        default=5,
+        ge=1,
+        le=60,
+        validation_alias=AliasChoices(
+            "EMAIL_INPROCESS_WORKER_POLL_SECONDS", "ADORA_EMAIL_INPROCESS_WORKER_POLL_SECONDS"
+        ),
+    )
+    document_storage_provider: Literal["local", "r2"] = Field(
+        default="local",
+        validation_alias=AliasChoices(
+            "DOCUMENT_STORAGE_PROVIDER", "ADORA_DOCUMENT_STORAGE_PROVIDER"
+        ),
+    )
     admin_media_dir: Path | None = None
     media_storage_provider: Literal["local", "r2"] = Field(
         default="local",
@@ -359,6 +386,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
+        # Normalize cloud-supplied postgres:// or postgresql:// URLs for psycopg v3 async/sync.
+        raw_db = self.database_url.strip()
+        if raw_db.startswith("postgres://"):
+            self.database_url = "postgresql+psycopg://" + raw_db[len("postgres://") :]
+        elif raw_db.startswith("postgresql://"):
+            self.database_url = "postgresql+psycopg://" + raw_db[len("postgresql://") :]
+
         secret = self.jwt_signing_key.get_secret_value()
         if self.environment in {"staging", "production"}:
             unsafe_markers = ("development", "change-this", "change_me")
@@ -376,6 +410,13 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "A strong independent EMAIL_OUTBOX_ENCRYPTION_KEY is required outside local"
                 )
+            if self.cloud_runtime_enabled and not self.origin_auth_required:
+                raise ValueError(
+                    "ADORA_ORIGIN_AUTH_REQUIRED=true is mandatory when "
+                    "ADORA_CLOUD_RUNTIME_ENABLED=true outside local development"
+                )
+        if self.document_storage_provider == "r2" and not self.r2_enabled:
+            raise ValueError("DOCUMENT_STORAGE_PROVIDER=r2 requires R2_ENABLED=true")
         # Never allow Brevo API key to be reused as OTP HMAC or outbox encryption key
         if self.brevo_api_key is not None:
             raw_brevo = self.brevo_api_key.get_secret_value().strip()

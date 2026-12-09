@@ -22,6 +22,10 @@ from app.modules.concierge.dates import (
     server_today_vn,
 )
 from app.modules.concierge.narrative_guard import validate_and_reconcile_narrative
+from app.modules.concierge.operational_budget import (
+    FREE_TIER_VERIFIED_MODELS,
+    free_tier_pii_blocked,
+)
 from app.modules.concierge.privacy import (
     MAX_HISTORY_TURNS,
     calculate_cost_usd,
@@ -556,26 +560,58 @@ class ConciergeOrchestrator:
             yield OrchestratorEvent("done", {"outcome": outcome})
             return
 
-        # 2. Decide whether live Gemini inference is permitted (consent, auth, admin kill-switch)
+        # 2. Decide whether live Gemini inference is permitted (consent, profile, admin kill-switch)
+        profile_mode = self.settings.gemini_profile_mode
         auth = evaluate_live_authorization(self.settings)
         use_live = False
         fallback_reason = "provider-authorization-required"
-        if (
+        kill_switch = (
             self.overlay is not None
             and self.overlay.ai_force_fallback_only
             and self.injected_provider is None
-        ):
+        )
+        has_api_key = bool(
+            self.settings.gemini_api_key and self.settings.gemini_api_key.get_secret_value().strip()
+        )
+        runtime_model = (
+            self.settings.gemini_planner_model
+            or self.settings.gemini_fast_model
+            or auth.runtime_model
+            or "gemini-3.5-flash-lite"
+        )
+        if kill_switch:
             fallback_reason = "admin-kill-switch-active"
+        elif not ai_consent_granted:
+            fallback_reason = "consent-not-given"
+        elif self.injected_provider is not None:
+            use_live = True
+        elif profile_mode == "disabled":
+            fallback_reason = "provider-disabled"
+        elif profile_mode == "free_operational":
+            if free_tier_pii_blocked(redaction_notices):
+                fallback_reason = "free-tier-pii-blocked"
+            elif not self.settings.gemini_enabled or not has_api_key:
+                fallback_reason = "provider-unconfigured"
+            elif runtime_model not in FREE_TIER_VERIFIED_MODELS:
+                fallback_reason = "unverified-free-tier-model"
+            else:
+                use_live = True
+        elif profile_mode == "operational":
+            if (
+                not self.settings.gemini_enabled
+                or not self.settings.gemini_operational_enabled
+                or not has_api_key
+            ):
+                fallback_reason = "provider-unconfigured"
+            else:
+                use_live = True
         elif (
             self.overlay is not None
-            and self.injected_provider is None
             and auth.authorized
             and auth.calls_used >= self.overlay.ai_max_calls_cap
         ):
             fallback_reason = "admin-calls-cap-reached"
-        elif not ai_consent_granted:
-            fallback_reason = "consent-not-given"
-        elif self.injected_provider is not None or auth.authorized:
+        elif auth.authorized:
             use_live = True
         else:
             fallback_reason = {
@@ -586,11 +622,15 @@ class ConciergeOrchestrator:
             }.get(auth.reason, "provider-authorization-required")
 
         if use_live:
+
             def _record_inv(rec: ProviderInvocationRecord) -> None:
                 self.recorded_invocations.append(rec)
 
             provider: ConciergeProvider = self.injected_provider or GeminiConciergeProvider(
-                self.settings, on_invocation=_record_inv
+                self.settings,
+                on_invocation=_record_inv,
+                actor_key=conversation_id,
+                kill_switch_active=kill_switch,
             )
             tools_used: list[ToolExecutionRecord] = []
             provider_calls = 0
@@ -682,9 +722,7 @@ class ConciergeOrchestrator:
                                     usage_basis="measured",
                                     input_tokens=round_usage_in,
                                     output_tokens=round_usage_out,
-                                    estimated_cost_microusd=max(
-                                        0, int(round(r_usd * 1_000_000))
-                                    ),
+                                    estimated_cost_microusd=max(0, int(round(r_usd * 1_000_000))),
                                     latency_ms=round_usage_lat
                                     or max(0, int((time.perf_counter() - round_started) * 1000)),
                                     http_status=round_http_status,

@@ -1,11 +1,15 @@
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-const NGROK_HOST_RE = /\.(?:ngrok-free\.app|ngrok-free\.dev|ngrok\.app|ngrok\.io)$/i;
 
 export interface ResolvedBackendConfig {
   origin: string;
   isRemoteHttps: boolean;
   originAuthToken: string | null;
 }
+
+/**
+ * Timeout tuned for Render Free cold starts (~30–60s after 15 min idle) while remaining bounded.
+ */
+export const CLOUD_BACKEND_TIMEOUT_MS = 25000;
 
 export function isLoopbackHostname(hostname: string): boolean {
   return LOOPBACK_HOSTS.has(hostname.toLowerCase());
@@ -15,7 +19,7 @@ export function isLoopbackHostname(hostname: string): boolean {
  * Resolve the single server-side backend origin for all Next.js BFF routes and SSR fetches.
  *
  * Precedence:
- * 1. ADORA_BACKEND_BASE_URL (recommended Vercel / online demo variable)
+ * 1. ADORA_BACKEND_BASE_URL (authoritative Vercel / Render cloud variable)
  * 2. ADORA_DEMO_API_BASE_URL (backward-compatible local runtime variable)
  *
  * Security invariants:
@@ -76,10 +80,6 @@ export function buildBackendHeaders(
   if (config.originAuthToken) {
     headers["X-Adora-Origin-Token"] = config.originAuthToken;
   }
-  const hostname = new URL(config.origin).hostname;
-  if (NGROK_HOST_RE.test(hostname)) {
-    headers["ngrok-skip-browser-warning"] = "1";
-  }
   return headers;
 }
 
@@ -104,7 +104,13 @@ export function isSecureOrigin(origin: string): boolean {
 }
 
 /**
- * Verify local disposable runtime attestation over the authenticated server-to-server channel.
+ * Verify backend runtime channel for customer BFF requests.
+ *
+ * - Managed cloud HTTPS mode (`config.isRemoteHttps === true` with strong `ADORA_ORIGIN_AUTH_SECRET`
+ *   and no local disposable attestation token): uses the authenticated server-to-server origin
+ *   channel directly without requiring a local Windows/loopback disposable token.
+ * - Local loopback mode (or explicit `ADORA_CUSTOMER_LOCAL_ATTESTATION`): verifies the PE-01
+ *   disposable runtime proof via `/api/v1/demo-planning/runtime`.
  */
 export async function verifyAttestedBackend(
   request: Request,
@@ -112,6 +118,15 @@ export async function verifyAttestedBackend(
 ): Promise<{ config: ResolvedBackendConfig; target: string; origin: string }> {
   const config = resolveBackendConfig(env);
   const token = (env.ADORA_CUSTOMER_LOCAL_ATTESTATION || "").trim();
+
+  if (config.isRemoteHttps && !token) {
+    return {
+      config,
+      target: config.origin,
+      origin: resolveRequestOrigin(request),
+    };
+  }
+
   if (!token) {
     throw new Error("ADORA_CUSTOMER_LOCAL_ATTESTATION is not configured");
   }

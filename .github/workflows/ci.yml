@@ -103,3 +103,16 @@ jobs:
       - run: python services/api/scripts/attest_ci_database.py
       - run: python -m alembic -c services/api/alembic.ini upgrade head
       - run: python tests/db/smoke_test.py
+
+  docker-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build production backend Docker image (Render Free target)
+        run: |
+          docker build -f services/api/Dockerfile -t adora-api:ci .
+      - name: Verify non-root user and zero secret files in image
+        run: |
+          USER_ID=$(docker run --rm --entrypoint id adora-api:ci -u)
+          test "$USER_ID" = "10001"
+          docker run --rm --entrypoint sh adora-api:ci -c "test ! -f /app/.env && test ! -d /app/docs && python -c 'import app.main; print(app.main.app.title)'"

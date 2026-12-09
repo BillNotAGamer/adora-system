@@ -1,23 +1,28 @@
 """Durable PostgreSQL-backed operational Gemini budget reservation, rate limiting, and telemetry.
 
-Separates two explicit runtime profiles:
-1. `operational`: Owner-managed paid billing profile using PostgreSQL transactional advisory locks
-   and `adora.ai_operational_usage` rows for restart-safe, multi-worker-safe daily & monthly USD
-   budgets, daily request ceilings, per-request token limits, and per-customer/app RPM limits.
-2. `bounded_verification`: Preserves the existing file-based approval + ledger contract for
-   controlled engineering verification and automated tests.
-
-Fail-closed invariants:
-- Operational live inference is NEVER enabled unless `gemini_enabled`, `gemini_api_key`,
-  `gemini_operational_enabled`, positive daily & monthly USD budgets, positive daily request cap,
-  and a verified model with known pricing (`MODEL_PRICING_PER_1M_USD`) are all explicitly set.
-- Never silently switches to an unverified or more expensive model.
-- Never resets historical usage rows or file-based verification ledgers.
+Supports four explicit runtime profiles:
+1. `free_operational`: Gemini Free Tier (`gemini-3.5-flash-lite`) operational mode for ADORA
+   cloud deployments. Eliminates bounded verification caps (24-call limit, 6-hour expiry,
+   mandatory USD spend budgets, artificial daily caps below Free Tier quota) while enforcing:
+   - verified Free Tier model allowlist,
+   - process-wide concurrency limiting (`asyncio.Semaphore`),
+   - PostgreSQL-backed per-customer and app RPM abuse protection,
+   - Admin runtime kill-switch,
+   - bounded per-request token limits,
+   - strict Free Tier PII blocking/redaction (zero sensitive PII or credentials sent),
+   - full telemetry in `adora.ai_operational_usage` with $0.00 billed cost.
+2. `operational`: Owner-managed paid billing profile using PostgreSQL transactional advisory
+   locks for daily/monthly USD ceilings and daily request caps.
+3. `bounded_verification`: Preserves the file-based approval + ledger contract for controlled
+   engineering verification and automated tests.
+4. `disabled`: Explicitly disables all external Gemini inference (deterministic fallback only).
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -38,10 +43,70 @@ from app.modules.concierge.privacy import (
 VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 OPERATIONAL_BUDGET_LOCK_ID = 72049001
 
+# Verified Free Tier models allowed in `free_operational` mode.
+FREE_TIER_VERIFIED_MODELS: frozenset[str] = frozenset({"gemini-3.5-flash-lite"})
+
+# High-risk redaction categories that MUST block outbound Free Tier transmission.
+FREE_TIER_BLOCKED_PII_KINDS: frozenset[str] = frozenset(
+    {
+        "email",
+        "api_key_or_token",
+        "payment_card",
+        "phone_number",
+        "national_id",
+        "precise_coordinates",
+    }
+)
+
+_CONCURRENCY_SEMAPHORES: dict[tuple[int, int], asyncio.Semaphore] = {}
+_DEDUP_CACHE: dict[str, tuple[float, Any]] = {}
+_DEDUP_TTL_SECONDS = 15.0
+
+
+def get_gemini_concurrency_semaphore(max_concurrent: int) -> asyncio.Semaphore:
+    """Return an event-loop-scoped semaphore bounding concurrent Gemini requests."""
+    limit = max(1, int(max_concurrent))
+    key = (id(asyncio.get_running_loop()), limit)
+    sem = _CONCURRENCY_SEMAPHORES.get(key)
+    if sem is None:
+        sem = asyncio.Semaphore(limit)
+        _CONCURRENCY_SEMAPHORES[key] = sem
+    return sem
+
+
+def free_tier_pii_blocked(redaction_kinds: list[str]) -> bool:
+    """Return True when high-risk PII/credentials were detected and must not reach Free Tier."""
+    return any(kind in FREE_TIER_BLOCKED_PII_KINDS for kind in redaction_kinds)
+
+
+def get_dedup_cached(key: str) -> Any | None:
+    """Retrieve a short-lived (15s) cached result to prevent duplicate rapid AI calls."""
+    now = time.monotonic()
+    entry = _DEDUP_CACHE.get(key)
+    if entry is None:
+        return None
+    expires_at, value = entry
+    if now >= expires_at:
+        _DEDUP_CACHE.pop(key, None)
+        return None
+    return value
+
+
+def set_dedup_cached(key: str, value: Any, *, ttl_seconds: float = _DEDUP_TTL_SECONDS) -> None:
+    now = time.monotonic()
+    # Keep cache strictly bounded in 512 MB RAM containers.
+    if len(_DEDUP_CACHE) > 256:
+        expired = [k for k, (exp, _) in _DEDUP_CACHE.items() if now >= exp]
+        for k in expired:
+            _DEDUP_CACHE.pop(k, None)
+        if len(_DEDUP_CACHE) > 256:
+            _DEDUP_CACHE.clear()
+    _DEDUP_CACHE[key] = (now + max(1.0, ttl_seconds), value)
+
 
 @dataclass(frozen=True)
 class OperationalBudgetStatus:
-    profile_mode: Literal["operational", "bounded_verification"]
+    profile_mode: Literal["disabled", "bounded_verification", "free_operational", "operational"]
     operational_configured: bool
     operational_authorized: bool
     reason: str
@@ -121,6 +186,63 @@ async def evaluate_operational_status(
 
     has_key = bool(settings.gemini_api_key and settings.gemini_api_key.get_secret_value().strip())
     has_pricing = runtime_model in MODEL_PRICING_PER_1M_USD
+    is_free_model = runtime_model in FREE_TIER_VERIFIED_MODELS
+
+    if profile_mode == "disabled":
+        return OperationalBudgetStatus(
+            profile_mode="disabled",
+            operational_configured=False,
+            operational_authorized=False,
+            reason="gemini_profile_disabled",
+            runtime_model=runtime_model,
+            daily_budget_usd=0.0,
+            monthly_budget_usd=0.0,
+            daily_spend_usd=daily_spend_usd,
+            monthly_spend_usd=monthly_spend_usd,
+            daily_requests_used=daily_requests,
+            max_requests_per_day=0,
+            max_tokens_per_request=settings.gemini_max_tokens_per_request,
+            customer_rpm_limit=settings.gemini_customer_rpm_limit,
+            app_rpm_limit=settings.gemini_app_rpm_limit,
+            usage_day_vn=day_vn,
+            usage_month_vn=month_vn,
+            billing_prerequisites_met=False,
+        )
+
+    if profile_mode == "free_operational":
+        free_configured = settings.gemini_enabled and has_key and is_free_model
+        if kill_switch_active:
+            free_reason = "admin_runtime_kill_switch_active"
+            free_auth = False
+        elif not settings.gemini_enabled or not has_key:
+            free_reason = "gemini_runtime_disabled_or_missing_api_key"
+            free_auth = False
+        elif not is_free_model:
+            free_reason = "unverified_free_tier_model"
+            free_auth = False
+        else:
+            free_reason = "free_operational_authorized"
+            free_auth = True
+        return OperationalBudgetStatus(
+            profile_mode="free_operational",
+            operational_configured=free_configured,
+            operational_authorized=free_auth,
+            reason=free_reason,
+            runtime_model=runtime_model,
+            daily_budget_usd=0.0,
+            monthly_budget_usd=0.0,
+            daily_spend_usd=0.0,
+            monthly_spend_usd=0.0,
+            daily_requests_used=daily_requests,
+            max_requests_per_day=0,  # Governed by Gemini Free Tier provider quota
+            max_tokens_per_request=settings.gemini_max_tokens_per_request,
+            customer_rpm_limit=settings.gemini_customer_rpm_limit,
+            app_rpm_limit=settings.gemini_app_rpm_limit,
+            usage_day_vn=day_vn,
+            usage_month_vn=month_vn,
+            billing_prerequisites_met=free_configured,
+        )
+
     budgets_positive = (
         settings.gemini_daily_budget_usd > 0
         and settings.gemini_monthly_budget_usd > 0
@@ -189,36 +311,53 @@ async def reserve_operational_budget(
     max_output_tokens: int,
     kill_switch_active: bool = False,
 ) -> AiOperationalUsage:
-    """Atomically reserve operational Gemini budget under a PostgreSQL advisory lock.
+    """Atomically reserve operational or Free Tier Gemini slot under PostgreSQL advisory lock.
 
     Raises AIError (fail-closed) when unauthorized, rate-limited, token-limited, or over budget.
     """
     if kill_switch_active:
         raise AIError("admin_runtime_kill_switch_active")
-    if settings.gemini_profile_mode != "operational":
+    if settings.gemini_profile_mode not in {"operational", "free_operational"}:
         raise AIError("operational_profile_not_active")
 
-    runtime_model = settings.gemini_planner_model or settings.gemini_fast_model or ""
-    if (
-        not settings.gemini_enabled
-        or not settings.gemini_operational_enabled
-        or not settings.gemini_api_key
-        or runtime_model not in MODEL_PRICING_PER_1M_USD
-    ):
+    is_free_mode = settings.gemini_profile_mode == "free_operational"
+    runtime_model = (
+        settings.gemini_planner_model or settings.gemini_fast_model or "gemini-3.5-flash-lite"
+    )
+    if not settings.gemini_enabled or not settings.gemini_api_key:
         raise AIError("concierge_authorization_required")
-    if (
-        settings.gemini_daily_budget_usd <= 0
-        or settings.gemini_monthly_budget_usd <= 0
-        or settings.gemini_max_requests_per_day <= 0
-    ):
-        raise AIError("concierge_authorization_required")
+
+    if is_free_mode:
+        if runtime_model not in FREE_TIER_VERIFIED_MODELS:
+            raise AIError("unverified_free_tier_model")
+    else:
+        if (
+            not settings.gemini_operational_enabled
+            or runtime_model not in MODEL_PRICING_PER_1M_USD
+            or settings.gemini_daily_budget_usd <= 0
+            or settings.gemini_monthly_budget_usd <= 0
+            or settings.gemini_max_requests_per_day <= 0
+        ):
+            raise AIError("concierge_authorization_required")
 
     total_est_tokens = max(0, estimated_input_tokens) + max(0, max_output_tokens)
     if total_est_tokens > settings.gemini_max_tokens_per_request:
         raise AIError("concierge_input_budget_exceeded")
 
-    reserved_cost_usd = calculate_cost_usd(runtime_model, estimated_input_tokens, max_output_tokens)
-    reserved_microusd = max(1, int(round(reserved_cost_usd * 1_000_000)))
+    if is_free_mode:
+        reserved_microusd = 0
+        stored_key = (
+            reservation_key
+            if reservation_key.startswith("free_op:")
+            else f"free_op:{reservation_key}"
+        )
+    else:
+        reserved_cost_usd = calculate_cost_usd(
+            runtime_model, estimated_input_tokens, max_output_tokens
+        )
+        reserved_microusd = max(1, int(round(reserved_cost_usd * 1_000_000)))
+        stored_key = reservation_key
+
     now = datetime.now(UTC)
     day_vn, month_vn = current_vn_periods(now)
     minute_ago = now - timedelta(seconds=60)
@@ -227,7 +366,7 @@ async def reserve_operational_budget(
     # Serialize concurrent budget reservations transactionally across all API workers.
     await session.execute(text(f"SELECT pg_advisory_xact_lock({OPERATIONAL_BUDGET_LOCK_ID})"))
 
-    # Enforce per-customer and application-level 60-second rate limits.
+    # Enforce per-customer and app-level 60s rate limits (both Free and Paid modes).
     app_rpm = int(
         (
             await session.scalar(
@@ -259,45 +398,47 @@ async def reserve_operational_budget(
     if customer_rpm >= settings.gemini_customer_rpm_limit:
         raise AIError("ai_rate_limited")
 
-    # Enforce daily request cap and daily/monthly USD ceilings including in-flight reservations.
-    day_row = (
-        await session.execute(
-            select(
-                func.count(AiOperationalUsage.id),
-                func.coalesce(func.sum(_effective_cost_microusd_expr()), 0),
-            ).where(
-                AiOperationalUsage.profile_mode == "operational",
-                AiOperationalUsage.usage_day_vn == day_vn,
-                AiOperationalUsage.status != "released_pre_transport",
-            )
-        )
-    ).one()
-    daily_requests = int(day_row[0] or 0)
-    daily_micro = int(day_row[1] or 0)
-    daily_limit_micro = int(round(settings.gemini_daily_budget_usd * 1_000_000))
-    if daily_requests + 1 > settings.gemini_max_requests_per_day:
-        raise AIError("concierge_budget_exhausted")
-    if daily_micro + reserved_microusd > daily_limit_micro:
-        raise AIError("concierge_cost_ceiling_reached")
-
-    month_micro = int(
-        (
-            await session.scalar(
-                select(func.coalesce(func.sum(_effective_cost_microusd_expr()), 0)).where(
+    # Enforce daily request cap and daily/monthly USD ceilings ONLY in paid `operational` mode.
+    # In `free_operational`, daily limits are governed natively by Google Gemini Free Tier quota.
+    if not is_free_mode:
+        day_row = (
+            await session.execute(
+                select(
+                    func.count(AiOperationalUsage.id),
+                    func.coalesce(func.sum(_effective_cost_microusd_expr()), 0),
+                ).where(
                     AiOperationalUsage.profile_mode == "operational",
-                    AiOperationalUsage.usage_month_vn == month_vn,
+                    AiOperationalUsage.usage_day_vn == day_vn,
                     AiOperationalUsage.status != "released_pre_transport",
                 )
             )
+        ).one()
+        daily_requests = int(day_row[0] or 0)
+        daily_micro = int(day_row[1] or 0)
+        daily_limit_micro = int(round(settings.gemini_daily_budget_usd * 1_000_000))
+        if daily_requests + 1 > settings.gemini_max_requests_per_day:
+            raise AIError("concierge_budget_exhausted")
+        if daily_micro + reserved_microusd > daily_limit_micro:
+            raise AIError("concierge_cost_ceiling_reached")
+
+        month_micro = int(
+            (
+                await session.scalar(
+                    select(func.coalesce(func.sum(_effective_cost_microusd_expr()), 0)).where(
+                        AiOperationalUsage.profile_mode == "operational",
+                        AiOperationalUsage.usage_month_vn == month_vn,
+                        AiOperationalUsage.status != "released_pre_transport",
+                    )
+                )
+            )
+            or 0
         )
-        or 0
-    )
-    monthly_limit_micro = int(round(settings.gemini_monthly_budget_usd * 1_000_000))
-    if month_micro + reserved_microusd > monthly_limit_micro:
-        raise AIError("concierge_cost_ceiling_reached")
+        monthly_limit_micro = int(round(settings.gemini_monthly_budget_usd * 1_000_000))
+        if month_micro + reserved_microusd > monthly_limit_micro:
+            raise AIError("concierge_cost_ceiling_reached")
 
     row = AiOperationalUsage(
-        reservation_key=reservation_key,
+        reservation_key=stored_key,
         profile_mode="operational",
         actor_key=safe_actor,
         operation=operation,
@@ -334,21 +475,17 @@ async def reconcile_operational_budget(
     latency_ms: int | None = None,
     error_code: str | None = None,
 ) -> AiOperationalUsage | None:
-    """Reconcile a previously reserved operational usage row with actual provider usage.
-
-    Safety invariants:
-    - Thinking/reasoning tokens are billed at the output token rate and added to output tokens.
-    - A reservation whose HTTP request was already dispatched (`transport_dispatched=True`) is
-      NEVER released as zero-cost (`released_pre_transport`); ambiguous failures stay counted
-      conservatively as `failed_unknown` via `reserved_cost_microusd`.
-    """
+    """Reconcile a previously reserved operational usage row with actual provider usage."""
     row = await session.scalar(
         select(AiOperationalUsage)
-        .where(AiOperationalUsage.reservation_key == reservation_key)
+        .where(
+            AiOperationalUsage.reservation_key.in_([reservation_key, f"free_op:{reservation_key}"])
+        )
         .with_for_update()
     )
     if row is None:
         return None
+    is_free_row = row.reservation_key.startswith("free_op:")
     effective_status = status
     if status == "released_pre_transport" and transport_dispatched:
         effective_status = "failed_unknown"
@@ -369,8 +506,13 @@ async def reconcile_operational_budget(
         billed_out = max(0, int(actual_output_tokens or 0)) + max(0, int(actual_thinking_tokens))
         row.actual_input_tokens = billed_in
         row.actual_output_tokens = billed_out
-        actual_usd = calculate_cost_usd(row.model_name, billed_in, billed_out)
-        row.actual_cost_microusd = max(0, int(round(actual_usd * 1_000_000)))
+        if is_free_row:
+            row.actual_cost_microusd = 0
+        else:
+            actual_usd = calculate_cost_usd(row.model_name, billed_in, billed_out)
+            row.actual_cost_microusd = max(0, int(round(actual_usd * 1_000_000)))
+    elif is_free_row:
+        row.actual_cost_microusd = 0
     await session.flush()
     return row
 
@@ -380,10 +522,7 @@ async def recover_stale_reservations(
     *,
     stale_after_seconds: int = 180,
 ) -> int:
-    """Convert abandoned in-flight reservations after worker crash into `failed_unknown`.
-
-    Preserves `reserved_cost_microusd` so crashed or interrupted calls never undercount spend.
-    """
+    """Convert abandoned in-flight reservations after worker crash into `failed_unknown`."""
     cutoff = datetime.now(UTC) - timedelta(seconds=max(30, stale_after_seconds))
     rows = (
         await session.scalars(
@@ -412,28 +551,28 @@ async def combined_ai_runtime_summary(
     *,
     kill_switch_active: bool = False,
 ) -> dict[str, Any]:
-    """Return unified Admin & API visibility across operational and verification profiles."""
+    """Return unified Admin & API visibility across free, paid, bounded, and disabled profiles."""
     op = await evaluate_operational_status(session, settings, kill_switch_active=kill_switch_active)
     bounded = evaluate_live_authorization(settings)
-    active_authorized = (
-        op.operational_authorized
-        if settings.gemini_profile_mode == "operational"
-        else (bounded.authorized and not kill_switch_active)
-    )
-    active_reason = (
-        op.reason
-        if settings.gemini_profile_mode == "operational"
-        else ("admin_runtime_kill_switch_active" if kill_switch_active else bounded.reason)
-    )
+    mode = settings.gemini_profile_mode
+    if mode in {"operational", "free_operational", "disabled"}:
+        active_authorized = op.operational_authorized
+        active_reason = op.reason
+    else:
+        active_authorized = bounded.authorized and not kill_switch_active
+        active_reason = "admin_runtime_kill_switch_active" if kill_switch_active else bounded.reason
+
     return {
-        "profile_mode": settings.gemini_profile_mode,
+        "profile_mode": mode,
         "active_authorized": active_authorized,
         "active_reason": active_reason,
         "runtime_model": op.runtime_model,
         "model_pricing_verified": op.runtime_model in MODEL_PRICING_PER_1M_USD,
+        "free_tier_model_verified": op.runtime_model in FREE_TIER_VERIFIED_MODELS,
         "pricing_per_1m_usd": MODEL_PRICING_PER_1M_USD.get(op.runtime_model),
+        "max_concurrent_requests": settings.gemini_max_concurrent_requests,
         "operational": {
-            "enabled": settings.gemini_operational_enabled,
+            "enabled": settings.gemini_operational_enabled or mode == "free_operational",
             "configured": op.operational_configured,
             "authorized": op.operational_authorized,
             "reason": op.reason,

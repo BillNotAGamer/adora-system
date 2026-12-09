@@ -1,0 +1,100 @@
+# Optional Render Blueprint reference for ADORA API (`adora-api`, Singapore, Free tier).
+# NOTE: Do NOT enable automatic Blueprint sync if you configure `adora-api` manually in the
+# Render Dashboard, to avoid creating duplicate services.
+# Zero real secrets are stored here (`sync: false` requires manual entry in Render Dashboard).
+
+services:
+  - type: web
+    name: adora-api
+    runtime: docker
+    region: singapore
+    plan: free
+    rootDir: .
+    dockerfilePath: ./services/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: ADORA_ENVIRONMENT
+        value: production
+      - key: ADORA_CLOUD_RUNTIME_ENABLED
+        value: "true"
+      - key: ADORA_DEMO_REFERENCE_ENABLED
+        value: "true"
+      - key: ADORA_DEMO_PAYMENT_ENABLED
+        value: "true"
+      - key: ADORA_DISABLE_API_DOCS
+        value: "true"
+      - key: ADORA_ORIGIN_AUTH_REQUIRED
+        value: "true"
+      - key: ADORA_AUTH_COOKIE_SECURE
+        value: "true"
+      - key: ADORA_AUTH_COOKIE_SAMESITE
+        value: lax
+      - key: ADORA_PUBLIC_WEB_ORIGIN
+        value: https://adora.name.vn
+      - key: ADORA_CORS_ORIGINS
+        value: '["https://adora.name.vn","https://www.adora.name.vn","https://adora-system-five.vercel.app"]'
+      - key: ADORA_GEMINI_ENABLED
+        value: "true"
+      - key: ADORA_GEMINI_PROFILE_MODE
+        value: free_operational
+      - key: ADORA_GEMINI_PLANNER_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ADORA_GEMINI_FAST_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ADORA_GEMINI_MAX_CONCURRENT_REQUESTS
+        value: "3"
+      - key: ADORA_GEMINI_CUSTOMER_RPM_LIMIT
+        value: "6"
+      - key: ADORA_GEMINI_APP_RPM_LIMIT
+        value: "12"
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: EMAIL_DELIVERY_MODE
+        value: local_sink
+      - key: EMAIL_INPROCESS_WORKER_ENABLED
+        value: "true"
+      - key: EMAIL_INPROCESS_WORKER_POLL_SECONDS
+        value: "5"
+      - key: MEDIA_STORAGE_PROVIDER
+        value: r2
+      - key: DOCUMENT_STORAGE_PROVIDER
+        value: r2
+      - key: R2_ENABLED
+        value: "true"
+      - key: R2_PUBLIC_ACCESS
+        value: "false"
+      - key: R2_BUCKET_NAME
+        value: adora-system
+      - key: R2_REGION
+        value: auto
+      # Secrets (enter exclusively in Render Dashboard -> Environment; never commit)
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SIGNING_KEY
+        sync: false
+      - key: ADORA_ORIGIN_AUTH_SECRET
+        sync: false
+      - key: EMAIL_OTP_HMAC_KEY
+        sync: false
+      - key: EMAIL_OUTBOX_ENCRYPTION_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false

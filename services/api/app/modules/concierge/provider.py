@@ -16,7 +16,14 @@ from google import genai
 from google.genai import errors, types
 
 from app.core.config import Settings
+from app.infrastructure.database import AsyncSessionFactory
 from app.modules.atelier.ai_provider import AIError, Usage
+from app.modules.concierge.operational_budget import (
+    FREE_TIER_VERIFIED_MODELS,
+    get_gemini_concurrency_semaphore,
+    reconcile_operational_budget,
+    reserve_operational_budget,
+)
 from app.modules.concierge.privacy import (
     CONCIERGE_ALLOWED_TRANSFER_FIELDS,
     audit_outbound_payload,
@@ -404,10 +411,14 @@ class GeminiConciergeProvider:
         *,
         http_client_args: dict[str, Any] | None = None,
         on_invocation: Callable[[ProviderInvocationRecord], None] | None = None,
+        actor_key: str = "anonymous",
+        kill_switch_active: bool = False,
     ) -> None:
         self.settings = settings
         self.http_client_args = http_client_args or {}
         self.on_invocation = on_invocation
+        self.actor_key = actor_key
+        self.kill_switch_active = kill_switch_active
 
     async def stream_turn(
         self,
@@ -438,24 +449,57 @@ class GeminiConciergeProvider:
         )
 
         # 2. Atomic conservative budget reservation BEFORE invoking Gemini
-        reservation_no, auth = reserve_concierge_call(
-            self.settings,
-            {
-                "operation": CONCIERGE_OPERATION,
-                "allowed_fields": list(CONCIERGE_ALLOWED_TRANSFER_FIELDS),
-                "payload_audit": payload_audit,
-                "continuation_round": continuation_round,
-            },
-            conversation_id=conversation_id,
-            turn_seq=turn_seq,
-            continuation_round=continuation_round,
-            estimated_input_tokens=estimated_input_tokens,
-            reservation_breakdown=reservation_breakdown,
-            correlation_id=correlation_id,
-        )
+        use_db_operational = self.settings.gemini_profile_mode in {
+            "free_operational",
+            "operational",
+        }
+        reservation_no: int | None = None
+        op_reservation_key: str | None = None
+        if use_db_operational:
+            if not self.settings.gemini_api_key:
+                raise AIError("concierge_authorization_required")
+            model = (
+                self.settings.gemini_planner_model
+                or self.settings.gemini_fast_model
+                or "gemini-3.5-flash-lite"
+            )
+            if (
+                self.settings.gemini_profile_mode == "free_operational"
+                and model not in FREE_TIER_VERIFIED_MODELS
+            ):
+                raise AIError("unverified_free_tier_model")
+            max_output = self.settings.concierge_max_output_tokens
+            op_reservation_key = f"concierge:{correlation_id}"
+            async with AsyncSessionFactory() as op_session, op_session.begin():
+                await reserve_operational_budget(
+                    op_session,
+                    self.settings,
+                    reservation_key=op_reservation_key,
+                    actor_key=self.actor_key,
+                    operation="concierge_turn",
+                    estimated_input_tokens=estimated_input_tokens,
+                    max_output_tokens=max_output,
+                    kill_switch_active=self.kill_switch_active,
+                )
+        else:
+            reservation_no, auth = reserve_concierge_call(
+                self.settings,
+                {
+                    "operation": CONCIERGE_OPERATION,
+                    "allowed_fields": list(CONCIERGE_ALLOWED_TRANSFER_FIELDS),
+                    "payload_audit": payload_audit,
+                    "continuation_round": continuation_round,
+                },
+                conversation_id=conversation_id,
+                turn_seq=turn_seq,
+                continuation_round=continuation_round,
+                estimated_input_tokens=estimated_input_tokens,
+                reservation_breakdown=reservation_breakdown,
+                correlation_id=correlation_id,
+            )
+            model = auth.runtime_model
+            max_output = auth.max_output_tokens or self.settings.concierge_max_output_tokens
         assert self.settings.gemini_api_key is not None
-        model = auth.runtime_model
-        max_output = auth.max_output_tokens or self.settings.concierge_max_output_tokens
 
         started = perf_counter()
         http_status: int | None = None
@@ -503,7 +547,10 @@ class GeminiConciergeProvider:
                 ),
             )
             stage = "streaming_request"
-            async with client.aio as asynchronous:
+            semaphore = get_gemini_concurrency_semaphore(
+                self.settings.gemini_max_concurrent_requests
+            )
+            async with semaphore, client.aio as asynchronous:
                 async with asyncio.timeout(self.settings.gemini_timeout_seconds):
                     stream = await asynchronous.models.generate_content_stream(
                         model=model,
@@ -621,18 +668,79 @@ class GeminiConciergeProvider:
             raise AIError(error_code, http_status, stage, type(error).__name__) from None
         finally:
             final_latency_ms = max(0, int((perf_counter() - started) * 1000))
-            reconciled = reconcile_concierge_call(
-                self.settings,
-                reservation_no,
-                prompt_tokens=prompt_tokens,
-                tool_use_prompt_tokens=tool_use_prompt_tokens,
-                candidates_tokens=output_tokens,
-                thoughts_tokens=thoughts_tokens,
-                http_status=http_status,
-                latency_ms=final_latency_ms,
-                error_code=error_code,
-                stage=stage,
-            )
+            reconciled: dict[str, Any] | None = None
+            if use_db_operational and op_reservation_key is not None:
+                has_measured_usage = prompt_tokens is not None and (
+                    output_tokens is not None or thoughts_tokens is not None
+                )
+                transport_sent = stage not in {"request_configuration"}
+                if not transport_sent and error_code:
+                    op_status: Literal[
+                        "completed",
+                        "cancelled_measured",
+                        "failed_measured",
+                        "failed_unknown",
+                        "released_pre_transport",
+                    ] = "released_pre_transport"
+                elif has_measured_usage:
+                    if error_code == "cancelled":
+                        op_status = "cancelled_measured"
+                    elif error_code:
+                        op_status = "failed_measured"
+                    else:
+                        op_status = "completed"
+                else:
+                    op_status = "failed_unknown"
+                try:
+                    async with AsyncSessionFactory() as op_session, op_session.begin():
+                        await reconcile_operational_budget(
+                            op_session,
+                            op_reservation_key,
+                            status=op_status,
+                            actual_input_tokens=(
+                                (prompt_tokens or 0) + (tool_use_prompt_tokens or 0)
+                                if prompt_tokens is not None
+                                else None
+                            ),
+                            actual_output_tokens=output_tokens,
+                            actual_thinking_tokens=thoughts_tokens or 0,
+                            transport_dispatched=transport_sent,
+                            http_status=http_status,
+                            latency_ms=final_latency_ms,
+                            error_code=error_code,
+                        )
+                except Exception as rec_exc:
+                    logger.warning(
+                        "Failed to reconcile operational Gemini telemetry: %s",
+                        type(rec_exc).__name__,
+                    )
+                reconciled = {
+                    "status": (
+                        "released_pre_transport_error"
+                        if op_status == "released_pre_transport"
+                        else op_status
+                    ),
+                    "reserved_input_tokens": estimated_input_tokens,
+                    "reserved_output_tokens": max_output,
+                    "reserved_cost_usd": (
+                        0.0
+                        if self.settings.gemini_profile_mode == "free_operational"
+                        else calculate_cost_usd(model, estimated_input_tokens, max_output)
+                    ),
+                }
+            elif reservation_no is not None:
+                reconciled = reconcile_concierge_call(
+                    self.settings,
+                    reservation_no,
+                    prompt_tokens=prompt_tokens,
+                    tool_use_prompt_tokens=tool_use_prompt_tokens,
+                    candidates_tokens=output_tokens,
+                    thoughts_tokens=thoughts_tokens,
+                    http_status=http_status,
+                    latency_ms=final_latency_ms,
+                    error_code=error_code,
+                    stage=stage,
+                )
             if self.on_invocation is not None:
                 has_measured = prompt_tokens is not None and (
                     output_tokens is not None or thoughts_tokens is not None
@@ -661,7 +769,11 @@ class GeminiConciergeProvider:
                         0, int(tool_use_prompt_tokens or 0)
                     )
                     rec_out = max(0, int(output_tokens or 0)) + max(0, int(thoughts_tokens or 0))
-                    rec_cost_usd = calculate_cost_usd(model, rec_in, rec_out)
+                    rec_cost_usd = (
+                        0.0
+                        if self.settings.gemini_profile_mode == "free_operational"
+                        else calculate_cost_usd(model, rec_in, rec_out)
+                    )
                     basis = "measured"
                     if error_code == "cancelled":
                         outcome_kind = "cancelled_measured"

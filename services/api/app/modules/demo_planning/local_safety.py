@@ -1,4 +1,4 @@
-"""The customer demo is restricted to an attested local disposable database."""
+"""Runtime safety gate: PE-01 local attestation locally; authenticated cloud mode in cloud."""
 
 import hmac
 import os
@@ -12,7 +12,13 @@ from app.infrastructure.database_safety import attest_disposable, validate_local
 
 async def local_customer_target() -> None:
     settings = get_settings()
-    if settings.environment not in {"development", "test"} or not settings.demo_reference_enabled:
+    if not settings.demo_reference_enabled:
+        raise HTTPException(404, "Customer planning runtime disabled")
+    if settings.cloud_runtime_enabled and settings.environment in {"staging", "production"}:
+        if not settings.origin_auth_required:
+            raise HTTPException(503, "Cloud origin authentication misconfigured")
+        return
+    if settings.environment not in {"development", "test"}:
         raise HTTPException(404, "Local customer demo disabled")
     try:
         validate_local_target(settings.database_url)

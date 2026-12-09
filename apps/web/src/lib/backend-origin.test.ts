@@ -5,6 +5,7 @@ import {
   buildBackendHeaders,
   resolveBackendConfig,
   resolveRequestOrigin,
+  verifyAttestedBackend,
 } from "./backend-origin.ts";
 import {
   evaluateDemoGateConfig,
@@ -25,7 +26,7 @@ test("resolveBackendConfig allows local loopback without origin secret and enfor
   // Remote HTTP is strictly rejected
   assert.throws(() =>
     resolveBackendConfig({
-      ADORA_BACKEND_BASE_URL: "http://demo-api.example.com",
+      ADORA_BACKEND_BASE_URL: "http://adora-api.onrender.com",
       ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
     }),
   );
@@ -33,54 +34,77 @@ test("resolveBackendConfig allows local loopback without origin secret and enfor
   // Remote HTTPS without origin secret fails closed
   assert.throws(() =>
     resolveBackendConfig({
-      ADORA_BACKEND_BASE_URL: "https://demo-api.example.com",
+      ADORA_BACKEND_BASE_URL: "https://adora-api.onrender.com",
     }),
   );
 
   // Remote HTTPS with embedded credentials or path is rejected
   assert.throws(() =>
     resolveBackendConfig({
-      ADORA_BACKEND_BASE_URL: "https://user:pass@demo-api.example.com",
+      ADORA_BACKEND_BASE_URL: "https://user:pass@adora-api.onrender.com",
       ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
     }),
   );
 
   // Remote HTTPS with strong origin secret succeeds and prioritizes ADORA_BACKEND_BASE_URL
   const remote = resolveBackendConfig({
-    ADORA_BACKEND_BASE_URL: "https://adora-demo-api.example.com/",
+    ADORA_BACKEND_BASE_URL: "https://adora-api.onrender.com/",
     ADORA_DEMO_API_BASE_URL: "http://127.0.0.1:8160",
     ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
   });
-  assert.equal(remote.origin, "https://adora-demo-api.example.com");
+  assert.equal(remote.origin, "https://adora-api.onrender.com");
   assert.equal(remote.isRemoteHttps, true);
   assert.equal(remote.originAuthToken, STRONG_SECRET);
 
   const headers = buildBackendHeaders(remote, { "Content-Type": "application/json" });
   assert.equal(headers["X-Adora-Origin-Token"], STRONG_SECRET);
   assert.equal(headers["ngrok-skip-browser-warning"], undefined);
+});
 
-  const ngrokCfg = resolveBackendConfig({
-    ADORA_BACKEND_BASE_URL: "https://adora-demo.ngrok-free.app",
+test("verifyAttestedBackend supports managed cloud HTTPS Render origin without local disposable token", async () => {
+  const req = new Request("https://adora.name.vn/api/customer", {
+    headers: {
+      host: "adora.name.vn",
+      "x-forwarded-host": "adora.name.vn",
+      "x-forwarded-proto": "https",
+    },
+  });
+
+  const verified = await verifyAttestedBackend(req, {
+    ADORA_BACKEND_BASE_URL: "https://adora-api.onrender.com",
     ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
   });
-  assert.equal(buildBackendHeaders(ngrokCfg)["ngrok-skip-browser-warning"], "1");
+  assert.equal(verified.target, "https://adora-api.onrender.com");
+  assert.equal(verified.origin, "https://adora.name.vn");
+  assert.equal(verified.config.isRemoteHttps, true);
+
+  // Local loopback target still requires explicit local attestation token
+  await assert.rejects(
+    verifyAttestedBackend(req, {
+      ADORA_DEMO_API_BASE_URL: "http://127.0.0.1:8160",
+    }),
+    /ADORA_CUSTOMER_LOCAL_ATTESTATION/,
+  );
 });
 
 test("resolveRequestOrigin respects Vercel x-forwarded-proto and x-forwarded-host", () => {
   const req = new Request("http://internal-host:3000/api/customer", {
     headers: {
       host: "internal-host:3000",
-      "x-forwarded-host": "adora-system-five.vercel.app",
+      "x-forwarded-host": "adora.name.vn",
       "x-forwarded-proto": "https",
     },
   });
-  assert.equal(resolveRequestOrigin(req), "https://adora-system-five.vercel.app");
+  assert.equal(resolveRequestOrigin(req), "https://adora.name.vn");
 });
 
 test("demo access gate fails closed when misconfigured and validates HMAC cookies in constant time", () => {
   assert.equal(evaluateDemoGateConfig({}).status, "disabled");
   assert.equal(
-    evaluateDemoGateConfig({ ADORA_DEMO_ACCESS_GATE_ENABLED: "true", ADORA_DEMO_ACCESS_PASSCODE: "short" }).status,
+    evaluateDemoGateConfig({
+      ADORA_DEMO_ACCESS_GATE_ENABLED: "true",
+      ADORA_DEMO_ACCESS_PASSCODE: "short",
+    }).status,
     "misconfigured",
   );
 

@@ -5,10 +5,10 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 
-from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.config import Settings, get_settings
+from app.infrastructure.cache import get_redis_client
 
 INCREMENT_SCRIPT = """
 local value = redis.call('INCR', KEYS[1])
@@ -36,7 +36,7 @@ class AuthRateLimiter:
     async def consume(self, action: str, subject: str, limit: int) -> None:
         digest = hashlib.sha256(subject.encode("utf-8")).hexdigest()
         key = f"adora:auth-rate:{action}:{digest}"
-        client: Redis = Redis.from_url(self.settings.redis_url, decode_responses=True)
+        client = get_redis_client(self.settings.redis_url, decode_responses=True)
         try:
             result = await client.eval(  # type: ignore[misc]
                 INCREMENT_SCRIPT,
@@ -47,7 +47,5 @@ class AuthRateLimiter:
             count, ttl = int(result[0]), max(int(result[1]), 1)
         except (RedisError, OSError, TypeError, ValueError) as exc:
             raise RateLimitUnavailable("Authentication rate limiting is unavailable") from exc
-        finally:
-            await client.aclose()
         if count > limit:
             raise RateLimitExceeded(retry_after=ttl)

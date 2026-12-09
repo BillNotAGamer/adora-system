@@ -1,0 +1,98 @@
+name: ADORA Cloud Release & Smoke Verification
+
+# Strictly manual operator dispatch — NEVER executes automatic schema mutations on feature pushes.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Operator action to execute"
+        required: true
+        default: "smoke-check"
+        type: choice
+        options:
+          - smoke-check
+          - supabase-inspect
+          - supabase-upgrade
+      api_base_url:
+        description: "Deployed Render API HTTPS origin (e.g. https://adora-api.onrender.com)"
+        required: false
+        default: ""
+        type: string
+      web_base_url:
+        description: "Deployed Vercel Web HTTPS origin (e.g. https://adora.name.vn)"
+        required: false
+        default: "https://adora.name.vn"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-check:
+    if: ${{ inputs.action == 'smoke-check' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify deployed Render API health and readiness
+        if: ${{ inputs.api_base_url != '' }}
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+          ORIGIN_TOKEN: ${{ secrets.ADORA_ORIGIN_AUTH_SECRET }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 60 "$API_BASE_URL/api/v1/health"
+          echo ""
+          curl --fail --silent --show-error --max-time 60 \
+            -H "X-Adora-Origin-Token: $ORIGIN_TOKEN" \
+            "$API_BASE_URL/api/v1/ready"
+          echo ""
+      - name: Verify deployed Vercel frontend availability
+        if: ${{ inputs.web_base_url != '' }}
+        env:
+          WEB_BASE_URL: ${{ inputs.web_base_url }}
+        run: |
+          set -euo pipefail
+          HTTP_CODE=$(curl --silent --output /dev/null --write-out "%{http_code}" --max-time 30 "$WEB_BASE_URL")
+          echo "Frontend HTTP status: $HTTP_CODE"
+          test "$HTTP_CODE" -eq 200
+
+  supabase-inspect:
+    if: ${{ inputs.action == 'supabase-inspect' }}
+    runs-on: ubuntu-latest
+    environment: production-readonly
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/api/requirements.lock
+      - working-directory: services/api
+        run: python -m pip install --requirement requirements.lock
+      - name: Run strictly read-only Supabase inspection & plan
+        working-directory: services/api
+        env:
+          SUPABASE_MIGRATION_DATABASE_URL: ${{ secrets.SUPABASE_MIGRATION_DATABASE_URL }}
+        run: python scripts/supabase_upgrade.py --mode plan
+
+  supabase-upgrade:
+    if: ${{ inputs.action == 'supabase-upgrade' }}
+    runs-on: ubuntu-latest
+    # Requires manual GitHub Environment reviewer approval before running any remote DDL.
+    environment: production-approval
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/api/requirements.lock
+      - working-directory: services/api
+        run: python -m pip install --requirement requirements.lock
+      - name: Verify clean read-only preflight before upgrade instructions
+        working-directory: services/api
+        env:
+          SUPABASE_MIGRATION_DATABASE_URL: ${{ secrets.SUPABASE_MIGRATION_DATABASE_URL }}
+        run: |
+          echo "Release SHA: $GITHUB_SHA"
+          python scripts/supabase_upgrade.py --mode plan
+          echo "NOTE: Execute --mode apply with a verified external pg_dump backup manifest per docs/reports/ADORA_V2_1_05_FULLSTACK_CLOUD_DEPLOYMENT_REPORT.md"

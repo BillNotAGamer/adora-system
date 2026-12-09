@@ -49,6 +49,17 @@ class OriginAuthMiddleware(BaseHTTPMiddleware):
         if _is_direct_loopback_health_check(request):
             return await call_next(request)
 
+        # In managed cloud deployments (Render Free), the platform health-check proxy
+        # probes GET/HEAD /api/v1/health from internal infrastructure IPs without custom
+        # headers. Only the minimal static liveness probe is exempt; /ready and all API
+        # endpoints still strictly require constant-time X-Adora-Origin-Token validation.
+        if (
+            settings.cloud_runtime_enabled
+            and request.method in {"GET", "HEAD"}
+            and request.url.path == "/api/v1/health"
+        ):
+            return await call_next(request)
+
         expected = (
             settings.origin_auth_secret.get_secret_value().strip()
             if settings.origin_auth_secret is not None

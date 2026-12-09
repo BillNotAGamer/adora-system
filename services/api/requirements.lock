@@ -1,4 +1,3 @@
-﻿-e git+https://github.com/BillNotAGamer/adora-system.git@efd48292275e564c22073efdde6c33fce42ccbe2#egg=adora_api&subdirectory=services\api
 alembic==1.20.1
 annotated-doc==0.0.5
 annotated-types==0.8.0
