@@ -196,6 +196,8 @@ async def test_http_gating_and_sanitized_errors(monkeypatch: pytest.MonkeyPatch)
 
 
 async def test_real_pinned_three_scenarios() -> None:
+    if not WORKSPACE.is_dir():
+        pytest.skip("Requires external non-Git adora-data-workspace dataset")
     knowledge = load(WORKSPACE)
     assert len(knowledge.decisions) == 1139
     verified = [p for p in knowledge.places.values() if p.quality == "R2"]

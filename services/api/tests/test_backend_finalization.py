@@ -24,6 +24,12 @@ from scripts.smoke_intent import create_ledger
 from tests.test_gemini_serialization import install
 
 WORKSPACE = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
+
+
+def _load_workspace() -> Any:
+    if not WORKSPACE.is_dir():
+        pytest.skip("Requires external non-Git adora-data-workspace dataset")
+    return load(WORKSPACE)
 OUTPUT: dict[str, Any] = {
     "ranked": [{"intent": "nature", "weight": 100}, {"intent": "relaxation", "weight": 65}],
     "pace": "balanced",
@@ -83,7 +89,7 @@ async def test_sdk_intent_payload_is_allowlisted_and_drives_local_ranking(
         )
 
     install(monkeypatch, handler)
-    knowledge = load(WORKSPACE)
+    knowledge = _load_workspace()
     result = await recommend(body(), knowledge, settings)
     assert result["mode"] == "live-ai-assisted-intent"
     assert result["effective_intents"] == ["nature", "relaxation"]
@@ -204,7 +210,7 @@ async def test_production_rejected_before_reservation(tmp_path: Path) -> None:
 def test_national_review_reproduces_exact_original_rows_and_boundaries() -> None:
     from scripts.curate_discovery import build, digest
 
-    current = smart.discovery(load(WORKSPACE))
+    current = smart.discovery(_load_workspace())
     replay, review = build(WORKSPACE, WORKSPACE / "backend-finalization-20261129/VN.zip")
     assert current["entries"] == replay["entries"]
     assert len(current["entries"]) == 170 and all(
@@ -225,7 +231,7 @@ def test_national_review_reproduces_exact_original_rows_and_boundaries() -> None
 
 
 async def test_discovery_only_cannot_become_trip_or_operational_place() -> None:
-    knowledge = load(WORKSPACE)
+    knowledge = _load_workspace()
     catalog = smart.discovery(knowledge)
     entry = catalog["entries"][15]
     assert entry["id"] not in knowledge.places
@@ -245,7 +251,7 @@ def test_national_record_tampering_rejected(monkeypatch: pytest.MonkeyPatch) -> 
         lambda name: (data, digest) if name == "discovery.json" else original(name),
     )
     with pytest.raises(ValueError, match="discovery_not_reviewed"):
-        smart.discovery(load(WORKSPACE))
+        smart.discovery(_load_workspace())
 
 
 def test_runtime_rejects_repository_state_and_occupied_port(tmp_path: Path) -> None:

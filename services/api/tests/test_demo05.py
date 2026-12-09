@@ -31,6 +31,8 @@ WORKSPACE = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
 
 @pytest.fixture
 def knowledge() -> Knowledge:
+    if not WORKSPACE.is_dir():
+        pytest.skip("Requires external non-Git adora-data-workspace dataset")
     return load(WORKSPACE)
 
 

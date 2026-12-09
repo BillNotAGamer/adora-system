@@ -15,7 +15,10 @@ from app.modules.service_commerce.travel_pack import pack_html
 
 @pytest.fixture
 def knowledge() -> Knowledge:
-    return load(Path(__file__).resolve().parents[3].parent / "adora-data-workspace")
+    workspace = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
+    if not workspace.is_dir():
+        pytest.skip("Requires external non-Git adora-data-workspace dataset")
+    return load(workspace)
 
 
 def test_overlay_grounded_and_does_not_promote_or_mutate(knowledge: Knowledge) -> None:
