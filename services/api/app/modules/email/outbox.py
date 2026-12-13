@@ -541,6 +541,7 @@ async def process_claimed_outbox_message(
 
     # Phase 1: Validate claim, pre-send validity, decrypt payload, resolve attachments, live guard
     provider_req: ProviderEmailRequest | None = None
+    receipt_order_id: UUID | None = None
     attempt_no = 0
 
     async with session.begin():
@@ -723,6 +724,7 @@ async def process_claimed_outbox_message(
             )
             return "failed"
 
+        receipt_order_id = msg.order_id
         rendered = render_email_template(
             cast(EmailCategory, msg.category),
             {"recipient_name": recipient_name, **template_vars},
@@ -749,6 +751,12 @@ async def process_claimed_outbox_message(
 
     # Phase 2: Perform external/local provider I/O OUTSIDE any PostgreSQL transaction lock!
     assert provider_req is not None
+    if receipt_order_id is not None:
+        from app.modules.service_commerce.paid_documents import archive_receipt
+
+        for attachment in provider_req.attachments:
+            if attachment.document_kind == "sepay_receipt":
+                await archive_receipt(receipt_order_id, attachment.content_bytes)
     send_result: ProviderSendResult = await provider.send(provider_req)
 
     # Phase 3: Finalize status, record audit event, scrub sensitive payload when terminal

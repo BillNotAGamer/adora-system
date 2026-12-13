@@ -1,6 +1,7 @@
 """Disposable PostGIS and ASGI regression for the VietQR financial boundary."""
 
 import asyncio
+import hashlib
 import io
 import secrets
 from collections.abc import AsyncIterator
@@ -411,15 +412,125 @@ async def test_commit_failure_retries_and_document_failure_preserves_payment(
     assert (await scenario.webhook(payload)).json() == {"success": True}
     await assert_ledger(order["id"], payload, "confirmed", "paid", 2_000)
 
-    async def archive_failure(*args: Any, **kwargs: Any) -> None:
+    archive_attempts = 0
+
+    async def archive_failure(order_id: UUID, kind: str, pdf: bytes, sha256: str) -> None:
+        nonlocal archive_attempts
+        archive_attempts += 1
+        assert order_id == UUID(order["id"]) and kind == "vietqr-receipt"
+        # Check visibility from a different transaction while the archive is down.
+        async with AsyncSessionFactory() as db:
+            stored = await db.get(ServiceBankTransfer, payload["id"])
+            assert stored and stored.receipt_pdf == pdf
+            assert stored.receipt_sha256 == sha256 == hashlib.sha256(pdf).hexdigest()
         raise OSError("fixture archive unavailable")
 
     url = f"{COMMERCE}/orders/{order['id']}/payment/receipt"
     with monkeypatch.context() as failure:
         failure.setattr("app.modules.service_commerce.paid_documents.archive_pdf", archive_failure)
-        assert (await scenario.client.get(url, headers=scenario.headers())).status_code == 503
+        first = await scenario.client.get(url, headers=scenario.headers())
+        second = await scenario.client.get(url, headers=scenario.headers())
+        assert first.status_code == second.status_code == 200
+        assert first.content == second.content
+    assert archive_attempts == 2
     await assert_ledger(order["id"], payload, "confirmed", "paid", 2_000)
     assert (await scenario.client.get(url, headers=scenario.headers())).status_code == 200
+
+
+@pytest.mark.parametrize("with_code", [True, False])
+async def test_vietinbank_qr_matching_and_replay(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch, with_code: bool
+) -> None:
+    monkeypatch.setattr(scenario.settings, "sepay_bank_code", "ICB")
+    monkeypatch.setattr(scenario.settings, "sepay_gateway", "VietinBank")
+    order, reference = await scenario.create()
+    url = f"{COMMERCE}/orders/{order['id']}/payment"
+    status = (await scenario.client.get(url, headers=scenario.headers())).json()
+    description = f"SEVQR {reference}"
+    assert status["payment_reference"] == reference
+    assert status["transfer_description"] == description
+    query = parse_qs(urlsplit(status["qr_url"]).query)
+    assert query["des"] == [description] and query["bank"] == ["ICB"]
+    payload = transfer(order, reference) | {"gateway": "VietinBank", "content": description}
+    if not with_code:
+        del payload["code"]
+
+    wrong_ref = "ADORA" + ("X" if reference[-1] != "X" else "Y") * 16
+    ambiguous = transfer(order, reference) | {
+        "gateway": "VietinBank",
+        "content": f"{description} {wrong_ref}",
+    }
+    conflicting_code = transfer(order, wrong_ref) | {
+        "gateway": "VietinBank",
+        "content": description,
+    }
+    for mismatch in (ambiguous, conflicting_code):
+        assert (await scenario.webhook(mismatch)).status_code == 200
+        await assert_ledger(order["id"], mismatch, "ambiguous", "pending_payment", 0)
+    assert (await scenario.webhook(payload | {"accountNumber": "0000000001"})).status_code == 422
+
+    first, replay = await asyncio.gather(
+        scenario.webhook(payload), scenario.webhook(payload | {"code": reference})
+    )
+    assert first.json() == replay.json() == {"success": True}
+    await assert_ledger(order["id"], payload, "confirmed", "paid", 2_000)
+    extra = transfer(order, reference) | {"gateway": "VietinBank", "content": description}
+    assert (await scenario.webhook(extra)).status_code == 200
+    await assert_ledger(order["id"], extra, "additional", "paid", 2_000)
+    async with AsyncSessionFactory() as db:
+        row = await db.get(ServiceBankTransfer, payload["id"])
+        assert row and row.conflict_count == 0
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(EmailOutboxMessage)
+                .where(EmailOutboxMessage.logical_key == f"commerce:fulfillment:{order['id']}")
+            )
+            == 1
+        )
+
+
+async def test_concurrent_webhooks_at_expiry_after_sleep(
+    scenario: Scenario,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class BeforeSleep(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime.now(tz) - timedelta(minutes=25)
+
+    with monkeypatch.context() as clock:
+        clock.setattr(service, "datetime", BeforeSleep)
+        quote = await scenario.quote()
+        result = await scenario.client.post(
+            COMMERCE + "/orders", headers=scenario.headers(), json=order_request(quote["quote"])
+        )
+        assert result.status_code == 201
+        order = result.json()
+
+    async with AsyncSessionFactory() as db:
+        row = await db.get(ServiceOrder, UUID(order["id"]))
+        assert row and row.payment_reference and row.payment_expires_at
+        reference, expiry = row.payment_reference, row.payment_expires_at
+    view = await scenario.client.get(
+        f"{COMMERCE}/orders/{order['id']}/payment", headers=scenario.headers()
+    )
+    assert view.json()["status"] == "expired" and view.json()["transfer_description"] is None
+
+    in_time = transfer(order, reference, timestamp=expiry - timedelta(seconds=1))
+    at_expiry = transfer(order, reference, timestamp=expiry)
+    results = await asyncio.gather(*(scenario.webhook(p) for p in (in_time, at_expiry, in_time)))
+    assert all(result.json() == {"success": True} for result in results)
+    async with AsyncSessionFactory() as db:
+        timely = await db.get(ServiceBankTransfer, in_time["id"])
+        late = await db.get(ServiceBankTransfer, at_expiry["id"])
+        saved = await db.get(ServiceOrder, UUID(order["id"]))
+        assert timely and late and saved
+        # If the late event locks first, the order conservatively stays in manual review.
+        assert (timely.disposition, late.disposition, saved.status, saved.received_amount) in {
+            ("confirmed", "additional", "paid", 2_000),
+            ("review", "late", "manual_review", 0),
+        }
 
 
 async def test_expiry_race_and_manual_reconciliation(

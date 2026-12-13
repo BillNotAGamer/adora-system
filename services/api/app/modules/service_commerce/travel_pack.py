@@ -419,7 +419,7 @@ async def ensure_dossier(
         snapshot.renderer_version = (
             "adora-unicode-v1" if order.payment_mode == "sepay_demo" else RENDERER
         )
-        await archive_pdf(order, "travel-pack", pdf, snapshot.pdf_sha256)
+        await archive_pdf(order.id, "travel-pack", pdf, snapshot.pdf_sha256)
     if hashlib.sha256(snapshot.pdf_bytes).hexdigest() != snapshot.pdf_sha256:
         raise ValueError("Travel pack integrity verification failed")
     return snapshot.pdf_bytes

@@ -46,7 +46,7 @@ class SepayTransfer(DemoDTO):
     transactionDate: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$")
     accountNumber: str = Field(pattern=r"^[A-Za-z0-9]{4,34}$")
     subAccount: str = Field(max_length=100)
-    code: str | None = Field(max_length=100)
+    code: str | None = Field(default=None, max_length=100)
     content: str = Field(max_length=4096)
     transferType: Literal["in"]
     description: str = Field(max_length=4096)

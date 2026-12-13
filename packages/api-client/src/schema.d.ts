@@ -5480,6 +5480,8 @@ export interface components {
             expires_at: string;
             /** Payment Reference */
             payment_reference?: string | null;
+            /** Transfer Description */
+            transfer_description?: string | null;
             /** Qr Url */
             qr_url?: string | null;
             /** Bank */

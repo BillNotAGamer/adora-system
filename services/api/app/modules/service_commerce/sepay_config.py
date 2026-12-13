@@ -46,13 +46,18 @@ class ReceivingAccount:
     def snapshot(self) -> dict[str, str]:
         return asdict(self)
 
+    def transfer_description(self, reference: str) -> str:
+        if not REFERENCE.fullmatch(reference) or reference != reference.upper():
+            raise ValueError("Expected a canonical ADORA payment reference")
+        return f"SEVQR {reference}" if self.bank == "ICB" else reference
+
     def qr_url(self, reference: str) -> str:
         return "https://vietqr.app/img?" + urlencode(
             dict(
                 acc=self.number,
                 bank=self.bank,
                 amount=DEMO_AMOUNT,
-                des=reference,
+                des=self.transfer_description(reference),
                 template="qronly",
             )
         )

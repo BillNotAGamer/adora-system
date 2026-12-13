@@ -56,6 +56,7 @@ export const paymentSchema = z.strictObject({
   received_amount: z.number().int().nonnegative(),
   expires_at: z.string(),
   payment_reference: z.string().nullable(),
+  transfer_description: z.string().nullable().optional(),
   qr_url: z.url({ protocol: /^https$/, hostname: /^vietqr\.app$/ }).nullable(),
   bank: z.string().nullable(),
   account_number: z.string().nullable(),

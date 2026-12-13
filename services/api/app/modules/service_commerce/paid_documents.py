@@ -2,28 +2,40 @@
 
 import asyncio
 import hashlib
+import logging
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.domain.models import ServiceBankTransfer, ServiceOrder, ServicePaymentEvent
-from app.modules.media.storage import get_storage_backend
+from app.modules.media.storage import MediaStorageError, get_storage_backend
 from app.modules.service_commerce.document_pdf import searchable_pdf
 from app.modules.service_commerce.sepay import VIETNAM
 
+logger = logging.getLogger(__name__)
 
-async def archive_pdf(order: ServiceOrder, kind: str, content: bytes, sha256: str) -> None:
+
+async def archive_pdf(order_id: UUID, kind: str, content: bytes, sha256: str) -> None:
     settings = get_settings()
     if settings.document_storage_provider == "r2" and settings.r2_enabled:
         await get_storage_backend("r2", settings=settings).put_object(
-            key=f"{settings.r2_private_prefix}documents/orders/{order.id}/{kind}-{sha256[:16]}.pdf",
+            key=f"{settings.r2_private_prefix}documents/orders/{order_id}/{kind}-{sha256[:16]}.pdf",
             data=content,
             content_type="application/pdf",
             sha256=sha256,
-            metadata={"order_id": str(order.id), "document_kind": kind},
+            metadata={"order_id": str(order_id), "document_kind": kind},
         )
+
+
+async def archive_receipt(order_id: UUID, pdf: bytes) -> None:
+    """Attempt the optional R2 copy after the authoritative receipt has committed."""
+    try:
+        await archive_pdf(order_id, "vietqr-receipt", pdf, hashlib.sha256(pdf).hexdigest())
+    except (MediaStorageError, OSError) as exc:
+        logger.warning("VietQR receipt archive unavailable (%s)", type(exc).__name__)
 
 
 def real_receipt_pdf(snapshot: dict[str, Any]) -> bytes:
@@ -90,7 +102,6 @@ async def paid_evidence(
         pdf = await asyncio.to_thread(real_receipt_pdf, snapshot)
         transfer.receipt_sha256 = hashlib.sha256(pdf).hexdigest()
         transfer.receipt_pdf = pdf
-        await archive_pdf(order, "vietqr-receipt", pdf, transfer.receipt_sha256)
     if hashlib.sha256(transfer.receipt_pdf).hexdigest() != transfer.receipt_sha256:
         raise ValueError("Receipt integrity verification failed")
     return snapshot, transfer.receipt_pdf

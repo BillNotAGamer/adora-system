@@ -125,6 +125,17 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
   }
 
   const state = payment?.status === "pending" && expired ? "expired" : payment?.status;
+  const description = payment?.transfer_description;
+
+  async function copyDescription(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setNotice("Đã sao chép nội dung chuyển khoản.");
+    } catch {
+      setNotice("Hãy chọn và sao chép nội dung chuyển khoản bên dưới mã VietQR.");
+    }
+  }
+
   return (
     <section className="v2j-dossier-card mt-8" data-vietqr-payment>
       <p className="v2j-eyebrow v2j-eyebrow--sage">Trình diễn VietQR · Tiền thật</p>
@@ -132,7 +143,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         {state ? messages[state] : "Đang tải trạng thái thanh toán"}
       </h1>
       <p className="mt-3">Khoản chuyển khoản trình diễn là <strong>{formatDemoVnd(2000)}</strong>.</p>
-      {payment && state === "pending" && payment.qr_url ? (
+      {payment && state === "pending" && payment.qr_url && description ? (
         <div className="mt-5 grid gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]">
           <Image unoptimized src={payment.qr_url} alt="Mã VietQR chuyển khoản trình diễn" width={224} height={224} referrerPolicy="no-referrer" className="rounded-lg bg-white" />
           <div className="min-w-0">
@@ -141,13 +152,23 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
               <div><dt>Ngân hàng</dt><dd>{payment.bank}</dd></div>
               <div><dt>Chủ tài khoản</dt><dd>{payment.account_name}</dd></div>
               <div><dt>Số tài khoản</dt><dd><code>{payment.account_number}</code></dd></div>
-              <div><dt>Nội dung chuyển khoản</dt><dd><code>{payment.payment_reference}</code></dd></div>
+              <div>
+                <dt>Nội dung chuyển khoản</dt>
+                <dd><code>{description}</code></dd>
+              </div>
             </dl>
+            <button
+              type="button"
+              className="v2j-btn-secondary v2j-btn-sm mt-3"
+              onClick={() => void copyDescription(description)}
+            >
+              Sao chép nội dung
+            </button>
             <p className="mt-3 text-sm">Giữ nguyên số tiền và nội dung chuyển khoản khi dùng ứng dụng ngân hàng.</p>
           </div>
         </div>
       ) : null}
-      {state === "pending" && !payment?.qr_url ? <p className="mt-3">Hướng dẫn chuyển khoản đang tạm dừng.</p> : null}
+      {state === "pending" && (!payment?.qr_url || !description) ? <p className="mt-3">Hướng dẫn chuyển khoản đang tạm dừng.</p> : null}
       {state === "expired" && payment ? <p className="mt-3">Dừng chuyển khoản. Nếu đã chuyển trước {travelTimestamp(payment.expires_at)}, hãy theo dõi kết quả đối soát tại đây.</p> : null}
       {state === "manual_review" ? <p className="mt-3">Giữ chứng từ ngân hàng và mã đơn. Vui lòng chờ xử lý trước khi chuyển thêm.</p> : null}
       {state === "paid" && payment ? (

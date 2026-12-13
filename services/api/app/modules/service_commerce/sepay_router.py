@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.core.config import get_settings
 from app.domain.models import ServiceOrder
@@ -19,8 +20,7 @@ from app.infrastructure.database import AsyncSessionFactory
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import DemoDTO
-from app.modules.media.storage import MediaStorageError
-from app.modules.service_commerce.paid_documents import paid_evidence
+from app.modules.service_commerce.paid_documents import archive_receipt, paid_evidence
 from app.modules.service_commerce.sepay import persist_transfer, read_transfer
 from app.modules.service_commerce.sepay_config import WEBHOOK_PATH, account, demo_account
 
@@ -37,6 +37,7 @@ class PaymentView(DemoDTO):
     received_amount: int
     expires_at: datetime
     payment_reference: str | None = None
+    transfer_description: str | None = None
     qr_url: str | None = None
     bank: str | None = None
     account_number: str | None = None
@@ -94,6 +95,7 @@ async def payment_view(db: AsyncSession, identifier: UUID, owner: UUID) -> Payme
         and row.payment_reference
     ):
         view.payment_reference = row.payment_reference
+        view.transfer_description = receiver.transfer_description(row.payment_reference)
         view.qr_url = receiver.qr_url(row.payment_reference)
         view.bank = receiver.bank
         view.account_number = receiver.number
@@ -118,13 +120,14 @@ async def receipt(identifier: UUID, principal: Principal, db: Session) -> Respon
         )
         try:
             evidence = await paid_evidence(db, order) if order is not None else None
-        except (ValueError, OSError, MediaStorageError):
+        except (ValueError, OSError):
             raise HTTPException(503, "Receipt temporarily unavailable") from None
         if evidence is None:
             raise HTTPException(404, "Receipt unavailable")
     return Response(
         evidence[1],
         media_type="application/pdf",
+        background=BackgroundTask(archive_receipt, identifier, evidence[1]),
         headers={
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
