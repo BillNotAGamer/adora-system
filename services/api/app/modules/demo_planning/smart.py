@@ -64,6 +64,9 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
     review, _ = artifact("discovery-review.json")
     if len(units) != 34 or len({p["id"] for p in entries}) != len(entries):
         raise ValueError("discovery_identity_or_province")
+
+    province_by_cluster = {"hanoi": "VN01", "dalat": "VN68", "danang-hoian": "VN48"}
+    geonames_entries: list[dict[str, Any]] = []
     for entry in entries:
         if entry["id"].startswith("geonames:"):
             canonical = json.dumps(entry, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -77,21 +80,103 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
                 or entry["snapshot"] != review["source_sha256"]
             ):
                 raise ValueError("discovery_not_reviewed")
+            geonames_entries.append(entry)
             continue
+
+        if knowledge.catalog_profile == "public_unrestricted":
+            # Exclude unresolved ODbL-1.0 static discovery rows when running public_unrestricted.
+            continue
+
         point = knowledge.places.get(entry["id"])
-        province = {"hanoi": "VN01", "dalat": "VN68", "danang-hoian": "VN48"}
         if (
             point is None
             or point.latitude != entry["latitude"]
             or point.longitude != entry["longitude"]
             or entry["province_code"] not in units
-            or entry["province_code"] != province[point.cluster]
+            or entry["province_code"] != province_by_cluster[point.cluster]
             or entry["cluster"] != point.cluster
             or entry["name"] != point.name
             or entry["snapshot"] != knowledge.manifest_sha256
             or entry["public_publication_eligible"] is not False
         ):
             raise ValueError("discovery_not_grounded")
+
+    if knowledge.catalog_profile == "public_unrestricted":
+        public_cluster_entries: list[dict[str, Any]] = []
+        for cluster_key in ("hanoi", "dalat", "danang-hoian"):
+            cluster_pool = sorted(
+                (
+                    p
+                    for p in knowledge.places.values()
+                    if p.cluster == cluster_key and "ODbL-1.0" not in p.licenses
+                ),
+                key=lambda p: (0 if p.quality == "R2" else 1, p.name, p.id),
+            )[:5]
+            for p in cluster_pool:
+                lineage = (
+                    list(p.evidence[0].provider_fields)
+                    if p.evidence and p.evidence[0].provider_fields
+                    else ["Overture Maps (CDLA-Permissive-2.0)"]
+                )
+                public_cluster_entries.append(
+                    {
+                        "entity_type": p.taxonomy,
+                        "type": p.taxonomy,
+                        "id": p.id,
+                        "name": p.name,
+                        "cluster": p.cluster,
+                        "province_code": province_by_cluster[p.cluster],
+                        "latitude": p.latitude,
+                        "longitude": p.longitude,
+                        "source_url": p.source_url,
+                        "snapshot": knowledge.manifest_sha256,
+                        "geometry_method": p.geometry_method,
+                        "licenses": list(p.licenses),
+                        "provider_lineage": lineage,
+                        "quality": p.quality,
+                        "intent_tags": list(p.topics),
+                        "uncertainty": (
+                            "Tham chiếu nguồn Overture Maps (CDLA-Permissive-2.0); "
+                            "giờ mở cửa và giá vé chưa xác thực."
+                        ),
+                        "planning_eligible": False,
+                        "independent_entity_verification": False,
+                        "internal_only": True,
+                        "public_publication_eligible": False,
+                    }
+                )
+        public_entries = public_cluster_entries + geonames_entries
+        updated_provinces: list[dict[str, Any]] = []
+        for prov in data["provinces"]:
+            cnt = sum(1 for e in public_entries if e["province_code"] == prov["code"])
+            shortfall = max(0, 5 - cnt)
+            reason = (
+                "Chế độ public_unrestricted loại trừ bản ghi ODbL-1.0 chưa hoàn tất "
+                f"thẩm định pháp lý công khai (hiện có {cnt} tham chiếu Overture)."
+                if shortfall > 0
+                else prov.get("shortfall_reason")
+            )
+            updated_provinces.append(
+                {**prov, "entry_count": cnt, "shortfall": shortfall, "shortfall_reason": reason}
+            )
+        public_payload = {
+            **data,
+            "target": len(public_entries),
+            "verified_source_identity_entries": len(public_entries),
+            "entries": public_entries,
+            "provinces": updated_provinces,
+            "catalog_profile": "public_unrestricted",
+        }
+        public_digest = hashlib.sha256(
+            json.dumps(public_payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        return {
+            **public_payload,
+            "sha256": public_digest,
+            "intents": INTENTS,
+            "mode": "deterministic-preview",
+        }
+
     if data["verified_source_identity_entries"] != len(entries) or any(
         p["entry_count"] != sum(e["province_code"] == p["code"] for e in entries)
         or p["shortfall"] != 5 - p["entry_count"]
@@ -245,6 +330,18 @@ async def compose(
     request = reference_request(body, selected["cluster"])
     area_id, area_label = editorial.AREAS[selected["cluster"]]
     area_reference = knowledge.places.get(area_id)
+    if (
+        (area_reference is None or area_reference.cluster != selected["cluster"])
+        and knowledge.catalog_profile == "public_unrestricted"
+    ):
+        area_reference = next(
+            (
+                p
+                for p in sorted(knowledge.places.values(), key=lambda item: item.id)
+                if p.cluster == selected["cluster"]
+            ),
+            None,
+        )
     if area_reference is None or area_reference.cluster != selected["cluster"]:
         raise ValueError("editorial_area_reference_unavailable")
     # Never let excluded references or a user label become model instructions.

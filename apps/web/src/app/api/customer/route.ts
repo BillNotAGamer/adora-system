@@ -120,6 +120,20 @@ async function handle(request: Request) {
     }
 
     if (request.method === "GET") {
+      const action = new URL(request.url).searchParams.get("action");
+      if (action === "email-status") {
+        const st = await fetch(`${target}/api/v1/auth/email-delivery-status`, {
+          ...options,
+          headers: hdr(),
+        });
+        if (!st.ok) {
+          return NextResponse.json(
+            { email_delivery_mode: "local_sink", external_delivery_enabled: false },
+            { headers: NO_STORE },
+          );
+        }
+        return NextResponse.json(await st.json(), { headers: NO_STORE });
+      }
       if (!access) {
         return NextResponse.json(
           { user: null, can_restore: Boolean(jar.get(REFRESH)?.value) },
@@ -278,11 +292,15 @@ async function handle(request: Request) {
         }
         return fail(upstream.status);
       }
+      const upstreamMode = upstream.headers.get("x-adora-email-delivery-mode") ?? "local_sink";
+      const externalDelivered = upstreamMode === "brevo";
       return NextResponse.json(
         {
           user: await upstream.json(),
-          message:
-            "Đã cập nhật địa chỉ email chưa xác minh và gửi mã OTP 6 chữ số mới tới hộp thư vừa cập nhật.",
+          external_email_delivered: externalDelivered,
+          message: externalDelivered
+            ? "Đã cập nhật địa chỉ email chưa xác minh và gửi mã OTP 6 chữ số mới tới hộp thư vừa cập nhật."
+            : "Đã cập nhật địa chỉ email chưa xác minh. Tuy nhiên, hệ thống email ra bên ngoài hiện chưa kích hoạt (chế độ lưu nội bộ), nên mã OTP mới chưa thể gửi tới hộp thư thật.",
         },
         { status: 200, headers: NO_STORE },
       );
@@ -403,10 +421,15 @@ async function handle(request: Request) {
 
     // Keep the established internal API contract; hide account-existence differences at the customer boundary.
     if (action === "register" && [201, 409].includes(upstream.status)) {
+      const upstreamMode = upstream.headers.get("x-adora-email-delivery-mode") ?? "local_sink";
+      const externalDelivered = upstreamMode === "brevo";
       return NextResponse.json(
         {
-          message:
-            "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn xác minh tài khoản — bạn có thể đăng nhập ngay để tiếp tục.",
+          external_email_delivered: externalDelivered,
+          email_delivery_mode: upstreamMode,
+          message: externalDelivered
+            ? "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn xác minh tài khoản — bạn có thể đăng nhập ngay để tiếp tục."
+            : "Yêu cầu đăng ký đã được tiếp nhận vào hệ thống. Lưu ý: dịch vụ gửi email xác minh ra hộp thư thật (Brevo) hiện chưa được kích hoạt trên máy chủ, nên chưa có email hay mã OTP nào được gửi tới hộp thư cá nhân của bạn. Bạn vẫn có thể đăng nhập ngay để sử dụng các tính năng lập kế hoạch.",
         },
         { status: 202, headers: NO_STORE },
       );

@@ -400,6 +400,13 @@ def audit_taxonomy(knowledge: Knowledge) -> SurveyTaxonomyResponse:
         else:
             status = "unavailable_in_current_dataset"
 
+        disclosure = spec.disclosure_vi
+        if knowledge.catalog_profile == "public_unrestricted" and spec.code == "historical_sites":
+            disclosure = (
+                f"Hiện có {len(matched_places)} điểm di tích/bảo tàng có nguồn công khai hợp lệ "
+                "(đã loại trừ bản ghi ODbL-1.0 chờ thẩm định)."
+            )
+
         audits.append(
             TaxonomyCategoryAudit(
                 code=spec.code,
@@ -409,7 +416,7 @@ def audit_taxonomy(knowledge: Knowledge) -> SurveyTaxonomyResponse:
                 itinerary_ready_count=len(matched_places),
                 national_discovery_count=len(matched_entries),
                 supported_clusters=clusters,
-                disclosure_vi=spec.disclosure_vi,
+                disclosure_vi=disclosure,
             )
         )
 

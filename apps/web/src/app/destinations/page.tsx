@@ -7,7 +7,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 export const metadata: Metadata = {
   title: "Điểm đến Việt Nam",
   description:
-    "Khám phá 170 tham chiếu địa lý trên 34 tỉnh/thành cùng 3 cụm hỗ trợ ghép lịch trình chi tiết và AI Travel Concierge của ADORA.",
+    "Khám phá các tham chiếu địa lý trên 34 tỉnh/thành cùng 3 cụm hỗ trợ ghép lịch trình chi tiết và AI Travel Concierge của ADORA.",
 };
 
 export default function DestinationsPage() {

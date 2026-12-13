@@ -20,6 +20,7 @@ function RegisterFormInner() {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [submittedNotice, setSubmittedNotice] = useState("");
+  const [externalEmailDelivered, setExternalEmailDelivered] = useState(false);
 
   const pw = evaluatePasswordPolicy(password);
   const loginAfterRegisterHref = (() => {
@@ -55,11 +56,15 @@ function RegisterFormInner() {
         }
         return;
       }
-      const data = (await resp.json()) as { message?: string };
+      const data = (await resp.json()) as {
+        message?: string;
+        external_email_delivered?: boolean;
+      };
       setPassword("");
+      setExternalEmailDelivered(Boolean(data.external_email_delivered));
       setSubmittedNotice(
         data.message ??
-          "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn xác minh tài khoản.",
+          "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ và dịch vụ gửi email đã bật, hướng dẫn xác minh sẽ được gửi tới hộp thư của bạn.",
       );
     } catch {
       setErrorMsg("Chưa thể kết nối máy chủ đăng ký ADORA. Vui lòng thử lại.");
@@ -103,25 +108,47 @@ function RegisterFormInner() {
               <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>{submittedNotice}</span>
             </div>
-            <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-              Chúng tôi đã xếp hàng gửi mã OTP 6 chữ số (hiệu lực 10 phút) tới địa chỉ email của bạn. Trong môi trường cục bộ, thư được lưu an toàn tại hộp thư cục bộ ngoài kho mã nguồn (không lộ mã qua API công khai).
-            </p>
+            {externalEmailDelivered ? (
+              <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
+                Chúng tôi đã xếp hàng gửi mã OTP 6 chữ số (hiệu lực 10 phút) tới địa chỉ email của bạn.
+              </p>
+            ) : (
+              <p
+                className="v2a-banner v2a-banner--info text-xs leading-5"
+                data-v2a-local-sink-notice
+              >
+                Chế độ email hiện tại đang lưu nội bộ trên máy chủ (chưa bật gửi thư ra hộp thư thật), vì vậy mã OTP chưa được gửi tới email cá nhân của bạn. Bạn có thể đăng nhập trực tiếp để tiếp tục sử dụng tài khoản.
+              </p>
+            )}
             <div className="flex flex-col gap-2.5 sm:flex-row">
-              <Link
-                href={`/verify-email?email=${encodeURIComponent(email.trim())}`}
-                className="v2a-btn-primary flex-1"
-                data-v2a-continue-verify-otp
-              >
-                Nhập mã OTP 6 chữ số
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </Link>
-              <Link
-                href={loginAfterRegisterHref}
-                className="v2a-btn-outline flex-1"
-                data-v2a-continue-login
-              >
-                Tiếp tục đăng nhập
-              </Link>
+              {externalEmailDelivered ? (
+                <>
+                  <Link
+                    href={`/verify-email?email=${encodeURIComponent(email.trim())}`}
+                    className="v2a-btn-primary flex-1"
+                    data-v2a-continue-verify-otp
+                  >
+                    Nhập mã OTP 6 chữ số
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href={loginAfterRegisterHref}
+                    className="v2a-btn-outline flex-1"
+                    data-v2a-continue-login
+                  >
+                    Tiếp tục đăng nhập
+                  </Link>
+                </>
+              ) : (
+                <Link
+                  href={loginAfterRegisterHref}
+                  className="v2a-btn-primary flex-1"
+                  data-v2a-continue-login
+                >
+                  Tiếp tục đăng nhập
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              )}
             </div>
           </div>
         ) : (

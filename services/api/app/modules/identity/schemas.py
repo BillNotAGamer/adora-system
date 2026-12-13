@@ -162,6 +162,13 @@ class UserResponse(BaseModel):
 class RegistrationResponse(BaseModel):
     user: UserResponse
     verification_dispatched: bool = False
+    email_delivery_mode: Literal["local_sink", "brevo", "disabled"] = "local_sink"
+    external_email_delivered: bool = False
+
+
+class EmailDeliveryStatusResponse(BaseModel):
+    email_delivery_mode: Literal["local_sink", "brevo", "disabled"]
+    external_delivery_enabled: bool
 
 
 class TokenResponse(BaseModel):

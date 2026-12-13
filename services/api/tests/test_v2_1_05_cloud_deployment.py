@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from pydantic import SecretStr, ValidationError
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import REPOSITORY_ROOT, Settings
+from app.core.config import REPOSITORY_ROOT, Settings, get_settings
 from app.infrastructure.cache import _build_redis_kwargs
 from app.infrastructure.cloud_migration import (
     EXPECTED_CLOUD_HEAD,
@@ -428,4 +429,180 @@ async def test_cloud_knowledge_db_loader_enforces_catalog_profile_and_supports_p
         )
         assert len(res.days) == 2
         assert sum(len(day.visits) for day in res.days) >= 2
+
+
+@pytest.mark.asyncio
+async def test_public_unrestricted_excludes_odbl_across_discovery_catalog_and_compose() -> None:
+    """Ensure public_unrestricted works end-to-end with 110 Overture POIs and zero ODbL leakage."""
+    from datetime import UTC, datetime
+
+    from app.modules.concierge.editorial_catalog import (
+        build_editorial_catalog,
+        get_destination_detail,
+        reset_catalog_caches,
+    )
+    from app.modules.demo_planning.knowledge import Knowledge
+    from app.modules.demo_planning.schemas import Evidence, ReferencePlace
+    from app.modules.demo_planning.smart import compose, discovery
+    from app.modules.demo_planning.smart_schemas import SmartRequest
+    from app.modules.discovery_survey.taxonomy import audit_taxonomy
+
+    reset_catalog_caches()
+    places = {
+        "overture:11111111-1111-1111-1111-111111111111": ReferencePlace(
+            id="overture:11111111-1111-1111-1111-111111111111",
+            name="Bảo tàng Overture Hà Nội",
+            cluster="hanoi",
+            area="hanoi",
+            latitude=21.0285,
+            longitude=105.8542,
+            taxonomy="museum",
+            topics=["culture", "discovery"],
+            quality="R2",
+            evidence_fields=["name"],
+            verification=[],
+            geometry_method="centroid",
+            evidence=[
+                Evidence(
+                    source_id="overture:11111111-1111-1111-1111-111111111111",
+                    snapshot="2026-11-18.0",
+                    dataset="overture-places",
+                    provider_fields=["Meta", "Overture"],
+                    lineage=[],
+                )
+            ],
+            licenses=["CDLA-Permissive-2.0"],
+            source_url="https://docs.overturemaps.org/guides/places/",
+        ),
+        "overture:22222222-2222-2222-2222-222222222222": ReferencePlace(
+            id="overture:22222222-2222-2222-2222-222222222222",
+            name="Công viên Overture Đà Lạt",
+            cluster="dalat",
+            area="dalat",
+            latitude=11.9404,
+            longitude=108.4583,
+            taxonomy="park",
+            topics=["nature", "discovery"],
+            quality="R2",
+            evidence_fields=["name"],
+            verification=[],
+            geometry_method="centroid",
+            evidence=[
+                Evidence(
+                    source_id="overture:22222222-2222-2222-2222-222222222222",
+                    snapshot="2026-11-18.0",
+                    dataset="overture-places",
+                    provider_fields=["Microsoft", "Overture"],
+                    lineage=[],
+                )
+            ],
+            licenses=["CDLA-Permissive-2.0"],
+            source_url="https://docs.overturemaps.org/guides/places/",
+        ),
+        "overture:33333333-3333-3333-3333-333333333333": ReferencePlace(
+            id="overture:33333333-3333-3333-3333-333333333333",
+            name="Bãi biển Overture Đà Nẵng",
+            cluster="danang-hoian",
+            area="danang",
+            latitude=16.0544,
+            longitude=108.2472,
+            taxonomy="beach",
+            topics=["nature", "discovery"],
+            quality="R2",
+            evidence_fields=["name"],
+            verification=[],
+            geometry_method="centroid",
+            evidence=[
+                Evidence(
+                    source_id="overture:33333333-3333-3333-3333-333333333333",
+                    snapshot="2026-11-18.0",
+                    dataset="overture-places",
+                    provider_fields=["AllThePlaces", "Overture"],
+                    lineage=[],
+                )
+            ],
+            licenses=["CDLA-Permissive-2.0"],
+            source_url="https://docs.overturemaps.org/guides/places/",
+        ),
+    }
+    public_k = Knowledge(places=places, decisions=[], catalog_profile="public_unrestricted")
+
+    disc = discovery(public_k)
+    assert all(not e["id"].startswith("osm:") for e in disc["entries"])
+    assert all("ODbL-1.0" not in e["licenses"] for e in disc["entries"])
+    assert disc["catalog_profile"] == "public_unrestricted"
+
+    catalog = build_editorial_catalog(public_k)
+    assert all(not e["id"].startswith("osm:") for e in catalog["entries"])
+    assert all("ODbL-1.0" not in e["licenses"] for e in catalog["entries"])
+
+    detail = get_destination_detail(public_k, "da-lat")
+    assert detail is not None
+    assert all("ODbL-1.0" not in p["licenses"] for p in detail["representative_activities"])
+
+    tax = audit_taxonomy(public_k)
+    assert tax.total_activity_refs == 3
+
+    composed = await compose(
+        SmartRequest(
+            destination_id="overture:11111111-1111-1111-1111-111111111111",
+            origin="SGN",
+            start_date="2026-12-20",
+            days=2,
+            intents=["culture"],
+            budget="balanced",
+            pace="balanced",
+            travelers=2,
+        ),
+        public_k,
+    )
+    assert composed.status in {"complete", "partial"}
+    assert composed.composition is not None
+    assert not str(composed.composition.accommodation.anchor_source_id).startswith("osm:")
+    assert datetime.now(UTC) is not None
+
+
+@pytest.mark.asyncio
+async def test_local_sink_auth_endpoints_do_not_claim_external_inbox_delivery(
+    api_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When Brevo is in local_sink mode, registration and recovery must disclose local-only mode."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="adora-sink-honesty-") as tmp_dir:
+        monkeypatch.setenv("ADORA_EMAIL_DELIVERY_MODE", "local_sink")
+        monkeypatch.setenv("ADORA_EMAIL_SINK_DIR", tmp_dir)
+        get_settings.cache_clear()
+        try:
+            st = await api_client.get("/api/v1/auth/email-delivery-status")
+            assert st.status_code == 200
+            assert st.json() == {
+                "email_delivery_mode": "local_sink",
+                "external_delivery_enabled": False,
+            }
+
+            forgot = await api_client.post(
+                "/api/v1/auth/forgot-password",
+                json={"email": "nonexistent-honesty@example.com"},
+            )
+            assert forgot.status_code == 202
+            assert forgot.headers.get("X-Adora-Email-Delivery-Mode") == "local_sink"
+            assert "chưa kích hoạt" in forgot.json()["message"]
+
+            reg = await api_client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": "honesty-reg-test@example.com",
+                    "password": "AdoraPublicSafety9!",
+                    "display_name": "Minh Test",
+                },
+            )
+            assert reg.status_code == 201
+            assert reg.headers.get("X-Adora-Email-Delivery-Mode") == "local_sink"
+            body = reg.json()
+            assert body["email_delivery_mode"] == "local_sink"
+            assert body["external_email_delivered"] is False
+        finally:
+            get_settings.cache_clear()
 

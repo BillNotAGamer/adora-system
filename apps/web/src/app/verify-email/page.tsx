@@ -45,6 +45,7 @@ function VerifyEmailInner() {
   const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   const [sessionUser, setSessionUser] = useState<SessionCustomer | null>(null);
+  const [externalEmailEnabled, setExternalEmailEnabled] = useState<boolean | null>(null);
   const [status, setStatus] = useState<"idle" | "verifying" | "verified" | "invalid">(
     initialToken ? "verifying" : "idle",
   );
@@ -64,6 +65,23 @@ function VerifyEmailInner() {
   const [fixBusy, setFixBusy] = useState(false);
   const [fixNotice, setFixNotice] = useState("");
   const [fixError, setFixError] = useState("");
+
+  // Check non-sensitive email delivery mode so public users are never misled under local_sink
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/customer?action=email-status", { cache: "no-store", credentials: "same-origin" })
+      .then(async (resp) => {
+        if (!resp.ok || !active) return;
+        const data = (await resp.json()) as { external_delivery_enabled?: boolean };
+        if (active) setExternalEmailEnabled(Boolean(data.external_delivery_enabled));
+      })
+      .catch(() => {
+        if (active) setExternalEmailEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Load current customer session if signed in (for auto-filling email & mistyped-email recovery)
   useEffect(() => {
@@ -354,6 +372,16 @@ function VerifyEmailInner() {
         <h2 className="v2a-serif mt-2 text-[1.9rem] leading-[1.12] text-[var(--v2a-ink)]">
           {status === "verified" ? "Email đã được xác minh" : "Nhập mã xác minh 6 chữ số"}
         </h2>
+
+        {externalEmailEnabled === false && status !== "verified" ? (
+          <div
+            className="v2a-banner v2a-banner--info mt-4 text-xs leading-5"
+            role="status"
+            data-v2a-verify-local-sink-banner
+          >
+            <strong>Lưu ý vận hành:</strong> Dịch vụ gửi email giao dịch ra bên ngoài (Brevo) hiện chưa được kích hoạt trên máy chủ (đang chạy chế độ lưu nội bộ). Mã OTP sẽ chưa được gửi tới hộp thư thật cho tới khi quản trị viên bật gửi email trực tuyến.
+          </div>
+        ) : null}
 
         {status === "verifying" ? (
           <div className="v2a-banner v2a-banner--info mt-5 flex items-center gap-2.5" role="status">

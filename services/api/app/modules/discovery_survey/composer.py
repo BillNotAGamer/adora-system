@@ -576,7 +576,7 @@ def compose_confirmed_itinerary(
         "half_day" if is_half_day else ("one_day" if effective_days == 1 else "multi_day")
     )
     area_anchor = confirmed_places[0]
-    area_label = core_editorial.AREAS[cluster][0]
+    area_label = core_editorial.AREAS[cluster][1]
     per_vehicle = (
         85_000
         if is_half_day and local_mobility_mode == "car"

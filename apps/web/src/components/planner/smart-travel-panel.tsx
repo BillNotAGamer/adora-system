@@ -22,9 +22,37 @@ export function SmartTravelPanel() {
   const [intentMode, setIntentMode] = useState("deterministic-preview");
   const controller = useRef<AbortController | null>(null);
   const results = useRef<HTMLDivElement>(null);
+  const initialDestRef = useRef(input.destination_id);
+  const setDraftRef = useRef(setReferenceDraft);
+  useEffect(() => {
+    initialDestRef.current = input.destination_id;
+    setDraftRef.current = setReferenceDraft;
+  }, [input.destination_id, setReferenceDraft]);
   useEffect(() => {
     const abort = new AbortController();
-    void fetch("/api/smart-travel", { signal: abort.signal, cache: "no-store" }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(raw => setCatalog(discoverySchema.parse(raw))).catch(() => { if (!abort.signal.aborted) setError("Chưa đọc được danh mục có nguồn."); });
+    void fetch("/api/smart-travel", { signal: abort.signal, cache: "no-store" })
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        return r.json();
+      })
+      .then((raw) => {
+        const parsed = discoverySchema.parse(raw);
+        setCatalog(parsed);
+        const fallbackDest = parsed.entries.find((e) => e.cluster !== "discovery-only");
+        if (fallbackDest && !parsed.entries.some((e) => e.id === initialDestRef.current)) {
+          setDraftRef.current((previous) => ({
+            ...previous,
+            compositionInput: {
+              ...(previous.compositionInput ?? INITIAL_SMART_REQUEST),
+              destination_id: fallbackDest.id,
+              configuration_sha256: null,
+            },
+          }));
+        }
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setError("Chưa đọc được danh mục có nguồn.");
+      });
     return () => { abort.abort(); controller.current?.abort(); };
   }, []);
   useEffect(() => { controller.current?.abort(); }, [referenceDraft.ownerId]);

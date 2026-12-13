@@ -32,6 +32,7 @@ from app.modules.identity.errors import (
 )
 from app.modules.identity.schemas import (
     ChangePasswordRequest,
+    EmailDeliveryStatusResponse,
     ForgotPasswordRequest,
     GenericAuthNoticeResponse,
     LoginRequest,
@@ -131,6 +132,16 @@ def _token_response(result: AuthResult, settings: Settings, include_refresh: boo
     )
 
 
+@router.get("/email-delivery-status", response_model=EmailDeliveryStatusResponse)
+async def email_delivery_status() -> EmailDeliveryStatusResponse:
+    """Return non-sensitive transactional email delivery channel status."""
+    settings = get_settings()
+    return EmailDeliveryStatusResponse(
+        email_delivery_mode=settings.email_delivery_mode,
+        external_delivery_enabled=settings.email_delivery_mode == "brevo",
+    )
+
+
 @router.post(
     "/register",
     response_model=RegistrationResponse,
@@ -139,9 +150,11 @@ def _token_response(result: AuthResult, settings: Settings, include_refresh: boo
 async def register(
     payload: RegisterRequest,
     request: Request,
+    response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> RegistrationResponse:
     settings = get_settings()
+    response.headers["X-Adora-Email-Delivery-Mode"] = settings.email_delivery_mode
     subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
     await _enforce_rate_limit("register", subject, settings.register_rate_limit, settings)
     try:
@@ -153,7 +166,12 @@ async def register(
     dispatched = settings.email_delivery_mode == "brevo" or (
         settings.email_delivery_mode == "local_sink" and settings.email_sink_dir is not None
     )
-    return RegistrationResponse(user=user_response(user), verification_dispatched=dispatched)
+    return RegistrationResponse(
+        user=user_response(user),
+        verification_dispatched=dispatched,
+        email_delivery_mode=settings.email_delivery_mode,
+        external_email_delivered=settings.email_delivery_mode == "brevo",
+    )
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -305,10 +323,12 @@ async def verify_email_otp(
 async def resend_verification_otp(
     payload: ResendVerificationRequest,
     request: Request,
+    response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     principal: Annotated[CurrentPrincipal | None, Depends(get_optional_principal)] = None,
 ) -> GenericAuthNoticeResponse:
     settings = get_settings()
+    response.headers["X-Adora-Email-Delivery-Mode"] = settings.email_delivery_mode
     target_email = (
         str(payload.email) if payload.email else (principal.user.email if principal else "")
     )
@@ -333,22 +353,29 @@ async def resend_verification_otp(
         await IdentityService(session, settings).request_email_verification(
             email=str(payload.email), client_ip=_client_ip(request), enforce_cooldown=True
         )
-    return GenericAuthNoticeResponse(
-        message=(
+    if settings.email_delivery_mode == "brevo":
+        notice = (
             "Nếu địa chỉ email này thuộc tài khoản chưa xác minh và đã hết thời gian chờ, "
             "chúng tôi đã gửi mã OTP 6 chữ số mới (mã cũ tự động hết hiệu lực)."
         )
-    )
+    else:
+        notice = (
+            "Hệ thống gửi email giao dịch ra bên ngoài hiện chưa được kích hoạt "
+            "(đang ở chế độ lưu nội bộ). Mã OTP không được gửi tới hộp thư thật lúc này."
+        )
+    return GenericAuthNoticeResponse(message=notice)
 
 
 @router.post("/update-pending-email", response_model=UserResponse)
 async def update_pending_email(
     payload: UpdatePendingEmailRequest,
     request: Request,
+    response: Response,
     principal: Annotated[CurrentPrincipal, Depends(get_current_principal)],
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> UserResponse:
     settings = get_settings()
+    response.headers["X-Adora-Email-Delivery-Mode"] = settings.email_delivery_mode
     await _enforce_rate_limit(
         "update-pending-email",
         f"{principal.user.id}:{_client_ip(request)}",
@@ -381,10 +408,12 @@ async def update_pending_email(
 async def resend_verification(
     payload: ResendVerificationRequest,
     request: Request,
+    response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     principal: Annotated[CurrentPrincipal | None, Depends(get_optional_principal)] = None,
 ) -> GenericAuthNoticeResponse:
     settings = get_settings()
+    response.headers["X-Adora-Email-Delivery-Mode"] = settings.email_delivery_mode
     target_email = (
         str(payload.email) if payload.email else (principal.user.email if principal else "")
     )
@@ -403,12 +432,17 @@ async def resend_verification(
         await IdentityService(session, settings).request_email_verification(
             email=str(payload.email), client_ip=_client_ip(request), enforce_cooldown=False
         )
-    return GenericAuthNoticeResponse(
-        message=(
+    if settings.email_delivery_mode == "brevo":
+        notice = (
             "Nếu địa chỉ email này thuộc tài khoản chưa xác minh, "
             "chúng tôi đã gửi liên kết xác minh mới."
         )
-    )
+    else:
+        notice = (
+            "Dịch vụ gửi email ra bên ngoài hiện chưa kích hoạt (chế độ lưu nội bộ), "
+            "nên không có liên kết xác minh nào được gửi tới hộp thư thật."
+        )
+    return GenericAuthNoticeResponse(message=notice)
 
 
 @router.post(
@@ -419,9 +453,11 @@ async def resend_verification(
 async def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
+    response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> GenericAuthNoticeResponse:
     settings = get_settings()
+    response.headers["X-Adora-Email-Delivery-Mode"] = settings.email_delivery_mode
     subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
     await _enforce_rate_limit(
         "forgot-password",
@@ -432,12 +468,17 @@ async def forgot_password(
     await IdentityService(session, settings).request_password_reset(
         str(payload.email), client_ip=_client_ip(request)
     )
-    return GenericAuthNoticeResponse(
-        message=(
+    if settings.email_delivery_mode == "brevo":
+        notice = (
             "Nếu email này gắn với tài khoản ADORA đang hoạt động, "
             "chúng tôi đã gửi hướng dẫn khôi phục mật khẩu."
         )
-    )
+    else:
+        notice = (
+            "Yêu cầu đã được ghi nhận nội bộ, nhưng hệ thống gửi email ra bên ngoài "
+            "hiện chưa kích hoạt nên thư khôi phục mật khẩu chưa thể gửi tới hộp thư thật."
+        )
+    return GenericAuthNoticeResponse(message=notice)
 
 
 @router.post("/reset-password", response_model=GenericAuthNoticeResponse)

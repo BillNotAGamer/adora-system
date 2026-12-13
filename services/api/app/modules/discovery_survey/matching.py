@@ -838,7 +838,11 @@ async def compute_recommendations(
                 budget_fit=budget_fit,
                 media=media_ref,
                 data_limitations=limitations,
-                provenance_summary="Dữ liệu địa lý đối chiếu OpenStreetMap (ODbL) & Overture",
+                provenance_summary=(
+                    "Dữ liệu địa lý đối chiếu Overture (CDLA-Permissive-2.0) & GeoNames/HDX (CC-BY)"
+                    if knowledge.catalog_profile == "public_unrestricted"
+                    else "Dữ liệu địa lý đối chiếu OpenStreetMap (ODbL) & Overture"
+                ),
             )
         )
 

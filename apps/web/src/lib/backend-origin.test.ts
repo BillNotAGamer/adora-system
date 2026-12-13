@@ -8,13 +8,6 @@ import {
   resolveRequestOrigin,
   verifyAttestedBackend,
 } from "./backend-origin.ts";
-import {
-  evaluateDemoGateConfig,
-  mintDemoGateCookie,
-  sanitizeDemoNextPath,
-  verifyDemoGateCookie,
-  verifyDemoPasscode,
-} from "./demo-access-gate.ts";
 
 const STRONG_SECRET = "adora-origin-auth-test-secret-0123456789abcdef";
 
@@ -99,45 +92,31 @@ test("resolveRequestOrigin respects Vercel x-forwarded-proto and x-forwarded-hos
   assert.equal(resolveRequestOrigin(req), "https://adora.name.vn");
 });
 
-test("demo access gate fails closed when misconfigured and validates HMAC cookies in constant time", () => {
-  assert.equal(evaluateDemoGateConfig({}).status, "disabled");
-  assert.equal(
-    evaluateDemoGateConfig({
-      ADORA_DEMO_ACCESS_GATE_ENABLED: "true",
-      ADORA_DEMO_ACCESS_PASSCODE: "short",
-    }).status,
-    "misconfigured",
-  );
-
-  const cfg = evaluateDemoGateConfig({
-    ADORA_DEMO_ACCESS_GATE_ENABLED: "true",
-    ADORA_DEMO_ACCESS_PASSCODE: "AdoraInstructorDemo!2026",
-  });
-  assert.equal(cfg.status, "enabled");
-  if (cfg.status !== "enabled") return;
-
-  assert.equal(verifyDemoPasscode("AdoraInstructorDemo!2026", cfg.passcode), true);
-  assert.equal(verifyDemoPasscode("WrongPasscode!2026", cfg.passcode), false);
-
-  const now = 1_800_000_000;
-  const cookie = mintDemoGateCookie(cfg.signingKey, now, 3600);
-  assert.equal(verifyDemoGateCookie(cookie, cfg.signingKey, now + 100), true);
-  assert.equal(verifyDemoGateCookie(cookie, cfg.signingKey, now + 3601), false);
-  assert.equal(verifyDemoGateCookie(`${cookie.slice(0, -1)}0`, cfg.signingKey, now + 100), false);
-
-  assert.equal(sanitizeDemoNextPath("/destinations/ha-noi"), "/destinations/ha-noi");
-  assert.equal(sanitizeDemoNextPath("//evil.example.com"), "/");
-  assert.equal(sanitizeDemoNextPath("/api/admin"), "/");
-});
-
-test("academic access gate proxy matcher exempts self-hosted WOFF2 fonts while gating app and API routes", async () => {
+test("academic access gate artifacts and passcode env requirements are permanently removed while preserving origin auth", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
-  const proxySource = fs.readFileSync(
-    path.resolve(process.cwd(), "src/proxy.ts"),
-    "utf8",
-  );
-  assert.equal(proxySource.includes('pathname.startsWith("/fonts/")'), true);
-  assert.equal(proxySource.includes("images/|fonts/"), true);
+  const webRoot = process.cwd();
+
+  const removedFiles = [
+    "src/proxy.ts",
+    "src/lib/demo-access-gate.ts",
+    "src/app/demo-access/page.tsx",
+    "src/app/api/demo-access/route.ts",
+  ];
+  for (const rel of removedFiles) {
+    assert.equal(fs.existsSync(path.resolve(webRoot, rel)), false, `${rel} must be removed`);
+  }
+
+  const nextConfigSource = fs.readFileSync(path.resolve(webRoot, "next.config.ts"), "utf8");
+  assert.equal(nextConfigSource.includes('source: "/demo-access"'), true);
+  assert.equal(nextConfigSource.includes('destination: "/"'), true);
+
+  // Origin authentication between BFF and remote HTTPS backend remains enforced without any gate env vars
+  const remote = resolveBackendConfig({
+    ADORA_BACKEND_BASE_URL: "https://adora-api.onrender.com",
+    ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
+  });
+  assert.equal(remote.isRemoteHttps, true);
+  assert.equal(remote.originAuthToken, STRONG_SECRET);
   assert.equal(CLOUD_BACKEND_TIMEOUT_MS >= 45000 && CLOUD_BACKEND_TIMEOUT_MS <= 55000, true);
 });

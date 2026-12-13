@@ -57,6 +57,7 @@ class Knowledge:
     places: dict[str, ReferencePlace]
     decisions: list[Eligibility]
     manifest_sha256: str = MANIFEST_HASH
+    catalog_profile: str = "academic_preview"
 
     def rejection_counts(self) -> dict[str, int]:
         return dict(Counter(reason for d in self.decisions for reason in d.reasons))
@@ -314,7 +315,12 @@ def load_from_database(
     if not places:
         raise ValueError("cloud_catalog_empty_or_unbootstrapped")
 
-    knowledge = Knowledge(places=places, decisions=decisions, manifest_sha256=MANIFEST_HASH)
+    knowledge = Knowledge(
+        places=places,
+        decisions=decisions,
+        manifest_sha256=MANIFEST_HASH,
+        catalog_profile=catalog_profile,
+    )
     if use_cache:
         with _DB_KNOWLEDGE_LOCK:
             _DB_KNOWLEDGE_CACHE[cache_key] = (now + _DB_KNOWLEDGE_TTL_SECONDS, knowledge)

@@ -929,6 +929,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-delivery-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Email Delivery Status
+         * @description Return non-sensitive transactional email delivery channel status.
+         */
+        get: operations["email_delivery_status_api_v1_auth_email_delivery_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -4633,6 +4653,16 @@ export interface components {
             /** Editorial Note */
             editorial_note?: string | null;
         };
+        /** EmailDeliveryStatusResponse */
+        EmailDeliveryStatusResponse: {
+            /**
+             * Email Delivery Mode
+             * @enum {string}
+             */
+            email_delivery_mode: "local_sink" | "brevo" | "disabled";
+            /** External Delivery Enabled */
+            external_delivery_enabled: boolean;
+        };
         /** EmotionalAnswers */
         EmotionalAnswers: {
             /**
@@ -5943,6 +5973,17 @@ export interface components {
              * @default false
              */
             verification_dispatched: boolean;
+            /**
+             * Email Delivery Mode
+             * @default local_sink
+             * @enum {string}
+             */
+            email_delivery_mode: "local_sink" | "brevo" | "disabled";
+            /**
+             * External Email Delivered
+             * @default false
+             */
+            external_email_delivered: boolean;
         };
         /** RenameConversationRequest */
         RenameConversationRequest: {
@@ -8958,6 +8999,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
+    email_delivery_status_api_v1_auth_email_delivery_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailDeliveryStatusResponse"];
                 };
             };
         };

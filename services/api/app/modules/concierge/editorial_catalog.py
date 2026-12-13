@@ -303,7 +303,7 @@ def overlay_digest() -> str:
 _FileStatTuple = tuple[str, int, int, int, int]
 _CACHE_LOCK = threading.RLock()
 _KNOWLEDGE_CACHE: tuple[str, str, tuple[_FileStatTuple, ...], Knowledge] | None = None
-_CATALOG_CACHE: tuple[str, str, tuple[_FileStatTuple, ...], dict[str, Any]] | None = None
+_CATALOG_CACHE: tuple[str, str, str, tuple[_FileStatTuple, ...], dict[str, Any]] | None = None
 
 _PINNED_BATCH_FILES: tuple[str, ...] = (
     "manifests/batch.json",
@@ -435,10 +435,11 @@ def build_editorial_catalog(
         if (
             _CATALOG_CACHE is not None
             and _CATALOG_CACHE[0] == knowledge.manifest_sha256
-            and _CATALOG_CACHE[1] == wm_key
-            and _CATALOG_CACHE[2] == disc_fp
+            and _CATALOG_CACHE[1] == knowledge.catalog_profile
+            and _CATALOG_CACHE[2] == wm_key
+            and _CATALOG_CACHE[3] == disc_fp
         ):
-            return _CATALOG_CACHE[3]
+            return _CATALOG_CACHE[4]
 
     raw = smart_discovery(knowledge)
     province_map = {p["code"]: p["name"] for p in raw["provinces"]}
@@ -537,8 +538,11 @@ def build_editorial_catalog(
         c_ov = cms_clusters.get(cluster_key) or {}
         eligible_places = [p for p in knowledge.places.values() if p.cluster == cluster_key]
         sample_origin: Literal["SGN", "HAN", "DAD"] = "SGN"
+        sample_dest_id = (
+            eligible_places[0].id if eligible_places else core_editorial.AREAS[cluster_key][0]
+        )
         sample_req = SmartRequest(
-            destination_id=core_editorial.AREAS[cluster_key][0],
+            destination_id=sample_dest_id,
             origin=sample_origin,
             start_date="2026-12-14",
             days=3,
@@ -623,7 +627,13 @@ def build_editorial_catalog(
         "entries": enriched_entries,
     }
     with _CACHE_LOCK:
-        _CATALOG_CACHE = (knowledge.manifest_sha256, wm_key, disc_fp, result)
+        _CATALOG_CACHE = (
+            knowledge.manifest_sha256,
+            knowledge.catalog_profile,
+            wm_key,
+            disc_fp,
+            result,
+        )
     return result
 
 
@@ -687,8 +697,9 @@ def get_destination_detail(
         transport_previews: list[dict[str, Any]] = []
         origins: tuple[Literal["SGN", "HAN", "DAD"], ...] = ("SGN", "HAN", "DAD")
         for origin in origins:
+            detail_dest_id = places[0].id if places else core_editorial.AREAS[cluster_key][0]
             req = SmartRequest(
-                destination_id=core_editorial.AREAS[cluster_key][0],
+                destination_id=detail_dest_id,
                 origin=origin,
                 start_date="2026-12-14",
                 days=3,
