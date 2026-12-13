@@ -5,6 +5,10 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from app.modules.demo_planning.schemas import DemoDTO
+from app.modules.service_commerce.pricing import QuotePricing
+
+PaymentMode = Literal["simulated", "sepay_demo"]
+OrderStatus = Literal["pending_payment", "cancelled", "paid_demo", "paid", "manual_review"]
 
 
 class DemoCatalog(DemoDTO):
@@ -24,11 +28,13 @@ class DemoCatalog(DemoDTO):
 
 class CatalogView(DemoCatalog):
     configuration_sha256: str
+    sepay_demo_available: bool = False
 
 
 class QuoteRequest(DemoDTO):
     journey_id: UUID
     sku: Literal["ADORA-PLANNING-DEMO"]
+    payment_mode: PaymentMode = "simulated"
 
     @field_validator("journey_id", mode="before")
     @classmethod
@@ -51,6 +57,9 @@ class QuoteClaims(DemoDTO):
     configuration_sha256: str
     created_unix: int
     expires_unix: int
+    payment_mode: PaymentMode = "simulated"
+    pricing: QuotePricing | None = None
+    charge_amount: Literal[2000] | None = None
 
 
 class QuoteView(DemoDTO):
@@ -61,9 +70,10 @@ class QuoteView(DemoDTO):
 
 
 class CheckoutRequest(DemoDTO):
-    quote: str = Field(min_length=1, max_length=6000)
+    quote: str = Field(min_length=1, max_length=12000)
     idempotency_key: str = Field(pattern=r"^[A-Za-z0-9_-]{16,100}$")
     confirm_demo_order: Literal[True]
+    confirm_real_transfer: bool = False
 
 
 class OrderView(DemoDTO):
@@ -76,8 +86,14 @@ class OrderView(DemoDTO):
     currency: Literal["VND"]
     price_version: str
     configuration_sha256: str
-    status: Literal["pending_payment", "cancelled", "paid_demo"]
+    status: OrderStatus
     created_at: datetime
     updated_at: datetime
     contract: Literal["adora-demo-checkout-v1"] = "adora-demo-checkout-v1"
-    payment_execution_enabled: Literal[False] = False
+    payment_execution_enabled: bool = False
+    payment_mode: PaymentMode = "simulated"
+    grand_total: int | None = None
+    charge_amount: int | None = None
+    received_amount: int | None = None
+    payment_expires_at: datetime | None = None
+    pricing: QuotePricing | None = None

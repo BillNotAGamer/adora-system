@@ -48,7 +48,11 @@ from app.domain.models.order_journey import ServiceOrderJourney
 from app.domain.models.partner import Partner, PartnerMembership
 from app.domain.models.payment import PaymentAttempt, PaymentEvent, Voucher
 from app.domain.models.service_order import ServiceOrder
-from app.domain.models.service_payment import ServicePaymentAttempt, ServicePaymentEvent
+from app.domain.models.service_payment import (
+    ServiceBankTransfer,
+    ServicePaymentAttempt,
+    ServicePaymentEvent,
+)
 
 __all__ = [
     "AdminAiConfig",
@@ -68,6 +72,7 @@ __all__ = [
     "StaffRoleAssignment",
     "ServiceOrder",
     "ServiceOrderJourney",
+    "ServiceBankTransfer",
     "ServicePaymentAttempt",
     "ServicePaymentEvent",
     "AtelierMessage",

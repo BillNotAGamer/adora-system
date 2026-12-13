@@ -84,6 +84,9 @@ async function handle(request: Request) {
           resourcePath = `/service-commerce/simulations/${id}/receipt`;
         } else if (action === "travel-pack" && request.method === "GET" && id) {
           resourcePath = `/service-commerce/orders/${id}/travel-pack`;
+        } else if (id && request.method === "GET" && ["payment", "payment-events", "payment-receipt"].includes(action ?? "")) {
+          const suffix = action === "payment-events" ? "/events" : action === "payment-receipt" ? "/receipt" : "";
+          resourcePath = `/service-commerce/orders/${id}/payment${suffix}`;
         } else {
           return fail(405);
         }
@@ -93,15 +96,23 @@ async function handle(request: Request) {
       if (body && body.length > 18000) return fail(413);
       const upstream = await fetch(`${target}/api/v1${resourcePath}`, {
         ...options,
+        signal: AbortSignal.any([options.signal, request.signal]),
         method: request.method,
         headers: hdr({ Authorization: `Bearer ${access}`, "Content-Type": "application/json" }),
         body,
       });
       if (!upstream.ok) return fail(upstream.status);
-      if (resource === "commerce" && ["receipt", "travel-pack"].includes(query.get("action") ?? "")) {
+      const action = query.get("action");
+      if (resource === "commerce" && action === "payment-events") {
+        if (!upstream.headers.get("Content-Type")?.startsWith("text/event-stream")) return fail(502);
+        return new NextResponse(upstream.body, {
+          headers: { "Cache-Control": "no-store, no-transform", "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" },
+        });
+      }
+      if (resource === "commerce" && ["receipt", "travel-pack", "payment-receipt"].includes(action ?? "")) {
         if (!upstream.headers.get("Content-Type")?.startsWith("application/pdf")) return fail(502);
         const pdf = await upstream.arrayBuffer();
-        if (pdf.byteLength > (query.get("action") === "travel-pack" ? 2097152 : 64000)) {
+        if (pdf.byteLength > (action === "receipt" ? 64000 : 2097152)) {
           return fail(502);
         }
         return new NextResponse(pdf, {
@@ -109,7 +120,7 @@ async function handle(request: Request) {
             ...NO_STORE,
             "Content-Type": "application/pdf",
             "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": `attachment; filename="${query.get("action") === "travel-pack" ? "ADORA-Travel-Pack-DEMO" : "adora-demo"}-${id}.pdf"`,
+            "Content-Disposition": upstream.headers.get("Content-Disposition") ?? `attachment; filename="adora-${id}.pdf"`,
           },
         });
       }

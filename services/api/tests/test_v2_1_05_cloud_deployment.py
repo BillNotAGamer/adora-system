@@ -128,13 +128,13 @@ def test_cloud_migration_url_and_ancestry_and_backup_guards(tmp_path: Path) -> N
             make_url("postgresql+psycopg://u:p@127.0.0.1:5432/adora?sslmode=require")
         )
 
-    # Verify exact linear ancestry from 0002_atelier to 0011_survey_discovery_ai
+    # Verify exact linear ancestry to the current SePay schema.
     chain = verify_migration_ancestry(
         REPOSITORY_ROOT, from_revision="0002_atelier", to_revision=EXPECTED_CLOUD_HEAD
     )
-    assert len(chain) == 9
+    assert len(chain) == 10
     assert chain[0] == "0003_service_commerce"
-    assert chain[-1] == "0011_survey_discovery_ai"
+    assert chain[-2:] == ["0011_survey_discovery_ai", "0012_sepay_demo"]
 
     # Valid external backup evidence passes
     archive = tmp_path / "supabase-backup.dump"

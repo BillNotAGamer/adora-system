@@ -1,4 +1,4 @@
-"""ADORA-owned demo service orders; not supplier bookings or payment evidence."""
+"""ADORA service orders and their agreed financial terms."""
 
 from datetime import datetime
 from typing import Any
@@ -37,7 +37,23 @@ class ServiceOrder(Base):
         CheckConstraint("amount_vnd BETWEEN 1 AND 1000000000000", name="ck_service_order_amount"),
         CheckConstraint("currency = 'VND'", name="ck_service_order_currency"),
         CheckConstraint(
-            "status IN ('pending_payment','cancelled','paid_demo')", name="ck_service_order_status"
+            "status IN ('pending_payment','cancelled','paid_demo','paid','manual_review')",
+            name="ck_service_order_status",
+        ),
+        CheckConstraint(
+            "(payment_mode = 'simulated' AND grand_total IS NULL AND charge_amount IS NULL "
+            "AND received_amount IS NULL AND payment_reference IS NULL AND payment_terms IS NULL "
+            "AND payment_expires_at IS NULL AND pricing_snapshot IS NULL "
+            "AND status IN ('pending_payment','cancelled','paid_demo')) OR "
+            "(payment_mode = 'sepay_demo' AND grand_total IS NOT NULL AND grand_total = amount_vnd "
+            "AND charge_amount IS NOT NULL AND charge_amount = 2000 "
+            "AND received_amount IS NOT NULL AND received_amount BETWEEN 0 AND 2000 "
+            "AND payment_reference IS NOT NULL AND payment_reference ~ '^ADORA[A-Z0-9]{16}$' "
+            "AND payment_terms IS NOT NULL AND payment_expires_at IS NOT NULL "
+            "AND pricing_snapshot IS NOT NULL AND status <> 'paid_demo' "
+            "AND ((status = 'paid' AND received_amount = charge_amount) "
+            "OR (status <> 'paid' AND received_amount = 0)))",
+            name="ck_service_order_payment_terms",
         ),
         CheckConstraint("journey_revision > 0", name="ck_service_order_revision"),
         CheckConstraint(
@@ -62,6 +78,14 @@ class ServiceOrder(Base):
     quote_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True))
     idempotency_key: Mapped[str] = mapped_column(Text)
     request_hash: Mapped[str] = mapped_column(Text)
+    payment_mode: Mapped[str] = mapped_column(Text, server_default=text("'simulated'"))
+    grand_total: Mapped[int | None] = mapped_column(BigInteger)
+    charge_amount: Mapped[int | None] = mapped_column(BigInteger)
+    received_amount: Mapped[int | None] = mapped_column(BigInteger)
+    payment_reference: Mapped[str | None] = mapped_column(Text, unique=True)
+    payment_terms: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    payment_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pricing_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

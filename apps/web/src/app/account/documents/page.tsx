@@ -16,7 +16,7 @@ const PAGE_SIZE = 12;
 
 function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser }>) {
   const [page, setPage] = useState<AccountDocumentsPageDto | null>(null);
-  const [docType, setDocType] = useState<"all" | "travel_dossier" | "demo_receipt">("all");
+  const [docType, setDocType] = useState<"all" | AccountDocumentDto["document_type"]>("all");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -59,8 +59,9 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const action = doc.document_type === "travel_dossier" ? "travel-pack" : "receipt";
-      const targetId = doc.document_type === "travel_dossier" ? doc.order_id : doc.attempt_id;
+      const action = doc.document_type === "travel_dossier" ? "travel-pack"
+        : doc.document_type === "sepay_receipt" ? "payment-receipt" : "receipt";
+      const targetId = doc.document_type === "demo_receipt" ? doc.attempt_id : doc.order_id;
       if (!targetId) throw new Error("Thiếu mã tài liệu hợp lệ.");
       const resp = await fetch(`/api/customer?resource=commerce&action=${action}&id=${targetId}`, {
         cache: "no-store",
@@ -74,12 +75,12 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
       a.download =
         doc.document_type === "travel_dossier"
           ? `ADORA-Travel-Dossier-DEMO-${doc.order_id.slice(0, 8)}.pdf`
-          : `ADORA-Receipt-DEMO-${targetId.slice(0, 8)}.pdf`;
+          : `ADORA-Receipt-${doc.document_type === "sepay_receipt" ? "VietQR" : "DEMO"}-${targetId.slice(0, 8)}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setStatusMsg(`Đã tải xuống ${doc.document_type === "travel_dossier" ? "Hồ sơ Travel Dossier" : "Biên nhận Demo"} (${blob.size.toLocaleString("vi-VN")} byte).`);
+      setStatusMsg("Đã tải xuống tài liệu PDF.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Tải tài liệu thất bại.");
     } finally {
@@ -101,6 +102,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
           { id: "all" as const, label: "Tất cả tài liệu" },
           { id: "travel_dossier" as const, label: "Travel Dossier PDF" },
           { id: "demo_receipt" as const, label: "Biên nhận Demo PDF" },
+          { id: "sepay_receipt" as const, label: "Biên nhận VietQR PDF" },
         ].map((item) => (
           <button
             key={item.id}
@@ -155,7 +157,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`v2a-pill ${isDossier ? "v2a-pill--obsidian" : "v2a-pill--verified"}`}>
                       <FileCheck2 className="size-3.5" aria-hidden="true" />
-                      {isDossier ? "Travel Dossier PDF" : "Biên nhận Demo PDF"}
+                      {isDossier ? "Travel Dossier PDF" : doc.document_type === "sepay_receipt" ? "Biên nhận VietQR PDF" : "Biên nhận Demo PDF"}
                     </span>
                     {doc.sha256_prefix ? (
                       <span className="text-[0.7rem] text-[var(--v2a-ink-muted)]">
@@ -167,7 +169,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
                     {doc.journey_title}
                   </h2>
                   <p className="mt-1 text-xs text-[var(--v2a-ink-muted)]">
-                    {doc.destination_label} · {formatVndAmount(doc.amount_vnd)} (Demo) · Phát hành{" "}
+                    {doc.destination_label} · {formatVndAmount(doc.amount_vnd)} · Phát hành{" "}
                     {formatViDateTime(doc.issued_at)}
                   </p>
                 </div>

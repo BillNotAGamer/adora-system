@@ -15,8 +15,6 @@ Guarantees:
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
 import logging
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -35,9 +33,7 @@ from app.domain.models.email_ops import (
     EmailOutboxMessage,
 )
 from app.domain.models.identity import AuthActionToken
-from app.domain.models.order_journey import ServiceOrderJourney
 from app.domain.models.service_order import ServiceOrder
-from app.domain.models.service_payment import ServicePaymentEvent
 from app.modules.email.campaign_ledger import (
     HARD_CAMPAIGN_MAX_REQUESTS,
     record_external_campaign_outcome,
@@ -241,93 +237,43 @@ async def _resolve_attachments(
     )
     if order is None:
         raise _AttachmentPermanentError("Order ownership validation failed for document attachment")
-    if order.status != "paid_demo":
-        raise _AttachmentPermanentError(
-            f"Order status '{order.status}' is not eligible for fulfillment attachments"
-        )
-
-    event = await session.scalar(
-        select(ServicePaymentEvent).where(
-            ServicePaymentEvent.order_id == order.id,
-            ServicePaymentEvent.status == "succeeded_demo",
-        )
-    )
-    if event is None:
-        raise _AttachmentPermanentError(
-            "Paid demo payment event missing for fulfillment attachment"
-        )
+    from app.modules.media.storage import MediaStorageError
+    from app.modules.service_commerce.paid_documents import paid_evidence
+    from app.modules.service_commerce.travel_pack import ensure_dossier
 
     attachments: list[EmailAttachment] = []
     total_size = 0
-
-    for ref in refs:
-        kind = str(ref.get("kind") or "")
-        if kind == "travel_dossier":
-            from app.modules.demo_planning.schemas import ReferenceResult
-            from app.modules.service_commerce.travel_pack import (
-                RENDERER,
-                _render_lock,
-                pack_html,
-                render_pdf,
-                snapshot_hash,
-            )
-
-            snap = await session.get(ServiceOrderJourney, order.id)
-            if snap is None:
-                continue  # Order without composed journey snapshot; attach receipt only
-            if snapshot_hash(snap.snapshot) != snap.snapshot_sha256:
-                raise _AttachmentPermanentError("Purchased journey snapshot SHA-256 mismatch")
-            if snap.pdf_bytes is None:
-                # Render once and persist immutably; never overwrite an already issued PDF.
-                try:
-                    result_obj = ReferenceResult.model_validate(snap.snapshot)
-                    doc_html = pack_html(result_obj, event.snapshot)
-                    async with _render_lock:
-                        pdf_bytes = await asyncio.to_thread(render_pdf, doc_html, str(event.id))
-                    snap.pdf_bytes = pdf_bytes
-                    snap.pdf_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
-                    snap.renderer_version = RENDERER
-                    await session.flush()
-                except (ValueError, OSError, subprocess.SubprocessError) as exc:
-                    raise _AttachmentUnavailableRetryableError(
-                        f"Travel Dossier renderer temporarily unavailable: {exc}"
-                    ) from exc
-            pdf_raw = snap.pdf_bytes
-            actual_sha = compute_attachment_sha256(pdf_raw)
-            if not pdf_raw.startswith(b"%PDF-") or actual_sha != snap.pdf_sha256:
-                raise _AttachmentPermanentError("Immutable Travel Dossier PDF integrity mismatch")
-            total_size += len(pdf_raw)
-            attachments.append(
-                EmailAttachment(
-                    filename=f"ADORA-Travel-Pack-DEMO-{order.id.hex[:8]}.pdf",
-                    mime_type="application/pdf",
-                    content_bytes=pdf_raw,
-                    sha256=actual_sha,
-                    document_kind="travel_dossier",
-                )
-            )
-        elif kind == "demo_receipt":
-            from app.modules.service_commerce.simulation import receipt_pdf
-
-            pdf_raw = receipt_pdf(event.snapshot)
-            if not pdf_raw.startswith(b"%PDF-"):
-                raise _AttachmentPermanentError("Demo receipt PDF header invalid")
-            actual_sha = compute_attachment_sha256(pdf_raw)
-            total_size += len(pdf_raw)
-            attachments.append(
-                EmailAttachment(
-                    filename=f"adora-demo-receipt-{order.id.hex[:8]}.pdf",
-                    mime_type="application/pdf",
-                    content_bytes=pdf_raw,
-                    sha256=actual_sha,
-                    document_kind="demo_receipt",
-                )
-            )
-        elif kind == "demo_voucher":
-            # Forward-compatible contract reserved for ADORA V2.1-03 Ticketing Engine
-            continue
-        else:
-            raise _AttachmentPermanentError(f"Unsupported attachment reference kind: {kind}")
+    try:
+        evidence = await paid_evidence(session, order)
+        if evidence is None:
+            raise _AttachmentPermanentError("Authenticated payment evidence unavailable")
+        snapshot, receipt = evidence
+        for ref in refs:
+            kind = str(ref.get("kind") or "")
+            if kind == "travel_dossier":
+                pdf = await ensure_dossier(session, order, snapshot, receipt)
+                if pdf is None:
+                    continue
+                filename = f"ADORA-Travel-Pack-DEMO-{order.id.hex[:8]}.pdf"
+            elif kind in {"demo_receipt", "sepay_receipt"}:
+                pdf = receipt
+                label = "vietqr" if kind == "sepay_receipt" else "demo"
+                filename = f"adora-{label}-receipt-{order.id.hex[:8]}.pdf"
+            elif kind == "demo_voucher":
+                continue
+            else:
+                raise _AttachmentPermanentError(f"Unsupported attachment reference kind: {kind}")
+            if not pdf.startswith(b"%PDF-"):
+                raise _AttachmentPermanentError("Immutable PDF header invalid")
+            total_size += len(pdf)
+            attachments.append(EmailAttachment(
+                filename=filename, mime_type="application/pdf", content_bytes=pdf,
+                sha256=compute_attachment_sha256(pdf), document_kind=kind,
+            ))
+    except (OSError, subprocess.SubprocessError, MediaStorageError) as exc:
+        raise _AttachmentUnavailableRetryableError("Document temporarily unavailable") from exc
+    except ValueError as exc:
+        raise _AttachmentPermanentError("Document integrity or configuration unavailable") from exc
 
     if total_size > MAX_TOTAL_ATTACHMENT_BYTES:
         raise _AttachmentPermanentError(

@@ -5,8 +5,8 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import UTC, datetime
-from typing import Literal, cast
+from datetime import UTC, datetime, timedelta
+from typing import cast
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -19,14 +19,24 @@ from app.domain.models import IdempotencyRequest, ServiceOrder, ServiceOrderJour
 from app.modules.demo_planning.journeys import owned
 from app.modules.demo_planning.knowledge import MANIFEST_HASH
 from app.modules.email.outbox import enqueue_outbox_message, maybe_dispatch_inline_local_sink
+from app.modules.service_commerce.pricing import PRICE_VERSION, QuotePricing, pricing
 from app.modules.service_commerce.schemas import (
     CatalogView,
     CheckoutRequest,
     DemoCatalog,
+    OrderStatus,
     OrderView,
+    PaymentMode,
     QuoteClaims,
     QuoteRequest,
     QuoteView,
+)
+from app.modules.service_commerce.sepay_config import (
+    DEMO_AMOUNT,
+    TTL_MINUTES,
+    demo_account,
+    new_reference,
+    quote_key,
 )
 
 OPERATION = "adora-demo-service-checkout-v1"
@@ -83,31 +93,44 @@ def catalog() -> CatalogView:
         raise HTTPException(503, "Demo catalog configuration unavailable") from None
 
 
-def signature(encoded: str) -> str:
-    key = get_settings().jwt_signing_key.get_secret_value().encode()
-    return hmac.new(key, b"adora-service-quote-v1:" + encoded.encode(), hashlib.sha256).hexdigest()
+def signature(encoded: str, *, real: bool = False) -> str:
+    settings = get_settings()
+    key = quote_key(settings) if real else settings.jwt_signing_key.get_secret_value().encode()
+    if key is None:
+        raise HTTPException(503, "Quote signing unavailable")
+    domain = b"adora-service-quote-v2:" if real else b"adora-service-quote-v1:"
+    return hmac.new(key, domain + encoded.encode(), hashlib.sha256).hexdigest()
 
 
 def encode(claims: QuoteClaims) -> str:
     raw = json.dumps(claims.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
     value = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-    return value + "." + signature(value)
+    real = claims.payment_mode == "sepay_demo"
+    return ("v2." if real else "") + value + "." + signature(value, real=real)
 
 
 def decode(token: str) -> QuoteClaims:
     try:
-        encoded, digest = token.split(".")
-        if not hmac.compare_digest(signature(encoded), digest):
+        real = token.startswith("v2.")
+        encoded, digest = token.removeprefix("v2.").split(".")
+        if not hmac.compare_digest(signature(encoded, real=real).encode(), digest.encode()):
             raise ValueError
-        return QuoteClaims.model_validate_json(
+        claims = QuoteClaims.model_validate_json(
             base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
         )
+        if real != (claims.payment_mode == "sepay_demo"):
+            raise ValueError
+        return claims
     except (ValueError, ValidationError):
         raise HTTPException(422, "Quote integrity rejected") from None
 
 
 async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
     service = catalog()
+    real = body.payment_mode == "sepay_demo"
+    available = demo_account(get_settings(), owner) is not None
+    if real and not available:
+        raise HTTPException(403, "VietQR demonstration unavailable")
     async with db.begin():
         journey = await owned(db, body.journey_id, owner)
         if (
@@ -116,6 +139,12 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
         ):
             raise HTTPException(409, "A saved grounded journey is required")
         now = int(time.time())
+        items = (
+            pricing(journey.preferences, service.amount_vnd, service.configuration_sha256)
+            if real else None
+        )
+        if items and items.grand_total > 10**12:
+            raise HTTPException(503, "Price outside supported bounds")
         claims = QuoteClaims(
             contract="adora-demo-checkout-v1",
             purpose="create_demo_service_order",
@@ -126,16 +155,19 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
             journey_revision=journey.preferences["revision"],
             sku=service.sku,
             currency=service.currency,
-            amount_vnd=service.amount_vnd,
-            price_version=service.price_version,
+            amount_vnd=items.grand_total if items else service.amount_vnd,
+            price_version=PRICE_VERSION if real else service.price_version,
             configuration_sha256=service.configuration_sha256,
             created_unix=now,
-            expires_unix=now + 300,
+            expires_unix=now + (TTL_MINUTES * 60 if real else 300),
+            payment_mode=body.payment_mode,
+            pricing=items,
+            charge_amount=DEMO_AMOUNT if real else None,
         )
         return QuoteView(
             quote=encode(claims),
             claims=claims,
-            service=service,
+            service=service.model_copy(update={"sepay_demo_available": available}),
             journey_title=journey.preferences["title"],
         )
 
@@ -151,7 +183,14 @@ def view(row: ServiceOrder) -> OrderView:
         currency="VND",
         price_version=row.price_version,
         configuration_sha256=row.configuration_sha256,
-        status=cast(Literal["pending_payment", "cancelled", "paid_demo"], row.status),
+        status=cast(OrderStatus, row.status),
+        payment_mode=cast(PaymentMode, row.payment_mode),
+        payment_execution_enabled=row.payment_mode == "sepay_demo",
+        grand_total=row.grand_total,
+        charge_amount=row.charge_amount,
+        received_amount=row.received_amount,
+        payment_expires_at=row.payment_expires_at,
+        pricing=QuotePricing.model_validate(row.pricing_snapshot) if row.pricing_snapshot else None,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -161,10 +200,19 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
     claims = decode(body.quote)
     if claims.owner_id != owner:
         raise HTTPException(404, "Quote unavailable")
-    request_hash = hashlib.sha256(body.quote.encode()).hexdigest()
+    real = claims.payment_mode == "sepay_demo"
+    if body.confirm_real_transfer != real:
+        raise HTTPException(422, "Explicit transfer consent is required")
+    request_hash = hashlib.sha256(
+        (body.quote + (":confirmed-real-vnd-2000" if real else "")).encode()
+    ).hexdigest()
     async with db.begin():
         # Serialize one customer's submissions. The DB unique keys remain a second guard.
-        await db.execute(select(User.id).where(User.id == owner).with_for_update())
+        owner_status = await db.scalar(
+            select(User.status).where(User.id == owner).with_for_update()
+        )
+        if owner_status != "active":
+            raise HTTPException(403, "Active customer required")
         old = await db.scalar(
             select(IdempotencyRequest).where(
                 IdempotencyRequest.user_id == owner,
@@ -190,45 +238,71 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
             )
         ):
             raise HTTPException(409, "Quote already consumed; inspect order history")
+        # Check the signed lifetime after acquiring the journey lock as well.
+        journey = await owned(db, claims.journey_id, owner)
         now = int(time.time())
         if (
             claims.expires_unix <= now
             or claims.created_unix > now
-            or claims.expires_unix - claims.created_unix != 300
+            or claims.expires_unix - claims.created_unix != (TTL_MINUTES * 60 if real else 300)
         ):
             raise HTTPException(410, "Quote expired; request a new quote")
         service = catalog()
         if (
             claims.configuration_sha256,
-            claims.price_version,
-            claims.amount_vnd,
             claims.currency,
             claims.sku,
         ) != (
             service.configuration_sha256,
-            service.price_version,
-            service.amount_vnd,
             service.currency,
             service.sku,
         ):
             raise HTTPException(409, "Price configuration changed; review a new quote")
-        journey = await owned(db, claims.journey_id, owner)
         if journey.preferences["revision"] != claims.journey_revision:
             raise HTTPException(409, "Journey changed; review a new quote")
+        account = demo_account(get_settings(), owner) if real else None
+        if real and account is None:
+            raise HTTPException(403, "VietQR demonstration unavailable")
+        items = (
+            pricing(journey.preferences, service.amount_vnd, service.configuration_sha256)
+            if real else None
+        )
+        amount = items.grand_total if items else service.amount_vnd
+        if (
+            claims.amount_vnd != amount
+            or claims.price_version != (PRICE_VERSION if real else service.price_version)
+            or claims.pricing != items
+            or claims.charge_amount != (DEMO_AMOUNT if real else None)
+        ):
+            raise HTTPException(409, "Price configuration changed; review a new quote")
+        payment_created_at = datetime.now(UTC)
         row = ServiceOrder(
             user_id=owner,
             journey_id=journey.id,
             journey_revision=claims.journey_revision,
             service_sku=service.sku,
             service_snapshot=service.model_dump(),
-            amount_vnd=service.amount_vnd,
+            amount_vnd=amount,
             currency=service.currency,
-            price_version=service.price_version,
+            price_version=claims.price_version,
             configuration_sha256=service.configuration_sha256,
             status="pending_payment",
             quote_id=claims.quote_id,
             idempotency_key=body.idempotency_key,
             request_hash=request_hash,
+            payment_mode=claims.payment_mode,
+            grand_total=amount if real else None,
+            charge_amount=DEMO_AMOUNT if real else None,
+            received_amount=0 if real else None,
+            payment_reference=new_reference() if real else None,
+            payment_terms=account.snapshot() if account else None,
+            payment_expires_at=(
+                payment_created_at.replace(microsecond=0) + timedelta(minutes=TTL_MINUTES)
+                if real else None
+            ),
+            pricing_snapshot=items.model_dump(mode="json") if items else None,
+            created_at=payment_created_at,
+            updated_at=payment_created_at,
         )
         db.add(row)
         await db.flush()
@@ -270,7 +344,8 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
                     "order_id": str(row.id),
                     "journey_title": str(journey.preferences.get("title") or "Hành trình ADORA"),
                     "service_name": service.name,
-                    "amount_vnd": service.amount_vnd,
+                    "amount_vnd": DEMO_AMOUNT if real else amount,
+                    "payment_mode": claims.payment_mode,
                 },
                 user_id=owner,
                 order_id=row.id,

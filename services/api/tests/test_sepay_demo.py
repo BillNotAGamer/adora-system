@@ -1,0 +1,539 @@
+"""Disposable PostGIS and ASGI regression for the VietQR financial boundary."""
+
+import asyncio
+import io
+import secrets
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from pydantic import SecretStr
+from pypdf import PdfReader
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from app.core.config import Settings, get_settings
+from app.domain.models import (
+    AtelierSession,
+    AuditLog,
+    EmailOutboxMessage,
+    ServiceBankTransfer,
+    ServiceOrder,
+    StaffRoleAssignment,
+    User,
+    UserRole,
+)
+from app.infrastructure.database import AsyncSessionFactory
+from app.main import app
+from app.modules.demo_planning.journeys import CONTRACT
+from app.modules.demo_planning.knowledge import MANIFEST_HASH
+from app.modules.identity.security import create_access_token
+from app.modules.service_commerce import service
+from app.modules.service_commerce.pricing import pricing, round_basis_points
+from app.modules.service_commerce.sepay import VIETNAM
+from app.modules.service_commerce.sepay_config import WEBHOOK_PATH, demo_account
+from app.modules.service_commerce.travel_pack import render_pdf_lightweight
+
+COMMERCE = "/api/v1/service-commerce"
+HOOK = "/api/v1" + WEBHOOK_PATH
+ACCOUNT = "0000000000"
+
+
+@dataclass
+class Scenario:
+    client: httpx.AsyncClient
+    settings: Settings
+    owner: UUID
+    journey: UUID
+    other: UUID
+    operator: UUID
+    reconciler: UUID
+
+    def headers(self, customer: UUID | None = None, *, admin: bool = False) -> dict[str, str]:
+        token = create_access_token(
+            customer or self.owner, self.settings, scope="admin" if admin else "customer"
+        )
+        return {"Authorization": f"Bearer {token}"}
+
+    async def quote(self) -> dict[str, Any]:
+        response = await self.client.post(
+            COMMERCE + "/quotes",
+            headers=self.headers(),
+            json={
+                "journey_id": str(self.journey),
+                "sku": "ADORA-PLANNING-DEMO",
+                "payment_mode": "sepay_demo",
+            },
+        )
+        assert response.status_code == 200, response.text
+        result: dict[str, Any] = response.json()
+        return result
+
+    async def create(self) -> tuple[dict[str, Any], str]:
+        q = await self.quote()
+        result = await self.client.post(
+            COMMERCE + "/orders", headers=self.headers(), json=order_request(q["quote"])
+        )
+        assert result.status_code == 201, result.text
+        order: dict[str, Any] = result.json()
+        status = await self.client.get(
+            f"{COMMERCE}/orders/{order['id']}/payment", headers=self.headers()
+        )
+        assert status.status_code == 200, status.text
+        reference: str = status.json()["payment_reference"]
+        return order, reference
+
+    async def webhook(
+        self,
+        payload: dict[str, Any],
+        *,
+        key: str | None = None,
+    ) -> httpx.Response:
+        return await self.client.post(
+            HOOK,
+            json=payload,
+            headers={
+                "Authorization": "Apikey "
+                + (self.settings.sepay_webhook_api_key.get_secret_value() if key is None else key),
+            },
+        )
+
+
+@pytest.fixture
+async def scenario(
+    database_connection: AsyncConnection,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> AsyncIterator[Scenario]:
+    del database_connection  # Require the repository's disposable DB attestation.
+    settings = get_settings()
+    catalog = tmp_path / "catalog.json"
+    catalog.write_bytes(service._CLOUD_CANONICAL_CATALOG_JSON)
+    owner, other, operator, reconciler, journey_id = (uuid4() for _ in range(5))
+    for name, value in {
+        "sepay_demo_enabled": True,
+        "sepay_webhook_enabled": True,
+        "sepay_demo_customer_ids": frozenset({owner}),
+        "sepay_bank_code": "MB",
+        "sepay_gateway": "",
+        "sepay_account_number": ACCOUNT,
+        "sepay_account_name": "ADORA TEST",
+        "sepay_webhook_api_key": SecretStr(secrets.token_hex(24)),
+        "quote_signing_secret": SecretStr(secrets.token_hex(32)),
+        "quote_ttl_minutes": "15",
+        "payment_demo_fixed_amount": "2000",
+        "demo_reference_enabled": True,
+        "demo_service_catalog_file": catalog,
+        "email_delivery_mode": "disabled",
+        "document_storage_provider": "local",
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    async with AsyncSessionFactory.begin() as db:
+        for user_id, role in [
+            (owner, "traveler"),
+            (other, "traveler"),
+            (operator, "admin"),
+            (reconciler, "admin"),
+        ]:
+            user = User(
+                id=user_id,
+                email=f"test-{user_id.hex}@example.invalid",
+                display_name="Test ADORA",
+                password_hash="fixture-no-login",
+            )
+            user.roles.append(UserRole(role=role))
+            db.add(user)
+        await db.flush()
+        db.add_all(
+            [
+                StaffRoleAssignment(user_id=operator, role_code="operations_manager"),
+                StaffRoleAssignment(user_id=reconciler, role_code="super_admin"),
+                AtelierSession(
+                    id=journey_id,
+                    user_id=owner,
+                    expires_at=datetime.now(UTC) + timedelta(days=1),
+                    preferences={
+                        "contract": CONTRACT,
+                        "title": "Hành trình Đà Nẵng",
+                        "revision": 1,
+                        "request": {"travelers": 5},
+                        "proposal": {"stops": [{"day": 1}]},
+                        "manifest_sha256": MANIFEST_HASH,
+                    },
+                ),
+            ]
+        )
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=True)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            yield Scenario(client, settings, owner, journey_id, other, operator, reconciler)
+    finally:
+        # Concurrency tests commit real rows. Keep synthetic mail out of other test workers.
+        async with AsyncSessionFactory.begin() as db:
+            await db.execute(
+                update(EmailOutboxMessage)
+                .where(EmailOutboxMessage.user_id == owner, EmailOutboxMessage.status == "pending")
+                .values(status="cancelled", encrypted_payload=None)
+            )
+
+
+def order_request(token: str) -> dict[str, Any]:
+    return {
+        "quote": token,
+        "idempotency_key": uuid4().hex,
+        "confirm_demo_order": True,
+        "confirm_real_transfer": True,
+    }
+
+
+def transfer(
+    order: dict[str, Any],
+    reference: str | None,
+    *,
+    amount: int = 2_000,
+    timestamp: datetime | None = None,
+) -> dict[str, Any]:
+    provider_id = secrets.randbits(60) + 1
+    bank_timestamp = timestamp or datetime.fromisoformat(order["created_at"])
+    return {
+        "id": provider_id,
+        "gateway": "MBBank",
+        "transactionDate": bank_timestamp.astimezone(VIETNAM).strftime("%Y-%m-%d %H:%M:%S"),
+        "accountNumber": ACCOUNT,
+        "subAccount": "",
+        "code": reference,
+        "content": reference or "",
+        "transferType": "in",
+        "description": "",
+        "transferAmount": amount,
+        "accumulated": 0,
+        "referenceCode": "TEST" + str(provider_id),
+    }
+
+
+async def assert_ledger(
+    order_id: str,
+    payload: dict[str, Any],
+    disposition: str,
+    status: str,
+    received: int,
+) -> None:
+    async with AsyncSessionFactory() as db:
+        row = await db.get(ServiceBankTransfer, payload["id"])
+        order = await db.get(ServiceOrder, UUID(order_id))
+        assert row and row.disposition == disposition
+        assert order and order.status == status and order.received_amount == received
+
+
+def test_integer_pricing_and_unknown_supplier_costs() -> None:
+    assert [round_basis_points(value, 750) for value in (6, 7, 19, 20, 21)] == [0, 1, 1, 2, 2]
+    snapshot = {"request": {"travelers": 5}, "proposal": {"stops": [{}, {}]}}
+    result = pricing(snapshot, 100_000, "a" * 64)
+    assert result.grand_total == 145_225
+    assert result.grand_total == sum(line.total_vnd for line in result.lines)
+    assert result.estimated_travel_subtotal_vnd is None
+    assert "activity_tickets" in result.unknown_cost_categories
+    assert all(line.provenance for line in result.lines)
+
+
+async def test_quote_integrity_ownership_and_concurrent_creation(scenario: Scenario) -> None:
+    quote = await scenario.quote()
+    claims = quote["claims"]
+    assert claims["expires_unix"] - claims["created_unix"] == 900
+    assert claims["charge_amount"] == 2_000 < claims["pricing"]["grand_total"]
+    orders = COMMERCE + "/orders"
+    request = order_request(quote["quote"])
+    for patch in [{"confirm_real_transfer": False}, {"quote": quote["quote"] + "x"}]:
+        result = await scenario.client.post(
+            orders, headers=scenario.headers(), json=request | patch
+        )
+        assert result.status_code == 422
+    result = await scenario.client.post(
+        orders, headers=scenario.headers(scenario.other), json=request
+    )
+    assert result.status_code == 404
+    result = await scenario.client.post(
+        COMMERCE + "/quotes",
+        headers=scenario.headers(scenario.other),
+        json={
+            "journey_id": str(scenario.journey),
+            "sku": "ADORA-PLANNING-DEMO",
+            "payment_mode": "sepay_demo",
+        },
+    )
+    assert result.status_code == 403
+    expired = service.decode(quote["quote"])
+    expired.expires_unix -= 901
+    expired.created_unix -= 901
+    result = await scenario.client.post(
+        orders, headers=scenario.headers(), json=order_request(service.encode(expired))
+    )
+    assert result.status_code == 410
+    first, second = await asyncio.gather(
+        *(scenario.client.post(orders, headers=scenario.headers(), json=request) for _ in range(2))
+    )
+    assert first.status_code == second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
+    replay = await scenario.client.post(
+        orders, headers=scenario.headers(), json=order_request(quote["quote"])
+    )
+    assert replay.status_code == 409
+    other_quote = await scenario.quote()
+    fingerprint_conflict = await scenario.client.post(
+        orders, headers=scenario.headers(), json=request | {"quote": other_quote["quote"]}
+    )
+    assert fingerprint_conflict.status_code == 409
+    order_url = orders + "/" + first.json()["id"]
+    for suffix in ("/payment", "/payment/events", "/payment/receipt"):
+        assert (
+            await scenario.client.get(order_url + suffix, headers=scenario.headers(scenario.other))
+        ).status_code == 404
+    view = await scenario.client.get(order_url + "/payment", headers=scenario.headers())
+    qr = urlsplit(view.json()["qr_url"])
+    assert (qr.netloc, qr.path) == ("vietqr.app", "/img")
+    assert parse_qs(qr.query)["amount"] == ["2000"]
+    assert first.json()["amount_vnd"] == first.json()["pricing"]["grand_total"]
+    async with AsyncSessionFactory.begin() as db:
+        with pytest.raises(DBAPIError), db.no_autoflush:
+            async with db.begin_nested():
+                await db.execute(
+                    update(ServiceOrder)
+                    .where(ServiceOrder.id == UUID(first.json()["id"]))
+                    .values(payment_reference="ADORA0000000000000000")
+                )
+
+
+async def test_webhook_validation_conflicts_and_commit(
+    scenario: Scenario,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order, reference = await scenario.create()
+    payload = transfer(order, reference)
+    monkeypatch.setattr(scenario.settings, "origin_auth_required", True)
+    monkeypatch.setattr(scenario.settings, "origin_auth_secret", SecretStr(secrets.token_hex(32)))
+    assert (await scenario.client.get(HOOK)).status_code == 403
+    assert (await scenario.client.post(HOOK + "/", json=payload)).status_code == 403
+    assert (await scenario.webhook(payload, key="invalid")).status_code == 401
+    for patch in [
+        {"accountNumber": "0000000001"},
+        {"gateway": "ACB"},
+        {"subAccount": "TEST"},
+        {"transferType": "out"},
+        {"transferAmount": 2_000.0},
+        {"transactionDate": "2026-02-29 10:00:00"},
+    ]:
+        assert (await scenario.webhook(payload | patch)).status_code == 422
+    async with AsyncSessionFactory() as db:
+        assert await db.get(ServiceBankTransfer, payload["id"]) is None
+    # A follow-up status read and fulfillment use PostgreSQL even when Redis is unavailable.
+    monkeypatch.setattr(scenario.settings, "redis_url", "redis://127.0.0.1:1/0")
+    response, replay = await asyncio.gather(scenario.webhook(payload), scenario.webhook(payload))
+    assert response.json() == replay.json() == {"success": True}
+    await assert_ledger(order["id"], payload, "confirmed", "paid", 2_000)
+    assert (await scenario.webhook(payload | {"transferAmount": 1_000})).json() == {"success": True}
+    extra = transfer(order, reference, amount=1_000)
+    assert (await scenario.webhook(extra)).status_code == 200
+    await assert_ledger(order["id"], extra, "additional", "paid", 2_000)
+    same_bank_movement = transfer(order, reference) | {"referenceCode": payload["referenceCode"]}
+    assert (await scenario.webhook(same_bank_movement)).status_code == 200
+    await assert_ledger(order["id"], same_bank_movement, "ambiguous", "paid", 2_000)
+    async with AsyncSessionFactory() as db:
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(EmailOutboxMessage)
+                .where(EmailOutboxMessage.logical_key == f"commerce:fulfillment:{order['id']}")
+            )
+            == 1
+        )
+        row = await db.get(ServiceBankTransfer, payload["id"])
+        assert row and row.conflict_count == 1
+    monkeypatch.setattr(scenario.settings, "origin_auth_required", False)
+    url = f"{COMMERCE}/orders/{order['id']}/payment"
+    sse = await scenario.client.get(url + "/events", headers=scenario.headers())
+    assert sse.headers["content-type"].startswith("text/event-stream")
+    assert '"status":"paid"' in sse.text
+    receipt = await scenario.client.get(url + "/receipt", headers=scenario.headers())
+    assert receipt.status_code == 200
+    receipt_text = PdfReader(io.BytesIO(receipt.content)).pages[0].extract_text()
+    assert "Biên nhận chuyển khoản VietQR" in receipt_text and "2,000 VND" in receipt_text
+    again = await scenario.client.get(url + "/receipt", headers=scenario.headers())
+    assert receipt.content == again.content
+    documents = await scenario.client.get("/api/v1/account/documents", headers=scenario.headers())
+    assert documents.json()["items"][0]["document_type"] == "sepay_receipt"
+    assert documents.json()["items"][0]["amount_vnd"] == 2_000
+
+
+@pytest.mark.parametrize(
+    ("amount", "disposition"),
+    [(1999, "underpaid"), (2001, "overpaid")],
+)
+async def test_inexact_transfers_are_durable_and_not_payments(
+    scenario: Scenario,
+    amount: int,
+    disposition: str,
+) -> None:
+    order, reference = await scenario.create()
+    payload = transfer(order, reference, amount=amount)
+    assert (await scenario.webhook(payload)).status_code == 200
+    await assert_ledger(order["id"], payload, disposition, "manual_review", 0)
+    assert (
+        await scenario.client.get(
+            f"{COMMERCE}/orders/{order['id']}/payment/receipt", headers=scenario.headers()
+        )
+    ).status_code == 404
+
+
+async def test_commit_failure_retries_and_document_failure_preserves_payment(
+    scenario: Scenario,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order, reference = await scenario.create()
+    payload = transfer(order, reference)
+
+    async def unavailable(*args: Any, **kwargs: Any) -> None:
+        raise SQLAlchemyError("fixture outbox write failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr("app.modules.service_commerce.sepay.enqueue_outbox_message", unavailable)
+        assert (await scenario.webhook(payload)).status_code == 503
+    async with AsyncSessionFactory() as db:
+        assert await db.get(ServiceBankTransfer, payload["id"]) is None
+        row = await db.get(ServiceOrder, UUID(order["id"]))
+        assert row and row.status == "pending_payment" and row.received_amount == 0
+    assert (await scenario.webhook(payload)).json() == {"success": True}
+    await assert_ledger(order["id"], payload, "confirmed", "paid", 2_000)
+
+    async def archive_failure(*args: Any, **kwargs: Any) -> None:
+        raise OSError("fixture archive unavailable")
+
+    url = f"{COMMERCE}/orders/{order['id']}/payment/receipt"
+    with monkeypatch.context() as failure:
+        failure.setattr("app.modules.service_commerce.paid_documents.archive_pdf", archive_failure)
+        assert (await scenario.client.get(url, headers=scenario.headers())).status_code == 503
+    await assert_ledger(order["id"], payload, "confirmed", "paid", 2_000)
+    assert (await scenario.client.get(url, headers=scenario.headers())).status_code == 200
+
+
+async def test_expiry_race_and_manual_reconciliation(
+    scenario: Scenario,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class PastClock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime.now(tz) - timedelta(minutes=25)
+
+    with monkeypatch.context() as clock:
+        clock.setattr(service, "datetime", PastClock)
+        quote = await scenario.quote()
+        response = await scenario.client.post(
+            COMMERCE + "/orders", headers=scenario.headers(), json=order_request(quote["quote"])
+        )
+        assert response.status_code == 201, response.text
+        order = response.json()
+    async with AsyncSessionFactory() as db:
+        row = await db.get(ServiceOrder, UUID(order["id"]))
+        assert row and row.payment_reference and row.payment_expires_at
+        reference, expiry = row.payment_reference, row.payment_expires_at
+    payment_url = f"{COMMERCE}/orders/{order['id']}/payment"
+    already_expired = await scenario.client.get(payment_url, headers=scenario.headers())
+    assert already_expired.json()["status"] == "expired"
+    timely = transfer(order, reference, timestamp=expiry - timedelta(seconds=2))
+    assert (await scenario.webhook(timely)).status_code == 200
+    await assert_ledger(order["id"], timely, "confirmed", "paid", 2_000)
+
+    second, second_reference = await scenario.create()
+    at_expiry = datetime.fromisoformat(second["payment_expires_at"])
+    # Expiry sleeps are unnecessary: the bank timestamp and app arrival clock are independent.
+    monkeypatch.setattr("app.modules.service_commerce.sepay.datetime", FutureClock(at_expiry))
+    late = transfer(second, second_reference, timestamp=at_expiry)
+    assert (await scenario.webhook(late)).status_code == 200
+    await assert_ledger(second["id"], late, "late", "manual_review", 0)
+    unknown = transfer(second, None)
+    assert (await scenario.webhook(unknown)).status_code == 200
+    await assert_ledger(second["id"], unknown, "unmatched", "manual_review", 0)
+    route = f"/api/v1/admin/payments/sepay/{late['id']}/reconcile"
+    payload = {
+        "order_id": second["id"],
+        "bank_reference": late["referenceCode"],
+        "reason": "Đã đối chiếu giờ nhận và sao kê thử nghiệm",
+    }
+    response = await scenario.client.post(
+        route, headers=scenario.headers(scenario.operator, admin=True), json=payload
+    )
+    assert response.status_code == 403
+    admin = scenario.headers(scenario.reconciler, admin=True)
+    response = await scenario.client.post(
+        route, headers=admin, json=payload | {"bank_reference": "wrong"}
+    )
+    assert response.status_code == 409
+    assert (
+        await scenario.client.post(route, headers=admin, json=payload | {"reason": ""})
+    ).status_code == 422
+    assert (await scenario.client.post(route, headers=admin, json=payload)).status_code == 200
+    await assert_ledger(second["id"], late, "confirmed", "paid", 2_000)
+    assert (await scenario.client.post(route, headers=admin, json=payload)).status_code == 200
+    async with AsyncSessionFactory() as db:
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(
+                    AuditLog.entity_id == UUID(second["id"]),
+                    AuditLog.action == "admin.payments.sepay.reconciled",
+                )
+            )
+            == 1
+        )
+
+
+@dataclass
+class FutureClock:
+    deadline: datetime
+
+    def now(self, tz: Any = None) -> datetime:
+        return (self.deadline + timedelta(minutes=1)).astimezone(tz)
+
+    fromisoformat = staticmethod(datetime.fromisoformat)
+
+
+def test_vietnamese_pdf_is_searchable_and_paginates() -> None:
+    html = "<h1>Hồ sơ Đà Nẵng</h1>" + "".join(
+        f"<p>Điểm đến số {index} · Khám phá Hội An</p>" for index in range(130)
+    )
+    reader = PdfReader(io.BytesIO(render_pdf_lightweight(html, "fixture")))
+    assert len(reader.pages) > 1
+    assert "Hồ sơ Đà Nẵng" in reader.pages[0].extract_text()
+    assert "Điểm đến số 129 · Khám phá Hội An" in reader.pages[-1].extract_text()
+
+
+def test_default_and_invalid_provider_configuration_fail_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings().model_copy()
+    assert demo_account(settings, uuid4()) is None
+    owner = uuid4()
+    for name, value in {
+        "sepay_demo_enabled": True,
+        "sepay_webhook_enabled": True,
+        "sepay_demo_customer_ids": frozenset({owner}),
+        "sepay_bank_code": "INVALID",
+        "sepay_account_number": ACCOUNT,
+        "sepay_account_name": "ADORA TEST",
+        "sepay_webhook_api_key": SecretStr(secrets.token_hex(24)),
+        "quote_signing_secret": SecretStr(secrets.token_hex(32)),
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    assert demo_account(settings, owner) is None
+    monkeypatch.setattr(settings, "sepay_bank_code", "MB")
+    assert demo_account(settings, owner) is not None
+    monkeypatch.setattr(settings, "payment_demo_fixed_amount", "2001")
+    assert demo_account(settings, owner) is None

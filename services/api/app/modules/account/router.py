@@ -15,7 +15,11 @@ from app.domain.models.atelier import AtelierMessage, AtelierSession
 from app.domain.models.identity import User
 from app.domain.models.order_journey import ServiceOrderJourney
 from app.domain.models.service_order import ServiceOrder
-from app.domain.models.service_payment import ServicePaymentAttempt, ServicePaymentEvent
+from app.domain.models.service_payment import (
+    ServiceBankTransfer,
+    ServicePaymentAttempt,
+    ServicePaymentEvent,
+)
 from app.infrastructure.database import get_session
 from app.modules.account.schemas import (
     AccountConversationItem,
@@ -351,6 +355,16 @@ async def _load_owner_orders_and_documents(
         )
     ).all()
     event_by_attempt = {ev.attempt_id: ev for ev in events_rows}
+    confirmed_transfers = (await session.execute(select(
+        ServiceBankTransfer.order_id,
+        ServiceBankTransfer.amount_vnd,
+        ServiceBankTransfer.bank_timestamp,
+        ServiceBankTransfer.receipt_sha256,
+    ).where(
+        ServiceBankTransfer.order_id.in_(order_ids),
+        ServiceBankTransfer.disposition == "confirmed",
+    ))).all()
+    bank_by_order = {transfer.order_id: transfer for transfer in confirmed_transfers}
 
     order_items: list[AccountOrderItem] = []
     documents: list[AccountDocumentItem] = []
@@ -386,8 +400,15 @@ async def _load_owner_orders_and_documents(
         latest_attempt = attempts[0] if attempts else None
         succeeded_attempt = next((a for a in attempts if a.status == "succeeded_demo"), None)
 
-        has_pack = order.status == "paid_demo" and snap is not None
-        receipt_available = succeeded_attempt is not None
+        bank = bank_by_order.get(order.id)
+        real = order.payment_mode == "sepay_demo"
+        has_pack = order.status in {"paid", "paid_demo"} and snap is not None
+        receipt_available = succeeded_attempt is not None or bank is not None
+        disclaimer = (
+            "Trình diễn VietQR bằng tiền thật. Chứng từ xác nhận nhận tiền, "
+            "không phải hóa đơn thuế."
+            if real else ORDER_DISCLAIMER_VI
+        )
 
         order_items.append(
             AccountOrderItem(
@@ -402,12 +423,15 @@ async def _load_owner_orders_and_documents(
                 currency=order.currency,
                 status=order.status,
                 has_travel_pack=has_pack,
+                payment_mode="sepay_demo" if real else "simulated",
+                charge_amount=order.charge_amount,
+                received_amount=order.received_amount,
                 latest_attempt_id=latest_attempt.id if latest_attempt else None,
                 latest_attempt_status=latest_attempt.status if latest_attempt else None,
                 receipt_available=receipt_available,
                 created_at=order.created_at,
                 updated_at=order.updated_at,
-                disclaimer=ORDER_DISCLAIMER_VI,
+                disclaimer=disclaimer,
             )
         )
 
@@ -421,11 +445,11 @@ async def _load_owner_orders_and_documents(
                     journey_title=journey_title,
                     destination_label=destination_label,
                     service_name=svc_name,
-                    amount_vnd=int(order.amount_vnd),
+                    amount_vnd=bank.amount_vnd if bank else int(order.amount_vnd),
                     issued_at=snap.created_at,
                     pdf_cached=snap.pdf_bytes is not None,
                     sha256_prefix=(snap.pdf_sha256 or snap.snapshot_sha256)[:12],
-                    disclaimer=DOCUMENT_DISCLAIMER_VI,
+                    disclaimer=disclaimer if real else DOCUMENT_DISCLAIMER_VI,
                 )
             )
         if succeeded_attempt is not None:
@@ -446,6 +470,15 @@ async def _load_owner_orders_and_documents(
                     disclaimer=DOCUMENT_DISCLAIMER_VI,
                 )
             )
+        if bank is not None:
+            documents.append(AccountDocumentItem(
+                document_type="sepay_receipt", order_id=order.id, journey_id=order.journey_id,
+                journey_title=journey_title, destination_label=destination_label,
+                service_name=svc_name, amount_vnd=bank.amount_vnd, issued_at=bank.bank_timestamp,
+                pdf_cached=bank.receipt_sha256 is not None,
+                sha256_prefix=bank.receipt_sha256[:12] if bank.receipt_sha256 else None,
+                disclaimer=disclaimer,
+            ))
 
     documents.sort(key=lambda item: item.issued_at, reverse=True)
     return order_items, documents
@@ -468,7 +501,7 @@ async def get_account_overview(
     active_journeys = [j for j in journeys if not j.archived]
     saved_count = sum(1 for j in active_journeys if j.kind == "saved")
     draft_count = sum(1 for j in active_journeys if j.kind == "draft")
-    paid_orders = sum(1 for o in orders if o.status == "paid_demo")
+    paid_orders = sum(1 for o in orders if o.status in {"paid_demo", "paid"})
 
     return AccountOverviewResponse(
         profile=_build_profile_view(user),
@@ -819,9 +852,9 @@ async def list_account_conversations(
 async def list_account_orders(
     principal: PrincipalDep,
     session: SessionDep,
-    order_status: Literal["all", "pending_payment", "paid_demo", "cancelled"] = Query(
-        default="all", alias="status"
-    ),
+    order_status: Literal[
+        "all", "pending_payment", "paid_demo", "paid", "manual_review", "cancelled"
+    ] = Query(default="all", alias="status"),
     limit: int = Query(default=12, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
 ) -> AccountOrdersPage:
@@ -844,7 +877,7 @@ async def list_account_orders(
 async def list_account_documents(
     principal: PrincipalDep,
     session: SessionDep,
-    doc_type: Literal["all", "travel_dossier", "demo_receipt"] = Query(
+    doc_type: Literal["all", "travel_dossier", "demo_receipt", "sepay_receipt"] = Query(
         default="all", alias="type"
     ),
     limit: int = Query(default=12, ge=1, le=50),

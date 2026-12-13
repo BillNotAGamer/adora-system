@@ -1732,7 +1732,7 @@ async def list_orders_admin(
 ) -> dict[str, Any]:
     async with session.begin():
         stmt = select(ServiceOrder)
-        if order_status in {"pending_payment", "cancelled", "paid_demo"}:
+        if order_status in {"pending_payment", "cancelled", "paid_demo", "paid", "manual_review"}:
             stmt = stmt.where(ServiceOrder.status == order_status)
         orders = (
             await session.scalars(stmt.order_by(ServiceOrder.created_at.desc()).limit(limit))
@@ -1758,8 +1758,7 @@ async def list_orders_admin(
 
     return {
         "commerce_notice": (
-            "All orders represent simulated ADORA demo service purchases "
-            "(isolated-demo-payment-v1)."
+            "Đơn mô phỏng và trình diễn VietQR. Khoản chuyển trình diễn là 2.000 ₫."
         ),
         "items": [
             {
@@ -1770,6 +1769,9 @@ async def list_orders_admin(
                 "journey_revision": o.journey_revision,
                 "service_sku": o.service_sku,
                 "amount_vnd": int(o.amount_vnd),
+                "payment_mode": o.payment_mode,
+                "charge_amount": o.charge_amount,
+                "received_amount": o.received_amount,
                 "currency": o.currency,
                 "status": o.status,
                 "has_travel_dossier": bool(o.id in docs_map and docs_map[o.id].pdf_bytes),
@@ -1798,7 +1800,7 @@ async def cancel_pending_order_admin(
         )
         if order is None:
             raise HTTPException(status_code=404, detail="Service order not found")
-        if order.status != "pending_payment":
+        if order.status != "pending_payment" or order.payment_mode != "simulated":
             raise HTTPException(
                 status_code=409,
                 detail=(
@@ -1851,7 +1853,9 @@ async def list_payments_and_reconciliation(
                 .limit(limit)
             )
         ).all()
-        orders = (await session.scalars(select(ServiceOrder))).all()
+        orders = (await session.scalars(
+            select(ServiceOrder).where(ServiceOrder.payment_mode == "simulated")
+        )).all()
 
     orders_by_id = {o.id: o for o in orders}
     succeeded_attempts_by_order: dict[UUID, list[ServicePaymentAttempt]] = {}

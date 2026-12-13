@@ -106,6 +106,9 @@ export interface AccountConversationsPageDto {
 }
 
 export interface AccountOrderDto {
+  payment_mode?: "simulated" | "sepay_demo";
+  charge_amount?: number | null;
+  received_amount?: number | null;
   id: string;
   journey_id: string;
   journey_title: string;
@@ -133,7 +136,7 @@ export interface AccountOrdersPageDto {
 }
 
 export interface AccountDocumentDto {
-  document_type: "travel_dossier" | "demo_receipt";
+  document_type: "travel_dossier" | "demo_receipt" | "sepay_receipt";
   order_id: string;
   attempt_id: string | null;
   journey_id: string;
@@ -266,6 +269,8 @@ export const TRAVEL_INTEREST_OPTIONS: Array<{ id: string; label: string }> = [
 export const ORDER_STATUS_VI: Record<string, string> = {
   pending_payment: "Chờ thanh toán demo",
   paid_demo: "Đã hoàn tất (Demo)",
+  paid: "Đã nhận chuyển khoản VietQR",
+  manual_review: "Đang đối soát",
   cancelled: "Đã huỷ",
 };
 

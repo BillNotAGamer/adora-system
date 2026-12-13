@@ -15,16 +15,18 @@ import {
 
 const PAGE_SIZE = 10;
 
-const STATUS_FILTERS: Array<{ id: "all" | "pending_payment" | "paid_demo" | "cancelled"; label: string }> = [
+const STATUS_FILTERS = [
   { id: "all", label: "Tất cả" },
   { id: "paid_demo", label: "Đã hoàn tất (Demo)" },
-  { id: "pending_payment", label: "Chờ thanh toán demo" },
+  { id: "pending_payment", label: "Chờ thanh toán" },
+  { id: "paid", label: "Đã nhận VietQR" },
+  { id: "manual_review", label: "Đang đối soát" },
   { id: "cancelled", label: "Đã huỷ" },
-];
+] as const;
 
 function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>) {
   const [page, setPage] = useState<AccountOrdersPageDto | null>(null);
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending_payment" | "paid_demo" | "cancelled">("all");
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]["id"]>("all");
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
@@ -146,7 +148,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`v2a-pill ${
-                        ord.status === "paid_demo"
+                        ord.status === "paid_demo" || ord.status === "paid"
                           ? "v2a-pill--verified"
                           : ord.status === "pending_payment"
                             ? "v2a-pill--pending"
@@ -155,7 +157,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                     >
                       {ORDER_STATUS_VI[ord.status] ?? ord.status}
                     </span>
-                    <span className="v2a-pill">DEMO · {ord.service_sku}</span>
+                    <span className="v2a-pill">{ord.payment_mode === "sepay_demo" ? "Trình diễn VietQR" : `DEMO · ${ord.service_sku}`}</span>
                   </div>
                   <h2 className="v2a-serif mt-2 text-2xl text-[var(--v2a-ink)]">
                     {ord.journey_title}
@@ -168,10 +170,10 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
 
                 <div className="text-right">
                   <p className="v2a-serif text-2xl text-[var(--v2a-ink)]" data-v2a-order-amount>
-                    {formatVndAmount(ord.amount_vnd)}
+                    {formatVndAmount(ord.status === "paid" ? (ord.received_amount ?? ord.amount_vnd) : (ord.charge_amount ?? ord.amount_vnd))}
                   </p>
                   <p className="text-[0.7rem] uppercase tracking-[0.08em] text-[var(--v2a-ink-muted)]">
-                    Mô phỏng · không thu tiền thật
+                    {ord.payment_mode === "sepay_demo" ? (ord.status === "paid" ? "Số tiền thực nhận" : "Khoản chuyển trình diễn") : "Mô phỏng · không thu tiền thật"}
                   </p>
                 </div>
               </div>
@@ -179,7 +181,11 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--v2a-hairline)] pt-3">
                 <span className="text-xs text-[var(--v2a-ink-muted)]">{ord.service_name}</span>
                 <div className="flex flex-wrap gap-2">
-                  {ord.status === "pending_payment" ? (
+                  {ord.payment_mode === "sepay_demo" ? (
+                    <Link href={`/checkout/${ord.id}`} className="v2a-btn-gold v2a-btn-sm">
+                      Xem giao dịch VietQR <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                    </Link>
+                  ) : ord.status === "pending_payment" ? (
                     <>
                       <Link href={`/checkout/${ord.id}`} className="v2a-btn-gold v2a-btn-sm">
                         Tiếp tục thanh toán demo

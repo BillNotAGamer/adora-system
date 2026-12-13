@@ -8,6 +8,7 @@ from app.modules.account.router import router as account_router
 from app.modules.admin.auth_router import router as admin_auth_router
 from app.modules.admin.cms_router import router as admin_cms_router
 from app.modules.admin.ops_router import router as admin_ops_router
+from app.modules.admin.payment_router import router as admin_payment_router
 from app.modules.atelier.router import router as atelier_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.concierge.router import router as concierge_router
@@ -20,6 +21,8 @@ from app.modules.geospatial.router import router as geospatial_router
 from app.modules.identity.router import router as identity_router
 from app.modules.partner.router import router as partner_router
 from app.modules.service_commerce.router import router as commerce_router
+from app.modules.service_commerce.sepay_router import router as sepay_router
+from app.modules.service_commerce.sepay_router import webhook_router
 from app.modules.service_commerce.simulation import router as simulation_router
 from app.modules.service_commerce.travel_pack import router as pack_router
 
@@ -31,6 +34,8 @@ api_router.include_router(concierge_router)
 api_router.include_router(pack_router)
 api_router.include_router(simulation_router)
 api_router.include_router(commerce_router)
+api_router.include_router(sepay_router)
+api_router.include_router(webhook_router)
 api_router.include_router(demo_planning_router)
 api_router.include_router(reference_journeys_router)
 api_router.include_router(atelier_router)
@@ -41,6 +46,7 @@ api_router.include_router(account_router)
 api_router.include_router(admin_auth_router)
 api_router.include_router(admin_cms_router)
 api_router.include_router(admin_ops_router)
+api_router.include_router(admin_payment_router)
 api_router.include_router(admin_email_router)
 # Register the static nearby route before the parameterized /places/{place_id} route.
 api_router.include_router(geospatial_router)

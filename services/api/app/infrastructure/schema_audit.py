@@ -12,8 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0011_survey_discovery_ai"
-EXPECTED_TABLE_COUNT = 55
+EXPECTED_REVISION = "0012_sepay_demo"
+PRE_SEPAY_REVISION = "0011_survey_discovery_ai"
+EXPECTED_TABLE_COUNT = 56
+SEPAY_ORDER_COLUMNS = {
+    "payment_mode", "grand_total", "charge_amount", "received_amount",
+    "payment_reference", "payment_terms", "payment_expires_at", "pricing_snapshot",
+}
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
     "service_orders": {(("journey_id", "user_id"), "atelier_sessions", ("id", "user_id"))},
@@ -146,12 +151,17 @@ def _audit_sync(
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
     if expected_revision != EXPECTED_REVISION:
+        model_tables.pop("service_bank_transfers", None)
+    if expected_revision not in {EXPECTED_REVISION, PRE_SEPAY_REVISION}:
         for table_name in (*V204_TABLES, *POST_V204_TABLES):
             model_tables.pop(table_name, None)
-    if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}:
+    if expected_revision not in {
+        EXPECTED_REVISION, PRE_SEPAY_REVISION, "0006_customer_account_lifecycle"
+    }:
         model_tables.pop("auth_action_tokens", None)
     if expected_revision not in {
         EXPECTED_REVISION,
+        PRE_SEPAY_REVISION,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
     }:
@@ -163,6 +173,7 @@ def _audit_sync(
         model_tables.pop("service_orders", None)
     elif expected_revision not in {
         EXPECTED_REVISION,
+        PRE_SEPAY_REVISION,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
         "0003_service_commerce",
@@ -175,6 +186,7 @@ def _audit_sync(
         "0004_demo_payments": 33,
         "0005_travel_pack": 34,
         "0006_customer_account_lifecycle": 35,
+        PRE_SEPAY_REVISION: 55,
     }.get(expected_revision, EXPECTED_TABLE_COUNT)
     database_tables = set(inspector.get_table_names(schema=SCHEMA_NAME))
 
@@ -195,9 +207,13 @@ def _audit_sync(
         }
         excluded_cols = (
             V206_ADDED_COLUMNS.get(table_name, set())
-            if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}
+            if expected_revision not in {
+                EXPECTED_REVISION, PRE_SEPAY_REVISION, "0006_customer_account_lifecycle"
+            }
             else set()
         )
+        if table_name == "service_orders" and expected_revision != EXPECTED_REVISION:
+            excluded_cols = excluded_cols | SEPAY_ORDER_COLUMNS
         expected_model_cols = {
             c.name: c for c in model_table.columns if c.name not in excluded_cols
         }

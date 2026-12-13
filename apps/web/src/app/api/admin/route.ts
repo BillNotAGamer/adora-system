@@ -68,6 +68,7 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
     "services",
     "orders",
     "payments",
+    "payments/sepay",
     "documents",
     "email/overview",
     "email/messages",
@@ -178,6 +179,12 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
     s2 === "cancel"
   ) {
     return `/api/v1/admin/orders/${s1}/cancel`;
+  }
+  if (
+    s0 === "payments" && s1 === "sepay" && segs.length === 4 &&
+    /^[1-9][0-9]{0,18}$/.test(s2) && s3 === "reconcile"
+  ) {
+    return `/api/v1/admin/payments/sepay/${s2}/reconcile`;
   }
   if (
     s0 === "documents" &&

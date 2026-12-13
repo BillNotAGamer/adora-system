@@ -6,31 +6,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
+import { useCountdown } from "@/components/planner/vietqr-payment";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref } from "@/lib/account-client";
+import { catalogSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 import { travelDate } from "@/lib/travel-presentation";
-
-interface QuoteView {
-  quote: string;
-  journey_title: string;
-  claims: {
-    quote_id: string;
-    journey_id: string;
-    journey_revision: number;
-    sku: string;
-    amount_vnd: number;
-    expires_unix: number;
-  };
-  service: {
-    name: string;
-    description: string;
-    amount_vnd: number;
-    exclusions: string;
-  };
-}
 
 interface SavedJourneySummary {
   id: string;
@@ -51,14 +34,15 @@ function CheckoutStartInner() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [savedJourneys, setSavedJourneys] = useState<SavedJourneySummary[]>([]);
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(validJourneyId);
-  const [quote, setQuote] = useState<QuoteView | null>(null);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [sepayAvailable, setSepayAvailable] = useState(false);
   const [confirmOrder, setConfirmOrder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [quoting, setQuoting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const fetchQuoteFor = async (cust: Customer, jId: string) => {
+  const fetchQuoteFor = async (cust: Customer, jId: string, sepay = sepayAvailable) => {
     setQuoting(true);
     setErrorMsg("");
     setQuote(null);
@@ -70,7 +54,10 @@ function CheckoutStartInner() {
           "Content-Type": "application/json",
           "X-Adora-Expected-Customer": cust.id,
         },
-        body: JSON.stringify({ journey_id: jId, sku: "ADORA-PLANNING-DEMO" }),
+        body: JSON.stringify({
+          journey_id: jId, sku: "ADORA-PLANNING-DEMO",
+          payment_mode: sepay ? "sepay_demo" : "simulated",
+        }),
       });
       if (!resp.ok) {
         throw new Error(
@@ -79,7 +66,11 @@ function CheckoutStartInner() {
             : "Không thể tạo báo giá từ máy chủ ADORA. Vui lòng thử lại.",
         );
       }
-      setQuote((await resp.json()) as QuoteView);
+      const value = quoteSchema.parse(await resp.json());
+      if (value.claims.owner_id !== cust.id || value.claims.journey_id !== jId) {
+        throw new Error("Báo giá không khớp tài khoản hoặc hành trình.");
+      }
+      setQuote(value);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Tạo báo giá thất bại.");
     } finally {
@@ -109,17 +100,23 @@ function CheckoutStartInner() {
       setCustomer(user);
       if (!user) return;
 
-      const jResp = await fetch("/api/customer?resource=journeys", {
-        cache: "no-store",
+      const options = {
+        cache: "no-store" as const,
         headers: { "X-Adora-Expected-Customer": user.id },
-      });
+      };
+      const [jResp, catalogResp] = await Promise.all([
+        fetch("/api/customer?resource=journeys", options),
+        fetch("/api/customer?resource=commerce&action=catalog", options),
+      ]);
+      const sepay = catalogResp.ok && Boolean(catalogSchema.parse(await catalogResp.json()).sepay_demo_available);
+      setSepayAvailable(sepay);
       if (jResp.ok) {
         const list = (await jResp.json()) as SavedJourneySummary[];
         setSavedJourneys(list);
         const targetId = validJourneyId ?? list[0]?.id ?? null;
         setSelectedJourneyId(targetId);
         if (targetId) {
-          await fetchQuoteFor(user, targetId);
+          await fetchQuoteFor(user, targetId, sepay);
         }
       }
     } catch {
@@ -138,9 +135,12 @@ function CheckoutStartInner() {
   }, [validJourneyId]);
 
   const checkoutReturnTo = validJourneyId ? `/checkout?journey=${validJourneyId}` : "/checkout";
+  const { clock, expired } = useCountdown(quote ? quote.claims.expires_unix * 1000 : null);
+  const pricing = quote?.claims.pricing;
+  const real = quote?.claims.payment_mode === "sepay_demo";
 
   const handleCreateOrder = async () => {
-    if (!customer || !quote || !confirmOrder || creating) return;
+    if (!customer || !quote || !confirmOrder || creating || expired) return;
     setCreating(true);
     setErrorMsg("");
     try {
@@ -155,6 +155,7 @@ function CheckoutStartInner() {
           quote: quote.quote,
           idempotency_key: idempotencyKey,
           confirm_demo_order: true,
+          confirm_real_transfer: real,
         }),
       });
       if (!resp.ok) {
@@ -172,8 +173,6 @@ function CheckoutStartInner() {
       setCreating(false);
     }
   };
-
-  const expiresAtIso = quote ? new Date(quote.claims.expires_unix * 1000).toLocaleTimeString("vi-VN") : null;
 
   return (
     <div className="v2j-page">
@@ -200,12 +199,12 @@ function CheckoutStartInner() {
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Checkout Dịch vụ ADORA · Mô phỏng</p>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Dịch vụ lập kế hoạch ADORA</p>
             <h1 className="v2j-serif mt-2 text-[clamp(2.2rem,4.8vw,3.8rem)] leading-[1.0]">
               Xác nhận Hồ sơ Travel Dossier.
             </h1>
           </div>
-          <span className="v2j-pill v2j-pill--discovery">DEMO — KHÔNG THU TIỀN THẬT</span>
+          <span className="v2j-pill v2j-pill--discovery">{sepayAvailable ? "Trình diễn VietQR · 2.000 ₫" : "Mô phỏng · Không thu tiền thật"}</span>
         </div>
 
         {errorMsg ? (
@@ -293,13 +292,13 @@ function CheckoutStartInner() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="v2j-eyebrow v2j-eyebrow--sage">Báo giá có chữ ký máy chủ</p>
                     <span className="v2j-pill v2j-pill--pilot">
-                      Hiệu lực đến {expiresAtIso}
+                      {expired ? "Báo giá đã hết hạn" : `Còn ${clock}`}
                     </span>
                   </div>
                   <h2 className="v2j-serif mt-2 text-3xl">{quote.service.name}</h2>
-                  <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink-muted)]">
+                  {!real ? <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink-muted)]">
                     {quote.service.description}
-                  </p>
+                  </p> : null}
 
                   <div className="mt-5 grid gap-3 border-y border-[var(--v2j-hairline)] py-4 text-sm">
                     <div className="flex items-center justify-between gap-3">
@@ -312,13 +311,24 @@ function CheckoutStartInner() {
                       <span>Mã dịch vụ ADORA</span>
                       <code>{quote.claims.sku}</code>
                     </div>
+                    {pricing ? <>
+                      <p>{pricing.travelers} khách · {pricing.activity_count} điểm tham quan</p>
+                      {pricing.lines.filter(line => line.quantity > 0).map(line => (
+                        <div key={line.code} className="flex items-start justify-between gap-3">
+                          <span>{line.label} × {line.quantity}</span>
+                          <strong className="shrink-0">{formatVnd(line.total_vnd)}</strong>
+                        </div>
+                      ))}
+                      <p>Tổng phí dịch vụ theo báo giá <strong>{formatVnd(pricing.grand_total)}</strong></p>
+                      <p>Ước tính di chuyển {pricing.estimated_travel_subtotal_vnd === null ? "chưa xác định" : formatVnd(pricing.estimated_travel_subtotal_vnd)}. Giá lưu trú, vé và ăn uống chưa xác minh, nằm ngoài khoản thu.</p>
+                    </> : null}
                     <div className="flex items-center justify-between gap-3">
-                      <span>Số tiền thanh toán mô phỏng</span>
+                      <span>{real ? "Số tiền thực trả cho trình diễn" : "Số tiền thanh toán mô phỏng"}</span>
                       <span
                         className="v2j-serif text-3xl font-bold text-[var(--v2j-forest)]"
                         data-v2j-quote-amount
                       >
-                        {formatVnd(quote.claims.amount_vnd)}
+                        {formatVnd(quote.claims.charge_amount ?? quote.claims.amount_vnd)}
                       </span>
                     </div>
                   </div>
@@ -336,7 +346,9 @@ function CheckoutStartInner() {
                       className="mt-1 size-4 accent-[var(--v2j-forest)]"
                     />
                     <span>
-                      Tôi xác nhận tạo đơn dịch vụ <strong>{formatVnd(quote.claims.amount_vnd)}</strong> (mô phỏng nội bộ, không thu tiền thật, không xuất vé hãng hay hoá đơn thuế).
+                      {real
+                        ? "Tôi đồng ý chuyển đúng 2.000 ₫ tiền thật để trình diễn VietQR. Khoản này chỉ dùng cho buổi trình diễn và không tạo đặt chỗ hoặc hóa đơn thuế."
+                        : <>Tôi xác nhận tạo đơn dịch vụ <strong>{formatVnd(quote.claims.amount_vnd)}</strong> (mô phỏng nội bộ, không thu tiền thật, không xuất vé hãng hay hoá đơn thuế).</>}
                     </span>
                   </label>
 
@@ -344,12 +356,12 @@ function CheckoutStartInner() {
                     <button
                       type="button"
                       className="v2j-btn-primary"
-                      disabled={!confirmOrder || creating}
+                      disabled={!confirmOrder || creating || expired}
                       onClick={handleCreateOrder}
                       data-v2j-create-order-btn
                     >
                       <CheckCircle2 className="size-4" aria-hidden="true" />
-                      {creating ? "Đang tạo đơn…" : "Tạo đơn & Chuyển sang Thanh toán Demo"}
+                      {creating ? "Đang tạo đơn…" : real ? "Tạo đơn và xem mã VietQR" : "Tạo đơn & Chuyển sang Thanh toán Demo"}
                       <ArrowUpRight className="size-4" aria-hidden="true" />
                     </button>
                     {selectedJourneyId ? (
@@ -374,11 +386,11 @@ function CheckoutStartInner() {
                 <ul className="mt-4 grid gap-3 text-xs leading-6 text-[#cfc8ba]">
                   <li className="flex gap-2">
                     <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[var(--v2j-gold-bright)]" />
-                    <span>Giá dịch vụ do máy chủ ADORA định giá cố định 100.000 đ — giao diện và AI không thể tự thay đổi.</span>
+                    <span>Máy chủ ADORA xác định giá và lưu các mục phí cùng đơn hàng.</span>
                   </li>
                   <li className="flex gap-2">
                     <FileText className="mt-0.5 size-4 shrink-0 text-[var(--v2j-gold-bright)]" />
-                    <span>Sau khi hoàn tất thanh toán mô phỏng, bạn nhận ngay Hồ sơ Travel Dossier PDF bất biến gắn với phiên bản hành trình này.</span>
+                    <span>Sau khi thanh toán được xác nhận, bạn có thể tải biên nhận và hồ sơ của hành trình đã lưu.</span>
                   </li>
                 </ul>
               </div>

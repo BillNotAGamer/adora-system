@@ -349,7 +349,8 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">
-                      {doc.document_type === "travel_dossier" ? "Travel Dossier" : "Biên nhận Demo"} ·{" "}
+                      {doc.document_type === "travel_dossier" ? "Travel Dossier"
+                        : doc.document_type === "sepay_receipt" ? "Biên nhận VietQR" : "Biên nhận Demo"} ·{" "}
                       {doc.journey_title}
                     </p>
                     <p className="text-xs text-[var(--v2a-ink-muted)]">

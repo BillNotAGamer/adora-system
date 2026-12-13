@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.infrastructure.database_safety import SPATIAL_CONNECT_ARGS
 
-EXPECTED_SCHEMA_REVISION = "0011_survey_discovery_ai"
+EXPECTED_SCHEMA_REVISION = "0012_sepay_demo"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -29,6 +29,7 @@ def _build_connect_args(database_url: str) -> dict[str, Any]:
 settings = get_settings()
 engine = create_async_engine(
     settings.database_url,
+    hide_parameters=True,
     pool_pre_ping=True,
     pool_size=settings.db_pool_size,
     max_overflow=settings.db_max_overflow,

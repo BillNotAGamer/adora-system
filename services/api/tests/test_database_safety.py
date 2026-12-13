@@ -57,7 +57,9 @@ def test_single_additive_revision_and_static_ddl() -> None:
     configuration = Config(str(service / "alembic.ini"))
     configuration.set_main_option("script_location", str(service / "alembic"))
     scripts = ScriptDirectory.from_config(configuration)
-    assert scripts.get_heads() == ["0011_survey_discovery_ai"]
+    assert scripts.get_heads() == ["0012_sepay_demo"]
+    sepay = scripts.get_revision("0012_sepay_demo")
+    assert sepay is not None and sepay.down_revision == "0011_survey_discovery_ai"
     survey_ai = scripts.get_revision("0011_survey_discovery_ai")
     assert survey_ai is not None and survey_ai.down_revision == "0010_cloud_media_assets"
     cloud_media = scripts.get_revision("0010_cloud_media_assets")

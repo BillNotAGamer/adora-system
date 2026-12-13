@@ -190,10 +190,10 @@ def run_idempotent_bootstrap(
         with engine.begin() as conn:
             conn.execute(text("SET LOCAL search_path = pg_catalog, public, extensions"))
             rev = conn.scalar(text("SELECT version_num FROM public.alembic_version LIMIT 1"))
-            if rev != "0011_survey_discovery_ai":
+            if rev != "0012_sepay_demo":
                 raise ValueError(
                     f"Refusing bootstrap on incompatible schema revision {rev!r}; "
-                    "expected '0011_survey_discovery_ai'"
+                    "expected '0012_sepay_demo'"
                 )
 
             # 1. Verify the 4 canonical RBAC roles seeded by migration 0007 exist.

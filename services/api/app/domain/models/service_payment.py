@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     Text,
     UniqueConstraint,
     text,
@@ -94,6 +95,55 @@ class ServicePaymentEvent(Base):
     mode: Mapped[str] = mapped_column(Text)
     fingerprint: Mapped[str] = mapped_column(Text, unique=True)
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class ServiceBankTransfer(Base):
+    """Authenticated SePay transaction and its reconciliation result."""
+
+    __tablename__ = "service_bank_transfers"
+    __table_args__ = (
+        CheckConstraint("provider_id > 0 AND amount_vnd > 0", name="ck_service_bank_amount"),
+        CheckConstraint(
+            "disposition IN ('unmatched','ambiguous','underpaid','overpaid','late','early',"
+            "'additional','cancelled','review','confirmed')",
+            name="ck_service_bank_disposition",
+        ),
+        CheckConstraint(
+            "disposition <> 'confirmed' OR (order_id IS NOT NULL AND amount_vnd = 2000)",
+            name="ck_service_bank_confirmed",
+        ),
+        Index(
+            "uq_service_bank_confirmed_order", "order_id", unique=True,
+            postgresql_where=text("disposition = 'confirmed'"),
+        ),
+        Index("ix_service_bank_disposition_created", "disposition", "created_at"),
+        Index(
+            "ix_service_bank_account_reference",
+            "receiving_account_sha256",
+            "bank_reference",
+            postgresql_where=text("bank_reference <> ''"),
+        ),
+        {"schema": "adora"},
+    )
+    provider_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    order_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("adora.service_orders.id", ondelete="RESTRICT"), index=True
+    )
+    amount_vnd: Mapped[int] = mapped_column(BigInteger)
+    bank_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    bank_reference: Mapped[str] = mapped_column(Text)
+    receiving_account_sha256: Mapped[str] = mapped_column(Text)
+    payment_reference: Mapped[str | None] = mapped_column(Text)
+    fingerprint: Mapped[str] = mapped_column(Text)
+    disposition: Mapped[str] = mapped_column(Text)
+    conflict_count: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    last_conflict_sha256: Mapped[str | None] = mapped_column(Text)
+    last_conflict_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    receipt_pdf: Mapped[bytes | None] = mapped_column(LargeBinary)
+    receipt_sha256: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

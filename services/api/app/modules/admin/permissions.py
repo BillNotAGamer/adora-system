@@ -26,6 +26,7 @@ ALL_ADMIN_PERMISSIONS: tuple[str, ...] = (
     "orders.read",
     "orders.manage",
     "payments.read",
+    "payments.reconcile",
     "documents.read",
     "documents.download",
     "email.read",
@@ -43,6 +44,7 @@ RESERVED_SUPER_ADMIN_PERMISSIONS: frozenset[str] = frozenset(
         "staff.manage",
         "roles.manage",
         "settings.manage",
+        "payments.reconcile",
     }
 )
 

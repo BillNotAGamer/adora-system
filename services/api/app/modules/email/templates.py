@@ -278,6 +278,44 @@ def render_email_template(
             text_content=text_content,
         )
 
+    if category in {"order_confirmation", "payment_fulfillment"} and variables.get(
+        "payment_mode"
+    ) == "sepay_demo":
+        paid = category == "payment_fulfillment"
+        order_id = str(variables["order_id"])
+        amount = _format_vnd(variables["amount_vnd"])
+        service = str(variables["service_name"])
+        headline = "Đã nhận chuyển khoản VietQR" if paid else "Đã tiếp nhận đơn trình diễn VietQR"
+        amount_label = "Số tiền thực nhận" if paid else "Số tiền chuyển khoản trình diễn"
+        notice = (
+            "Giao dịch trình diễn bằng tiền thật. Chứng từ xác nhận nhận tiền, "
+            "không phải hóa đơn thuế hay xác nhận đặt chỗ."
+        )
+        details = [
+            f"Mã đơn · {order_id}",
+            f"Dịch vụ · {service}",
+            f"{amount_label} · {amount}",
+        ]
+        if paid:
+            details.extend([
+                f"Mã giao dịch SePay · {variables['transaction_id']}",
+                f"Thời điểm ngân hàng · {variables['paid_at_display']}",
+                "Biên nhận và hồ sơ có trong mục Tài liệu của tài khoản.",
+            ])
+        return RenderedEmail(
+            category=category,
+            template_code=category,
+            template_version=TEMPLATE_VERSION,
+            subject=f"ADORA — {headline} #{order_id[:8].upper()}",
+            html_content=_wrap_shell(
+                eyebrow="Trình diễn VietQR · ADORA", headline=headline,
+                preheader=f"{amount_label} · {amount}",
+                body_html="".join(f"<p>{_esc(detail)}</p>" for detail in details),
+                footer_note=notice,
+            ),
+            text_content="\n".join([headline, *details, "", notice]),
+        )
+
     if category == "order_confirmation":
         order_id = str(variables.get("order_id") or "")
         service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")

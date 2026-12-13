@@ -1,8 +1,121 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { AdminShell, StatusBadge } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, formatVnd } from "@/lib/admin-client";
+import type { ApiComponents } from "@adora/api-client";
+import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
+import { adminFetch, formatAdminDate, formatVnd, hasPermission } from "@/lib/admin-client";
+
+type Transfer = ApiComponents["schemas"]["BankTransferView"];
+const dispositions: Record<string, string> = {
+  confirmed: "Đã xác nhận",
+  unmatched: "Chưa ghép đơn",
+  ambiguous: "Nội dung hoặc mã giao dịch không rõ",
+  underpaid: "Thiếu tiền",
+  overpaid: "Thừa tiền",
+  late: "Sau hạn",
+  early: "Trước khi tạo đơn",
+  additional: "Chuyển thêm",
+  cancelled: "Đơn đã hủy",
+  review: "Chờ xác minh",
+};
+
+function SepayLedger() {
+  const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [disposition, setDisposition] = useState("");
+  const [conflicts, setConflicts] = useState(false);
+  const { staff } = useAdminContext();
+  const canReconcile = hasPermission(staff, "payments.reconcile");
+  const [selected, setSelected] = useState<Transfer | null>(null);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setTransfers(await adminFetch<Transfer[]>("payments/sepay", { query: { disposition, conflicts } }));
+    } catch {
+      setTransfers([]);
+      setNotice("Chưa tải được sổ giao dịch SePay.");
+    }
+  }, [disposition, conflicts]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || busy) return;
+    const fields = new FormData(event.currentTarget);
+    setBusy(true);
+    setNotice("");
+    try {
+      await adminFetch(`payments/sepay/${selected.provider_id}/reconcile`, {
+        method: "POST",
+        body: {
+          order_id: fields.get("order_id"),
+          bank_reference: fields.get("bank_reference"),
+          reason: fields.get("reason"),
+        },
+      });
+      setSelected(null);
+      setNotice("Đã xác nhận và ghi nhật ký đối soát.");
+      await load();
+    } catch {
+      setNotice("Không thể xác nhận. Kiểm tra chứng từ ngân hàng, đơn và trạng thái giao dịch.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="ops-card mb-5">
+      <h2 className="ops-card-title">Giao dịch VietQR trình diễn</h2>
+      <div className="my-3 flex flex-wrap items-center gap-4">
+        <label className="flex items-center gap-2">Trạng thái
+          <select value={disposition} onChange={e => { setSelected(null); setDisposition(e.target.value); }} className="rounded border p-2">
+            <option value="">Tất cả</option>
+            {Object.entries(dispositions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="flex gap-2"><input type="checkbox" checked={conflicts} onChange={e => { setSelected(null); setConflicts(e.target.checked); }} />Chỉ lần gửi xung đột</label>
+        <button type="button" className="ops-btn" onClick={() => void load()}>Làm mới</button>
+      </div>
+      {notice ? <p className="my-2" role="status">{notice}</p> : null}
+      <div className="ops-table-wrap">
+        <table className="ops-table">
+          <thead><tr><th>SePay / Đơn</th><th>Số tiền</th><th>Giờ ngân hàng</th><th>Kết quả</th><th>Thao tác</th></tr></thead>
+          <tbody>
+            {transfers.length === 0 ? <tr><td colSpan={5}>Chưa có giao dịch trong bộ lọc này.</td></tr> : null}
+            {transfers.map(row => (
+              <tr key={row.provider_id}>
+                <td><code>{row.provider_id}</code><br />{row.order_id ?? "Chưa có đơn"}</td>
+                <td>{formatVnd(row.amount_vnd)}</td>
+                <td>{formatAdminDate(row.bank_timestamp)}</td>
+                <td>{dispositions[row.disposition] ?? row.disposition}{row.conflict_count ? <strong className="block">Xung đột {row.conflict_count}</strong> : null}</td>
+                <td>{canReconcile && !row.conflict_count && row.amount_vnd === 2000 && ["unmatched", "late", "review"].includes(row.disposition)
+                  ? <button className="ops-btn" type="button" onClick={() => { setSelected(row); setNotice(""); }}>Đối soát</button>
+                  : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {selected ? (
+        <form key={selected.provider_id} onSubmit={submit} className="mt-4 grid max-w-2xl gap-3">
+          <h3 className="ops-card-title">Đối soát giao dịch SePay {selected.provider_id}</h3>
+          <p>Mở giao dịch trong SePay hoặc sao kê, đối chiếu ngân hàng, số tiền, thời điểm và đơn trước khi xác nhận.</p>
+          <label className="grid gap-1">Mã đơn <input name="order_id" className="rounded border p-2" required defaultValue={selected.order_id ?? ""} pattern="[0-9a-fA-F-]{36}" readOnly={Boolean(selected.order_id)} /></label>
+          <label className="grid gap-1">Mã tham chiếu trên chứng từ ngân hàng <input name="bank_reference" className="rounded border p-2" required maxLength={160} autoComplete="off" /></label>
+          <label className="grid gap-1">Lý do đối soát <textarea name="reason" className="rounded border p-2" required minLength={12} maxLength={300} /></label>
+          <div className="flex gap-3">
+            <button type="submit" className="ops-btn" disabled={busy}>{busy ? "Đang ghi nhận…" : "Xác nhận đã nhận tiền"}</button>
+            <button type="button" className="ops-btn" disabled={busy} onClick={() => setSelected(null)}>Đóng</button>
+          </div>
+        </form>
+      ) : null}
+    </section>
+  );
+}
 
 interface PaymentsPayload {
   mode_notice: string;
@@ -54,10 +167,11 @@ export default function AdminPaymentsPage() {
 
   return (
     <AdminShell
-      title="Thanh toán mô phỏng & Đối soát"
-      subtitle="Sổ cái sự kiện thanh toán chỉ-thêm (append-only) và kiểm tra đối soát tự động giữa đơn paid_demo và phiên thanh toán thành công."
+      title="Thanh toán và đối soát"
+      subtitle="Giao dịch Việt Nam qua SePay và lịch sử thanh toán mô phỏng."
       requiredPermissions={["payments.read"]}
     >
+      <SepayLedger />
       {error && (
         <div className="ops-banner" data-tone="danger">
           <span>{error}</span>

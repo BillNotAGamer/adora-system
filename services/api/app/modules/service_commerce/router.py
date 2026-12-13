@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.domain.models import ServiceOrder
 from app.infrastructure.rate_limit import AuthRateLimiter, RateLimitExceeded, RateLimitUnavailable
 from app.modules.demo_planning.journeys import Principal, Session
@@ -15,6 +16,7 @@ from app.modules.service_commerce.schemas import (
     QuoteRequest,
     QuoteView,
 )
+from app.modules.service_commerce.sepay_config import demo_account
 
 router = APIRouter(
     prefix="/service-commerce",
@@ -34,7 +36,9 @@ async def limit(owner: UUID, action: str) -> None:
 
 @router.get("/catalog", response_model=CatalogView)
 async def catalog(principal: Principal) -> CatalogView:
-    return service.catalog()
+    return service.catalog().model_copy(
+        update={"sepay_demo_available": demo_account(get_settings(), principal.user.id) is not None}
+    )
 
 
 @router.post("/quotes", response_model=QuoteView)
@@ -91,7 +95,7 @@ async def cancel(identifier: UUID, principal: Principal, db: Session) -> OrderVi
     await limit(principal.user.id, "cancel")
     async with db.begin():
         row = await owned_order(db, identifier, principal.user.id)
-        if row.status != "pending_payment":
+        if row.status != "pending_payment" or row.payment_mode != "simulated":
             raise HTTPException(409, "Order is already terminal")
         row.status = "cancelled"
         row.updated_at = datetime.now(UTC)

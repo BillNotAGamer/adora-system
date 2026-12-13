@@ -21,6 +21,9 @@ interface OrderRow {
   journey_revision: number;
   service_sku: string;
   amount_vnd: number;
+  payment_mode?: "simulated" | "sepay_demo";
+  charge_amount?: number | null;
+  received_amount?: number | null;
   status: string;
   has_travel_dossier: boolean;
   dossier_sha256: string | null;
@@ -84,8 +87,7 @@ function OrdersWorkspace() {
     <>
       <div className="ops-banner" data-tone="warn">
         <span>
-          <strong>BẢO TOÀN TÀI CHÍNH MÔ PHỎNG:</strong>{" "}
-          {noticeText || "Đơn đã thanh toán (paid_demo) là bất biến; chỉ đơn pending_payment mới được phép huỷ có lý do kiểm toán."}
+          {noticeText || "Đơn hàng và giao dịch dịch vụ ADORA."}
         </span>
       </div>
       {error && (
@@ -110,6 +112,8 @@ function OrdersWorkspace() {
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="paid_demo">paid_demo</option>
+              <option value="paid">Đã nhận VietQR</option>
+              <option value="manual_review">Đang đối soát</option>
               <option value="pending_payment">pending_payment</option>
               <option value="cancelled">cancelled</option>
             </select>
@@ -126,7 +130,7 @@ function OrdersWorkspace() {
               <tr>
                 <th>Mã đơn &amp; SKU</th>
                 <th>Khách hàng</th>
-                <th>Giá trị (VND · Demo)</th>
+                <th>Giá trị (VND)</th>
                 <th>Trạng thái</th>
                 <th>Travel Dossier</th>
                 <th>Ngày tạo</th>
@@ -148,7 +152,10 @@ function OrdersWorkspace() {
                       </div>
                     </td>
                     <td className="ops-mono">{o.customer_email || "—"}</td>
-                    <td style={{ fontWeight: 600 }}>{formatVnd(o.amount_vnd)}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {formatVnd(o.charge_amount ?? o.amount_vnd)}
+                      {o.payment_mode === "sepay_demo" && <div className="ops-kpi-meta">Thực nhận {formatVnd(o.received_amount)}</div>}
+                    </td>
                     <td>
                       <StatusBadge status={o.status} />
                     </td>
@@ -160,7 +167,7 @@ function OrdersWorkspace() {
                     </td>
                     <td>{formatAdminDate(o.created_at)}</td>
                     <td>
-                      {canManage && o.status === "pending_payment" ? (
+                      {canManage && o.status === "pending_payment" && o.payment_mode !== "sepay_demo" ? (
                         <button
                           type="button"
                           className="ops-btn ops-btn-danger ops-btn-sm"

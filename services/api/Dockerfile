@@ -19,7 +19,7 @@ WORKDIR /build
 COPY services/api/requirements.lock /build/requirements.lock
 # Exclude dev/offline-acquisition-only packages from the lean Render Free runtime image
 # while preserving exact locked versions from requirements.lock.
-RUN grep -viE '^(duckdb|osmium|mypy|mypy_extensions|pytest|pytest-asyncio|ruff|iniconfig|pluggy|pygments|colorama|librt|pathspec|numpy|shapely)==' /build/requirements.lock > /build/requirements.runtime.lock \
+RUN grep -viE '^(duckdb|osmium|mypy|mypy_extensions|pytest|pytest-asyncio|pypdf|ruff|iniconfig|pluggy|pygments|colorama|librt|pathspec|numpy|shapely)==' /build/requirements.lock > /build/requirements.runtime.lock \
     && python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
     && /opt/venv/bin/pip install --requirement /build/requirements.runtime.lock
@@ -35,7 +35,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ADORA_CLOUD_RUNTIME_ENABLED=true \
     ADORA_DISABLE_API_DOCS=true
 
-# Minimal OS runtime libraries: Vietnamese Unicode fonts for Pillow PDF + WebP support + curl healthcheck
+# Minimal OS runtime libraries for Vietnamese PDF fonts and WebP support.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \

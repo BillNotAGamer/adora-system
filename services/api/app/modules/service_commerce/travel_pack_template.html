@@ -54,11 +54,11 @@ $days
 <tr><td>Lưu trú, ăn uống, vé tham quan</td><td>Chưa biết</td></tr>
 <tr><td>Tổng chi phí chuyến đi thực tế</td><td>Chưa thể xác định</td></tr></table>
 <p>Không cộng các ước tính này vào phí dịch vụ ADORA. Không có báo giá hoặc khả năng đặt chỗ thực tế.</p><ul>$warnings</ul></section>
-<section class="receipt"><p class="eyebrow">BIÊN NHẬN GIAO DỊCH DEMO</p>
+<section class="receipt"><p class="eyebrow">$receipt_title</p>
 <h2>ADORA · Dịch vụ lập kế hoạch</h2><div class="notice">
-<strong>DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED</strong></div>
-<p>Đơn demo: $order_id<br>Giao dịch demo: $transaction_id<br>Thời điểm Việt Nam: $timestamp<br>Chế độ: SIMULATED / isolated-demo-payment-v1</p>
-<p class="amount">Phí ADORA minh hoạ: $service_amount VND</p>
+<strong>$receipt_notice</strong></div>
+<p>Đơn: $order_id<br>Giao dịch: $transaction_id<br>Thời điểm Việt Nam: $timestamp<br>Chế độ: $receipt_mode</p>
+<p class="amount">$amount_label: $service_amount VND</p>
 <p>Phí dịch vụ tách biệt hoàn toàn với ước tính vận chuyển và lưu trú. Không tính VAT, không phải hoá đơn điện tử và không xác nhận dịch vụ đã được thực hiện.</p></section>
 <section class="appendix"><p class="eyebrow">PHỤ LỤC · NGUỒN & GIẢ ĐỊNH</p>
 <h2>Những điều làm nên bản phác thảo.</h2>
@@ -69,7 +69,7 @@ $days
 <details open><summary>Giả định gốc của bản chụp</summary><ul class="reference-block">$original_assumptions</ul></details>
 <p class="trip-reference">Ngày ISO / bản chụp gốc: $trip_reference</p>
 <div class="footer">Hành trình $journey_id · phiên bản $journey_revision<br>Thời điểm giao dịch gốc: $original_timestamp<br>
-SHA-256 biên nhận DEMO-04: $receipt_hash<br>Nguồn: $source_snapshot<br>
+SHA-256 biên nhận: $receipt_hash<br>Nguồn: $source_snapshot<br>
 Danh mục khám phá: $discovery_version / $discovery_hash<br>Mô phỏng: $transport_version / $transport_hash<br>
 Nguồn OSM/Overture có điều kiện riêng; chưa được phép xuất bản thương mại. Bộ kết xuất: $renderer</div></section>
 </body></html>

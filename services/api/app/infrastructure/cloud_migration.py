@@ -1,4 +1,4 @@
-"""Controlled cloud database migration engine (0002_atelier -> 0011_survey_discovery_ai).
+"""Controlled cloud database migration engine through 0012_sepay_demo.
 
 Preserves the historical PE-01 `cloud_bootstrap.py` (`base -> 0002_atelier`) untouched while
 providing a fail-closed, auditable upgrade path for managed PostgreSQL/PostGIS deployments
@@ -35,10 +35,10 @@ from app.domain import models as _adora_models  # noqa: F401
 from app.infrastructure.baseline_compatibility import adapt_statement
 from app.infrastructure.schema_audit import _audit_sync
 
-EXPECTED_CLOUD_HEAD = "0011_survey_discovery_ai"
+EXPECTED_CLOUD_HEAD = "0012_sepay_demo"
 UPGRADE_LOCK_ID = 7549210831711
-EXPECTED_TABLE_COUNT = 55
-EXPECTED_COLUMN_COUNT = 662
+EXPECTED_TABLE_COUNT = 56
+EXPECTED_COLUMN_COUNT = 685
 ALLOWED_TLS_MODES = frozenset({"require", "verify-ca", "verify-full"})
 
 

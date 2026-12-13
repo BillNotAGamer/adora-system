@@ -733,6 +733,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/service-commerce/orders/{identifier}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payment */
+        get: operations["payment_api_v1_service_commerce_orders__identifier__payment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/orders/{identifier}/payment/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipt */
+        get: operations["receipt_api_v1_service_commerce_orders__identifier__payment_receipt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/orders/{identifier}/payment/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payment Events */
+        get: operations["payment_events_api_v1_service_commerce_orders__identifier__payment_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/service-commerce/webhooks/sepay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sepay Webhook */
+        post: operations["sepay_webhook_api_v1_service_commerce_webhooks_sepay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/demo-planning/preview": {
         parameters: {
             query?: never;
@@ -2317,6 +2385,40 @@ export interface paths {
         patch: operations["update_system_setting_api_v1_admin_settings__setting_key__patch"];
         trace?: never;
     };
+    "/api/v1/admin/payments/sepay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Transfers */
+        get: operations["list_transfers_api_v1_admin_payments_sepay_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/sepay/{provider_id}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile */
+        post: operations["reconcile_api_v1_admin_payments_sepay__provider_id__reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/email/overview": {
         parameters: {
             query?: never;
@@ -2936,7 +3038,7 @@ export interface components {
              * Document Type
              * @enum {string}
              */
-            document_type: "travel_dossier" | "demo_receipt";
+            document_type: "travel_dossier" | "demo_receipt" | "sepay_receipt";
             /**
              * Order Id
              * Format: uuid
@@ -3103,6 +3205,16 @@ export interface components {
              * @default false
              */
             has_travel_pack: boolean;
+            /**
+             * Payment Mode
+             * @default simulated
+             * @enum {string}
+             */
+            payment_mode: "simulated" | "sepay_demo";
+            /** Charge Amount */
+            charge_amount?: number | null;
+            /** Received Amount */
+            received_amount?: number | null;
             /** Latest Attempt Id */
             latest_attempt_id?: string | null;
             /** Latest Attempt Status */
@@ -3422,6 +3534,26 @@ export interface components {
              */
             confirm_attach: true;
         };
+        /** BankTransferView */
+        BankTransferView: {
+            /** Provider Id */
+            provider_id: string;
+            /** Order Id */
+            order_id: string | null;
+            /** Amount Vnd */
+            amount_vnd: number;
+            /**
+             * Bank Timestamp
+             * Format: date-time
+             */
+            bank_timestamp: string;
+            /** Payment Reference */
+            payment_reference: string | null;
+            /** Disposition */
+            disposition: string;
+            /** Conflict Count */
+            conflict_count: number;
+        };
         /** Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post */
         Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post: {
             /** File */
@@ -3633,6 +3765,11 @@ export interface components {
             tax_status: "undetermined";
             /** Configuration Sha256 */
             configuration_sha256: string;
+            /**
+             * Sepay Demo Available
+             * @default false
+             */
+            sepay_demo_available: boolean;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -3710,6 +3847,11 @@ export interface components {
              * @constant
              */
             confirm_demo_order: true;
+            /**
+             * Confirm Real Transfer
+             * @default false
+             */
+            confirm_real_transfer: boolean;
         };
         /** CommercialSelectionContract */
         CommercialSelectionContract: {
@@ -5218,7 +5360,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending_payment" | "cancelled" | "paid_demo";
+            status: "pending_payment" | "cancelled" | "paid_demo" | "paid" | "manual_review";
             /**
              * Created At
              * Format: date-time
@@ -5238,9 +5380,23 @@ export interface components {
             /**
              * Payment Execution Enabled
              * @default false
-             * @constant
              */
-            payment_execution_enabled: false;
+            payment_execution_enabled: boolean;
+            /**
+             * Payment Mode
+             * @default simulated
+             * @enum {string}
+             */
+            payment_mode: "simulated" | "sepay_demo";
+            /** Grand Total */
+            grand_total?: number | null;
+            /** Charge Amount */
+            charge_amount?: number | null;
+            /** Received Amount */
+            received_amount?: number | null;
+            /** Payment Expires At */
+            payment_expires_at?: string | null;
+            pricing?: components["schemas"]["QuotePricing"] | null;
         };
         /** PartnerCreate */
         PartnerCreate: {
@@ -5305,6 +5461,33 @@ export interface components {
             public_name?: string | null;
             /** Status */
             status?: ("pending" | "approved" | "suspended") | null;
+        };
+        /** PaymentView */
+        PaymentView: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "expired" | "manual_review" | "paid" | "cancelled";
+            /** Charge Amount */
+            charge_amount: number;
+            /** Received Amount */
+            received_amount: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Payment Reference */
+            payment_reference?: string | null;
+            /** Qr Url */
+            qr_url?: string | null;
+            /** Bank */
+            bank?: string | null;
+            /** Account Number */
+            account_number?: string | null;
+            /** Account Name */
+            account_name?: string | null;
         };
         /** PendingItineraryProposal */
         PendingItineraryProposal: {
@@ -5519,6 +5702,21 @@ export interface components {
             /** Companions */
             companions?: string | null;
         };
+        /** PriceLine */
+        PriceLine: {
+            /** Code */
+            code: string;
+            /** Label */
+            label: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Vnd */
+            unit_vnd: number;
+            /** Total Vnd */
+            total_vnd: number;
+            /** Provenance */
+            provenance: string;
+        };
         /** PriceResult */
         PriceResult: {
             /**
@@ -5678,6 +5876,41 @@ export interface components {
             created_unix: number;
             /** Expires Unix */
             expires_unix: number;
+            /**
+             * Payment Mode
+             * @default simulated
+             * @enum {string}
+             */
+            payment_mode: "simulated" | "sepay_demo";
+            pricing?: components["schemas"]["QuotePricing"] | null;
+            /** Charge Amount */
+            charge_amount?: 2000 | null;
+        };
+        /** QuotePricing */
+        QuotePricing: {
+            /** Travelers */
+            travelers: number;
+            /** Activity Count */
+            activity_count: number;
+            /** Lines */
+            lines: components["schemas"]["PriceLine"][];
+            /**
+             * Discount
+             * @enum {string}
+             */
+            discount: "group_5" | "none";
+            /** Grand Total */
+            grand_total: number;
+            /** Estimated Travel Subtotal Vnd */
+            estimated_travel_subtotal_vnd: number | null;
+            /** Unknown Cost Categories */
+            unknown_cost_categories: string[];
+            /**
+             * Version
+             * @default adora-planning-demo-v2
+             * @constant
+             */
+            version: "adora-planning-demo-v2";
         };
         /** QuoteRequest */
         QuoteRequest: {
@@ -5691,6 +5924,12 @@ export interface components {
              * @constant
              */
             sku: "ADORA-PLANNING-DEMO";
+            /**
+             * Payment Mode
+             * @default simulated
+             * @enum {string}
+             */
+            payment_mode: "simulated" | "sepay_demo";
         };
         /** QuoteView */
         QuoteView: {
@@ -5752,6 +5991,18 @@ export interface components {
             reason: string;
             /** Provider Message Id */
             provider_message_id?: string | null;
+        };
+        /** ReconcileRequest */
+        ReconcileRequest: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Bank Reference */
+            bank_reference: string;
+            /** Reason */
+            reason: string;
         };
         /** ReferenceDay */
         ReferenceDay: {
@@ -8595,6 +8846,119 @@ export interface operations {
             };
         };
     };
+    payment_api_v1_service_commerce_orders__identifier__payment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receipt_api_v1_service_commerce_orders__identifier__payment_receipt_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payment_events_api_v1_service_commerce_orders__identifier__payment_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sepay_webhook_api_v1_service_commerce_webhooks_sepay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+        };
+    };
     preview_api_v1_demo_planning_preview_post: {
         parameters: {
             query?: never;
@@ -9737,7 +10101,7 @@ export interface operations {
     list_account_orders_api_v1_account_orders_get: {
         parameters: {
             query?: {
-                status?: "all" | "pending_payment" | "paid_demo" | "cancelled";
+                status?: "all" | "pending_payment" | "paid_demo" | "paid" | "manual_review" | "cancelled";
                 limit?: number;
                 offset?: number;
             };
@@ -9770,7 +10134,7 @@ export interface operations {
     list_account_documents_api_v1_account_documents_get: {
         parameters: {
             query?: {
-                type?: "all" | "travel_dossier" | "demo_receipt";
+                type?: "all" | "travel_dossier" | "demo_receipt" | "sepay_receipt";
                 limit?: number;
                 offset?: number;
             };
@@ -11780,6 +12144,75 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_transfers_api_v1_admin_payments_sepay_get: {
+        parameters: {
+            query?: {
+                disposition?: ("unmatched" | "ambiguous" | "underpaid" | "overpaid" | "late" | "early" | "additional" | "cancelled" | "review" | "confirmed") | null;
+                conflicts?: boolean;
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_api_v1_admin_payments_sepay__provider_id__reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferView"];
                 };
             };
             /** @description Validation Error */

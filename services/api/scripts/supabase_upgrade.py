@@ -4,7 +4,7 @@ Usage:
   # Read-only inspection (safe, zero mutations)
   python scripts/supabase_upgrade.py --mode inspect
 
-  # Plan upgrade 0002_atelier -> 0011_survey_discovery_ai (read-only)
+  # Plan upgrade to 0012_sepay_demo (read-only)
   python scripts/supabase_upgrade.py --mode plan
 
   # Apply controlled upgrade (requires explicit owner approval + verified backup manifest)

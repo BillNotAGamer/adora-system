@@ -1,15 +1,12 @@
-"""Owner-only, paid-demo-only documents from an immutable order journey snapshot."""
+"""Owner-only documents from an immutable paid service order snapshot."""
 
 import asyncio
 import hashlib
 import html
-import io
 import json
-import logging
 import re
 import subprocess
 import tempfile
-import textwrap
 from collections import defaultdict
 from datetime import datetime
 from html.parser import HTMLParser
@@ -18,21 +15,20 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.domain.models import ServiceOrderJourney, ServicePaymentEvent
+from app.domain.models import ServiceOrder, ServiceOrderJourney
 from app.modules.demo_planning.journeys import Principal, Session
+from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import ReferenceResult
-from app.modules.media.storage import MediaStorageError, get_storage_backend
-from app.modules.service_commerce.router import owned_order
-from app.modules.service_commerce.simulation import enabled, receipt_pdf
-
-logger = logging.getLogger("adora.service_commerce.travel_pack")
+from app.modules.media.storage import MediaStorageError
+from app.modules.service_commerce.document_pdf import searchable_pdf
+from app.modules.service_commerce.paid_documents import archive_pdf, paid_evidence
+from app.modules.service_commerce.simulation import receipt_pdf
 
 router = APIRouter(
-    prefix="/service-commerce", tags=["travel-pack"], dependencies=[Depends(enabled)]
+    prefix="/service-commerce", tags=["travel-pack"], dependencies=[Depends(local_customer_target)]
 )
 RENDERER = "demo05-chromium-v1"  # Immutable database-approved Chromium/cache contract.
 TEMPLATE_VERSION = "adora-personal-dossier-v4"
@@ -45,7 +41,9 @@ def snapshot_hash(data: dict[str, object]) -> str:
     ).hexdigest()
 
 
-def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
+def pack_html(
+    result: ReferenceResult, receipt: dict[str, object], receipt_bytes: bytes | None = None
+) -> str:
     from string import Template
 
     from app.modules.concierge.editorial_catalog import EDITORIAL_LABEL_REFINEMENTS
@@ -249,6 +247,9 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
             else f"{effective_days} days / {effective_days - 1} nights"
         )
     )
+    real = receipt.get("mode") == "sepay_demo"
+    if real and receipt_bytes is None:
+        raise ValueError("Missing immutable VietQR receipt")
     return template.substitute(
         trip_summary=esc(
             f"{area_names.get(result.request.cluster, result.request.cluster)} · "
@@ -276,7 +277,14 @@ def pack_html(result: ReferenceResult, receipt: dict[str, object]) -> str:
         timestamp=esc(local_time(str(receipt["timestamp"]))),
         original_timestamp=esc(receipt["timestamp"]),
         service_amount=f"{receipt['amount_vnd']:,}",
-        receipt_hash=hashlib.sha256(receipt_pdf(receipt)).hexdigest(),
+        receipt_title="BIÊN NHẬN CHUYỂN KHOẢN VIETQR" if real else "BIÊN NHẬN GIAO DỊCH DEMO",
+        receipt_notice=(
+            "Chuyển khoản trình diễn bằng tiền thật · Chứng từ không có giá trị hóa đơn thuế"
+            if real else "DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED"
+        ),
+        receipt_mode="VietQR · Trình diễn" if real else "SIMULATED / isolated-demo-payment-v1",
+        amount_label="Số tiền thực nhận" if real else "Phí ADORA minh hoạ",
+        receipt_hash=hashlib.sha256(receipt_bytes or receipt_pdf(receipt)).hexdigest(),
         source_snapshot=esc(result.manifest_sha256),
         discovery_version=esc(composition.discovery_version),
         discovery_hash=esc(composition.discovery_sha256),
@@ -292,123 +300,43 @@ class _HtmlTextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self._skip_depth = 0
-        self._chunks: list[str] = []
+        self.chunks: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"style", "script", "head"}:
             self._skip_depth += 1
-        elif tag in {"h1", "h2", "h3", "p", "li", "tr", "section", "article", "br", "div"}:
-            self._chunks.append("\n")
+        elif tag in {"h1", "h2", "h3"}:
+            self.chunks.append("\n" + ("# " if tag == "h1" else "## "))
+        elif tag in {"p", "li", "tr", "section", "article", "br", "div"}:
+            self.chunks.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"style", "script", "head"} and self._skip_depth > 0:
             self._skip_depth -= 1
         elif tag in {"h1", "h2", "h3", "p", "li", "tr", "section", "article"}:
-            self._chunks.append("\n")
+            self.chunks.append("\n")
 
     def handle_data(self, data: str) -> None:
         if self._skip_depth == 0:
             cleaned = re.sub(r"\s+", " ", data).strip()
             if cleaned:
-                self._chunks.append(cleaned + " ")
-
-    def lines(self) -> list[str]:
-        raw = "".join(self._chunks)
-        return [line.strip() for line in raw.splitlines() if line.strip()]
+                self.chunks.append(cleaned + " ")
 
 
-def _load_unicode_font(
-    size: int, *, bold: bool = False
-) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    candidates = (
-        [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-            "C:/Windows/Fonts/arialbd.ttf",
-        ]
-        if bold
-        else [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            "C:/Windows/Fonts/arial.ttf",
-        ]
-    )
-    for path in candidates:
-        if Path(path).is_file():
-            return ImageFont.truetype(path, size=size)
-    return ImageFont.load_default()
 
 
 def render_pdf_lightweight(document: str, stamp: str) -> bytes:
-    """Memory-safe (<25 MB RSS) Vietnamese-Unicode PDF renderer for 512 MB cloud containers."""
     extractor = _HtmlTextExtractor()
     extractor.feed(document)
-    lines = extractor.lines()
-
-    page_w, page_h = 1240, 1754  # A4 @ 150 DPI
-    margin_x, margin_y = 84, 84
-    header_font = _load_unicode_font(28, bold=True)
-    body_font = _load_unicode_font(20, bold=False)
-    small_font = _load_unicode_font(16, bold=False)
-
-    wrapped_lines: list[str] = []
-    for line in lines:
-        wrapped_lines.extend(textwrap.wrap(line, width=76) or [""])
-
-    pages: list[Image.Image] = []
-    idx = 0
-    page_no = 1
-    while idx < len(wrapped_lines) or not pages:
-        img = Image.new("RGB", (page_w, page_h), color=(252, 250, 245))
-        draw = ImageDraw.Draw(img)
-        # Editorial header bar
-        draw.rectangle([0, 0, page_w, 128], fill=(24, 34, 46))
-        draw.text(
-            (margin_x, 34), "ADORA · TRAVEL DOSSIER (DEMO)", fill=(247, 236, 206), font=header_font
-        )
-        draw.text(
-            (margin_x, 78),
-            f"Tài liệu tham khảo hành trình · Không phải vé hoặc hóa đơn thuế · Trang {page_no}",
-            fill=(212, 207, 194),
-            font=small_font,
-        )
-        y = 158
-        while idx < len(wrapped_lines) and y < page_h - margin_y - 40:
-            text_line = wrapped_lines[idx]
-            draw.text((margin_x, y), text_line, fill=(32, 36, 42), font=body_font)
-            y += 30
-            idx += 1
-        draw.line(
-            [(margin_x, page_h - 68), (page_w - margin_x, page_h - 68)],
-            fill=(210, 202, 188),
-            width=2,
-        )
-        stamp_short = hashlib.sha256(stamp.encode()).hexdigest()[:16]
-        draw.text(
-            (margin_x, page_h - 52),
-            f"ADORA V2 · Stamp {stamp_short} · DEMO - NOT VALID FOR TRAVEL",
-            fill=(110, 108, 102),
-            font=small_font,
-        )
-        pages.append(img)
-        page_no += 1
-        if page_no > 12:
-            break
-
-    buffer = io.BytesIO()
-    pages[0].save(
-        buffer,
-        format="PDF",
-        resolution=150.0,
-        save_all=True,
-        append_images=pages[1:],
-        title="ADORA Travel Dossier (Demo)",
-        author="ADORA",
-    )
-    raw = buffer.getvalue()
-    if not raw.startswith(b"%PDF-") or len(raw) > 2 * 1024**2:
-        raise ValueError("invalid_document_output")
-    return raw
+    blocks: list[tuple[str, str]] = []
+    for line in "".join(extractor.chunks).splitlines():
+        if line.startswith("## "):
+            blocks.append(("heading", line[3:].strip()))
+        elif line.startswith("# "):
+            blocks.append(("title", line[2:].strip()))
+        elif line.strip():
+            blocks.append(("body", line.strip()))
+    return searchable_pdf("ADORA · Hồ sơ hành trình", blocks, stamp)
 
 
 def travel_pack_r2_key(order_id: UUID, pdf_sha256: str) -> str:
@@ -472,69 +400,54 @@ def render_pdf(document: str, stamp: str) -> bytes:
         return raw
 
 
+async def ensure_dossier(
+    db: Session, order: ServiceOrder, receipt: dict[str, object], receipt_bytes: bytes
+) -> bytes | None:
+    snapshot = await db.get(ServiceOrderJourney, order.id, with_for_update=True)
+    if snapshot is None:
+        return None
+    if snapshot_hash(snapshot.snapshot) != snapshot.snapshot_sha256:
+        raise ValueError("Purchased snapshot integrity unavailable")
+    if snapshot.pdf_bytes is None:
+        result = ReferenceResult.model_validate(snapshot.snapshot)
+        document = pack_html(result, receipt, receipt_bytes)
+        async with _render_lock:
+            renderer = render_pdf_lightweight if order.payment_mode == "sepay_demo" else render_pdf
+            pdf = await asyncio.to_thread(renderer, document, str(receipt["transaction_id"]))
+        snapshot.pdf_bytes = pdf
+        snapshot.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
+        snapshot.renderer_version = (
+            "adora-unicode-v1" if order.payment_mode == "sepay_demo" else RENDERER
+        )
+        await archive_pdf(order, "travel-pack", pdf, snapshot.pdf_sha256)
+    if hashlib.sha256(snapshot.pdf_bytes).hexdigest() != snapshot.pdf_sha256:
+        raise ValueError("Travel pack integrity verification failed")
+    return snapshot.pdf_bytes
+
+
 @router.get("/orders/{identifier}/travel-pack")
 async def download(identifier: UUID, principal: Principal, db: Session) -> Response:
     async with db.begin():
-        order = await owned_order(db, identifier, principal.user.id)
-        snapshot = await db.get(ServiceOrderJourney, order.id)
-        event = await db.scalar(
-            select(ServicePaymentEvent).where(
-                ServicePaymentEvent.order_id == order.id,
-                ServicePaymentEvent.status == "succeeded_demo",
-            )
-        )
-        if order.status != "paid_demo" or event is None or snapshot is None:
-            raise HTTPException(409, "A successfully simulated composed journey order is required")
-        if snapshot_hash(snapshot.snapshot) != snapshot.snapshot_sha256:
-            raise HTTPException(409, "Purchased snapshot integrity unavailable")
-        if snapshot.pdf_bytes is None:
-            try:
-                result = ReferenceResult.model_validate(snapshot.snapshot)
-                document = pack_html(result, event.snapshot)
-                async with _render_lock:
-                    pdf = await asyncio.to_thread(render_pdf, document, str(event.id))
-                snapshot.pdf_bytes = pdf
-                snapshot.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
-                snapshot.renderer_version = RENDERER
-                await db.flush()
-                settings = get_settings()
-                if settings.document_storage_provider == "r2" and settings.r2_enabled:
-                    try:
-                        storage = get_storage_backend("r2", settings=settings)
-                        await storage.put_object(
-                            key=travel_pack_r2_key(order.id, snapshot.pdf_sha256),
-                            data=pdf,
-                            content_type="application/pdf",
-                            sha256=snapshot.pdf_sha256,
-                            metadata={
-                                "order_id": str(order.id),
-                                "template_version": TEMPLATE_VERSION,
-                            },
-                        )
-                    except MediaStorageError as exc:
-                        logger.warning(
-                            "R2 private archival copy failed for order %s: %s",
-                            order.id,
-                            exc.code,
-                        )
-                        raise HTTPException(
-                            503,
-                            "Cloud document storage unavailable; snapshot remains preserved",
-                        ) from None
-            except (ValueError, OSError, subprocess.SubprocessError):
-                raise HTTPException(
-                    503, "Travel Pack renderer unavailable; snapshot remains preserved"
-                ) from None
-        if hashlib.sha256(snapshot.pdf_bytes).hexdigest() != snapshot.pdf_sha256:
-            raise HTTPException(409, "Travel Pack integrity unavailable")
-        return Response(
-            snapshot.pdf_bytes,
-            media_type="application/pdf",
-            headers={
-                "Cache-Control": "no-store",
-                "X-Content-Type-Options": "nosniff",
-                "Content-Disposition": (
-                    f'attachment; filename="ADORA-Travel-Pack-DEMO-{order.id}.pdf"'
-                ),
-            },
-        )
+        order = await db.scalar(select(ServiceOrder).where(
+            ServiceOrder.id == identifier, ServiceOrder.user_id == principal.user.id
+        ))
+        if order is None:
+            raise HTTPException(404, "Order unavailable")
+        try:
+            evidence = await paid_evidence(db, order)
+            pdf = await ensure_dossier(db, order, *evidence) if evidence else None
+        except (ValueError, OSError, subprocess.SubprocessError, MediaStorageError):
+            raise HTTPException(503, "Travel Pack temporarily unavailable") from None
+        if pdf is None:
+            raise HTTPException(409, "A paid composed journey order is required")
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": (
+                f'attachment; filename="ADORA-Travel-Pack-DEMO-{identifier}.pdf"'
+            ),
+        },
+    )

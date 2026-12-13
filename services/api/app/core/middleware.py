@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.core.config import get_settings
+from app.modules.service_commerce.sepay_config import WEBHOOK_PATH
 
 logger = logging.getLogger("adora.access")
 
@@ -47,6 +48,12 @@ class OriginAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         if _is_direct_loopback_health_check(request):
+            return await call_next(request)
+
+        if (
+            request.method == "POST"
+            and request.url.path == settings.api_v1_prefix + WEBHOOK_PATH
+        ):
             return await call_next(request)
 
         # In managed cloud deployments (Render Free), the platform health-check proxy

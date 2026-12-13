@@ -1,6 +1,7 @@
 "use client";
 
 import { travelTimestamp } from "@/lib/travel-presentation";
+import Link from "next/link";
 
 import { DemoPayment } from "./demo-payment";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -84,6 +85,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
     {catalog ? <><p>{catalog.description}</p><p><strong>Giá minh hoạ: {formatDemoVnd(catalog.amount_vnd)}</strong> · {catalog.price_version}</p><p className="reference-warning">{catalog.exclusions}</p></> : <p>Giá demo chưa sẵn sàng. Không thể tạo đơn khi chưa có giá hợp lệ từ máy chủ.</p>}
     {journey ? <p data-commerce-journey>Hành trình đã lưu: {journey.title} · phiên bản {journey.revision}</p> : <p>Chọn một hành trình đã lưu để yêu cầu báo giá.</p>}
     <button type="button" className="cxp04-dark-btn" data-get-quote disabled={busy || !catalog || !journey} onClick={getQuote}>Yêu cầu báo giá demo</button>
+    {catalog?.sepay_demo_available && journey ? <Link className="reference-text-button" href={`/checkout?journey=${journey.id}`}>Báo giá và trình diễn VietQR</Link> : null}
     {quote ? <section className="reference-warning" data-checkout-quote>
       <h3>Xem lại yêu cầu dịch vụ</h3><p>{quote.service.name} · {quote.journey_title}</p>
       <p>Giá minh hoạ do máy chủ xác định: <strong>{formatDemoVnd(quote.claims.amount_vnd)}</strong></p>
@@ -97,7 +99,8 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
     {!ordersReady ? <p role="status">Đang đọc lịch sử đơn…</p> : ordersError ? <p role="alert">{ordersError}</p> : !orders.length ? <p data-orders-empty>Chưa có đơn demo.</p> : <ul className="reference-saved-list">{orders.map(order => <li key={order.id} data-service-order={order.id}>
       <h4>{order.service_snapshot.name}</h4><p>Mã đơn: <code>{order.id}</code></p>
       <p data-order-status>{orderStatusLabel(order.status)}</p>
-      <p>Giá minh hoạ đã chốt: {formatDemoVnd(order.amount_vnd)} · {order.price_version}</p>
+      <p>{order.payment_mode === "sepay_demo" ? "Khoản chuyển trình diễn" : "Giá minh hoạ đã chốt"}: {formatDemoVnd(order.charge_amount ?? order.amount_vnd)} · {order.price_version}</p>
+      {order.payment_mode === "sepay_demo" ? <Link className="reference-text-button" href={`/checkout/${order.id}`}>Xem giao dịch VietQR</Link> : <>
       <details><summary>Chi tiết và điều kiện đơn</summary><p>Hành trình {order.journey_id}, phiên bản {order.journey_revision}. {order.service_snapshot.exclusions}</p><p>Tạo {travelTimestamp(order.created_at)}. Không có thanh toán, cung ứng dịch vụ hoặc hoá đơn thuế.</p></details>
       <button type="button" className="reference-text-button" data-payment-entry onClick={() => setPaymentOrder(order.id)}>Giao dịch mô phỏng / biên nhận</button>
       {paymentOrder === order.id ? <DemoPayment owner={owner} order={order} onExpired={onExpired} onChanged={async () => {
@@ -106,6 +109,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
         if (current === generation.current) setOrders(previous => previous.map(item => item.id === order.id ? updated : item));
       }} /> : null}
       {order.status === "pending_payment" ? cancelling === order.id ? <><span>Huỷ đơn demo này?</span><button type="button" data-confirm-cancel disabled={busy} onClick={() => cancel(order.id)}>Xác nhận huỷ đơn</button><button type="button" onClick={() => setCancelling(null)}>Giữ đơn</button></> : <button type="button" className="reference-text-button" data-cancel-order disabled={busy} onClick={() => setCancelling(order.id)}>Huỷ đơn demo</button> : null}
+      </>}
     </li>)}</ul>}
   </section>;
 }

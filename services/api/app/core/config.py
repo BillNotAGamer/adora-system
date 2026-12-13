@@ -5,6 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
+from uuid import UUID
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,24 @@ class Settings(BaseSettings):
     )
     demo_reference_enabled: bool = False
     demo_payment_enabled: bool = False
+    sepay_demo_enabled: bool = False
+    sepay_webhook_enabled: bool = False
+    sepay_demo_customer_ids: frozenset[UUID] = frozenset()
+    sepay_bank_code: str = Field(default="", validation_alias="SEPAY_BANK_CODE")
+    sepay_gateway: str = Field(default="", validation_alias="SEPAY_GATEWAY")
+    sepay_account_number: str = Field(default="", validation_alias="SEPAY_ACCOUNT_NUMBER")
+    sepay_account_name: str = Field(default="", validation_alias="SEPAY_ACCOUNT_NAME")
+    sepay_webhook_api_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="SEPAY_WEBHOOK_API_KEY"
+    )
+    sepay_payment_prefix: str = Field(default="ADORA", validation_alias="SEPAY_PAYMENT_PREFIX")
+    quote_signing_secret: SecretStr = Field(
+        default=SecretStr(""), validation_alias="QUOTE_SIGNING_SECRET"
+    )
+    quote_ttl_minutes: str = Field(default="15", validation_alias="QUOTE_TTL_MINUTES")
+    payment_demo_fixed_amount: str = Field(
+        default="2000", validation_alias="PAYMENT_DEMO_FIXED_AMOUNT"
+    )
     demo_pdf_executable: Path | None = None
     demo_document_workspace: Path | None = None
     demo_service_catalog_file: Path | None = None

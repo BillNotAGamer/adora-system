@@ -183,6 +183,9 @@ class AccountOrderItem(AccountDTO):
     currency: str
     status: str
     has_travel_pack: bool = False
+    payment_mode: Literal["simulated", "sepay_demo"] = "simulated"
+    charge_amount: int | None = None
+    received_amount: int | None = None
     latest_attempt_id: UUID | None = None
     latest_attempt_status: str | None = None
     receipt_available: bool = False
@@ -199,7 +202,7 @@ class AccountOrdersPage(AccountDTO):
 
 
 class AccountDocumentItem(AccountDTO):
-    document_type: Literal["travel_dossier", "demo_receipt"]
+    document_type: Literal["travel_dossier", "demo_receipt", "sepay_receipt"]
     order_id: UUID
     attempt_id: UUID | None = None
     journey_id: UUID

@@ -8,23 +8,10 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import "@/components/journey/v2-journey.css";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { VietqrPayment } from "@/components/planner/vietqr-payment";
+import { orderSchema, type Order } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
-
-interface OrderView {
-  id: string;
-  journey_id: string;
-  journey_revision: number;
-  service_sku: string;
-  amount_vnd: number;
-  status: "pending_payment" | "cancelled" | "paid_demo";
-  created_at: string;
-  service_snapshot: {
-    name: string;
-    description: string;
-    exclusions: string;
-  };
-}
 
 interface SimulationAttempt {
   id: string;
@@ -46,7 +33,7 @@ function CheckoutOrderContent() {
   const router = useRouter();
 
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [order, setOrder] = useState<OrderView | null>(null);
+  const [order, setOrder] = useState<Order | null>(null);
   const [history, setHistory] = useState<SimulationHistory | null>(null);
   const [selectedOutcome, setSelectedOutcome] = useState<"success" | "declined">("success");
   const [confirmSim, setConfirmSim] = useState(false);
@@ -54,6 +41,7 @@ function CheckoutOrderContent() {
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
+  const [streamGeneration, setStreamGeneration] = useState(0);
 
   const loadOrder = useCallback(
     async (preserveError = false) => {
@@ -66,33 +54,39 @@ function CheckoutOrderContent() {
         return;
       }
       const parsed = sessionSchema.parse(await authResp.json());
-      const user = parsed.user;
+      let user = parsed.user;
+      if (!user && parsed.can_restore) {
+        const restored = await fetch("/api/customer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "restore" }),
+        });
+        if (restored.ok) user = sessionSchema.parse(await restored.json()).user;
+      }
       setCustomer(user);
       if (!user) {
         setLoading(false);
         return;
       }
 
-      const [oResp, sResp] = await Promise.all([
-        fetch(`/api/customer?resource=commerce&action=orders&id=${orderId}`, {
+      const oResp = await fetch(`/api/customer?resource=commerce&action=orders&id=${orderId}`, {
           cache: "no-store",
           headers: { "X-Adora-Expected-Customer": user.id },
-        }),
-        fetch(`/api/customer?resource=commerce&action=simulations&id=${orderId}`, {
-          cache: "no-store",
-          headers: { "X-Adora-Expected-Customer": user.id },
-        }),
-      ]);
+      });
 
       if (!oResp.ok) {
         setErrorMsg("Không tìm thấy đơn hàng hoặc đơn thuộc tài khoản khác.");
         setOrder(null);
         return;
       }
-      const oData = (await oResp.json()) as OrderView;
+      const oData = orderSchema.parse(await oResp.json());
       setOrder(oData);
-      if (sResp.ok) {
-        setHistory((await sResp.json()) as SimulationHistory);
+      if (oData.payment_mode !== "sepay_demo") {
+        const sResp = await fetch(`/api/customer?resource=commerce&action=simulations&id=${orderId}`, {
+          cache: "no-store",
+          headers: { "X-Adora-Expected-Customer": user.id },
+        });
+        if (sResp.ok) setHistory((await sResp.json()) as SimulationHistory);
       }
       if (oData.status === "paid_demo") {
         router.replace(`/checkout/${orderId}/complete`);
@@ -109,6 +103,10 @@ function CheckoutOrderContent() {
       void loadOrder();
     }, 0);
     return () => window.clearTimeout(timer);
+  }, [loadOrder]);
+
+  const reloadSession = useCallback(() => {
+    void loadOrder().then(() => setStreamGeneration(previous => previous + 1));
   }, [loadOrder]);
 
   const handleRunSimulation = async () => {
@@ -197,6 +195,19 @@ function CheckoutOrderContent() {
       setProcessing(false);
     }
   };
+
+  if (order?.payment_mode === "sepay_demo" && customer) {
+    return (
+      <div className="v2j-page">
+        <SiteHeader tone="solid" current="journey" />
+        <main id="main-content" className="v2j-container py-12 sm:py-16">
+          <p className="v2j-eyebrow v2j-eyebrow--sage">Đơn hàng {order.id.slice(0, 8).toUpperCase()}</p>
+          <VietqrPayment key={`${order.id}:${customer.id}:${streamGeneration}`} orderId={order.id} owner={customer.id} onExpired={reloadSession} />
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
 
   return (
     <div className="v2j-page">

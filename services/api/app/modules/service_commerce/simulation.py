@@ -111,6 +111,8 @@ async def initiate(
         # Customer -> order locking order is shared with checkout. Never lock a foreign row.
         await db.execute(select(User.id).where(User.id == owner).with_for_update())
         order = await owned_order(db, identifier, owner)
+        if order.payment_mode != "simulated":
+            raise HTTPException(409, "VietQR orders cannot use payment simulation")
         previous = await db.scalar(
             select(ServicePaymentAttempt).where(
                 ServicePaymentAttempt.user_id == owner,
@@ -161,6 +163,8 @@ async def complete(
         if row is None:
             raise HTTPException(404, "Simulation unavailable")
         order = await owned_order(db, row.order_id, principal.user.id)
+        if order.payment_mode != "simulated":
+            raise HTTPException(409, "VietQR orders cannot use payment simulation")
         # Re-read under the order lock after another request might have completed it.
         await db.refresh(row)
         if not hmac.compare_digest(body.event_token, event_token(row)):
