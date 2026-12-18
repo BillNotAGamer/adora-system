@@ -45,6 +45,7 @@ async def _run_loop(*, poll_interval: float, batch_size: int, once: bool, worker
         extra={
             "worker_id": worker_id,
             "delivery_mode": settings.email_delivery_mode,
+            "operational_enabled": settings.email_operational_enabled,
             "live_test_enabled": settings.brevo_live_test_enabled,
             "once": once,
         },

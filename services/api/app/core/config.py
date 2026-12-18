@@ -152,6 +152,16 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("EMAIL_REPLY_TO", "ADORA_EMAIL_REPLY_TO"),
     )
+    email_operational_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "EMAIL_OPERATIONAL_ENABLED", "ADORA_EMAIL_OPERATIONAL_ENABLED"
+        ),
+    )
+    email_operational_since: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("EMAIL_OPERATIONAL_SINCE", "ADORA_EMAIL_OPERATIONAL_SINCE"),
+    )
     brevo_test_recipient: str | None = Field(
         default=None,
         validation_alias=AliasChoices("BREVO_TEST_RECIPIENT", "ADORA_BREVO_TEST_RECIPIENT"),
@@ -450,6 +460,17 @@ class Settings(BaseSettings):
                     "EMAIL_OTP_HMAC_KEY and EMAIL_OUTBOX_ENCRYPTION_KEY "
                     "must not reuse BREVO_API_KEY"
                 )
+        if self.email_operational_since is not None:
+            raw_since = self.email_operational_since.strip()
+            if raw_since:
+                from datetime import datetime as _dt
+
+                parsed_since = _dt.fromisoformat(raw_since)
+                if parsed_since.tzinfo is None:
+                    raise ValueError("EMAIL_OPERATIONAL_SINCE must be timezone-aware ISO-8601")
+                self.email_operational_since = raw_since
+            else:
+                self.email_operational_since = None
         if not self.brevo_api_url.startswith("https://api.brevo.com/"):
             raise ValueError("BREVO_API_URL must use official HTTPS host https://api.brevo.com/...")
         if "*" in self.cors_origins:

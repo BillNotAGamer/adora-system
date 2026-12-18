@@ -282,6 +282,47 @@ async def _resolve_attachments(
     return tuple(attachments)
 
 
+def _check_operational_brevo_guard(
+    settings: Settings,
+    *,
+    msg: EmailOutboxMessage,
+) -> tuple[str | None, str | None, str | None]:
+    """Enforce production-safe operational Brevo invariants without test-only limits.
+
+    Operational mode:
+    - Does NOT require BREVO_LIVE_TEST_ENABLED, BREVO_TEST_RECIPIENT, or lifetime test quota.
+    - Delivers to the message's intended recipient only.
+    - Prevents historical pre-activation or prior local_sink messages from replaying to Brevo.
+    - Never silently falls back to local_sink when credentials are missing.
+    """
+    raw_key = (
+        settings.brevo_api_key.get_secret_value().strip()
+        if settings.brevo_api_key is not None
+        else ""
+    )
+    if not raw_key or any(m in raw_key.lower() for m in ("change_me", "placeholder", "replace")):
+        return (
+            "failed",
+            "brevo_api_key_missing",
+            "Operational Brevo delivery requires a valid configured BREVO_API_KEY",
+        )
+    if msg.provider_name == "local_sink":
+        return (
+            "cancelled",
+            "historical_message_blocked_in_operational_mode",
+            "Blocked prior local_sink outbox message from being replayed to live Brevo",
+        )
+    if settings.email_operational_since:
+        cutoff = datetime.fromisoformat(settings.email_operational_since)
+        if msg.created_at < cutoff:
+            return (
+                "cancelled",
+                "historical_message_blocked_in_operational_mode",
+                "Blocked pre-activation outbox message from being replayed to live Brevo",
+            )
+    return None, None, None
+
+
 async def _enforce_and_reserve_live_brevo_guard(
     session: AsyncSession,
     settings: Settings,
@@ -643,11 +684,18 @@ async def process_claimed_outbox_message(
         template_vars = dict(decrypted.get("template_variables") or {})
         sink_meta = dict(decrypted.get("sink_metadata") or {})
 
-        # Enforce controlled live Brevo guard ALWAYS when provider is Brevo (even with mock HTTP)
+        # Enforce operational or controlled live-test Brevo guard (never mix test gates into prod)
         if provider.provider_name == "brevo":
-            blk_status, blk_code, blk_msg = await _enforce_and_reserve_live_brevo_guard(
-                session, settings, msg=msg, recipient_email=recipient_email, now=now
-            )
+            if settings.email_operational_enabled:
+                blk_status, blk_code, blk_msg = _check_operational_brevo_guard(
+                    settings, msg=msg
+                )
+                guard_event_type = "operational_guard_blocked"
+            else:
+                blk_status, blk_code, blk_msg = await _enforce_and_reserve_live_brevo_guard(
+                    session, settings, msg=msg, recipient_email=recipient_email, now=now
+                )
+                guard_event_type = "live_guard_blocked"
             if blk_status is not None:
                 msg.status = blk_status
                 if blk_status in TERMINAL_SCRUB_STATUSES:
@@ -663,7 +711,7 @@ async def process_claimed_outbox_message(
                 session.add(
                     EmailOutboxEvent(
                         message_id=msg.id,
-                        event_type="live_guard_blocked",
+                        event_type=guard_event_type,
                         status_after=blk_status,
                         attempt_no=msg.attempt_count,
                         provider_name=provider.provider_name,
@@ -761,7 +809,11 @@ async def process_claimed_outbox_message(
 
     # Phase 3: Finalize status, record audit event, scrub sensitive payload when terminal
     fin_now = datetime.now(UTC)
-    if provider.provider_name == "brevo" and settings.brevo_live_campaign_ledger_file is not None:
+    if (
+        provider.provider_name == "brevo"
+        and not settings.email_operational_enabled
+        and settings.brevo_live_campaign_ledger_file is not None
+    ):
         record_external_campaign_outcome(
             settings.brevo_live_campaign_ledger_file,
             message_id=str(message_id),

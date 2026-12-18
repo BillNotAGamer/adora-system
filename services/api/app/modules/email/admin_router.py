@@ -141,10 +141,23 @@ async def get_email_operations_overview(
     category_counts = {str(cat): int(c) for cat, c in category_rows}
     total_messages = sum(status_counts.values())
 
+    delivery_profile = (
+        "operational"
+        if settings.email_delivery_mode == "brevo" and settings.email_operational_enabled
+        else (
+            "controlled_live_test"
+            if settings.email_delivery_mode == "brevo" and settings.brevo_live_test_enabled
+            else settings.email_delivery_mode
+        )
+    )
+
     return {
         "configuration": {
             "email_provider": settings.email_provider,
             "email_delivery_mode": settings.email_delivery_mode,
+            "email_delivery_profile": delivery_profile,
+            "email_operational_enabled": bool(settings.email_operational_enabled),
+            "email_operational_since": settings.email_operational_since,
             "brevo_live_test_enabled": bool(settings.brevo_live_test_enabled),
             "brevo_live_test_max_messages": int(settings.brevo_live_test_max_messages),
             "brevo_api_key_configured": bool(
