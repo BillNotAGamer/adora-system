@@ -480,6 +480,7 @@ class GeminiConciergeProvider:
                     estimated_input_tokens=estimated_input_tokens,
                     max_output_tokens=max_output,
                     kill_switch_active=self.kill_switch_active,
+                    continuation_round=continuation_round,
                 )
         else:
             reservation_no, auth = reserve_concierge_call(
@@ -788,9 +789,15 @@ class GeminiConciergeProvider:
                         (reconciled or {}).get("reserved_input_tokens") or estimated_input_tokens
                     )
                     rec_out = int((reconciled or {}).get("reserved_output_tokens") or max_output)
-                    rec_cost_usd = float(
-                        (reconciled or {}).get("reserved_cost_usd")
-                        or calculate_cost_usd(model, rec_in, rec_out)
+                    reserved_cost_val = (reconciled or {}).get("reserved_cost_usd")
+                    rec_cost_usd = (
+                        0.0
+                        if self.settings.gemini_profile_mode == "free_operational"
+                        else float(
+                            reserved_cost_val
+                            if reserved_cost_val is not None
+                            else calculate_cost_usd(model, rec_in, rec_out)
+                        )
                     )
                     basis = "reserved_conservative"
                     outcome_kind = (

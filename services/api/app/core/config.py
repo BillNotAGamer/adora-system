@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     concierge_ledger_file: Path | None = None
     concierge_max_calls: int = Field(default=40, ge=1, le=40)
     concierge_max_input_tokens: int = Field(default=4000, ge=256, le=32000)
-    concierge_max_output_tokens: int = Field(default=1024, ge=128, le=4096)
+    concierge_max_output_tokens: int = Field(default=2048, ge=128, le=4096)
     concierge_rate_limit: int = Field(default=30, ge=1, le=200)
     concierge_rate_window_seconds: int = Field(default=60, ge=10, le=3600)
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
@@ -80,9 +80,9 @@ class Settings(BaseSettings):
     gemini_daily_budget_usd: float = Field(default=0.0, ge=0.0, le=500.0)
     gemini_monthly_budget_usd: float = Field(default=0.0, ge=0.0, le=5000.0)
     gemini_max_requests_per_day: int = Field(default=0, ge=0, le=50000)
-    gemini_max_tokens_per_request: int = Field(default=6000, ge=512, le=32000)
-    gemini_customer_rpm_limit: int = Field(default=6, ge=1, le=120)
-    gemini_app_rpm_limit: int = Field(default=60, ge=1, le=2000)
+    gemini_max_tokens_per_request: int = Field(default=12000, ge=512, le=32000)
+    gemini_customer_rpm_limit: int = Field(default=10, ge=1, le=120)
+    gemini_app_rpm_limit: int = Field(default=15, ge=0, le=2000)
     atelier_synthetic_inputs_only: bool = False
     gemini_timeout_seconds: int = Field(default=20, ge=1, le=60)
     atelier_project_calls_per_minute: int = Field(default=20, ge=1, le=100)

@@ -246,6 +246,25 @@ export interface ConciergeStatus {
   retention_policy_authenticated_days: number;
   planning_clusters: string[];
   discovery_entry_count: number;
+  operational_profile?: {
+    profile_mode: "disabled" | "bounded_verification" | "free_operational" | "operational";
+    active_authorized: boolean;
+    active_reason: string;
+    runtime_model: string;
+    free_tier_model_verified: boolean;
+    max_concurrent_requests: number;
+    operational: {
+      enabled: boolean;
+      configured: boolean;
+      authorized: boolean;
+      reason: string;
+      daily_requests_used: number;
+      max_requests_per_day: number;
+      max_tokens_per_request: number;
+      customer_rpm_limit: number;
+      app_rpm_limit: number;
+    };
+  };
 }
 
 export interface SseFrame {
@@ -374,7 +393,11 @@ export function modeBadgeCopy(
       tone: "live",
     };
   }
-  if (providerStatus === "security-guard-blocked" || providerStatus === "privacy-guard-blocked") {
+  if (
+    providerStatus === "security-guard-blocked" ||
+    providerStatus === "privacy-guard-blocked" ||
+    providerStatus === "free-tier-pii-blocked"
+  ) {
     return {
       label: "Yêu cầu ngoài phạm vi hỗ trợ",
       shortLabel: "Ngoài phạm vi",
@@ -387,6 +410,7 @@ export function modeBadgeCopy(
     providerStatus === "provider-model-unavailable" ||
     providerStatus === "provider-invalid-output" ||
     providerStatus === "provider-rate-limited" ||
+    providerStatus === "ai_rate_limited" ||
     providerStatus === "budget-exhausted"
   ) {
     return {

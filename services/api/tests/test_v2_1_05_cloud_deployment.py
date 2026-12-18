@@ -606,3 +606,228 @@ async def test_local_sink_auth_endpoints_do_not_claim_external_inbox_delivery(
         finally:
             get_settings.cache_clear()
 
+
+def test_ai01_conversation_view_and_free_operational_defaults() -> None:
+    """AI-01: _build_conversation_view() reflects free_operational / operational / kill-switch."""
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from app.modules.concierge.operational_budget import (
+        FREE_TIER_VERIFIED_MODELS,
+        resolve_sync_live_ai_authorization,
+    )
+    from app.modules.concierge.privacy import estimate_conservative_input_tokens
+    from app.modules.concierge.provider import CONCIERGE_SYSTEM_INSTRUCTION, build_concierge_tools
+    from app.modules.concierge.router import _build_conversation_view
+
+    # 1. Verified defaults aligned with Free Tier & multi-round tool-calling product needs
+    defaults = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert defaults.gemini_app_rpm_limit == 15
+    assert defaults.gemini_customer_rpm_limit == 10
+    assert defaults.gemini_max_tokens_per_request == 12000
+    assert defaults.concierge_max_output_tokens == 2048
+    assert Settings(_env_file=None, gemini_app_rpm_limit=0).gemini_app_rpm_limit == 0  # type: ignore[call-arg]
+
+    # 2. Realistic 8-turn Vietnamese conversation + tool call fits inside default token budget
+    tools = [t.model_dump(mode="json", exclude_none=True) for t in build_concierge_tools()]
+    rich_contents: list[dict[str, Any]] = []
+    for _ in range(4):
+        rich_contents.append(
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            "Mình muốn điều chỉnh ngày 2 ở Đà Lạt nhẹ nhàng hơn, thêm quán "
+                            "cà phê nhìn đồi thông và giữ nguyên điểm sáng ngày 1."
+                        )
+                    }
+                ],
+            }
+        )
+        rich_contents.append(
+            {
+                "role": "model",
+                "parts": [
+                    {
+                        "text": (
+                            "Mình đã cập nhật đề xuất ngày 2 theo nhịp chậm hơn tại Đà Lạt, "
+                            "giữ nguyên lịch sáng ngày 1 và bổ sung khung giờ nghỉ trưa."
+                        )
+                    }
+                ],
+            }
+        )
+    est_in, _ = estimate_conservative_input_tokens(
+        system_instruction=CONCIERGE_SYSTEM_INSTRUCTION,
+        tools_payload=tools,
+        contents=rich_contents,
+        continuation_round=2,
+    )
+    assert est_in + defaults.concierge_max_output_tokens <= defaults.gemini_max_tokens_per_request
+
+    now = datetime.now(UTC)
+    fake_row = SimpleNamespace(
+        id=uuid4(),
+        user_id=None,
+        preferences={
+            "title": "Hành trình Đà Lạt",
+            "revision": 1,
+            "ai_consent_granted": True,
+            "mode": "fallback",
+            "provider_status": "ready",
+            "canvas": {},
+            "message_meta": {},
+        },
+        created_at=now,
+        updated_at=now,
+        expires_at=now,
+    )
+
+    # 3. Verified Free Tier models authorize _build_conversation_view without legacy ledger files
+    assert {"gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"}.issubset(
+        FREE_TIER_VERIFIED_MODELS
+    )
+    for model_id in ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"):
+        cfg = Settings(
+            _env_file=None,  # type: ignore[call-arg]
+            gemini_profile_mode="free_operational",
+            gemini_enabled=True,
+            gemini_operational_enabled=False,
+            gemini_planner_model=model_id,
+            gemini_fast_model=model_id,
+            gemini_api_key=SecretStr("AIzaSyTestAi01FreeTierModelPlaceholder0001"),
+        )
+        view = _build_conversation_view(cast(Any, fake_row), [], cfg)
+        assert view.live_ai_authorized is True
+        assert view.runtime_model == model_id
+
+        # Kill-switch immediately disables conversation view authorization
+        killed_view = _build_conversation_view(
+            cast(Any, fake_row), [], cfg, kill_switch_active=True
+        )
+        assert killed_view.live_ai_authorized is False
+
+    # 4. Unverified/paid model fails closed in free_operational
+    paid_cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        gemini_profile_mode="free_operational",
+        gemini_enabled=True,
+        gemini_operational_enabled=False,
+        gemini_planner_model="gemini-3.8-flash",
+        gemini_api_key=SecretStr("AIzaSyTestAi01FreeTierModelPlaceholder0002"),
+    )
+    paid_view = _build_conversation_view(cast(Any, fake_row), [], paid_cfg)
+    assert paid_view.live_ai_authorized is False
+    ok_sync, reason_sync, _ = resolve_sync_live_ai_authorization(paid_cfg)
+    assert ok_sync is False
+    assert reason_sync == "unverified_free_tier_model"
+
+
+@pytest.mark.asyncio
+async def test_ai01_multi_round_tool_calling_and_provider_governed_global_rpm(
+    db_session: AsyncSession,
+) -> None:
+    """AI-01: Tool continuations do not burn customer RPM; app_rpm=0 delegates to Google quota."""
+    from app.modules.concierge.operational_budget import (
+        reconcile_operational_budget,
+        reserve_operational_budget,
+    )
+
+    cfg = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        gemini_profile_mode="free_operational",
+        gemini_enabled=True,
+        gemini_operational_enabled=False,
+        gemini_planner_model="gemini-3.5-flash-lite",
+        gemini_api_key=SecretStr("AIzaSyTestAi01MultiRoundPlaceholderKey0003"),
+        gemini_customer_rpm_limit=2,
+        gemini_app_rpm_limit=0,  # Zero artificial app-level global RPM ceiling
+        gemini_daily_budget_usd=0.0,
+        gemini_monthly_budget_usd=0.0,
+        gemini_max_requests_per_day=0,
+    )
+
+    customer_a = f"ai01-cust-a-{uuid4().hex}"
+    customer_b = f"ai01-cust-b-{uuid4().hex}"
+
+    # Turn 1 (root + 3 tool continuation rounds = 4 provider calls, counts as 1 customer turn)
+    for rnd in range(4):
+        key = f"concierge:{customer_a}:t1:r{rnd}"
+        row = await reserve_operational_budget(
+            db_session,
+            cfg,
+            reservation_key=key,
+            actor_key=customer_a,
+            operation="concierge_turn",
+            estimated_input_tokens=3200,
+            max_output_tokens=2048,
+            continuation_round=rnd,
+        )
+        assert row.reserved_cost_microusd == 0
+        rec = await reconcile_operational_budget(
+            db_session,
+            key,
+            status="completed",
+            actual_input_tokens=3100,
+            actual_output_tokens=600,
+            http_status=200,
+            latency_ms=420,
+        )
+        assert rec is not None
+        assert rec.actual_cost_microusd == 0
+
+    # Turn 2 (root + 2 tool continuation rounds = 3 provider calls, counts as 2nd customer turn)
+    for rnd in range(3):
+        key = f"concierge:{customer_a}:t2:r{rnd}"
+        row = await reserve_operational_budget(
+            db_session,
+            cfg,
+            reservation_key=key,
+            actor_key=customer_a,
+            operation="concierge_turn",
+            estimated_input_tokens=3600,
+            max_output_tokens=2048,
+            continuation_round=rnd,
+        )
+        assert row.reserved_cost_microusd == 0
+        # Simulate graceful Google HTTP 429 reconciliation on last round -> still $0.00
+        rec = await reconcile_operational_budget(
+            db_session,
+            key,
+            status="failed_unknown" if rnd == 2 else "completed",
+            actual_input_tokens=None if rnd == 2 else 3400,
+            actual_output_tokens=None if rnd == 2 else 400,
+            http_status=429 if rnd == 2 else 200,
+            error_code="ai_rate_limited" if rnd == 2 else None,
+        )
+        assert rec is not None
+        assert rec.actual_cost_microusd == 0
+
+    # Turn 3 root from customer_a exceeds customer_rpm_limit=2 -> anti-abuse triggers cleanly
+    with pytest.raises(AIError, match="ai_rate_limited"):
+        await reserve_operational_budget(
+            db_session,
+            cfg,
+            reservation_key=f"concierge:{customer_a}:t3:r0",
+            actor_key=customer_a,
+            operation="concierge_turn",
+            estimated_input_tokens=3200,
+            max_output_tokens=2048,
+            continuation_round=0,
+        )
+
+    # Customer B is unaffected because gemini_app_rpm_limit=0 delegates global RPM to Google
+    row_b = await reserve_operational_budget(
+        db_session,
+        cfg,
+        reservation_key=f"concierge:{customer_b}:t1:r0",
+        actor_key=customer_b,
+        operation="concierge_turn",
+        estimated_input_tokens=3200,
+        max_output_tokens=2048,
+        continuation_round=0,
+    )
+    assert row_b.reserved_cost_microusd == 0
+
+

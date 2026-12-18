@@ -43,8 +43,16 @@ from app.modules.concierge.privacy import (
 VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 OPERATIONAL_BUDGET_LOCK_ID = 72049001
 
-# Verified Free Tier models allowed in `free_operational` mode.
-FREE_TIER_VERIFIED_MODELS: frozenset[str] = frozenset({"gemini-3.5-flash-lite"})
+# Verified Google AI Studio Free Tier Flash / Flash-Lite models allowed in `free_operational`.
+# NOTE: Model ID alone does NOT guarantee zero billing; Free Tier eligibility requires that the
+# Google AI Studio project owning GEMINI_API_KEY has NO linked Google Cloud Billing account.
+FREE_TIER_VERIFIED_MODELS: frozenset[str] = frozenset(
+    {
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+    }
+)
 
 # High-risk redaction categories that MUST block outbound Free Tier transmission.
 FREE_TIER_BLOCKED_PII_KINDS: frozenset[str] = frozenset(
@@ -310,6 +318,7 @@ async def reserve_operational_budget(
     estimated_input_tokens: int,
     max_output_tokens: int,
     kill_switch_active: bool = False,
+    continuation_round: int = 0,
 ) -> AiOperationalUsage:
     """Atomically reserve operational or Free Tier Gemini slot under PostgreSQL advisory lock.
 
@@ -366,37 +375,47 @@ async def reserve_operational_budget(
     # Serialize concurrent budget reservations transactionally across all API workers.
     await session.execute(text(f"SELECT pg_advisory_xact_lock({OPERATIONAL_BUDGET_LOCK_ID})"))
 
-    # Enforce per-customer and app-level 60s rate limits (both Free and Paid modes).
-    app_rpm = int(
-        (
-            await session.scalar(
-                select(func.count(AiOperationalUsage.id)).where(
-                    AiOperationalUsage.profile_mode == "operational",
-                    AiOperationalUsage.created_at >= minute_ago,
-                    AiOperationalUsage.status != "released_pre_transport",
+    # Enforce optional app-level 60s RPM cap when positive; `0` delegates global RPM directly to
+    # Google's authoritative project quota (with graceful HTTP 429 handling).
+    if settings.gemini_app_rpm_limit > 0:
+        app_rpm = int(
+            (
+                await session.scalar(
+                    select(func.count(AiOperationalUsage.id)).where(
+                        AiOperationalUsage.profile_mode == "operational",
+                        AiOperationalUsage.created_at >= minute_ago,
+                        AiOperationalUsage.status != "released_pre_transport",
+                    )
                 )
             )
+            or 0
         )
-        or 0
-    )
-    if app_rpm >= settings.gemini_app_rpm_limit:
-        raise AIError("ai_rate_limited")
+        if app_rpm >= settings.gemini_app_rpm_limit:
+            raise AIError("ai_rate_limited")
 
-    customer_rpm = int(
-        (
-            await session.scalar(
-                select(func.count(AiOperationalUsage.id)).where(
-                    AiOperationalUsage.profile_mode == "operational",
-                    AiOperationalUsage.actor_key == safe_actor,
-                    AiOperationalUsage.created_at >= minute_ago,
-                    AiOperationalUsage.status != "released_pre_transport",
+    # Enforce per-customer 60s turn rate limit ONLY on root customer-initiated turns
+    # (`continuation_round == 0`). Multi-round tool continuations (`:r1`..`:r3`) of an already
+    # admitted turn are bounded by MAX_TOOL_ROUNDS, semaphore concurrency, app RPM, and provider
+    # quotas so a legitimate tool-assisted turn is never aborted mid-flight by customer RPM.
+    if continuation_round == 0:
+        customer_rpm = int(
+            (
+                await session.scalar(
+                    select(func.count(AiOperationalUsage.id)).where(
+                        AiOperationalUsage.profile_mode == "operational",
+                        AiOperationalUsage.actor_key == safe_actor,
+                        AiOperationalUsage.created_at >= minute_ago,
+                        AiOperationalUsage.status != "released_pre_transport",
+                        ~AiOperationalUsage.reservation_key.like("%:r1"),
+                        ~AiOperationalUsage.reservation_key.like("%:r2"),
+                        ~AiOperationalUsage.reservation_key.like("%:r3"),
+                    )
                 )
             )
+            or 0
         )
-        or 0
-    )
-    if customer_rpm >= settings.gemini_customer_rpm_limit:
-        raise AIError("ai_rate_limited")
+        if customer_rpm >= settings.gemini_customer_rpm_limit:
+            raise AIError("ai_rate_limited")
 
     # Enforce daily request cap and daily/monthly USD ceilings ONLY in paid `operational` mode.
     # In `free_operational`, daily limits are governed natively by Google Gemini Free Tier quota.
@@ -545,11 +564,86 @@ async def recover_stale_reservations(
     return len(rows)
 
 
+def resolve_sync_live_ai_authorization(
+    settings: Settings,
+    *,
+    kill_switch_active: bool = False,
+    bounded_max_calls_cap: int | None = None,
+) -> tuple[bool, str, str]:
+    """Synchronously resolve effective live AI authorization & runtime model for view rendering.
+
+    For `operational` mode (which depends on DB daily/monthly spend), use the async
+    `resolve_effective_ai_authorization(session, settings, ...)` helper instead.
+    """
+    mode = settings.gemini_profile_mode
+    has_key = bool(settings.gemini_api_key and settings.gemini_api_key.get_secret_value().strip())
+    runtime_model = (
+        settings.gemini_planner_model or settings.gemini_fast_model or "gemini-3.5-flash-lite"
+    )
+    if kill_switch_active:
+        return False, "admin_runtime_kill_switch_active", runtime_model
+    if mode == "disabled":
+        return False, "gemini_profile_disabled", runtime_model
+    if mode == "free_operational":
+        if not settings.gemini_enabled or not has_key:
+            return False, "gemini_runtime_disabled_or_missing_api_key", runtime_model
+        if runtime_model not in FREE_TIER_VERIFIED_MODELS:
+            return False, "unverified_free_tier_model", runtime_model
+        return True, "free_operational_authorized", runtime_model
+    if mode == "operational":
+        budgets_positive = (
+            settings.gemini_daily_budget_usd > 0
+            and settings.gemini_monthly_budget_usd > 0
+            and settings.gemini_max_requests_per_day > 0
+        )
+        if not settings.gemini_enabled or not has_key:
+            return False, "gemini_runtime_disabled_or_missing_api_key", runtime_model
+        if not settings.gemini_operational_enabled:
+            return False, "operational_profile_not_enabled", runtime_model
+        if runtime_model not in MODEL_PRICING_PER_1M_USD:
+            return False, "unverified_model_pricing", runtime_model
+        if not budgets_positive:
+            return False, "owner_daily_and_monthly_budgets_required", runtime_model
+        return True, "operational_authorized", runtime_model
+
+    bounded = evaluate_live_authorization(settings)
+    bounded_model = bounded.runtime_model or runtime_model
+    if (
+        bounded.authorized
+        and bounded_max_calls_cap is not None
+        and bounded.calls_used >= bounded_max_calls_cap
+    ):
+        return False, "admin_calls_cap_reached", bounded_model
+    return bounded.authorized, bounded.reason, bounded_model
+
+
+async def resolve_effective_ai_authorization(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    kill_switch_active: bool = False,
+    bounded_max_calls_cap: int | None = None,
+) -> tuple[bool, str, str]:
+    """Authoritative async resolution of `(live_ai_authorized, reason, runtime_model)`."""
+    mode = settings.gemini_profile_mode
+    if mode in {"free_operational", "operational", "disabled"}:
+        op = await evaluate_operational_status(
+            session, settings, kill_switch_active=kill_switch_active
+        )
+        return op.operational_authorized, op.reason, op.runtime_model
+    return resolve_sync_live_ai_authorization(
+        settings,
+        kill_switch_active=kill_switch_active,
+        bounded_max_calls_cap=bounded_max_calls_cap,
+    )
+
+
 async def combined_ai_runtime_summary(
     session: AsyncSession,
     settings: Settings,
     *,
     kill_switch_active: bool = False,
+    bounded_max_calls_cap: int | None = None,
 ) -> dict[str, Any]:
     """Return unified Admin & API visibility across free, paid, bounded, and disabled profiles."""
     op = await evaluate_operational_status(session, settings, kill_switch_active=kill_switch_active)
@@ -559,8 +653,18 @@ async def combined_ai_runtime_summary(
         active_authorized = op.operational_authorized
         active_reason = op.reason
     else:
-        active_authorized = bounded.authorized and not kill_switch_active
-        active_reason = "admin_runtime_kill_switch_active" if kill_switch_active else bounded.reason
+        cap_reached = (
+            bounded.authorized
+            and bounded_max_calls_cap is not None
+            and bounded.calls_used >= bounded_max_calls_cap
+        )
+        active_authorized = bounded.authorized and not kill_switch_active and not cap_reached
+        if kill_switch_active:
+            active_reason = "admin_runtime_kill_switch_active"
+        elif cap_reached:
+            active_reason = "admin_calls_cap_reached"
+        else:
+            active_reason = bounded.reason
 
     return {
         "profile_mode": mode,

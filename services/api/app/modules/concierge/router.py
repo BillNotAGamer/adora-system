@@ -26,13 +26,20 @@ from app.infrastructure.rate_limit import (
     RateLimitExceeded,
     RateLimitUnavailable,
 )
-from app.modules.admin.runtime_catalog import load_published_runtime_overlay
+from app.modules.admin.runtime_catalog import (
+    PublishedRuntimeOverlay,
+    load_published_runtime_overlay,
+)
 from app.modules.concierge.editorial_catalog import (
     build_editorial_catalog,
     get_cached_knowledge,
     get_destination_detail,
 )
-from app.modules.concierge.operational_budget import combined_ai_runtime_summary
+from app.modules.concierge.operational_budget import (
+    combined_ai_runtime_summary,
+    resolve_effective_ai_authorization,
+    resolve_sync_live_ai_authorization,
+)
 from app.modules.concierge.orchestrator import ConciergeOrchestrator, TurnOutcome
 from app.modules.concierge.privacy import (
     CONCIERGE_ALLOWED_TRANSFER_FIELDS,
@@ -168,9 +175,23 @@ def _build_conversation_view(
     settings: Settings,
     *,
     guest_token: str | None = None,
+    live_ai_authorized: bool | None = None,
+    runtime_model: str | None = None,
+    kill_switch_active: bool = False,
+    bounded_max_calls_cap: int | None = None,
 ) -> ConciergeConversationView:
     doc = row.preferences
-    auth = evaluate_live_authorization(settings)
+    if live_ai_authorized is None or runtime_model is None:
+        sync_auth, _sync_reason, sync_model = resolve_sync_live_ai_authorization(
+            settings,
+            kill_switch_active=kill_switch_active,
+            bounded_max_calls_cap=bounded_max_calls_cap,
+        )
+        effective_live_auth = sync_auth if live_ai_authorized is None else live_ai_authorized
+        effective_model = sync_model if runtime_model is None else runtime_model
+    else:
+        effective_live_auth = live_ai_authorized
+        effective_model = runtime_model
     canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
     meta_map: dict[str, Any] = doc.get("message_meta") or {}
 
@@ -218,14 +239,44 @@ def _build_conversation_view(
         expires_at=row.expires_at,
         mode="live-ai" if doc.get("mode") == "live-ai" else "fallback",
         provider_status=str(doc.get("provider_status") or "ready"),
-        runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
-        live_ai_authorized=auth.authorized,
+        runtime_model=effective_model or "unconfigured",
+        live_ai_authorized=effective_live_auth,
         streaming_supported=True,
         messages=msg_views,
         canvas=canvas,
         provider_calls_used=int(doc.get("provider_calls_used") or 0),
         retention_notice=RETENTION_NOTICE_VI,
         guest_token=guest_token,
+    )
+
+
+async def _build_conversation_view_for_session(
+    session: AsyncSession,
+    row: AtelierSession,
+    messages: list[AtelierMessage],
+    settings: Settings,
+    *,
+    guest_token: str | None = None,
+    overlay: PublishedRuntimeOverlay | None = None,
+) -> ConciergeConversationView:
+    effective_overlay = (
+        overlay if overlay is not None else await load_published_runtime_overlay(session)
+    )
+    live_auth, _reason, model_name = await resolve_effective_ai_authorization(
+        session,
+        settings,
+        kill_switch_active=effective_overlay.ai_force_fallback_only,
+        bounded_max_calls_cap=effective_overlay.ai_max_calls_cap,
+    )
+    return _build_conversation_view(
+        row,
+        messages,
+        settings,
+        guest_token=guest_token,
+        live_ai_authorized=live_auth,
+        runtime_model=model_name,
+        kill_switch_active=effective_overlay.ai_force_fallback_only,
+        bounded_max_calls_cap=effective_overlay.ai_max_calls_cap,
     )
 
 
@@ -520,10 +571,13 @@ async def get_concierge_status(
     )
     kill_active = overlay.ai_force_fallback_only
     op_summary = await combined_ai_runtime_summary(
-        session, settings, kill_switch_active=kill_active
+        session,
+        settings,
+        kill_switch_active=kill_active,
+        bounded_max_calls_cap=overlay.ai_max_calls_cap,
     )
     return ConciergeStatusResponse(
-        runtime_model=auth.runtime_model or settings.gemini_planner_model or "unconfigured",
+        runtime_model=str(op_summary["runtime_model"] or "unconfigured"),
         fast_model=settings.gemini_fast_model or "unconfigured",
         live_ai_authorized=bool(op_summary["active_authorized"]),
         authorization_reason=str(op_summary["active_reason"]),
@@ -586,6 +640,7 @@ async def create_conversation(
         await session.flush()
 
         messages: list[AtelierMessage] = []
+        overlay: PublishedRuntimeOverlay | None = None
         if body.initial_message and body.initial_message.strip():
             overlay = await load_published_runtime_overlay(session)
             t0 = time.perf_counter()
@@ -621,8 +676,16 @@ async def create_conversation(
                 )
                 await session.flush()
                 messages = [u_msg, a_msg]
+        view = await _build_conversation_view_for_session(
+            session,
+            row,
+            messages,
+            settings,
+            guest_token=issued_guest_token,
+            overlay=overlay,
+        )
 
-    return _build_conversation_view(row, messages, settings, guest_token=issued_guest_token)
+    return view
 
 
 @router.get("/conversations", response_model=list[ConciergeConversationSummary])
@@ -679,7 +742,8 @@ async def get_conversation(
     async with session.begin():
         row = await _load_owned_conversation(session, conversation_id, principal, guest_token)
         messages = await _load_messages(session, row.id)
-    return _build_conversation_view(row, messages, get_settings())
+        view = await _build_conversation_view_for_session(session, row, messages, get_settings())
+    return view
 
 
 @router.post("/conversations/{conversation_id}/consent", response_model=ConciergeConversationView)
@@ -700,7 +764,8 @@ async def update_consent(
         row.preferences = doc
         row.updated_at = datetime.now(UTC)
         messages = await _load_messages(session, row.id)
-    return _build_conversation_view(row, messages, get_settings())
+        view = await _build_conversation_view_for_session(session, row, messages, get_settings())
+    return view
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=ConciergeConversationView)
@@ -725,7 +790,7 @@ async def send_message(
 
         # Idempotent duplicate submission check
         if any(m.request_key == body.client_request_key for m in messages):
-            return _build_conversation_view(row, messages, settings)
+            return await _build_conversation_view_for_session(session, row, messages, settings)
 
         doc = dict(row.preferences)
         current_revision = int(doc.get("revision") or 0)
@@ -779,8 +844,11 @@ async def send_message(
         )
         await session.flush()
         messages.extend([u_msg, a_msg])
+        view = await _build_conversation_view_for_session(
+            session, row, messages, settings, overlay=overlay
+        )
 
-    return _build_conversation_view(row, messages, settings)
+    return view
 
 
 @router.post("/conversations/{conversation_id}/messages/stream")
@@ -822,8 +890,14 @@ async def stream_message(
         canvas_snapshot = JourneyCanvasState.model_validate(doc.get("canvas") or {})
         history_snapshot = [{"role": m.role, "content": m.content} for m in messages]
         next_turn_seq = (messages[-1].seq_no + 1) if messages else 1
-        duplicate_view = _build_conversation_view(row, messages, settings) if is_duplicate else None
         overlay_snapshot = await load_published_runtime_overlay(session)
+        duplicate_view = (
+            await _build_conversation_view_for_session(
+                session, row, messages, settings, overlay=overlay_snapshot
+            )
+            if is_duplicate
+            else None
+        )
 
     def sse(event: str, payload: dict[str, Any]) -> str:
         return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
@@ -874,7 +948,9 @@ async def stream_message(
                     session, orchestrator.recorded_invocations, persisted_inv_keys
                 )
                 if any(m.request_key == body.client_request_key for m in fresh_messages):
-                    final_view = _build_conversation_view(locked, fresh_messages, settings)
+                    final_view = await _build_conversation_view_for_session(
+                        session, locked, fresh_messages, settings, overlay=overlay_snapshot
+                    )
                     turn_persisted = True
                 else:
                     locked_doc = dict(locked.preferences)
@@ -905,7 +981,9 @@ async def stream_message(
                     )
                     await session.flush()
                     fresh_messages.extend([u_msg, a_msg])
-                    final_view = _build_conversation_view(locked, fresh_messages, settings)
+                    final_view = await _build_conversation_view_for_session(
+                        session, locked, fresh_messages, settings, overlay=overlay_snapshot
+                    )
                     turn_persisted = True
 
             yield sse("done", {"conversation": final_view.model_dump(mode="json")})
@@ -1018,8 +1096,9 @@ async def attach_conversation(
         doc["revision"] = int(doc.get("revision") or 0) + 1
         row.preferences = doc
         messages = await _load_messages(session, row.id)
+        view = await _build_conversation_view_for_session(session, row, messages, get_settings())
 
-    return _build_conversation_view(row, messages, get_settings())
+    return view
 
 
 @router.post(
@@ -1200,8 +1279,11 @@ async def mutate_journey_workspace(
         row.phase = "refinement" if updated_canvas.composition is not None else row.phase
         row.updated_at = now
         messages = await _load_messages(session, row.id)
+        view = await _build_conversation_view_for_session(
+            session, row, messages, get_settings(), overlay=overlay
+        )
 
-    return _build_conversation_view(row, messages, get_settings())
+    return view
 
 
 @router.patch("/conversations/{conversation_id}", response_model=ConciergeConversationView)
@@ -1224,7 +1306,8 @@ async def rename_conversation(
         row.preferences = doc
         row.updated_at = now
         messages = await _load_messages(session, row.id)
-    return _build_conversation_view(row, messages, get_settings())
+        view = await _build_conversation_view_for_session(session, row, messages, get_settings())
+    return view
 
 
 @router.post(
@@ -1323,7 +1406,8 @@ async def confirm_pending_itinerary_proposal(
                     survey_row.updated_at = now
 
         messages = await _load_messages(session, row.id)
-    return _build_conversation_view(row, messages, get_settings())
+        view = await _build_conversation_view_for_session(session, row, messages, get_settings())
+    return view
 
 
 @router.post(
@@ -1367,7 +1451,8 @@ async def dismiss_pending_itinerary_proposal(
         row.preferences = doc
         row.updated_at = now
         messages = await _load_messages(session, row.id)
-    return _build_conversation_view(row, messages, get_settings())
+        view = await _build_conversation_view_for_session(session, row, messages, get_settings())
+    return view
 
 
 @router.delete("/conversations/{conversation_id}", status_code=204)

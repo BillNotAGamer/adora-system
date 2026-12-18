@@ -50,6 +50,17 @@ test("modeBadgeCopy distinguishes live AI from honest customer-friendly fallback
   assert.equal(interrupted.tone, "fallback");
   assert.ok(interrupted.label.includes("tạm gián đoạn"));
 
+  const rateLimited = modeBadgeCopy("fallback", "ai_rate_limited", true, true);
+  assert.equal(rateLimited.tone, "fallback");
+  assert.ok(rateLimited.label.includes("tạm gián đoạn"));
+
+  const freeTierPii = modeBadgeCopy("fallback", "free-tier-pii-blocked", true, true);
+  assert.equal(freeTierPii.tone, "guard");
+
+  const awaitingConsent = modeBadgeCopy("fallback", "free_operational_authorized", true, false);
+  assert.equal(awaitingConsent.tone, "fallback");
+  assert.equal(awaitingConsent.label, "AI Concierge sẵn sàng · Chờ đồng ý");
+
   assert.equal(modeBadgeCopy("fallback", "security-guard-blocked", false, false).tone, "guard");
 });
 

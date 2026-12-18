@@ -59,6 +59,14 @@ MODEL_PRICING_PER_1M_USD: dict[str, dict[str, float]] = {
         "input_usd_per_1m": 0.30,
         "output_usd_per_1m": 2.50,
     },
+    "gemini-2.5-flash-lite": {
+        "input_usd_per_1m": 0.10,
+        "output_usd_per_1m": 0.40,
+    },
+    "gemini-2.5-flash": {
+        "input_usd_per_1m": 0.30,
+        "output_usd_per_1m": 2.50,
+    },
 }
 
 # PII / Credential redaction patterns (applied before external transmission or safe logging)

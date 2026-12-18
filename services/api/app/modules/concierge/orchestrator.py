@@ -646,7 +646,7 @@ class ConciergeOrchestrator:
                     "mode": "live-ai",
                     "provider_status": "live-gemini-streaming",
                     "streaming_active": True,
-                    "runtime_model": auth.runtime_model or self.settings.gemini_planner_model,
+                    "runtime_model": runtime_model,
                     "correlation_id": turn_correlation_id,
                     "published_catalog_revision": pub_rev,
                     "journey_revision": journey_revision,
@@ -661,9 +661,7 @@ class ConciergeOrchestrator:
                 total_output_tokens = 0
                 total_provider_latency_ms = 0
                 total_tool_latency_ms = 0
-                observed_model = (
-                    auth.runtime_model or self.settings.gemini_planner_model or "unconfigured"
-                )
+                observed_model = runtime_model or "unconfigured"
                 for round_idx in range(MAX_TOOL_ROUNDS + 1):
                     round_text: list[str] = []
                     round_calls: list[ProviderFunctionCall] = []
