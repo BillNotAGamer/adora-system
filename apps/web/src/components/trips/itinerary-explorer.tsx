@@ -165,7 +165,7 @@ export function ItineraryExplorer({ trip }: Readonly<{ trip: Trip }>) {
                             <p className="mt-4 flex items-center gap-2 text-xs font-semibold text-[var(--adora-ink)]">
                               <MapPin className="size-3.5 text-[var(--adora-gold)]" aria-hidden="true" />
                               {activity.locationNote}
-                              <span className="font-normal text-[var(--adora-text-secondary)]">· khu vực đại diện, không phải địa chỉ</span>
+                              <span className="font-normal text-[var(--adora-text-secondary)]">· khu vực gợi ý</span>
                             </p>
                             {experience ? (
                               <Link href={`/experiences/${experience.slug}`} className="editorial-link mt-4">
@@ -193,7 +193,7 @@ export function ItineraryExplorer({ trip }: Readonly<{ trip: Trip }>) {
               <dd className="font-semibold">{trip.durationDays} ngày</dd>
             </div>
             <div className="flex justify-between gap-4 border-b border-[var(--adora-hairline)] pb-3">
-              <dt className="text-[var(--adora-text-secondary)]">Nhịp đi</dt>
+              <dt className="text-[var(--adora-text-secondary)]">Nhịp độ</dt>
               <dd className="text-right font-semibold">{trip.pace}</dd>
             </div>
             <div className="flex justify-between gap-4 border-b border-[var(--adora-hairline)] pb-3">
@@ -206,12 +206,12 @@ export function ItineraryExplorer({ trip }: Readonly<{ trip: Trip }>) {
             </div>
           </dl>
           <p className="mt-4 text-xs leading-5 text-[var(--adora-text-secondary)]">
-            Ước tính minh hoạ cho ăn uống và hoạt động, không gồm lưu trú và di chuyển. Không phải báo giá hay giá trực tiếp.
+            Chi phí dự kiến cho ăn uống và hoạt động, chưa gồm lưu trú và di chuyển.
           </p>
         </div>
 
         <div className="mt-6 border border-dashed border-[var(--adora-hairline)] p-6">
-          <h3 className="text-[0.68rem] font-bold tracking-[0.16em] text-[var(--adora-text-secondary)] uppercase">Ghi chú về bản mẫu</h3>
+          <h3 className="text-[0.68rem] font-bold tracking-[0.16em] text-[var(--adora-text-secondary)] uppercase">Ghi chú</h3>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-5 text-[var(--adora-text-secondary)] marker:text-[var(--adora-gold)]">
             {trip.planNotes.map((note) => (
               <li key={note}>{note}</li>

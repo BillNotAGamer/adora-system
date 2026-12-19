@@ -141,21 +141,11 @@ async def get_email_operations_overview(
     category_counts = {str(cat): int(c) for cat, c in category_rows}
     total_messages = sum(status_counts.values())
 
-    delivery_profile = (
-        "operational"
-        if settings.email_delivery_mode == "brevo" and settings.email_operational_enabled
-        else (
-            "controlled_live_test"
-            if settings.email_delivery_mode == "brevo" and settings.brevo_live_test_enabled
-            else settings.email_delivery_mode
-        )
-    )
-
     return {
         "configuration": {
             "email_provider": settings.email_provider,
             "email_delivery_mode": settings.email_delivery_mode,
-            "email_delivery_profile": delivery_profile,
+            "email_delivery_profile": settings.email_delivery_profile,
             "email_operational_enabled": bool(settings.email_operational_enabled),
             "email_operational_since": settings.email_operational_since,
             "brevo_live_test_enabled": bool(settings.brevo_live_test_enabled),
@@ -465,8 +455,8 @@ async def list_email_templates(
             "Gửi mã OTP 6 chữ số có hiệu lực 10 phút khi đăng ký hoặc yêu cầu gửi lại.",
         ),
         "welcome_verified": (
-            "Chào mừng thành viên ADORA",
-            "Gửi một lần sau khi khách hàng xác minh địa chỉ email thành công.",
+            "Chào mừng đến với ADORA",
+            "Gửi một lần sau khi khách xác minh địa chỉ email thành công.",
         ),
         "password_reset": (
             "Khôi phục mật khẩu",
@@ -477,16 +467,16 @@ async def list_email_templates(
             "Cảnh báo khách hàng ngay khi mật khẩu thay đổi và các phiên cũ bị thu hồi.",
         ),
         "order_confirmation": (
-            "Xác nhận đơn dịch vụ mô phỏng",
-            "Thông báo khởi tạo đơn dịch vụ lập kế hoạch ADORA (100.000 VND mô phỏng).",
+            "Xác nhận đơn dịch vụ",
+            "Gửi khi khách tạo đơn dịch vụ ADORA, kèm số tiền phải trả.",
         ),
         "payment_fulfillment": (
-            "Xác nhận thanh toán mô phỏng & Bàn giao tài liệu",
-            "Đính kèm Hồ sơ Travel Dossier bất biến và biên nhận giao dịch mô phỏng (PDF).",
+            "Xác nhận thanh toán & tài liệu",
+            "Gửi khi đơn đã thanh toán, kèm số tiền đã nhận và nơi tải hồ sơ, biên nhận.",
         ),
         "order_cancellation": (
-            "Xác nhận hủy đơn dịch vụ mô phỏng",
-            "Thông báo khi đơn hàng mô phỏng bị hủy trước khi thanh toán.",
+            "Xác nhận hủy đơn mô phỏng",
+            "Chỉ dùng cho đơn mô phỏng bị hủy trước khi thanh toán.",
         ),
     }
     return {

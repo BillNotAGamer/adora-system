@@ -34,5 +34,5 @@ export function ConciergeFloatingTrigger() {
   } else if (!/^\/(destinations|experiences|trips)(\/|$)/.test(path)) {
     return null;
   }
-  return <ConciergeTrigger href="/ai-planner" className="concierge-floating" aria-label="Open ADORA Travel Concierge"><span aria-hidden="true">✧</span> Concierge</ConciergeTrigger>;
+  return <ConciergeTrigger href="/ai-planner" className="concierge-floating" aria-label="Mở Trợ lý ADORA"><span aria-hidden="true">✧</span> Trợ lý ADORA</ConciergeTrigger>;
 }

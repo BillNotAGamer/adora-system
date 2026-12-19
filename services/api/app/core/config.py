@@ -415,6 +415,22 @@ class Settings(BaseSettings):
     email_verification_ttl_minutes: int = Field(default=60, ge=5, le=1440)
     password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
 
+    @property
+    def email_delivery_profile(self) -> str:
+        """The delivery state that actually applies, safe to show to staff (no secrets)."""
+        if self.email_delivery_mode != "brevo":
+            return self.email_delivery_mode
+        if self.email_operational_enabled:
+            return "operational"
+        return "controlled_live_test" if self.brevo_live_test_enabled else "brevo"
+
+    @property
+    def commerce_mode(self) -> str:
+        """The payment contract new customer orders use."""
+        return (
+            "sepay_commercial" if self.commercial_payment_enabled else "isolated-demo-payment-v1"
+        )
+
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
         # Normalize cloud-supplied postgres:// or postgresql:// URLs for psycopg v3 async/sync.

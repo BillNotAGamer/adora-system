@@ -227,13 +227,13 @@ async function handle(request: Request) {
         if (upstream.status === 429) {
           return fail(
             429,
-            "Bạn đã nhập sai quá số lần cho phép hoặc thao tác quá nhanh. Vui lòng yêu cầu mã OTP mới hoặc đợi giây lát.",
+            "Bạn nhập sai quá nhiều lần hoặc quá nhanh. Đợi một lát hoặc yêu cầu mã OTP mới.",
           );
         }
         if (upstream.status === 400) {
           return fail(
             400,
-            "Mã OTP 6 chữ số không chính xác, đã hết hạn hoặc đã bị thay thế bởi mã mới hơn.",
+            "Mã OTP không đúng, đã hết hạn hoặc đã được thay bằng mã mới.",
           );
         }
         return fail(upstream.status);
@@ -298,7 +298,7 @@ async function handle(request: Request) {
         if (upstream.status === 409) {
           return fail(
             409,
-            "Không thể cập nhật email (email đã được sử dụng hoặc tài khoản đã xác minh).",
+            "Không thể đổi email: email đã được dùng hoặc tài khoản đã xác minh.",
           );
         }
         return fail(upstream.status);
@@ -310,8 +310,8 @@ async function handle(request: Request) {
           user: await upstream.json(),
           external_email_delivered: externalDelivered,
           message: externalDelivered
-            ? "Đã cập nhật địa chỉ email chưa xác minh và gửi mã OTP 6 chữ số mới tới hộp thư vừa cập nhật."
-            : "Đã cập nhật địa chỉ email chưa xác minh. Tuy nhiên, hệ thống email ra bên ngoài hiện chưa kích hoạt (chế độ lưu nội bộ), nên mã OTP mới chưa thể gửi tới hộp thư thật.",
+            ? "Đã đổi email và gửi mã OTP mới tới hộp thư mới."
+            : "Đã đổi email. Dịch vụ email tạm chưa bật nên mã OTP mới chưa được gửi tới hộp thư thật.",
         },
         { status: 200, headers: NO_STORE },
       );
@@ -374,7 +374,7 @@ async function handle(request: Request) {
           return fail(401, "Mật khẩu hiện tại không chính xác.");
         }
         if (upstream.status === 422) {
-          return fail(422, "Mật khẩu mới phải khác mật khẩu hiện tại và đạt tiêu chuẩn bảo mật.");
+          return fail(422, "Mật khẩu mới phải khác mật khẩu cũ và đủ điều kiện.");
         }
         return fail(upstream.status);
       }
@@ -383,7 +383,7 @@ async function handle(request: Request) {
         {
           user: auth.user,
           can_restore: false,
-          message: "Đã đổi mật khẩu và thu hồi toàn bộ phiên trên các thiết bị khác.",
+          message: "Đã đổi mật khẩu và đăng xuất các thiết bị khác.",
         },
         { headers: NO_STORE },
       );
@@ -439,8 +439,8 @@ async function handle(request: Request) {
           external_email_delivered: externalDelivered,
           email_delivery_mode: upstreamMode,
           message: externalDelivered
-            ? "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ, chúng tôi đã gửi hướng dẫn xác minh tài khoản — bạn có thể đăng nhập ngay để tiếp tục."
-            : "Yêu cầu đăng ký đã được tiếp nhận vào hệ thống. Lưu ý: dịch vụ gửi email xác minh ra hộp thư thật (Brevo) hiện chưa được kích hoạt trên máy chủ, nên chưa có email hay mã OTP nào được gửi tới hộp thư cá nhân của bạn. Bạn vẫn có thể đăng nhập ngay để sử dụng các tính năng lập kế hoạch.",
+            ? "ADORA đã nhận yêu cầu đăng ký. Nếu email hợp lệ, hướng dẫn xác minh đã được gửi; bạn có thể đăng nhập ngay."
+            : "ADORA đã nhận yêu cầu đăng ký. Dịch vụ email tạm chưa bật nên chưa có mã OTP nào được gửi tới hộp thư của bạn; bạn vẫn có thể đăng nhập để lập kế hoạch.",
         },
         { status: 202, headers: NO_STORE },
       );

@@ -35,6 +35,26 @@ def _base_settings(**overrides: object) -> Settings:
     return Settings(**data)
 
 
+@pytest.mark.parametrize(
+    ("overrides", "profile"),
+    [
+        ({}, "operational"),
+        ({"email_operational_enabled": False}, "brevo"),
+        (
+            {"email_operational_enabled": False, "brevo_live_test_enabled": True},
+            "controlled_live_test",
+        ),
+        ({"email_delivery_mode": "disabled"}, "disabled"),
+        ({"environment": "test", "email_delivery_mode": "local_sink"}, "local_sink"),
+    ],
+)
+def test_operations_studio_reports_the_configured_delivery_state(
+    overrides: dict[str, object], profile: str
+) -> None:
+    settings = Settings.model_construct(**{**_base_settings().model_dump(), **overrides})
+    assert settings.email_delivery_profile == profile
+
+
 def test_operational_mode_rejects_naive_operational_since() -> None:
     with pytest.raises(ValidationError, match="timezone-aware"):
         _base_settings(email_operational_since="2026-12-19T00:00:00")
@@ -141,7 +161,9 @@ async def test_operational_mode_delivers_multiple_recipients_without_test_quota(
                     category="welcome_verified",
                     recipient_email=f"customer{i}.{tag}@example.org",
                     recipient_name=f"Khách {i}",
-                    template_variables={"account_url": "https://adora-system-five.vercel.app/account"},
+                    template_variables={
+                        "account_url": "https://adora-system-five.vercel.app/account"
+                    },
                 )
                 created_ids.append(m.id)
             # Duplicate logical_key must deduplicate cleanly

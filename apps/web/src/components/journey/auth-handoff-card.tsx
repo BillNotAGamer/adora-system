@@ -63,7 +63,7 @@ export function AuthHandoffCard({
       setSavedJourneyId(null);
       setConfirmSave(false);
       broadcastCustomerAuthChange();
-      setStatusMsg("Đã đăng xuất an toàn và xoá trạng thái tài khoản trên trình duyệt.");
+      setStatusMsg("Đã đăng xuất khỏi trình duyệt này.");
     } finally {
       setBusy(false);
     }
@@ -84,13 +84,13 @@ export function AuthHandoffCard({
         body: JSON.stringify({ confirm_attach: true }),
       });
       if (!resp.ok) {
-        throw new Error("Không thể gắn hội thoại ẩn danh này vào tài khoản.");
+        throw new Error("Chưa gắn được cuộc trò chuyện vào tài khoản. Vui lòng thử lại.");
       }
       const updated = (await resp.json()) as ConciergeConversation;
       onConversationChange(updated);
-      setStatusMsg("Đã gắn hành trình và lịch sử hội thoại vào tài khoản của bạn.");
+      setStatusMsg("Đã gắn hành trình và cuộc trò chuyện vào tài khoản.");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gắn hành trình thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Chưa gắn được hành trình.");
     } finally {
       setBusy(false);
     }
@@ -114,15 +114,15 @@ export function AuthHandoffCard({
         },
       );
       if (!resp.ok) {
-        throw new Error("Không thể lưu hành trình. Vui lòng đảm bảo lịch trình đã ghép đủ dữ liệu.");
+        throw new Error("Chưa lưu được. Hãy kiểm tra lịch trình đã đủ các ngày.");
       }
       const saved = (await resp.json()) as { journey_id: string };
       setSavedJourneyId(saved.journey_id);
       setConfirmSave(false);
-      setStatusMsg("Đã lưu hành trình vào tài khoản. Không tạo đơn hay thu tiền tự động.");
+      setStatusMsg("Đã lưu hành trình vào tài khoản. Chưa tạo đơn hay thu tiền.");
       onJourneySaved?.(saved.journey_id);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Lưu hành trình thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Chưa lưu được hành trình.");
     } finally {
       setBusy(false);
     }
@@ -138,14 +138,14 @@ export function AuthHandoffCard({
       <div className="flex items-center justify-between gap-2">
         <span className="v2j-eyebrow">Lưu & Tiếp tục</span>
         <span className="v2j-pill v2j-pill--dark">
-          {customer ? customer.display_name : "Phiên ẩn danh"}
+          {customer ? customer.display_name : "Chưa đăng nhập"}
         </span>
       </div>
 
       {!customer ? (
         <div className="mt-4 grid gap-3">
           <p className="text-xs leading-6 text-[#cfc8ba]">
-            Hành trình ẩn danh đang được bảo lưu an toàn theo phiên trình duyệt (tối đa 7 ngày). Đăng nhập hoặc tạo tài khoản trên trang riêng để gắn bản nháp, lưu hành trình và mở Checkout Travel Dossier.
+            Bản nháp được giữ trên trình duyệt này tối đa 7 ngày. Đăng nhập để lưu và xem báo giá.
           </p>
           <Link href={loginHref} className="v2j-btn-gold w-full" data-v2j-open-auth>
             <Lock className="size-3.5" aria-hidden="true" />
@@ -153,7 +153,7 @@ export function AuthHandoffCard({
           </Link>
           <Link href={registerHref} className="v2j-btn-ghost w-full" data-v2j-open-register>
             <UserPlus className="size-3.5" aria-hidden="true" />
-            Tạo tài khoản thành viên mới
+            Tạo tài khoản
           </Link>
         </div>
       ) : (
@@ -169,7 +169,7 @@ export function AuthHandoffCard({
                 data-v2j-account-link
               >
                 <User className="size-3" aria-hidden="true" />
-                Mở Tài khoản cá nhân
+                Mở tài khoản
               </Link>
             </div>
             <button
@@ -190,7 +190,7 @@ export function AuthHandoffCard({
               data-v2j-attach-prompt
             >
               <p className="text-xs leading-5 text-[#f0e6d2]">
-                Bản nháp ẩn danh này vẫn tách biệt cho tới khi bạn xác nhận gắn vào tài khoản{" "}
+                Bản nháp chỉ được gắn khi bạn xác nhận. Tài khoản:{" "}
                 <strong>{customer.display_name}</strong>.
               </p>
               <button
@@ -201,7 +201,7 @@ export function AuthHandoffCard({
                 data-v2j-attach-btn
               >
                 <ShieldCheck className="size-4" aria-hidden="true" />
-                {busy ? "Đang gắn bản nháp…" : "Xác nhận gắn hành trình vào tài khoản"}
+                {busy ? "Đang gắn bản nháp…" : "Gắn vào tài khoản"}
               </button>
             </div>
           ) : null}
@@ -231,7 +231,7 @@ export function AuthHandoffCard({
                   className="mt-0.5 size-4 accent-[var(--v2j-gold)]"
                 />
                 <span>
-                  Tôi xác nhận lưu bản nháp hành trình có nguồn này vào tài khoản của mình.
+                  Tôi xác nhận lưu hành trình này vào tài khoản của tôi.
                 </span>
               </label>
               <button
@@ -247,7 +247,7 @@ export function AuthHandoffCard({
             </div>
           ) : (
             <p className="text-xs leading-5 text-[#cfc8ba]">
-              Hoàn thiện lịch trình trên 1 trong 3 cụm hỗ trợ để kích hoạt Lưu hành trình.
+              Hoàn thiện lịch trình ở Đà Lạt, Hà Nội hoặc Đà Nẵng – Hội An để lưu.
             </p>
           )}
 
@@ -258,11 +258,11 @@ export function AuthHandoffCard({
                 className="v2j-btn-gold w-full"
                 data-v2j-proceed-checkout
               >
-                Tiếp tục Checkout · Travel Dossier
+                Xem báo giá & xác nhận
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
               <Link href="/account/journeys" className="v2j-btn-ghost w-full">
-                Xem Bộ sưu tập Hành trình
+                Hành trình đã lưu
               </Link>
             </div>
           ) : null}

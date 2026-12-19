@@ -1,9 +1,9 @@
 import type { Destination } from "./types.ts";
 
 const DA_LAT_DESCRIPTION = [
-  "Đà Lạt không được nhớ vì một địa danh duy nhất, mà vì nhịp sống chậm của cao nguyên: buổi sáng có sương, những con dốc thông và những khoảng lặng giữa các cuộc gặp.",
-  "Trang này là chất liệu biên tập do ADORA dựng sẵn để minh hoạ cách một điểm đến được kể trong sản phẩm. Nội dung không phải dữ liệu vận hành trực tiếp và không thể hiện tồn kho hay giá bán.",
-  "Từ đây, bạn có thể đi tiếp tới các trải nghiệm gợi ý hoặc xem một lịch trình mẫu ba ngày. Mọi bước đều là bản xem trước để minh hoạ trải nghiệm ADORA.",
+  "Đà Lạt là thành phố cao nguyên mát mẻ, có sương sớm, những con dốc thông và nhiều góc cà phê yên tĩnh.",
+  "Nội dung do ADORA biên soạn để tham khảo, chưa gồm giá bán hay chỗ trống thực tế.",
+  "Bạn có thể xem các trải nghiệm gợi ý hoặc một lịch trình mẫu ba ngày.",
 ];
 
 /**
@@ -16,8 +16,8 @@ export const DESTINATIONS: readonly Destination[] = [
     name: "Đà Lạt",
     region: "cao-nguyen",
     regionLabel: "Cao nguyên",
-    tagline: "Thành phố của sương, thông và những khoảng lặng.",
-    summary: "Một nhịp đi chậm giữa rừng thông, cà phê cao nguyên và những buổi chiều bên hồ.",
+    tagline: "Thành phố của sương sớm và rừng thông.",
+    summary: "Rừng thông, cà phê cao nguyên và những buổi chiều bên hồ.",
     description: DA_LAT_DESCRIPTION,
     image: {
       src: "/images/home/dalat-pine-trail.webp",
@@ -26,12 +26,12 @@ export const DESTINATIONS: readonly Destination[] = [
     },
     status: "available",
     highlights: [
-      { title: "Rừng thông và lối mòn", note: "Những buổi sáng sương mỏng phù hợp với nhịp đi bộ chậm." },
-      { title: "Cà phê cao nguyên", note: "Một nghi thức nhỏ để bắt đầu hoặc khép lại ngày." },
-      { title: "Hồ và hoàng hôn", note: "Khoảng nghỉ yên tĩnh trước khi thành phố lên đèn." },
+      { title: "Rừng thông và lối mòn", note: "Sáng sớm sương mỏng, hợp để đi bộ thong thả." },
+      { title: "Cà phê cao nguyên", note: "Một ly cà phê để mở đầu hoặc khép lại ngày." },
+      { title: "Hồ và hoàng hôn", note: "Nghỉ chân yên tĩnh trước khi thành phố lên đèn." },
       { title: "Vườn hoa và nhà kính", note: "Nhìn gần hơn nghề trồng hoa của vùng cao nguyên." },
     ],
-    bestFor: ["Đi chậm", "Thiên nhiên", "Cà phê", "Cuối tuần ngắn"],
+    bestFor: ["Thong thả", "Thiên nhiên", "Cà phê", "Cuối tuần ngắn"],
     experienceSlugs: [
       "rung-thong-binh-minh",
       "ca-phe-nho-giot-cao-nguyen",
@@ -48,13 +48,13 @@ export const DESTINATIONS: readonly Destination[] = [
     name: "Hội An",
     region: "ven-bien",
     regionLabel: "Ven biển",
-    tagline: "Phố cổ bên sông và những buổi chiều chậm.",
-    summary: "Cảm hứng biên tập cho một chặng ven biển miền Trung. Nội dung đầy đủ sẽ được bổ sung sau.",
+    tagline: "Phố cổ bên sông và những buổi chiều yên ả.",
+    summary: "Điểm đến ven biển miền Trung. Nội dung chi tiết sẽ được bổ sung sau.",
     description: [],
     image: null,
     status: "coming-soon",
     highlights: [],
-    bestFor: ["Văn hoá", "Ẩm thực"],
+    bestFor: ["Văn hóa", "Ẩm thực"],
     experienceSlugs: [],
     tripSlug: null,
     provenance: "editorial",
@@ -65,7 +65,7 @@ export const DESTINATIONS: readonly Destination[] = [
     region: "mien-nui-phia-bac",
     regionLabel: "Miền núi phía Bắc",
     tagline: "Ruộng bậc thang, mây thấp và những con đường đèo.",
-    summary: "Cảm hứng biên tập cho một chặng miền núi phía Bắc. Nội dung đầy đủ sẽ được bổ sung sau.",
+    summary: "Điểm đến miền núi phía Bắc. Nội dung chi tiết sẽ được bổ sung sau.",
     description: [],
     image: null,
     status: "coming-soon",
@@ -81,7 +81,7 @@ export const DESTINATIONS: readonly Destination[] = [
     region: "ven-bien",
     regionLabel: "Ven biển",
     tagline: "Biển lặng, rừng nhiệt đới và chiều muộn bên bờ cát.",
-    summary: "Cảm hứng biên tập cho một chặng đảo phía Nam. Nội dung đầy đủ sẽ được bổ sung sau.",
+    summary: "Đảo phía Nam. Nội dung chi tiết sẽ được bổ sung sau.",
     description: [],
     image: null,
     status: "coming-soon",

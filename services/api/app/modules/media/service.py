@@ -74,9 +74,9 @@ _DISALLOWED_PUBLISH_LICENSES = frozenset(
 )
 _SLUG_SEGMENT_RE = re.compile(r"[^a-z0-9_-]+")
 _TRANSPORT_MODES: dict[str, tuple[str, str]] = {
-    "transport_flight": ("flight", "Máy bay mô phỏng (minh hoạ)"),
-    "transport_coach": ("coach", "Xe khách đường dài mô phỏng (minh hoạ)"),
-    "transport_local": ("local", "Di chuyển nội vùng mô phỏng (minh hoạ)"),
+    "transport_flight": ("flight", "Máy bay mô phỏng (minh họa)"),
+    "transport_coach": ("coach", "Xe khách đường dài mô phỏng (minh họa)"),
+    "transport_local": ("local", "Di chuyển nội vùng mô phỏng (minh họa)"),
 }
 
 
@@ -260,19 +260,19 @@ async def list_associable_entities(
             "entity_type": "transport_flight",
             "entity_id": "mode:flight",
             "target_slug": "transport-flight",
-            "label": "Máy bay mô phỏng — Hình minh hoạ chung (mode:flight)",
+            "label": "Máy bay mô phỏng — Hình minh họa chung (mode:flight)",
         },
         {
             "entity_type": "transport_coach",
             "entity_id": "mode:coach",
             "target_slug": "transport-coach",
-            "label": "Xe khách đường dài mô phỏng — Hình minh hoạ chung (mode:coach)",
+            "label": "Xe khách đường dài mô phỏng — Hình minh họa chung (mode:coach)",
         },
         {
             "entity_type": "transport_local",
             "entity_id": "mode:local",
             "target_slug": "transport-local",
-            "label": "Di chuyển nội vùng mô phỏng — Hình minh hoạ chung (mode:local)",
+            "label": "Di chuyển nội vùng mô phỏng — Hình minh họa chung (mode:local)",
         },
     ]
     seen_t: set[str] = set()

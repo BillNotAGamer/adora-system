@@ -8,6 +8,8 @@ import {
   useAdminContext,
 } from "@/components/admin/admin-shell";
 import {
+  ADMIN_PAGE_TITLES,
+  STATUS_LABELS,
   adminFetch,
   formatAdminDate,
   formatVnd,
@@ -37,7 +39,6 @@ function OrdersWorkspace() {
   const canManage = hasPermission(staff, "orders.manage");
   const [items, setItems] = useState<OrderRow[]>([]);
   const [observedAt, setObservedAt] = useState(0);
-  const [noticeText, setNoticeText] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
   const [reason, setReason] = useState("");
@@ -48,10 +49,9 @@ function OrdersWorkspace() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await adminFetch<{ commerce_notice: string; items: OrderRow[] }>("orders", {
+      const res = await adminFetch<{ items: OrderRow[] }>("orders", {
         query: { status: statusFilter !== "all" ? statusFilter : undefined },
       });
-      setNoticeText(res.commerce_notice);
       setItems(res.items);
       setObservedAt(Date.now());
     } catch (err) {
@@ -76,12 +76,12 @@ function OrdersWorkspace() {
         method: "POST",
         body: { reason: reason.trim() },
       });
-      setFeedback(`Đã huỷ đơn chờ thanh toán ${cancelTarget.id} và ghi nhận Audit Log.`);
+      setFeedback(`Đã hủy đơn chờ thanh toán ${cancelTarget.id} và ghi vào nhật ký kiểm toán.`);
       setCancelTarget(null);
       setReason("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể huỷ đơn.");
+      setError(err instanceof Error ? err.message : "Không thể hủy đơn.");
     } finally {
       setBusy(false);
     }
@@ -90,9 +90,7 @@ function OrdersWorkspace() {
   return (
     <>
       <div className="ops-banner" data-tone="warn">
-        <span>
-          {noticeText || "Đơn hàng và giao dịch dịch vụ ADORA."}
-        </span>
+        <span>Đơn VietQR thu phí dịch vụ ADORA bằng tiền thật. Đơn mô phỏng là đơn cũ, không thu tiền.</span>
       </div>
       {error && (
         <div className="ops-banner" data-tone="danger" role="alert">
@@ -115,17 +113,17 @@ function OrdersWorkspace() {
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="all">Tất cả trạng thái</option>
-              <option value="paid_demo">paid_demo</option>
-              <option value="paid">Đã nhận VietQR</option>
-              <option value="manual_review">Đang đối soát</option>
-              <option value="pending_payment">pending_payment</option>
-              <option value="cancelled">cancelled</option>
+              {["paid_demo", "paid", "manual_review", "pending_payment", "cancelled"].map((value) => (
+                <option key={value} value={value}>
+                  {STATUS_LABELS[value]}
+                </option>
+              ))}
             </select>
             <button type="button" className="ops-btn ops-btn-secondary" onClick={() => void load()}>
               Làm mới
             </button>
           </div>
-          <span className="ops-kpi-meta">Hiển thị {items.length} đơn dịch vụ</span>
+          <span className="ops-kpi-meta">Hiển thị {items.length} đơn</span>
         </div>
 
         <div className="ops-table-wrap">
@@ -136,7 +134,7 @@ function OrdersWorkspace() {
                 <th>Khách hàng</th>
                 <th>Giá trị (VND)</th>
                 <th>Trạng thái</th>
-                <th>Travel Dossier</th>
+                <th>Hồ sơ PDF</th>
                 <th>Ngày tạo</th>
                 <th>Thao tác</th>
               </tr>
@@ -144,7 +142,7 @@ function OrdersWorkspace() {
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={7}>Chưa có đơn dịch vụ nào phù hợp bộ lọc.</td>
+                  <td colSpan={7}>Chưa có đơn hàng phù hợp bộ lọc.</td>
                 </tr>
               ) : (
                 items.map((o) => (
@@ -163,7 +161,7 @@ function OrdersWorkspace() {
                     <td>
                       <StatusBadge status={o.status} label={
                         o.status === "pending_payment" && o.payment_expires_at && Date.parse(o.payment_expires_at) <= observedAt
-                          ? "Đã hết hạn · chờ đối soát" : undefined
+                          ? "Hết hạn, chờ đối soát" : undefined
                       } />
                       {o.payment_reference ? <div className="ops-mono">{o.payment_reference}</div> : null}
                     </td>
@@ -184,10 +182,10 @@ function OrdersWorkspace() {
                             setReason("");
                           }}
                         >
-                          Huỷ đơn chờ
+                          Hủy đơn chờ
                         </button>
                       ) : (
-                        <span className="ops-kpi-meta">Bất biến</span>
+                        <span className="ops-kpi-meta">{o.status === "pending_payment" ? "—" : "Đã khóa"}</span>
                       )}
                     </td>
                   </tr>
@@ -198,21 +196,21 @@ function OrdersWorkspace() {
         </div>
       </div>
 
-      <AdminModal open={cancelTarget !== null} title="Huỷ đơn dịch vụ đang chờ thanh toán" onClose={() => setCancelTarget(null)}>
+      <AdminModal open={cancelTarget !== null} title="Hủy đơn đang chờ thanh toán" onClose={() => setCancelTarget(null)}>
         {cancelTarget && (
           <form onSubmit={handleCancel} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13.5 }}>
               Mã đơn: <span className="ops-mono">{cancelTarget.id}</span> ({formatVnd(cancelTarget.amount_vnd)}).
-              Hành động này chỉ huỷ đơn ở trạng thái <span className="ops-mono">pending_payment</span> và lưu lý do vào Audit Log.
+              Chỉ hủy được đơn đang chờ thanh toán. Lý do được lưu vào nhật ký kiểm toán.
             </p>
             <div className="ops-field">
-              <label className="ops-label" htmlFor="ord-cancel-reason">Lý do huỷ đơn (bắt buộc)</label>
+              <label className="ops-label" htmlFor="ord-cancel-reason">Lý do hủy đơn (bắt buộc)</label>
               <textarea id="ord-cancel-reason" className="ops-textarea" rows={3} required minLength={4} value={reason} onChange={(e) => setReason(e.target.value)} />
             </div>
             <div className="ops-actions-row" style={{ justifyContent: "flex-end" }}>
               <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setCancelTarget(null)}>Đóng</button>
               <button type="submit" disabled={busy || reason.trim().length < 4} className="ops-btn ops-btn-danger">
-                {busy ? "Đang huỷ…" : "Xác nhận huỷ đơn"}
+                {busy ? "Đang hủy…" : "Xác nhận hủy đơn"}
               </button>
             </div>
           </form>
@@ -225,8 +223,8 @@ function OrdersWorkspace() {
 export default function AdminOrdersPage() {
   return (
     <AdminShell
-      title="Đơn dịch vụ mô phỏng"
-      subtitle="Quản trị đơn đặt dịch vụ thiết kế hành trình demo với nguyên tắc bất biến dữ liệu tài chính."
+      title={ADMIN_PAGE_TITLES["/admin/orders"]}
+      subtitle="Đơn dịch vụ ADORA và các đơn mô phỏng cũ. Giá trị đã ghi nhận không chỉnh sửa được."
       requiredPermissions={["orders.read"]}
     >
       <OrdersWorkspace />

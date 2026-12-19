@@ -91,8 +91,7 @@ export default function LiveConciergeModal() {
       }}
     >
       <p id={descId} className="sr-only">
-        Không gian ADORA Travel Concierge trò chuyện tiếng Việt và cập nhật bảng Hành trình sống.
-        Nhấn Escape hoặc nút Đóng để trở về đúng vị trí trước đó trên trang chủ.
+        Trò chuyện với Trợ lý ADORA và xem lịch trình cập nhật bên cạnh. Nhấn Escape hoặc nút Đóng để quay lại.
       </p>
       <div className="v2-modal-frame">
         <LiveConciergeExperience

@@ -29,7 +29,7 @@ test("coverageBadgeVi truthfully distinguishes itinerary-ready from unavailable 
 
 test("formatBudgetVnd handles null honestly without fabricating prices", () => {
   assert.equal(formatBudgetVnd(null), "Chưa xác định");
-  assert.match(formatBudgetVnd(100_000), /100\.000 VND|100,000 VND/);
+  assert.match(formatBudgetVnd(100_000), /100\.000 ₫|100,000 ₫/);
 });
 
 test("INTEREST_VI follows ADORA Editorial Standard V1.0 without banned AI slop", async () => {

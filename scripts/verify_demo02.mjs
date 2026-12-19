@@ -101,8 +101,8 @@ try {
  await until(`!!document.querySelector('[data-saved-journey] button')`);
  await send('Network.clearBrowserCookies');await click('[data-saved-journey] button');await until(`!!document.querySelector('.reference-auth-form')`);
  check(await evaluate(`document.querySelector('[data-customer-status]').textContent.includes('Phiên đã hết hạn') && !document.querySelector('[data-saved-journey]')`),'Security: lost/expired session clears private UI and requests login');
- await login(a);await until(`!!document.querySelector('[data-saved-journey] button')`);await evaluate(`Array.from(document.querySelectorAll('[data-saved-journey] button')).find(b=>b.textContent==='Xoá').click()`);
- await evaluate(`Array.from(document.querySelectorAll('[data-saved-journey] button')).find(b=>b.textContent==='Xác nhận xoá').click()`);await until(`!!document.querySelector('[data-journeys-empty]')`);
+ await login(a);await until(`!!document.querySelector('[data-saved-journey] button')`);await evaluate(`Array.from(document.querySelectorAll('[data-saved-journey] button')).find(b=>b.textContent==='Xóa').click()`);
+ await evaluate(`Array.from(document.querySelectorAll('[data-saved-journey] button')).find(b=>b.textContent==='Xác nhận xóa').click()`);await until(`!!document.querySelector('[data-journeys-empty]')`);
  check(true,'D: explicit deletion persists and returns empty state');
  for(const width of [360,390,768,1024,1440,1920]){
   await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});await sleep(100);

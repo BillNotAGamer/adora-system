@@ -52,7 +52,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
         cache: "no-store",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể tải lịch sử hội thoại Concierge.");
+      if (!resp.ok) throw new Error("Không thể tải lịch sử trò chuyện.");
       setPage((await resp.json()) as AccountConversationsPageDto);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
@@ -82,7 +82,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
         },
         body: JSON.stringify({ title: editTitle.trim() }),
       });
-      if (!resp.ok) throw new Error("Không thể đổi tên hội thoại.");
+      if (!resp.ok) throw new Error("Không thể đổi tên cuộc trò chuyện.");
       setEditingId(null);
       setStatusMsg("Đã cập nhật tên cuộc trò chuyện.");
       await fetchList();
@@ -102,14 +102,14 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
         method: "DELETE",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể xoá hội thoại này.");
+      if (!resp.ok) throw new Error("Không thể xóa cuộc trò chuyện này.");
       setConfirmDeleteId(null);
       setStatusMsg(
-        "Đã xoá cuộc trò chuyện khỏi lịch sử. Hành trình đã lưu độc lập, đơn hàng và Travel Dossier không bị ảnh hưởng.",
+        "Đã xóa cuộc trò chuyện.",
       );
       await fetchList();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Xoá hội thoại thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Xóa trò chuyện thất bại.");
     } finally {
       setBusyId(null);
     }
@@ -130,8 +130,8 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
               setQuery(e.target.value);
               setOffset(0);
             }}
-            placeholder="Tìm theo tên hội thoại hoặc điểm đến…"
-            aria-label="Tìm kiếm hội thoại"
+            placeholder="Tìm theo tên hoặc điểm đến…"
+            aria-label="Tìm cuộc trò chuyện"
             className="v2a-input v2a-input--search"
             data-v2a-conv-search
           />
@@ -142,12 +142,12 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
           onClick={(e) => openWithContext(e.currentTarget)}
         >
           <Sparkles className="size-4" aria-hidden="true" />
-          Hội thoại mới
+          Trò chuyện mới
         </button>
       </div>
 
       <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-        Hội thoại gắn tài khoản được lưu tối đa 30 ngày. Việc xoá một hội thoại chỉ gỡ lịch sử trò chuyện và không làm mất các Hành trình đã lưu, đơn hàng hay Travel Dossier đã phát hành.
+        Lịch sử lưu tối đa 30 ngày. Xóa trò chuyện không làm mất hành trình hay biên nhận đã lưu.
       </p>
 
       {statusMsg ? (
@@ -163,14 +163,14 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
 
       {loading ? (
         <section className="v2a-surface" aria-busy="true">
-          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải danh sách hội thoại…</p>
+          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải lịch sử trò chuyện…</p>
         </section>
       ) : !page || page.items.length === 0 ? (
         <section className="v2a-surface v2a-surface--white text-center py-10" data-v2a-conv-empty>
           <MessageSquare className="mx-auto size-8 text-[var(--v2a-gold)]" aria-hidden="true" />
           <h2 className="v2a-serif mt-3 text-2xl">Chưa có cuộc trò chuyện nào phù hợp</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--v2a-ink-muted)]">
-            Bắt đầu trao đổi với ADORA Travel Concierge để gợi ý điểm đến, phương tiện mô phỏng và lịch trình theo ngày.
+            Hỏi Trợ lý ADORA để chọn điểm đến và lên lịch trình theo ngày.
           </p>
         </section>
       ) : (
@@ -194,7 +194,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                           value={editTitle}
                           onChange={(e) => setEditTitle(e.target.value)}
                           className="v2a-input max-w-md"
-                          aria-label="Tên mới cho hội thoại"
+                          aria-label="Tên mới cho cuộc trò chuyện"
                           data-v2a-conv-rename-input
                         />
                         <button
@@ -213,7 +213,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                           className="v2a-btn-outline v2a-btn-sm"
                         >
                           <X className="size-3.5" aria-hidden="true" />
-                          Huỷ
+                          Hủy
                         </button>
                       </div>
                     ) : (
@@ -239,7 +239,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                       onClick={(e) => openWithContext(e.currentTarget, { conversationId: item.id })}
                       data-v2a-conv-resume
                     >
-                      Tiếp tục Concierge
+                      Mở lại trò chuyện
                       <ArrowRight className="size-3.5" aria-hidden="true" />
                     </button>
                     {item.has_itinerary ? (
@@ -248,12 +248,12 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                         className="v2a-btn-outline v2a-btn-sm"
                         data-v2a-conv-workspace
                       >
-                        Mở Workspace
+                        Mở lịch trình
                       </Link>
                     ) : null}
                     <button
                       type="button"
-                      aria-label="Đổi tên hội thoại"
+                      aria-label="Đổi tên cuộc trò chuyện"
                       className="v2a-btn-outline v2a-btn-sm"
                       onClick={() => {
                         setEditingId(item.id);
@@ -265,7 +265,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                     </button>
                     <button
                       type="button"
-                      aria-label="Xoá hội thoại"
+                      aria-label="Xóa cuộc trò chuyện"
                       className="v2a-btn-danger v2a-btn-sm"
                       onClick={() => setConfirmDeleteId(isConfirmingDelete ? null : item.id)}
                       data-v2a-conv-delete-btn
@@ -278,7 +278,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                 {isConfirmingDelete ? (
                   <div className="v2a-banner v2a-banner--warn flex flex-wrap items-center justify-between gap-3">
                     <span>
-                      Xác nhận xoá vĩnh viễn lịch sử hội thoại này? Hành trình đã lưu và đơn hàng độc lập vẫn được giữ nguyên.
+                      Xóa vĩnh viễn cuộc trò chuyện này?
                     </span>
                     <div className="flex gap-2">
                       <button
@@ -288,7 +288,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
                         className="v2a-btn-danger v2a-btn-sm"
                         data-v2a-conv-delete-confirm
                       >
-                        Xác nhận xoá
+                        Xác nhận xóa
                       </button>
                       <button
                         type="button"
@@ -307,7 +307,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
           {page.total > PAGE_SIZE ? (
             <div className="flex items-center justify-between pt-2 text-xs text-[var(--v2a-ink-muted)]">
               <span>
-                Hiển thị {offset + 1}–{Math.min(offset + PAGE_SIZE, page.total)} / {page.total} hội thoại
+                Hiển thị {offset + 1}–{Math.min(offset + PAGE_SIZE, page.total)} / {page.total} cuộc trò chuyện
               </span>
               <div className="flex gap-2">
                 <button
@@ -339,8 +339,8 @@ export default function AccountConversationsPage() {
   return (
     <AccountShell
       section="conversations"
-      title="Lịch sử Travel Concierge"
-      subtitle="Tiếp nối ngay đúng bối cảnh cuộc trò chuyện trước đây, đổi tên để dễ nhận diện hoặc chủ động dọn dẹp."
+      title="Lịch sử trò chuyện"
+      subtitle="Mở lại, đổi tên hoặc xóa các cuộc trò chuyện của bạn."
     >
       {(customer) => <ConversationsContent customer={customer} />}
     </AccountShell>

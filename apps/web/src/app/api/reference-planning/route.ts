@@ -16,12 +16,12 @@ export async function POST(request: Request) {
   if (request.headers.get("origin") && request.headers.get("origin") !== expectedOrigin)
     return error(403, "Yêu cầu không hợp lệ.");
   if (!request.headers.get("content-type")?.startsWith("application/json"))
-    return error(415, "Cần dữ liệu JSON.");
+    return error(415, "Dữ liệu gửi lên không đúng định dạng.");
   let config: ResolvedBackendConfig;
   try {
     config = resolveBackendConfig();
   } catch {
-    return error(503, "Bản xem trước dữ liệu thực chưa được cấu hình trên máy chủ.");
+    return error(503, "Gợi ý lịch trình tạm thời chưa sẵn sàng.");
   }
   const target = `${config.origin}/api/v1/demo-planning/preview`;
   try {
@@ -37,11 +37,11 @@ export async function POST(request: Request) {
       body: JSON.stringify(body.data),
       signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
     });
-    if (!response.ok) return error(503, "Nguồn tham chiếu chưa sẵn sàng. Không có hành trình giả được thay thế.");
+    if (!response.ok) return error(503, "Dữ liệu tham chiếu chưa sẵn sàng. Vui lòng thử lại sau.");
     const raw = await response.text();
-    if (raw.length > 300000) return error(502, "Kết quả chưa được xác thực.");
+    if (raw.length > 300000) return error(502, "Chưa tạo được lịch trình. Vui lòng thử lại.");
     return Response.json(parseReferenceResult(JSON.parse(raw)), { headers });
   } catch {
-    return error(503, "Không thể xác thực hành trình. Hãy thử lại khi dịch vụ sẵn sàng.");
+    return error(503, "Chưa tạo được lịch trình. Vui lòng thử lại sau.");
   }
 }

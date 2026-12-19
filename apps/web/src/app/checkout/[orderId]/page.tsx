@@ -61,7 +61,7 @@ function CheckoutOrderContent() {
         if (controller.signal.aborted) return;
         if (response.status === 401) { setSignedOut(true); return; }
         if (response.status === 404) {
-          setError("Không tìm thấy đơn hàng trong tài khoản này.");
+          setError("Không tìm thấy đơn hàng này trong tài khoản của bạn.");
           return;
         }
         if (!response.ok) throw new Error();
@@ -70,7 +70,7 @@ function CheckoutOrderContent() {
         setOwner(customer.id);
         setOrder(value);
       } catch {
-        if (!controller.signal.aborted) setError("Chưa thể tải trạng thái đơn. Hãy thử tải lại trước khi chuyển khoản.");
+        if (!controller.signal.aborted) setError("Chưa tải được trạng thái đơn. Hãy tải lại trước khi chuyển khoản.");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -92,13 +92,13 @@ function CheckoutOrderContent() {
         ) : (
           <section className="v2j-dossier-card">
             <h1 className="v2j-serif text-3xl">Đơn dịch vụ ADORA</h1>
-            {loading ? <p className="mt-4" role="status">Đang kết nối và tải trạng thái đơn hàng…</p> : null}
+            {loading ? <p className="mt-4" role="status">Đang tải đơn hàng…</p> : null}
             {error ? <p className="v2j-alert mt-4" role="alert">{error}</p> : null}
             {signedOut ? <Link className="v2j-btn-primary mt-4" href={buildAuthHref("/login", { returnTo: "/checkout/" + orderId })}>Đăng nhập để mở đơn</Link> : null}
             {error ? <button type="button" className="v2j-btn-secondary mt-4" onClick={reload}>Tải lại trạng thái</button> : null}
-            {order ? <p className="mt-4">{orderStatusLabel(order.status)} · Đơn lịch sử</p> : null}
-            {order?.status === "paid_demo" ? <Link className="v2j-btn-primary mt-4" href={"/checkout/" + order.id + "/complete"}>Mở hồ sơ đã lưu</Link> : null}
-            <Link className="v2j-btn-secondary mt-4" href="/account/orders">Lịch sử đơn</Link>
+            {order ? <p className="mt-4">{orderStatusLabel(order.status)} · Đơn mô phỏng cũ, chỉ để tra cứu</p> : null}
+            {order?.status === "paid_demo" ? <Link className="v2j-btn-primary mt-4" href={"/checkout/" + order.id + "/complete"}>Mở hồ sơ hành trình →</Link> : null}
+            <Link className="v2j-btn-secondary mt-4" href="/account/orders">Đơn hàng</Link>
           </section>
         )}
       </main>
@@ -113,7 +113,7 @@ export default function CheckoutOrderPage() {
       <div className="v2j-page">
         <SiteHeader tone="solid" current="journey" />
         <main id="main-content" className="v2j-container py-12 sm:py-16">
-          <p role="status">Đang mở đơn dịch vụ ADORA…</p>
+          <p role="status">Đang tải đơn hàng…</p>
         </main>
         <SiteFooter />
       </div>

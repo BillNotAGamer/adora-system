@@ -17,11 +17,11 @@ const PAGE_SIZE = 10;
 
 const STATUS_FILTERS = [
   { id: "all", label: "Tất cả" },
-  { id: "paid_demo", label: "Đã hoàn tất (Demo)" },
+  { id: "paid_demo", label: "Hoàn tất (mô phỏng)" },
   { id: "pending_payment", label: "Chờ thanh toán" },
   { id: "paid", label: "Đã nhận VietQR" },
   { id: "manual_review", label: "Đang đối soát" },
-  { id: "cancelled", label: "Đã huỷ" },
+  { id: "cancelled", label: "Đã hủy" },
 ] as const;
 
 function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>) {
@@ -48,7 +48,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
         cache: "no-store",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể tải lịch sử đơn dịch vụ mô phỏng.");
+      if (!resp.ok) throw new Error("Không thể tải đơn hàng.");
       setPage((await resp.json()) as AccountOrdersPageDto);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
@@ -77,12 +77,12 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
         },
         body: "{}",
       });
-      if (!resp.ok) throw new Error("Không thể huỷ đơn này (có thể đơn đã hoàn tất hoặc đã huỷ).");
+      if (!resp.ok) throw new Error("Không thể hủy đơn này (đơn có thể đã hoàn tất hoặc đã hủy).");
       setCancelTargetId(null);
-      setStatusMsg("Đã huỷ đơn dịch vụ đang chờ thanh toán.");
+      setStatusMsg("Đã hủy đơn đang chờ thanh toán.");
       await fetchOrders();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Huỷ đơn thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Hủy đơn thất bại.");
     } finally {
       setBusyId(null);
     }
@@ -91,7 +91,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
   return (
     <div className="grid gap-5" data-v2a-orders-page>
       <div className="v2a-banner v2a-banner--info">
-        <strong>Lưu ý phạm vi:</strong> Tất cả đơn tại đây là <strong>Đơn dịch vụ mô phỏng ADORA (DEMO — KHÔNG THU TIỀN THẬT)</strong>. Đơn không đại diện cho đặt phòng khách sạn, vé máy bay hay cam kết nhà cung cấp bên thứ ba.
+        Đơn có nhãn <strong>VietQR</strong> thu phí dịch vụ ADORA bằng tiền thật. Đơn có nhãn <strong>Mô phỏng</strong> là đơn cũ, không thu tiền. Không đơn nào gồm đặt phòng, vé máy bay hay hóa đơn thuế.
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc trạng thái đơn hàng">
@@ -124,14 +124,14 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
 
       {loading ? (
         <section className="v2a-surface" aria-busy="true">
-          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải lịch sử đơn dịch vụ…</p>
+          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải đơn hàng…</p>
         </section>
       ) : !page || page.items.length === 0 ? (
         <section className="v2a-surface v2a-surface--white py-10 text-center" data-v2a-orders-empty>
           <Receipt className="mx-auto size-8 text-[var(--v2a-gold)]" aria-hidden="true" />
-          <h2 className="v2a-serif mt-3 text-2xl">Chưa có đơn dịch vụ mô phỏng nào</h2>
+          <h2 className="v2a-serif mt-3 text-2xl">Chưa có đơn hàng</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--v2a-ink-muted)]">
-            Khi bạn xác nhận tạo báo giá và hoàn tất Checkout từ một Hành trình đã lưu, đơn dịch vụ sẽ xuất hiện tại đây.
+            Khi bạn xác nhận báo giá cho một hành trình đã lưu, đơn hàng sẽ xuất hiện tại đây.
           </p>
         </section>
       ) : (
@@ -157,7 +157,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                     >
                       {ORDER_STATUS_VI[ord.status] ?? ord.status}
                     </span>
-                    <span className="v2a-pill">{ord.payment_mode === "sepay_commercial" ? "Dịch vụ ADORA · VietQR" : ord.payment_mode === "sepay_demo" ? "Trình diễn VietQR" : `DEMO · ${ord.service_sku}`}</span>
+                    <span className="v2a-pill">{ord.payment_mode === "sepay_commercial" ? "VietQR" : ord.payment_mode === "sepay_demo" ? "VietQR thử nghiệm" : "Mô phỏng"}</span>
                   </div>
                   <h2 className="v2a-serif mt-2 text-2xl text-[var(--v2a-ink)]">
                     {ord.journey_title}
@@ -188,7 +188,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                   ) : ord.status === "pending_payment" ? (
                     <>
                       <Link href={`/checkout/${ord.id}`} className="v2a-btn-gold v2a-btn-sm">
-                        Tiếp tục thanh toán demo
+                        Xem đơn mô phỏng
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
                       </Link>
                       <button
@@ -197,12 +197,12 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                         onClick={() => setCancelTargetId(cancelTargetId === ord.id ? null : ord.id)}
                       >
                         <Ban className="size-3.5" aria-hidden="true" />
-                        Huỷ đơn
+                        Hủy đơn
                       </button>
                     </>
                   ) : null}
 
-                  {ord.status === "paid_demo" ? (
+                  {ord.status === "paid_demo" || ord.status === "paid" ? (
                     <>
                       <Link
                         href={`/checkout/${ord.id}/complete`}
@@ -210,10 +210,10 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                         data-v2a-order-complete-link
                       >
                         <FileText className="size-3.5" aria-hidden="true" />
-                        Xem Travel Dossier
+                        Xem hồ sơ hành trình
                       </Link>
                       <Link href="/account/documents" className="v2a-btn-outline v2a-btn-sm">
-                        Thư viện PDF
+                        Xem tài liệu
                       </Link>
                     </>
                   ) : null}
@@ -222,7 +222,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
 
               {cancelTargetId === ord.id ? (
                 <div className="v2a-banner v2a-banner--warn flex flex-wrap items-center justify-between gap-3">
-                  <span>Xác nhận huỷ đơn dịch vụ mô phỏng đang chờ thanh toán này?</span>
+                  <span>Hủy đơn mô phỏng đang chờ thanh toán này?</span>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -230,7 +230,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                       onClick={() => void handleCancelOrder(ord.id)}
                       className="v2a-btn-danger v2a-btn-sm"
                     >
-                      Xác nhận huỷ đơn
+                      Xác nhận hủy đơn
                     </button>
                     <button
                       type="button"
@@ -254,8 +254,8 @@ export default function AccountOrdersPage() {
   return (
     <AccountShell
       section="orders"
-      title="Lịch sử Đơn dịch vụ Demo"
-      subtitle="Theo dõi các đơn dịch vụ ADORA gắn với tài khoản, tiếp tục đơn đang chờ hoặc mở Hồ sơ Travel Dossier bất biến."
+      title="Đơn hàng"
+      subtitle="Xem trạng thái đơn, thanh toán đơn đang chờ hoặc mở hồ sơ hành trình."
     >
       {(customer) => <OrdersContent customer={customer} />}
     </AccountShell>

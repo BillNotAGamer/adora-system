@@ -78,13 +78,13 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         update(await response.json());
       } catch {
         failures++;
-        if (!controller.signal.aborted) setNotice("Kết nối gián đoạn. Nếu đã chuyển tiền, hãy giữ chứng từ và chờ đối soát.");
+        if (!controller.signal.aborted) setNotice("Kết nối bị gián đoạn. Nếu đã chuyển tiền, hãy giữ biên lai và chờ đối soát.");
       }
       polls++;
       if (!controller.signal.aborted && !terminal && polls < 36 && failures < 5) {
         timer = window.setTimeout(poll, Math.min(30000, 5000 * 2 ** failures));
       } else if (!controller.signal.aborted && !terminal) {
-        setNotice("Đã tạm dừng tự làm mới. Bạn có thể kiểm tra lại trạng thái hoặc quay lại đơn sau.");
+        setNotice("Đã dừng tự cập nhật. Hãy bấm “Kiểm tra trạng thái” hoặc mở lại đơn sau.");
       }
     }
     async function stream() {
@@ -135,7 +135,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch {
-      setNotice("Tài liệu chưa tải được. Bạn có thể thử lại trong mục Tài liệu.");
+      setNotice("Chưa tải được tài liệu. Bạn có thể tải lại trong “Tài liệu & biên nhận”.");
     }
   }
 
@@ -147,7 +147,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       await navigator.clipboard.writeText(value);
       setNotice("Đã sao chép.");
     } catch {
-      setNotice("Bạn có thể chọn và sao chép thông tin hiển thị trên đơn.");
+      setNotice("Chưa sao chép được. Hãy chọn và sao chép trực tiếp trên trang.");
     }
   }
 
@@ -157,13 +157,13 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       <h1 className="v2j-serif mt-2 text-3xl" aria-live="polite">
         {state ? messages[state] : "Đang tải trạng thái thanh toán"}
       </h1>
-      {payment ? <p className="mt-3">Phí dịch vụ phải chuyển <strong>{formatDemoVnd(payment.charge_amount)}</strong>.</p> : null}
+      {payment ? <p className="mt-3">Phí dịch vụ ADORA: <strong>{formatDemoVnd(payment.charge_amount)}</strong>, chuyển khoản bằng tiền thật. Đơn không gồm đặt phòng, vé máy bay hay hóa đơn thuế.</p> : null}
       {payment?.payment_reference ? <p className="mt-2">Mã đối chiếu <code>{payment.payment_reference}</code></p> : null}
       {payment && state === "pending" && payment.account_number && description ? (
         <div className="mt-5 grid gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]">
           {payment.qr_url && !qrFailed
             ? <Image unoptimized src={payment.qr_url} alt="Mã VietQR thanh toán phí dịch vụ ADORA" width={224} height={224} referrerPolicy="no-referrer" className="rounded-lg bg-white" onError={() => setQrFailed(true)} />
-            : <p className="text-sm">Mã VietQR chưa hiển thị. Bạn có thể nhập thông tin chuyển khoản ở bên cạnh.</p>}
+            : <p className="text-sm">Chưa hiển thị được mã VietQR. Hãy nhập thông tin chuyển khoản theo hướng dẫn trên trang.</p>}
           <div className="min-w-0">
             <p>Thời gian còn lại <strong>{clock}</strong></p>
             <dl className="mt-3 grid gap-2 break-words">
@@ -180,26 +180,28 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
               <button type="button" className="v2j-btn-secondary v2j-btn-sm" onClick={() => void copyField(String(payment.charge_amount))}>Sao chép số tiền</button>
               <button type="button" className="v2j-btn-secondary v2j-btn-sm" onClick={() => void copyField(description)}>Sao chép nội dung</button>
             </div>
-            <p className="mt-3 text-sm">Giữ nguyên số tiền và nội dung. Nếu đã chuyển, hãy chờ xác nhận trên đơn trước khi thực hiện thêm giao dịch.</p>
+            <p className="mt-3 text-sm">Giữ nguyên số tiền và nội dung chuyển khoản. Nếu đã chuyển, hãy chờ xác nhận tại đây, không chuyển thêm lần nữa.</p>
           </div>
         </div>
       ) : null}
       {state === "pending" && (!payment?.account_number || !description) ? <p className="mt-3">Hướng dẫn chuyển khoản đang tạm dừng.</p> : null}
-      {state === "expired" && payment ? <p className="mt-3">Dừng chuyển khoản. Hạn chuyển khoản là {travelTimestamp(payment.expires_at)}. Nếu đã chuyển, hãy giữ chứng từ và theo dõi đối soát trên đơn này.</p> : null}
-      {state === "manual_review" ? <p className="mt-3">Giữ chứng từ ngân hàng và mã đơn. Vui lòng chờ xử lý trước khi chuyển thêm.</p> : null}
+      {state === "expired" && payment ? <p className="mt-3">Không chuyển khoản cho đơn này nữa, hạn chuyển là {travelTimestamp(payment.expires_at)}. Nếu đã chuyển, hãy giữ biên lai và theo dõi kết quả đối soát tại đây.</p> : null}
+      {state === "manual_review" ? <p className="mt-3">Hãy giữ biên lai ngân hàng và mã đơn. Vui lòng chờ kết quả, không chuyển thêm.</p> : null}
       {state === "paid" && payment ? (
         <div className="mt-4">
           <p>ADORA đã ghi nhận {formatDemoVnd(payment.received_amount)}.</p>
           <div className="mt-4 flex flex-wrap gap-3">
+            <Link className="v2j-btn-gold" href={`/checkout/${orderId}/complete`}>Mở hồ sơ hành trình →</Link>
             <button className="v2j-btn-primary" onClick={() => void download("payment-receipt")}>Tải biên nhận</button>
-            <button className="v2j-btn-secondary" onClick={() => void download("travel-pack")}>Tải hồ sơ hành trình</button>
+            <button className="v2j-btn-secondary" onClick={() => void download("travel-pack")}>Tải hồ sơ (PDF)</button>
+            <Link className="v2j-btn-secondary" href="/account/documents">Tài liệu & biên nhận</Link>
           </div>
         </div>
       ) : null}
       {notice ? <p className="v2j-alert mt-4" role="status">{notice}</p> : null}
       <div className="mt-5 flex flex-wrap gap-3">
         {state !== "paid" && state !== "cancelled" ? <button type="button" className="v2j-btn-secondary" onClick={() => setGeneration(value => value + 1)}>Kiểm tra trạng thái</button> : null}
-        <Link className="v2j-btn-secondary" href="/account/orders">Lịch sử đơn</Link>
+        <Link className="v2j-btn-secondary" href="/account/orders">Đơn hàng</Link>
       </div>
     </section>
   );

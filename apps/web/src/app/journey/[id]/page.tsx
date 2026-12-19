@@ -9,9 +9,9 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
-  title: "Không gian Hành trình Cá nhân · ADORA",
+  title: "Không gian hành trình",
   description:
-    "Hồ sơ hành trình tương tác đồng bộ hai chiều với AI Travel Concierge: lịch trình theo ngày, phương tiện mô phỏng, khu vực lưu trú và ngân sách minh bạch.",
+    "Xem và chỉnh lịch trình theo ngày, phương tiện mô phỏng, khu vực lưu trú và ngân sách cùng Trợ lý ADORA.",
 };
 
 type PageProps = { params: Promise<{ id: string }> };

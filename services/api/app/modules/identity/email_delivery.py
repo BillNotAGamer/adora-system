@@ -74,10 +74,10 @@ def dispatch_account_email(
     now = datetime.now(UTC)
     action_url = build_action_url(settings, purpose, raw_token)
     if purpose == "email_verification":
-        subject = "ADORA — Xác minh địa chỉ email thành viên"
+        subject = "ADORA — Xác minh địa chỉ email"
         body_text = (
             f"Xin chào {recipient_name},\n\n"
-            "Vui lòng mở liên kết một lần dưới đây để xác minh địa chỉ email thành viên ADORA "
+            "Vui lòng mở liên kết một lần dưới đây để xác minh địa chỉ email cho tài khoản ADORA "
             f"(hiệu lực đến {expires_at.isoformat()}):\n{action_url}\n\n"
             "Nếu bạn không yêu cầu đăng ký, hãy bỏ qua thư này."
         )
@@ -85,7 +85,7 @@ def dispatch_account_email(
         subject = "ADORA — Khôi phục mật khẩu tài khoản"
         body_text = (
             f"Xin chào {recipient_name},\n\n"
-            "Chúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản ADORA của bạn. "
+            "ADORA nhận được yêu cầu đặt lại mật khẩu tài khoản ADORA của bạn. "
             f"Liên kết chỉ dùng một lần và hết hạn lúc {expires_at.isoformat()}:\n{action_url}\n\n"
             "Nếu bạn không thực hiện yêu cầu này, tài khoản của bạn vẫn an toàn "
             "và bạn có thể bỏ qua thư này."

@@ -409,4 +409,4 @@ async def apply_workspace_mutation(
     )
     merged_sections = [*recomposed.updated_sections, *updated_sections]
     recomposed.updated_sections = list(dict.fromkeys(merged_sections))
-    return recomposed, "; ".join(summary_parts) or "cập nhật lịch trình trong Workspace"
+    return recomposed, "; ".join(summary_parts) or "cập nhật lịch trình trong Không gian hành trình"

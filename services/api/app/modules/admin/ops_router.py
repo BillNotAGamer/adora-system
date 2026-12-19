@@ -174,11 +174,18 @@ async def get_operations_overview(
 
         orders_total = 0
         orders_paid_demo = 0
+        orders_paid_vietqr = 0
         orders_pending = 0
         orders_cancelled = 0
         demo_revenue_vnd = 0
         if "orders.read" in perms:
             orders_total = int(await session.scalar(select(func.count(ServiceOrder.id))) or 0)
+            orders_paid_vietqr = int(
+                await session.scalar(
+                    select(func.count(ServiceOrder.id)).where(ServiceOrder.status == "paid")
+                )
+                or 0
+            )
             orders_paid_demo = int(
                 await session.scalar(
                     select(func.count(ServiceOrder.id)).where(ServiceOrder.status == "paid_demo")
@@ -333,8 +340,8 @@ async def get_operations_overview(
                 if overlay.ai_force_fallback_only
                 else auth.reason
             ),
-            "email_mode": "local_sink",
-            "commerce_mode": "isolated-demo-payment-v1",
+            "email_mode": settings.email_delivery_profile,
+            "commerce_mode": settings.commerce_mode,
         },
         "metrics": {
             "customers": {
@@ -360,6 +367,7 @@ async def get_operations_overview(
                 "orders_paid_demo": orders_paid_demo,
                 "orders_pending": orders_pending,
                 "orders_cancelled": orders_cancelled,
+                "orders_paid_vietqr": orders_paid_vietqr,
                 "simulated_paid_total_vnd": demo_revenue_vnd,
                 "travel_dossiers_generated": documents_generated,
             },
@@ -1580,10 +1588,10 @@ async def list_service_catalog_versions(
             "sku": CANONICAL_DEMO_SKU,
             "amount_vnd": CANONICAL_DEMO_AMOUNT_VND,
             "currency": "VND",
-            "mode": "isolated-demo-payment-v1",
+            "mode": get_settings().commerce_mode,
             "protected_fee_note": (
-                "Active customer checkout preserves the authoritative 100,000 VND simulated "
-                "planning service fee; fee changes require separate owner authorization."
+                "100,000 VND is the authoritative base planning fee; commercial quotes add "
+                "traveler and activity components. Fee changes need separate owner authorization."
             ),
         },
         "items": [
@@ -2120,6 +2128,15 @@ async def list_system_settings(
     _admin: Annotated[AdminPrincipal, Depends(require_admin_permission("settings.read"))],
     session: SessionDep,
 ) -> dict[str, Any]:
+    settings = get_settings()
+    # Deployment settings are read from the running configuration; the seeded rows predate it.
+    running: dict[str, dict[str, Any]] = {
+        "email.delivery_boundary": {"mode": settings.email_delivery_profile},
+        "commerce.demo_boundary": {
+            "demo_only": not settings.commercial_payment_enabled,
+            "real_payment_gateway_enabled": settings.commercial_payment_enabled,
+        },
+    }
     async with session.begin():
         rows = (
             await session.scalars(
@@ -2134,7 +2151,7 @@ async def list_system_settings(
                 "setting_key": r.setting_key,
                 "category": r.category,
                 "editable": r.category == "editable",
-                "value_json": r.value_json,
+                "value_json": {**r.value_json, **running.get(r.setting_key, {})},
                 "description": r.description,
                 "updated_at": r.updated_at.isoformat(),
             }

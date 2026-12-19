@@ -181,7 +181,7 @@ def compute_trip_span_semantics(
         note_parts.append(
             f"Lịch tại điểm đến là {planned_days} ngày, nhưng chuyến về chạy xuyên đêm và "
             f"trả khách lúc {actual_return_time_vi} ngày {actual_return_date_vi} "
-            f"(tổng hành trình cửa-tới-cửa kéo dài {total_calendar_days} ngày theo lịch)."
+            f"(tổng thời gian chuyến đi kéo dài {total_calendar_days} ngày theo lịch)."
         )
         if strict_conflict:
             note_parts.append(

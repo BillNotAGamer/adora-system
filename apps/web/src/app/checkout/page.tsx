@@ -63,12 +63,12 @@ function CheckoutStartInner() {
       if (!resp.ok) {
         throw new Error(
           resp.status === 404
-            ? "Không tìm thấy Hành trình đã lưu thuộc tài khoản của bạn."
+            ? "Không tìm thấy hành trình này trong tài khoản của bạn."
             : resp.status === 422
-              ? "Hãy mở hành trình trong Journey Composer và lưu hồ sơ hoàn chỉnh trước khi lấy báo giá."
+              ? "Hành trình này chưa có lịch trình đầy đủ. Hãy mở Không gian hành trình, hoàn tất và lưu lại trước khi lấy báo giá."
               : resp.status === 403
-                ? "Bạn cần xác minh email của tài khoản để lấy báo giá."
-                : "Không thể tạo báo giá từ máy chủ ADORA. Vui lòng thử lại.",
+                ? "Hãy xác minh email của tài khoản để lấy báo giá."
+                : "Chưa tạo được báo giá. Vui lòng thử lại.",
         );
       }
       const value = quoteSchema.parse(await resp.json());
@@ -77,7 +77,7 @@ function CheckoutStartInner() {
       }
       setQuote(value);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Tạo báo giá thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Chưa tạo được báo giá.");
     } finally {
       setQuoting(false);
     }
@@ -126,7 +126,7 @@ function CheckoutStartInner() {
         }
       }
     } catch {
-      setErrorMsg("Chưa thể kết nối dịch vụ Checkout ADORA.");
+      setErrorMsg("Chưa kết nối được trang thanh toán. Vui lòng thử lại.");
     } finally {
       setLoading(false);
     }
@@ -167,17 +167,17 @@ function CheckoutStartInner() {
       if (!resp.ok) {
         throw new Error(
           resp.status === 409
-            ? "Đơn hàng cho báo giá này đã tồn tại hoặc xung đột phiên bản."
+            ? "Bảng phí hoặc hành trình vừa thay đổi, hoặc hành trình này đã có đơn. Hãy xem mục Đơn hàng, sau đó làm mới báo giá."
               : resp.status === 410
-                ? "Báo giá đã hết hạn. Hãy kiểm tra lịch sử đơn trước khi lấy báo giá mới."
-                : "Chưa nhận được xác nhận từ ADORA. Hãy kiểm tra lịch sử đơn hoặc gửi lại cùng yêu cầu.",
+                ? "Báo giá đã hết hạn. Hãy xem mục Đơn hàng trước khi lấy báo giá mới."
+                : "Chưa nhận được xác nhận tạo đơn. Hãy xem mục Đơn hàng hoặc bấm lại, đơn sẽ không bị tạo trùng.",
         );
       }
       const order = orderSchema.parse(await resp.json());
       router.push(`/checkout/${order.id}`);
     } catch (err) {
       setErrorMsg(err instanceof TypeError
-        ? "Kết nối bị gián đoạn. Hãy kiểm tra lịch sử đơn hoặc gửi lại cùng yêu cầu."
+        ? "Kết nối bị gián đoạn. Hãy xem mục Đơn hàng hoặc bấm lại, đơn sẽ không bị tạo trùng."
         : err instanceof Error ? err.message : "Chưa nhận được thông tin đơn hàng.");
     } finally {
       submission.current = false;
@@ -204,7 +204,7 @@ function CheckoutStartInner() {
           </div>
           <div className="v2j-step-item" data-state="pending">
             <span className="v2j-step-num">4</span>
-            <span>Travel Dossier</span>
+            <span>Hồ sơ hành trình</span>
           </div>
         </div>
 
@@ -212,10 +212,10 @@ function CheckoutStartInner() {
           <div>
             <p className="v2j-eyebrow v2j-eyebrow--sage">Dịch vụ lập kế hoạch ADORA</p>
             <h1 className="v2j-serif mt-2 text-[clamp(2.2rem,4.8vw,3.8rem)] leading-[1.0]">
-              Xác nhận Hồ sơ Travel Dossier.
+              Xác nhận & thanh toán.
             </h1>
           </div>
-          <Link href="/account/orders" className="v2j-btn-secondary">Đơn hàng của tôi</Link>
+          <Link href="/account/orders" className="v2j-btn-secondary">Đơn hàng</Link>
         </div>
 
         {errorMsg ? (
@@ -227,14 +227,14 @@ function CheckoutStartInner() {
 
         {loading ? (
           <div className="v2j-dossier-card v2j-dossier-card--ivory mt-8">
-            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang tải thông tin. Máy chủ có thể cần thêm thời gian để kết nối lại.</p>
+            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang tải báo giá. Lần đầu có thể mất đến một phút.</p>
           </div>
         ) : !customer ? (
           <section className="v2j-dossier-card mt-8 max-w-lg" data-v2j-checkout-auth-handoff>
             <p className="v2j-eyebrow v2j-eyebrow--sage">Yêu cầu đăng nhập</p>
-            <h2 className="v2j-serif mt-2 text-2xl">Đăng nhập để tạo báo giá cho hành trình của bạn</h2>
+            <h2 className="v2j-serif mt-2 text-2xl">Đăng nhập để nhận báo giá</h2>
             <p className="mt-3 text-sm leading-6 text-[var(--v2j-ink-muted)]">
-              Sau khi đăng nhập hoặc tạo tài khoản trên trang riêng, bạn sẽ quay lại đúng trang Checkout này để nhận báo giá từ máy chủ ADORA.
+              Đăng nhập hoặc tạo tài khoản, sau đó bạn sẽ được đưa trở lại đúng trang này.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
@@ -243,13 +243,13 @@ function CheckoutStartInner() {
                 data-v2j-checkout-login-link
               >
                 <Lock className="size-4" aria-hidden="true" />
-                Đăng nhập & Tiếp tục
+                Đăng nhập & tiếp tục
               </Link>
               <Link
                 href={buildAuthHref("/register", { returnTo: checkoutReturnTo })}
                 className="v2j-btn-ghost"
               >
-                Tạo tài khoản mới
+                Tạo tài khoản
               </Link>
             </div>
           </section>
@@ -262,10 +262,10 @@ function CheckoutStartInner() {
                 {savedJourneys.length === 0 ? (
                   <div className="mt-3">
                     <p className="text-sm text-[var(--v2j-ink-muted)]">
-                      Bạn chưa có Hành trình đã lưu nào trong tài khoản. Hãy lưu hành trình từ Workspace trước khi checkout.
+                      Bạn chưa lưu hành trình nào. Hãy lưu lịch trình trước khi nhận báo giá.
                     </p>
                     <Link href="/journey" className="v2j-btn-primary mt-4">
-                      Quay lại Không gian Hành trình
+                      Mở Không gian hành trình
                     </Link>
                   </div>
                 ) : (
@@ -296,7 +296,7 @@ function CheckoutStartInner() {
               {quoting ? (
                 <div className="v2j-dossier-card v2j-dossier-card--ivory">
                   <p className="text-sm text-[var(--v2j-ink-muted)]">
-                    Đang tính phí dịch vụ ADORA…
+                    Đang tạo báo giá…
                   </p>
                 </div>
               ) : quote ? (
@@ -318,17 +318,17 @@ function CheckoutStartInner() {
                       </strong>
                     </div>
                     {pricing ? <>
-                      <p>{pricing.travelers} khách · {pricing.activity_count} điểm tham quan</p>
+                      <p>{pricing.travelers} người · {pricing.activity_count} điểm tham quan</p>
                       {pricing.lines.filter(line => line.quantity > 0).map(line => (
                         <div key={line.code} className="flex items-start justify-between gap-3">
                           <span>{line.label} × {line.quantity}</span>
                           <strong className="shrink-0">{formatVnd(line.total_vnd)}</strong>
                         </div>
                       ))}
-                      <p>Ước tính di chuyển {pricing.estimated_travel_subtotal_vnd === null ? "chưa xác định" : formatVnd(pricing.estimated_travel_subtotal_vnd)}. Giá lưu trú, vé và ăn uống chưa xác minh, nằm ngoài khoản thu.</p>
+                      <p>Di chuyển ước tính: {pricing.estimated_travel_subtotal_vnd === null ? "chưa xác định" : formatVnd(pricing.estimated_travel_subtotal_vnd)}. Di chuyển, lưu trú, vé và ăn uống không gồm trong phí này.</p>
                     </> : null}
                     <div className="flex items-center justify-between gap-3">
-                      <span>Phí dịch vụ ADORA phải trả</span>
+                      <span>Phí dịch vụ phải trả</span>
                       <span
                         className="v2j-serif text-3xl font-bold text-[var(--v2j-forest)]"
                         data-v2j-quote-amount
@@ -339,7 +339,7 @@ function CheckoutStartInner() {
                   </div>
 
                   <div className="v2j-alert mt-4">
-                    <strong>Phạm vi không bao gồm:</strong> {quote.service.exclusions}
+                    <strong>Không bao gồm:</strong> {quote.service.exclusions}
                   </div>
 
                   <label className="mt-5 flex items-start gap-3 text-sm leading-6">
@@ -351,11 +351,11 @@ function CheckoutStartInner() {
                       className="mt-1 size-4 accent-[var(--v2j-forest)]"
                     />
                     <span>
-                      Tôi xác nhận đặt dịch vụ lập kế hoạch và thanh toán <strong>{formatVnd(quote.claims.amount_vnd)}</strong> qua VietQR.
+                      Tôi đồng ý mua dịch vụ lập kế hoạch và chuyển khoản <strong>{formatVnd(quote.claims.charge_amount ?? quote.claims.amount_vnd)}</strong> bằng tiền thật qua VietQR. Đơn này không tạo đặt chỗ, vé hay hóa đơn thuế.
                     </span>
                   </label>
 
-                  {!sepayAvailable ? <p className="v2j-alert mt-4" role="status">ADORA đang tạm dừng mở thanh toán mới. Bạn vẫn có thể tra cứu các đơn đã tạo.</p> : null}
+                  {!sepayAvailable ? <p className="v2j-alert mt-4" role="status">ADORA đang tạm dừng nhận thanh toán mới. Bạn vẫn xem được các đơn đã tạo.</p> : null}
                   <div className="mt-6 flex flex-wrap gap-3">
                     <button
                       type="button"
@@ -365,7 +365,7 @@ function CheckoutStartInner() {
                       data-v2j-create-order-btn
                     >
                       <CheckCircle2 className="size-4" aria-hidden="true" />
-                      {creating ? "Đang xác nhận đơn…" : "Tiếp tục thanh toán VietQR"}
+                      {creating ? "Đang tạo đơn…" : "Tạo đơn & xem mã VietQR"}
                       <ArrowUpRight className="size-4" aria-hidden="true" />
                     </button>
                     {selectedJourneyId ? (
@@ -386,15 +386,15 @@ function CheckoutStartInner() {
             {/* Right Assurance Sidebar */}
             <aside className="v2j-sidebar">
               <div className="v2j-dossier-card v2j-dossier-card--obsidian">
-                <p className="v2j-eyebrow">Cam kết minh bạch ADORA</p>
+                <p className="v2j-eyebrow">Về báo giá này</p>
                 <ul className="mt-4 grid gap-3 text-xs leading-6 text-[#cfc8ba]">
                   <li className="flex gap-2">
                     <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[var(--v2j-gold-bright)]" />
-                    <span>Máy chủ ADORA xác định giá và lưu các mục phí cùng đơn hàng.</span>
+                    <span>Phí do ADORA tính theo hành trình đã lưu và được giữ nguyên trong đơn hàng.</span>
                   </li>
                   <li className="flex gap-2">
                     <FileText className="mt-0.5 size-4 shrink-0 text-[var(--v2j-gold-bright)]" />
-                    <span>Sau khi thanh toán được xác nhận, bạn có thể tải biên nhận và hồ sơ của hành trình đã lưu.</span>
+                    <span>Sau khi thanh toán được xác nhận, bạn tải được biên nhận và hồ sơ hành trình.</span>
                   </li>
                 </ul>
               </div>

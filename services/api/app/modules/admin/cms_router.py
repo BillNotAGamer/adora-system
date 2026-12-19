@@ -1792,8 +1792,8 @@ async def list_accommodation_areas(
         ).all()
     return {
         "disclaimer": (
-            "Khu vực lưu trú tham chiếu dựa trên nguồn địa lý — "
-            "không bịa đặt khách sạn, giá phòng hay tình trạng phòng trống."
+            "Khu vực lưu trú gợi ý theo vị trí địa lý — "
+            "ADORA không tự thêm khách sạn, giá phòng hay tình trạng phòng trống."
         ),
         "items": [_accom_dict(r) for r in rows],
         "total": len(rows),

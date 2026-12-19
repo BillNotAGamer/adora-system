@@ -524,12 +524,12 @@ async def test_v2104_gemini_operational_safety_thinking_and_crash_recovery(
 
 def test_v2104_editorial_templates_and_taxonomy_audit() -> None:
     """Verify v1.1.0 email templates contain zero banned AI slop and taxonomy audit is grounded."""
-    assert EMAIL_TEMPLATE_VERSION == "adora-email-v1.1.0"
+    assert EMAIL_TEMPLATE_VERSION == "adora-email-v1.2.0"
     rendered = render_email_template(
         "welcome_verified",
         {"recipient_name": "Minh Anh", "app_url": "https://adora.example/discover"},
     )
-    assert rendered.template_version == "adora-email-v1.1.0"
+    assert rendered.template_version == "adora-email-v1.2.0"
     banned = ("hành trình độc bản", "chạm đến cảm xúc", "chữa lành tâm hồn", "kiến tạo trải nghiệm")
     for phrase in banned:
         assert phrase not in rendered.html_content.lower()

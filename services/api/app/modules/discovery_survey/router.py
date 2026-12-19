@@ -317,7 +317,7 @@ async def select_survey_destination(
                 "geonames:"
             ):
                 raise HTTPException(
-                    status_code=422, detail="Mã điểm đến không nằm trong danh sách đối chiếu."
+                    status_code=422, detail="Mã điểm đến không nằm trong danh mục của ADORA."
                 )
 
         if row.selected_destination_id != body.destination_id:

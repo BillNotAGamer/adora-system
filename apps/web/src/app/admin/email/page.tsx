@@ -7,12 +7,20 @@ import {
   StatusBadge,
   useAdminContext,
 } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, hasPermission } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  EMAIL_PROFILE_LABELS,
+  adminFetch,
+  formatAdminDate,
+  hasPermission,
+  statusLabel,
+} from "@/lib/admin-client";
 
 interface EmailOverviewResponse {
   configuration: {
     email_provider: string;
     email_delivery_mode: string;
+    email_delivery_profile: string;
     brevo_live_test_enabled: boolean;
     brevo_live_test_max_messages: number;
     brevo_api_key_configured: boolean;
@@ -49,7 +57,6 @@ interface EmailOverviewResponse {
     cancelled: number;
   };
   category_counts: Record<string, number>;
-  delivery_semantics_notice: string;
 }
 
 interface OutboxMessageRow {
@@ -117,25 +124,54 @@ interface TemplatePreviewResponse {
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
-  account_verification_otp: "Xác minh OTP 6 chữ số",
-  welcome_verified: "Chào mừng thành viên",
+  account_verification_otp: "Mã OTP xác minh",
+  welcome_verified: "Chào mừng khách mới",
   password_reset: "Khôi phục mật khẩu",
-  password_changed: "Cảnh báo đổi mật khẩu",
-  order_confirmation: "Xác nhận đơn mô phỏng",
-  payment_fulfillment: "Bàn giao Dossier & Biên nhận",
+  password_changed: "Thông báo đổi mật khẩu",
+  order_confirmation: "Xác nhận đơn dịch vụ",
+  payment_fulfillment: "Bàn giao hồ sơ và biên nhận",
   order_cancellation: "Hủy đơn mô phỏng",
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Chờ gửi (pending)",
-  processing: "Đang xử lý",
-  retry_scheduled: "Chờ thử lại",
-  provider_accepted: "Provider đã tiếp nhận",
-  delivered: "Đã giao (có đối chứng)",
-  failed: "Thất bại",
+const EMAIL_STATUS_LABELS: Record<string, string> = {
+  pending: "Chờ gửi",
+  processing: statusLabel("processing"),
+  retry_scheduled: statusLabel("retry_scheduled"),
+  provider_accepted: statusLabel("provider_accepted"),
+  delivered: statusLabel("delivered"),
+  failed: statusLabel("failed"),
+  uncertain_delivery: statusLabel("uncertain_delivery"),
+  expired: statusLabel("expired"),
+  cancelled: statusLabel("cancelled"),
+};
+
+const ATTACHMENT_LABELS: Record<string, string> = {
+  travel_dossier: "Hồ sơ hành trình",
+  demo_receipt: "Biên nhận mô phỏng",
+  sepay_receipt: "Biên nhận VietQR",
+};
+
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  enqueued: "Đưa vào hàng đợi",
+  claimed: "Bắt đầu xử lý",
+  provider_accepted: "Dịch vụ gửi đã tiếp nhận",
+  delivery_failed: "Gửi thất bại",
+  retry_scheduled: "Lên lịch thử lại",
   uncertain_delivery: "Chưa rõ kết quả",
-  expired: "Đã hết hạn",
-  cancelled: "Đã hủy",
+  lease_recovered_requeued: "Khôi phục và xếp lại hàng đợi",
+  lease_recovered_uncertain: "Khôi phục, chưa rõ kết quả",
+  live_guard_blocked: "Bị chặn bởi giới hạn gửi thử",
+  operational_guard_blocked: "Bị chặn bởi giới hạn vận hành",
+  attachment_failed: "Lỗi tệp đính kèm",
+  attachment_retry_scheduled: "Lên lịch thử lại tệp đính kèm",
+  decryption_failed: "Lỗi giải mã nội dung",
+  delivery_disabled: "Gửi email đang tắt",
+  manual_retry_requested: "Yêu cầu gửi lại thủ công",
+  payload_unavailable: "Nội dung không còn",
+  skipped_pre_send: "Bỏ qua trước khi gửi",
+  manual_reconcile_cancelled: "Đối soát: hủy thư",
+  manual_reconcile_failed: "Đối soát: đánh dấu thất bại",
+  manual_reconcile_accepted: "Đối soát: đã tiếp nhận",
 };
 
 function EmailOperationsInner() {
@@ -203,7 +239,7 @@ function EmailOperationsInner() {
       setPrivacyNotice(msgRes.privacy_notice);
       setTemplates(tplRes.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải dữ liệu vận hành Email.");
+      setError(err instanceof Error ? err.message : "Không thể tải dữ liệu email.");
     } finally {
       setLoading(false);
     }
@@ -262,7 +298,7 @@ function EmailOperationsInner() {
             confirm_uncertain_reconciliation: confirmUncertain,
           },
         });
-        setFlash(`Đã đưa thư ${actionTarget.logical_key} trở lại hàng đợi gửi (audit đã ghi nhận).`);
+        setFlash("Đã đưa thư trở lại hàng đợi gửi và ghi vào nhật ký kiểm toán.");
       } else {
         await adminFetch(`email/messages/${actionTarget.id}/reconcile`, {
           method: "POST",
@@ -274,7 +310,7 @@ function EmailOperationsInner() {
               : {}),
           },
         });
-        setFlash(`Đã đối soát thủ công thư ${actionTarget.logical_key} thành công.`);
+        setFlash("Đã lưu kết quả đối soát và ghi vào nhật ký kiểm toán.");
       }
       setActionTarget(null);
       setActionReason("");
@@ -312,18 +348,16 @@ function EmailOperationsInner() {
         </div>
       )}
 
-      {/* Honest delivery semantics & safety guard banner */}
+      {/* Delivery mode and what each status does (and does not) prove */}
       <div className="ops-banner" data-tone="info">
         <div>
-          <strong>Chế độ gửi hiện tại:</strong>{" "}
-          <span className="ops-mono">{cfg?.email_delivery_mode ?? "…"}</span> · Nhà cung cấp:{" "}
-          <span className="ops-mono">{cfg?.email_provider ?? "brevo"}</span> · Live Test:{" "}
-          <strong>{cfg?.brevo_live_test_enabled ? "BẬT (Có giới hạn)" : "TẮT (An toàn cục bộ)"}</strong> ·
-          Khóa API Brevo:{" "}
-          <strong>{cfg?.brevo_api_key_configured ? "Đã nạp cấu hình" : "Chưa cấu hình"}</strong>
+          <strong>Chế độ gửi:</strong>{" "}
+          {cfg ? (EMAIL_PROFILE_LABELS[cfg.email_delivery_profile] ?? "Chưa rõ") : "…"} · Gửi thử thật:{" "}
+          <strong>{cfg?.brevo_live_test_enabled ? "Bật (có giới hạn)" : "Tắt"}</strong> · Khóa kết nối:{" "}
+          <strong>{cfg?.brevo_api_key_configured ? "Đã cấu hình" : "Chưa cấu hình"}</strong>
           <div style={{ marginTop: 6, fontSize: 13 }}>
-            {overview?.delivery_semantics_notice ||
-              "provider_accepted phản ánh nhà cung cấp đã tiếp nhận yêu cầu (HTTP 201 + messageId), khác với xác nhận đã vào hộp thư đến (delivered)."}
+            “Đã tiếp nhận” nghĩa là dịch vụ gửi đã nhận yêu cầu, chưa chắc thư đã đến hộp thư. “Đã giao” chỉ được ghi
+            khi có xác nhận riêng.
           </div>
         </div>
       </div>
@@ -331,42 +365,41 @@ function EmailOperationsInner() {
       {/* KPI cards */}
       <div className="ops-kpi-grid" data-testid="admin-email-kpis">
         <div className="ops-card">
-          <div className="ops-kpi-label">Tổng thư trong Outbox</div>
+          <div className="ops-kpi-label">Tổng thư</div>
           <div className="ops-kpi-value">{q?.total ?? 0}</div>
           <div className="ops-kpi-meta">Phiên bản mẫu: {cfg?.template_version ?? "…"}</div>
         </div>
         <div className="ops-card">
-          <div className="ops-kpi-label">Provider Accepted</div>
+          <div className="ops-kpi-label">Đã tiếp nhận</div>
           <div className="ops-kpi-value">{q?.provider_accepted ?? 0}</div>
-          <div className="ops-kpi-meta">Delivered (đối chứng): {q?.delivered ?? 0}</div>
+          <div className="ops-kpi-meta">Đã giao: {q?.delivered ?? 0}</div>
         </div>
         <div className="ops-card">
-          <div className="ops-kpi-label">Đang chờ / Lên lịch lại</div>
+          <div className="ops-kpi-label">Đang chờ</div>
           <div className="ops-kpi-value">
             {(q?.pending ?? 0) + (q?.processing ?? 0) + (q?.retry_scheduled ?? 0)}
           </div>
           <div className="ops-kpi-meta">
-            pending: {q?.pending ?? 0} · retry: {q?.retry_scheduled ?? 0}
+            Chờ gửi: {q?.pending ?? 0} · Thử lại: {q?.retry_scheduled ?? 0}
           </div>
         </div>
         <div className="ops-card">
-          <div className="ops-kpi-label">Lỗi / Cần đối soát</div>
+          <div className="ops-kpi-label">Cần đối soát</div>
           <div className="ops-kpi-value">
             {(q?.failed ?? 0) + (q?.uncertain_delivery ?? 0)}
           </div>
           <div className="ops-kpi-meta">
-            failed: {q?.failed ?? 0} · uncertain: {q?.uncertain_delivery ?? 0}
+            Thất bại: {q?.failed ?? 0} · Chưa rõ: {q?.uncertain_delivery ?? 0}
           </div>
         </div>
         <div className="ops-card">
-          <div className="ops-kpi-label">Hạn mức Live Test (Bền vững)</div>
+          <div className="ops-kpi-label">Hạn mức gửi thử</div>
           <div className="ops-kpi-value">
-            {quota?.live_requests_used ?? 0} / {quota?.max_requests ?? 5}
+            {quota ? `${quota.live_requests_used} / ${quota.max_requests}` : "—"}
           </div>
           <div className="ops-kpi-meta">
             Người gửi: {cfg?.sender_address_masked ?? "—"}
-            {quota?.campaign_id ? ` · ${quota.campaign_id}` : ""}
-            {quota?.closed_at ? " · ĐÃ ĐÓNG" : ""}
+            {quota?.closed_at ? " · Đã đóng" : ""}
           </div>
         </div>
       </div>
@@ -375,10 +408,10 @@ function EmailOperationsInner() {
       <div className="ops-card">
         <div className="ops-card-header">
           <div>
-            <h2 className="ops-card-title">Lịch sử Transactional Outbox (PostgreSQL)</h2>
+            <h2 className="ops-card-title">Lịch sử gửi email</h2>
             <p className="ops-kpi-meta" style={{ marginTop: 4 }}>
               {privacyNotice ||
-                "Địa chỉ người nhận được che mờ; OTP, liên kết đặt lại mật khẩu và nội dung nhạy cảm không bao giờ lộ ra giao diện quản trị."}
+                "Địa chỉ người nhận được che một phần; OTP, liên kết đặt lại mật khẩu và nội dung nhạy cảm không bao giờ hiển thị qua giao diện quản trị."}
             </p>
           </div>
           <button
@@ -416,7 +449,7 @@ function EmailOperationsInner() {
             data-testid="email-filter-status"
           >
             <option value="">Tất cả trạng thái</option>
-            {Object.entries(STATUS_LABELS).map(([code, label]) => (
+            {Object.entries(EMAIL_STATUS_LABELS).map(([code, label]) => (
               <option key={code} value={code}>
                 {label}
               </option>
@@ -427,7 +460,7 @@ function EmailOperationsInner() {
             type="search"
             className="ops-input"
             style={{ maxWidth: 260 }}
-            placeholder="Tìm logical key, email che mờ, messageId…"
+            placeholder="Tìm mã thư, email đã che…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             data-testid="email-filter-search"
@@ -448,17 +481,17 @@ function EmailOperationsInner() {
               <tr>
                 <th>Thời điểm</th>
                 <th>Nhóm &amp; Tiêu đề</th>
-                <th>Người nhận (Che mờ)</th>
+                <th>Người nhận</th>
                 <th>Trạng thái</th>
-                <th>Lần thử / Provider ID</th>
-                <th>Lỗi đã che mờ</th>
+                <th>Lần thử / Mã gửi</th>
+                <th>Lỗi</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7}>Đang tải hàng đợi Transactional Email…</td>
+                  <td colSpan={7}>Đang tải hàng đợi email…</td>
                 </tr>
               ) : messages.length === 0 ? (
                 <tr>
@@ -487,7 +520,8 @@ function EmailOperationsInner() {
                         </div>
                         {row.attachment_count > 0 && (
                           <div className="ops-kpi-meta" style={{ marginTop: 2 }}>
-                            Đính kèm ({row.attachment_count}): {row.attachment_kinds.join(", ")}
+                            Đính kèm ({row.attachment_count}):{" "}
+                            {row.attachment_kinds.map((kind) => ATTACHMENT_LABELS[kind] ?? "Tệp khác").join(", ")}
                           </div>
                         )}
                       </td>
@@ -495,12 +529,12 @@ function EmailOperationsInner() {
                       <td>
                         <StatusBadge
                           status={row.status}
-                          label={STATUS_LABELS[row.status] ?? row.status}
+                          label={EMAIL_STATUS_LABELS[row.status]}
                         />
                       </td>
                       <td>
                         <div>
-                          {row.attempt_count}/{row.max_attempts} · {row.provider_name ?? "—"}
+                          {row.attempt_count}/{row.max_attempts} lần
                         </div>
                         {row.provider_message_id && (
                           <div className="ops-mono" style={{ fontSize: 11, color: "#6f7c77" }}>
@@ -512,8 +546,8 @@ function EmailOperationsInner() {
                       <td style={{ maxWidth: 220 }}>
                         {row.last_error_code ? (
                           <div>
-                            <div className="ops-mono" style={{ fontSize: 12, color: "#9f2020" }}>
-                              {row.last_error_code}
+                            <div style={{ fontSize: 12, color: "#9f2020" }} title={row.last_error_code}>
+                              Gửi không thành công
                             </div>
                             {row.last_error_redacted && (
                               <div className="ops-kpi-meta">{row.last_error_redacted}</div>
@@ -580,10 +614,9 @@ function EmailOperationsInner() {
       <div className="ops-card" data-testid="admin-email-templates">
         <div className="ops-card-header">
           <div>
-            <h2 className="ops-card-title">Mẫu Email giao dịch chuẩn thương hiệu ADORA</h2>
+            <h2 className="ops-card-title">Mẫu email ADORA</h2>
             <p className="ops-kpi-meta" style={{ marginTop: 4 }}>
-              Quản lý theo phiên bản trong mã nguồn ({cfg?.template_version ?? "adora-email-v1.0.0"}).
-              Xem trước sử dụng dữ liệu tổng hợp an toàn, không chứa dữ liệu khách hàng thật và không cho gửi tùy ý.
+              Mẫu dùng dữ liệu giả lập để xem trước, không chứa dữ liệu khách hàng thật và không gửi được từ đây.
             </p>
           </div>
         </div>
@@ -604,10 +637,7 @@ function EmailOperationsInner() {
               }}
             >
               <div>
-                <div className="ops-mono" style={{ fontSize: 11, color: "var(--ops-gold)" }}>
-                  {tpl.category}
-                </div>
-                <div style={{ fontWeight: 600, marginTop: 4 }}>{tpl.title_vi}</div>
+                <div style={{ fontWeight: 600 }}>{tpl.title_vi}</div>
                 <p className="ops-kpi-meta" style={{ marginTop: 6 }}>
                   {tpl.description_vi}
                 </p>
@@ -618,7 +648,7 @@ function EmailOperationsInner() {
                 data-testid={`preview-template-${tpl.category}`}
                 onClick={() => void openTemplatePreview(tpl.category)}
               >
-                Xem trước mẫu HTML / Text
+                Xem trước mẫu
               </button>
             </div>
           ))}
@@ -628,7 +658,7 @@ function EmailOperationsInner() {
       {/* Detail & Events Timeline Modal */}
       <AdminModal
         open={detailOpen}
-        title="Chi tiết Outbox & Nhật ký sự kiện gửi"
+        title="Chi tiết email"
         onClose={() => setDetailOpen(false)}
       >
         {!detailData ? (
@@ -637,36 +667,36 @@ function EmailOperationsInner() {
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 13 }}>
               <div>
-                <strong>Logical Key:</strong>{" "}
+                <strong>Mã thư:</strong>{" "}
                 <span className="ops-mono">{detailData.message.logical_key}</span>
               </div>
               <div>
                 <strong>Trạng thái:</strong>{" "}
                 <StatusBadge
                   status={detailData.message.status}
-                  label={STATUS_LABELS[detailData.message.status] ?? detailData.message.status}
+                  label={EMAIL_STATUS_LABELS[detailData.message.status]}
                 />
               </div>
               <div>
-                <strong>Người nhận (che mờ):</strong>{" "}
+                <strong>Người nhận:</strong>{" "}
                 <span className="ops-mono">{detailData.message.recipient_email_masked}</span>
               </div>
               <div>
-                <strong>Payload đã xóa sau khi gửi:</strong>{" "}
-                {detailData.message.payload_scrubbed ? "Có (An toàn)" : "Đang mã hóa AES-256-GCM"}
+                <strong>Nội dung nhạy cảm:</strong>{" "}
+                {detailData.message.payload_scrubbed ? "Đã xóa" : "Đang được mã hóa"}
               </div>
               <div>
-                <strong>Provider Message ID:</strong>{" "}
+                <strong>Mã thư của dịch vụ gửi:</strong>{" "}
                 <span className="ops-mono">{detailData.message.provider_message_id ?? "—"}</span>
               </div>
               <div>
-                <strong>Correlation ID:</strong>{" "}
+                <strong>Mã đối chiếu:</strong>{" "}
                 <span className="ops-mono">{detailData.message.correlation_id}</span>
               </div>
             </div>
 
             <div>
-              <h3 style={{ fontSize: 14, marginBottom: 8 }}>Dòng thời gian sự kiện (Append-Only)</h3>
+              <h3 style={{ fontSize: 14, marginBottom: 8 }}>Lịch sử sự kiện</h3>
               <div className="ops-table-wrap">
                 <table className="ops-table">
                   <thead>
@@ -674,16 +704,16 @@ function EmailOperationsInner() {
                       <th>Thời điểm</th>
                       <th>Sự kiện</th>
                       <th>Trạng thái sau</th>
-                      <th>Chi tiết đã che mờ</th>
+                      <th>Chi tiết</th>
                     </tr>
                   </thead>
                   <tbody>
                     {detailData.events.map((ev) => (
                       <tr key={ev.id}>
                         <td style={{ whiteSpace: "nowrap" }}>{formatAdminDate(ev.created_at)}</td>
-                        <td className="ops-mono">{ev.event_type}</td>
+                        <td title={ev.event_type}>{EVENT_TYPE_LABELS[ev.event_type] ?? "Sự kiện khác"}</td>
                         <td>
-                          <StatusBadge status={ev.status_after} />
+                          <StatusBadge status={ev.status_after} label={EMAIL_STATUS_LABELS[ev.status_after]} />
                         </td>
                         <td>{ev.detail_redacted ?? ev.error_code ?? "—"}</td>
                       </tr>
@@ -701,8 +731,8 @@ function EmailOperationsInner() {
         open={Boolean(actionTarget)}
         title={
           actionMode === "retry"
-            ? "Xác nhận gửi lại thư giao dịch (Audit bắt buộc)"
-            : "Đối soát trạng thái thư thủ công (Audit bắt buộc)"
+            ? "Gửi lại email"
+            : "Đối soát thủ công"
         }
         onClose={() => setActionTarget(null)}
       >
@@ -713,9 +743,9 @@ function EmailOperationsInner() {
             data-testid="admin-email-action-form"
           >
             <div style={{ fontSize: 13 }}>
-              <strong>Logical Key:</strong>{" "}
+              <strong>Mã thư:</strong>{" "}
               <span className="ops-mono">{actionTarget.logical_key}</span> · Trạng thái hiện tại:{" "}
-              <StatusBadge status={actionTarget.status} />
+              <StatusBadge status={actionTarget.status} label={EMAIL_STATUS_LABELS[actionTarget.status]} />
             </div>
 
             {actionError && (
@@ -733,7 +763,7 @@ function EmailOperationsInner() {
                   data-testid="confirm-uncertain-checkbox"
                 />
                 <span>
-                  Tôi xác nhận đã đối chiếu nhật ký Brevo và chắc chắn thư này chưa được gửi để tránh gửi trùng lặp.
+                  Tôi xác nhận đã đối chiếu nhật ký của dịch vụ gửi và chắc chắn thư này chưa được gửi, tránh gửi trùng.
                 </span>
               </label>
             )}
@@ -755,22 +785,20 @@ function EmailOperationsInner() {
                     }
                     data-testid="reconcile-resolution-select"
                   >
-                    <option value="mark_cancelled">Hủy bỏ &amp; xóa payload (mark_cancelled)</option>
-                    <option value="mark_failed">Đánh dấu thất bại vĩnh viễn (mark_failed)</option>
-                    <option value="mark_provider_accepted">
-                      Xác nhận Brevo đã tiếp nhận (mark_provider_accepted)
-                    </option>
+                    <option value="mark_cancelled">Hủy thư và xóa nội dung</option>
+                    <option value="mark_failed">Đánh dấu thất bại</option>
+                    <option value="mark_provider_accepted">Xác nhận đã tiếp nhận</option>
                   </select>
                 </label>
 
                 {reconcileResolution === "mark_provider_accepted" && (
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13 }}>
-                    <span>Brevo Provider Message ID</span>
+                    <span>Mã thư của dịch vụ gửi</span>
                     <input
                       type="text"
                       required
                       className="ops-input"
-                      placeholder="<2026...@smtp-relay.mailin.fr>"
+                      placeholder="Dán mã thư từ dịch vụ gửi…"
                       value={reconcileMsgId}
                       onChange={(e) => setReconcileMsgId(e.target.value)}
                     />
@@ -780,14 +808,14 @@ function EmailOperationsInner() {
             )}
 
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13 }}>
-              <span>Lý do vận hành (ghi vào Audit Log, tối thiểu 4 ký tự)</span>
+              <span>Lý do (ghi vào nhật ký kiểm toán, tối thiểu 4 ký tự)</span>
               <input
                 type="text"
                 required
                 minLength={4}
                 maxLength={300}
                 className="ops-input"
-                placeholder="Ví dụ: Đã cập nhật IP hợp lệ trên Brevo, cho phép gửi lại…"
+                placeholder="Ví dụ: Đã sửa cấu hình gửi thư, cho phép gửi lại…"
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
                 data-testid="email-action-reason"
@@ -811,8 +839,8 @@ function EmailOperationsInner() {
                 {actionBusy
                   ? "Đang xử lý…"
                   : actionMode === "retry"
-                    ? "Xác nhận đưa vào hàng đợi"
-                    : "Lưu kết quả đối soát"}
+                    ? "Đưa vào hàng đợi"
+                    : "Lưu đối soát"}
               </button>
             </div>
           </form>
@@ -824,13 +852,13 @@ function EmailOperationsInner() {
         open={previewOpen}
         title={
           previewData
-            ? `Xem trước mẫu (Dữ liệu giả lập): ${CATEGORY_LABELS[previewData.category] ?? previewData.category}`
+            ? `Xem trước: ${CATEGORY_LABELS[previewData.category] ?? "Mẫu email"}`
             : "Đang tải mẫu email ADORA…"
         }
         onClose={() => setPreviewOpen(false)}
       >
         {previewLoading || !previewData ? (
-          <p className="ops-kpi-meta">Đang kết xuất mẫu email…</p>
+          <p className="ops-kpi-meta">Đang tạo bản xem trước…</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
@@ -843,7 +871,7 @@ function EmailOperationsInner() {
                   className={`ops-btn ops-btn-sm ${previewMode === "html" ? "ops-btn-primary" : "ops-btn-secondary"}`}
                   onClick={() => setPreviewMode("html")}
                 >
-                  Bản HTML thương hiệu
+                  Bản HTML
                 </button>
                 <button
                   type="button"
@@ -857,7 +885,7 @@ function EmailOperationsInner() {
 
             {previewMode === "html" ? (
               <iframe
-                title={`Xem trước HTML ${previewData.category}`}
+                title={`Xem trước HTML ${CATEGORY_LABELS[previewData.category] ?? "mẫu email"}`}
                 srcDoc={previewData.html_content}
                 sandbox=""
                 style={{
@@ -897,8 +925,8 @@ function EmailOperationsInner() {
 export default function AdminEmailOperationsPage() {
   return (
     <AdminShell
-      title="Vận hành Email giao dịch (Brevo)"
-      subtitle="Giám sát hàng đợi Transactional Outbox, hạn mức gửi thực, đối soát lỗi gửi và xem trước các mẫu email thương hiệu ADORA."
+      title={ADMIN_PAGE_TITLES["/admin/email"]}
+      subtitle="Theo dõi hàng đợi gửi, xử lý lỗi và xem trước mẫu email ADORA."
       requiredPermissions={["email.read"]}
     >
       <EmailOperationsInner />

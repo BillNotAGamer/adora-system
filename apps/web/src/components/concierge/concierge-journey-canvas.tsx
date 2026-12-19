@@ -67,17 +67,17 @@ export function ConciergeJourneyCanvas({
 
   const prefs = canvas.preferences;
   const updated = new Set(canvas.updated_sections);
-  const effectiveTitle = saveTitle || canvas.save_preview?.suggested_title || "Hành trình ADORA của tôi";
+  const effectiveTitle = saveTitle || canvas.save_preview?.suggested_title || "Hành trình mới";
   const heroCluster = prefs.destination_cluster ?? canvas.selected_destination?.cluster;
   const heroTitle =
     canvas.selected_destination?.name ??
     prefs.destination_name ??
     (prefs.requested_unsupported_destination
       ? `Khám phá ${prefs.requested_unsupported_destination}`
-      : "Bảng Hành Trình Sống");
+      : "Hành trình của bạn");
   const heroSubtitle =
     canvas.selected_destination?.story ??
-    "Mọi sở thích, phương tiện và điểm dừng có nguồn sẽ tự động cập nhật tại đây theo cuộc trò chuyện của bạn.";
+    "Sở thích, phương tiện và điểm dừng sẽ cập nhật tại đây khi bạn trò chuyện.";
 
   const handoffReturnPath =
     canvas.composition && conversation ? `/journey/${conversation.id}` : "/ai-planner";
@@ -109,7 +109,7 @@ export function ConciergeJourneyCanvas({
   return (
     <aside
       className="v2-canvas-col"
-      aria-label="Bảng Hành Trình Sống"
+      aria-label="Bảng hành trình"
       data-v2-journey-canvas
     >
       {/* Editorial Destination Hero */}
@@ -125,8 +125,8 @@ export function ConciergeJourneyCanvas({
         <div className="v2-canvas-hero-inner">
           <span className="v2-canvas-eyebrow">
             {canvas.composition
-              ? `Hành trình đã ghép · ${canvas.composition.days.reduce((n, d) => n + d.visits.length, 0)} điểm có nguồn`
-              : "ADORA · Live Journey Canvas"}
+              ? `Lịch trình gợi ý · ${canvas.composition.days.reduce((n, d) => n + d.visits.length, 0)} điểm dừng`
+              : "Bản nháp hành trình"}
           </span>
           <h3 className="v2-canvas-title" data-v2-canvas-destination>
             {heroTitle}
@@ -143,19 +143,19 @@ export function ConciergeJourneyCanvas({
           data-v2-coverage-note
           data-updated={updated.has("coverage")}
         >
-          <strong>Giới hạn độ phủ lập kế hoạch:</strong> {canvas.planning_coverage_note}
+          <strong>Phạm vi lịch trình:</strong> {canvas.planning_coverage_note}
         </div>
       ) : null}
 
       {/* Validated Trip Brief */}
       <section
         className="v2-section"
-        aria-label="Tiêu chí chuyến đi"
+        aria-label="Thông tin chuyến đi"
         data-v2-canvas-preferences
         data-updated={updated.has("preferences") || updated.has("destination")}
       >
         <div className="v2-section-head">
-          <h3>Tiêu chí đã ghi nhận</h3>
+          <h3>Thông tin chuyến đi</h3>
           {conversation ? (
             <span className="v2-brief-label">Phiên bản #{conversation.revision}</span>
           ) : null}
@@ -196,7 +196,9 @@ export function ConciergeJourneyCanvas({
           <div className="v2-brief-item">
             <span className="v2-brief-label">Di chuyển</span>
             <span className="v2-brief-value">
-              {prefs.avoid_flight
+              {prefs.avoid_flight && prefs.preferred_transport_mode === "local"
+                ? "Không máy bay, không xe khách"
+                : prefs.avoid_flight
                 ? "Tránh máy bay · ưu tiên đường bộ"
                 : prefs.preferred_transport_mode
                   ? MODE_VI[prefs.preferred_transport_mode]
@@ -225,7 +227,7 @@ export function ConciergeJourneyCanvas({
         >
           <div className="v2-section-head">
             <h3>Phương tiện khứ hồi (Mô phỏng)</h3>
-            <span className="v2-brief-label">DEMO — NOT VALID FOR TRAVEL</span>
+            <span className="v2-brief-label">MÔ PHỎNG — KHÔNG PHẢI VÉ THẬT</span>
           </div>
           <div className="v2-transport-list">
             {canvas.transport_options.map((opt) => {
@@ -252,7 +254,7 @@ export function ConciergeJourneyCanvas({
                       {MODE_VI[opt.mode] ?? opt.mode} · {opt.carrier}
                     </span>
                     <span className="v2-transport-sub">
-                      Thời gian chặng: {formatMinutes(opt.estimated_minutes)} · Tổng cửa-tới-cửa:{" "}
+                      Thời gian đi: {formatMinutes(opt.estimated_minutes)} · Tổng ước tính:{" "}
                       {formatMinutes(opt.estimated_door_to_door_minutes)}
                     </span>
                   </div>
@@ -262,7 +264,7 @@ export function ConciergeJourneyCanvas({
             })}
           </div>
           <p className="v2-canvas-note">
-            Lịch trình và giá vé di chuyển là dữ liệu mô phỏng nội bộ để hình dung thời gian; không phải chỗ trống hay vé thật.
+            Giờ và giá vé là mô phỏng, không phải chỗ trống hay vé thật.
           </p>
           {canvas.trip_span?.has_overnight_return && canvas.trip_span.return_semantics_note_vi ? (
             <p className="v2-canvas-note" style={{ color: "#e8cf97", marginTop: "0.45rem" }}>
@@ -300,7 +302,7 @@ export function ConciergeJourneyCanvas({
           <div className="v2-section-head">
             <h3>Lịch trình theo ngày</h3>
             <span className="v2-brief-label">
-              {canvas.composition.status === "complete" ? "Đủ khung dự kiến" : "Phác thảo một phần"}
+              {canvas.composition.status === "complete" ? "Đầy đủ" : "Phác thảo một phần"}
             </span>
           </div>
           <div className="v2-day-list">
@@ -314,7 +316,7 @@ export function ConciergeJourneyCanvas({
                       {AREA_VI[day.area] ??
                         (day.area === "unresolved"
                           ? day.day === 1
-                            ? "Ngày đến — chưa bố trí hoạt động tham quan"
+                            ? "Ngày đến · chưa xếp hoạt động"
                             : "Ngày trống theo khung giờ"
                           : day.area)}
                     </h4>
@@ -324,7 +326,7 @@ export function ConciergeJourneyCanvas({
                   </div>
                   {!day.visits.length ? (
                     <p className="v2-canvas-note">
-                      Để trống khoảng thời gian này vì chưa đủ tham chiếu phù hợp — không tự thêm địa điểm giả.
+                      Chưa có điểm phù hợp cho khung giờ này.
                     </p>
                   ) : (
                     <ol className="v2-stop-list">
@@ -357,11 +359,11 @@ export function ConciergeJourneyCanvas({
                               </button>
                             </div>
                             <details className="v2-stop-source">
-                              <summary>Nguồn đối chiếu ({visit.place.quality})</summary>
+                              <summary>Nguồn thông tin</summary>
                               <p style={{ margin: "0.35rem 0 0" }}>
-                                Mã nguồn: <code>{visit.place.id}</code> · Toạ độ{" "}
+                                Tọa độ{" "}
                                 {visit.place.latitude.toFixed(4)}, {visit.place.longitude.toFixed(4)} ·
-                                Giấy phép: {visit.place.licenses.join(", ")}.
+                                Giấy phép dữ liệu: {visit.place.licenses.join(", ")}.
                               </p>
                             </details>
                           </li>
@@ -380,13 +382,13 @@ export function ConciergeJourneyCanvas({
       {canvas.budget_estimate ? (
         <section
           className="v2-section"
-          aria-label="Ước tính di chuyển minh hoạ"
+          aria-label="Ước tính chi phí di chuyển"
           data-v2-canvas-budget
           data-updated={updated.has("budget")}
         >
           <div className="v2-section-head">
-            <h3>Tạm tính di chuyển (VND)</h3>
-            <span className="v2-brief-label">Tổng chuyến đi: Chưa biết</span>
+            <h3>Tạm tính di chuyển</h3>
+            <span className="v2-brief-label">Tổng chi phí: chưa rõ</span>
           </div>
           <div className="v2-budget-rows">
             {canvas.budget_estimate.items.map((item) => (
@@ -406,9 +408,9 @@ export function ConciergeJourneyCanvas({
 
       {/* Unresolved Decisions */}
       {canvas.unresolved_decisions.length ? (
-        <section className="v2-section" aria-label="Quyết định còn mở">
+        <section className="v2-section" aria-label="Cần bạn quyết định">
           <div className="v2-section-head">
-            <h3>Điều còn để mở</h3>
+            <h3>Cần bạn quyết định</h3>
           </div>
           <ul className="v2-unresolved-list">
             {canvas.unresolved_decisions.map((item) => (
@@ -421,14 +423,14 @@ export function ConciergeJourneyCanvas({
       {/* Account Continuity, Attach & Save Journey Handoff */}
       <section
         className="v2-section"
-        aria-label="Lưu hành trình và tài khoản"
+        aria-label="Lưu hành trình"
         data-v2-canvas-handoff
         data-updated={updated.has("handoff")}
       >
         <div className="v2-section-head">
-          <h3>Lưu hành trình & Tiếp tục</h3>
+          <h3>Lưu hành trình</h3>
           <span className="v2-brief-label">
-            {customer ? customer.display_name : "Phiên ẩn danh"}
+            {customer ? customer.display_name : "Chưa đăng nhập"}
           </span>
         </div>
 
@@ -440,7 +442,7 @@ export function ConciergeJourneyCanvas({
               data-v2-open-workspace
               onClick={() => onNavigateAway?.()}
             >
-              Mở Không gian Hành trình →
+              Mở lịch trình →
             </Link>
           </div>
         ) : null}
@@ -448,7 +450,7 @@ export function ConciergeJourneyCanvas({
         {!customer ? (
           <>
             <p className="v2-canvas-note" style={{ marginTop: 0 }}>
-              Bạn đang trò chuyện ẩn danh (tự động bảo lưu trong phiên trình duyệt tối đa 7 ngày). Đăng nhập hoặc tạo tài khoản trên trang riêng để gắn bản nháp và lưu hành trình.
+              Bản nháp được giữ trên trình duyệt này tối đa 7 ngày. Đăng nhập để lưu lâu dài.
             </p>
             <div className="v2-action-row" style={{ marginTop: "0.75rem" }}>
               <Link
@@ -465,7 +467,7 @@ export function ConciergeJourneyCanvas({
                 data-v2-open-register
                 onClick={() => onNavigateAway?.()}
               >
-                Tạo tài khoản mới
+                Tạo tài khoản
               </Link>
             </div>
           </>
@@ -488,7 +490,7 @@ export function ConciergeJourneyCanvas({
                 data-v2-attach-btn
                 onClick={onAttachConversation}
               >
-                Gắn hội thoại này vào tài khoản của tôi
+                Gắn hội thoại vào tài khoản
               </button>
             ) : null}
 
@@ -514,7 +516,7 @@ export function ConciergeJourneyCanvas({
                     onChange={(e) => setConfirmSave(e.target.checked)}
                     data-v2-save-confirm
                   />
-                  Tôi xác nhận lưu bản nháp đã kiểm chứng nguồn này vào tài khoản.
+                  Tôi xác nhận lưu bản nháp này vào tài khoản.
                 </label>
                 <div className="v2-action-row">
                   <button
@@ -531,13 +533,13 @@ export function ConciergeJourneyCanvas({
                     className="v2-canvas-ghost"
                     onClick={() => onNavigateAway?.()}
                   >
-                    Mở Bộ sưu tập & Tài khoản ↗
+                    Hành trình đã lưu ↗
                   </Link>
                 </div>
               </>
             ) : (
               <p className="v2-canvas-note" style={{ marginTop: 0 }}>
-                Chọn một điểm đến hỗ trợ ghép lịch trình (Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An) để kích hoạt nút lưu hành trình.
+                Chọn Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An để lưu hành trình.
               </p>
             )}
           </div>

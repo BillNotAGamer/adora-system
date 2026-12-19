@@ -344,7 +344,7 @@ export const BUDGET_VI: Record<string, string> = {
 export const INTEREST_VI: Record<string, string> = {
   relaxation: "Thư giãn",
   nature: "Thiên nhiên",
-  culture: "Văn hoá",
+  culture: "Văn hóa",
   discovery: "Khám phá",
   adventure: "Ngoài trời",
   family: "Gia đình",
@@ -355,21 +355,21 @@ export const INTEREST_VI: Record<string, string> = {
 };
 
 export const TOOL_LABEL_VI: Record<string, string> = {
-  search_destinations: "Đối chiếu điểm đến",
+  search_destinations: "Tìm điểm đến",
   compare_destinations: "So sánh điểm đến",
-  get_destination_details: "Kiểm tra độ phủ dữ liệu",
+  get_destination_details: "Xem thông tin điểm đến",
   find_transport_options: "Tìm phương án di chuyển",
-  compose_itinerary: "Ghép lịch trình có nguồn",
+  compose_itinerary: "Ghép lịch trình",
   modify_itinerary: "Cập nhật lịch trình",
-  estimate_trip_budget: "Tạm tính di chuyển VND",
-  prepare_journey: "Chuẩn bị bản nháp lưu",
-  security_guard: "Bảo vệ an toàn phiên",
+  estimate_trip_budget: "Tạm tính chi phí di chuyển",
+  prepare_journey: "Chuẩn bị lưu hành trình",
+  security_guard: "Kiểm tra an toàn",
 };
 
 export const STARTER_PROMPTS: readonly string[] = [
-  "Tôi muốn đi du lịch 3 ngày từ TP.HCM, thích thiên nhiên và không thích nơi đông đúc.",
-  "Gợi ý giúp tôi hành trình 3 ngày ở Hà Nội thiên về văn hoá và kiến trúc.",
-  "Tôi muốn đi 4 ngày từ TP.HCM nhưng không muốn đi máy bay.",
+  "Gợi ý chuyến đi 3 ngày từ TP.HCM, thích thiên nhiên, không thích nơi đông đúc.",
+  "Gợi ý hành trình 3 ngày ở Hà Nội thiên về văn hóa và kiến trúc.",
+  "Đi 4 ngày từ TP.HCM, không muốn đi máy bay.",
   "So sánh Đà Lạt và Đà Nẵng – Hội An cho chuyến đi 3 ngày.",
 ];
 
@@ -388,7 +388,7 @@ export function modeBadgeCopy(
 ): { label: string; shortLabel: string; tone: "live" | "fallback" | "guard" } {
   if (mode === "live-ai") {
     return {
-      label: "AI Concierge đang hoạt động",
+      label: "Trợ lý ADORA đang hoạt động",
       shortLabel: "AI sẵn sàng",
       tone: "live",
     };
@@ -421,14 +421,14 @@ export function modeBadgeCopy(
   }
   if (liveAuthorized && consentGranted) {
     return {
-      label: "AI Concierge sẵn sàng",
+      label: "Trợ lý ADORA sẵn sàng",
       shortLabel: "AI sẵn sàng",
       tone: "live",
     };
   }
   if (liveAuthorized && !consentGranted) {
     return {
-      label: "AI Concierge sẵn sàng · Chờ đồng ý",
+      label: "Trợ lý ADORA sẵn sàng · Chờ đồng ý",
       shortLabel: "Chờ bật AI",
       tone: "fallback",
     };

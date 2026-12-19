@@ -3,7 +3,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { ApiComponents } from "@adora/api-client";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, formatVnd, hasPermission } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  OUTCOME_LABELS,
+  adminFetch,
+  formatAdminDate,
+  formatVnd,
+  hasPermission,
+} from "@/lib/admin-client";
 
 type Transfer = ApiComponents["schemas"]["BankTransferView"];
 const dispositions: Record<string, string> = {
@@ -87,19 +94,19 @@ function SepayLedger() {
   }
 
   return (
-    <section className="ops-card mb-5">
-      <h2 className="ops-card-title">Sổ giao dịch VietQR</h2>
-      <div className="my-3 flex flex-wrap items-center gap-4">
-        <label className="flex items-center gap-2">Trạng thái
-          <select value={disposition} onChange={e => { setSelected(null); setDisposition(e.target.value); }} className="rounded border p-2">
+    <section className="ops-card">
+      <h2 className="ops-card-title">Giao dịch VietQR</h2>
+      <div className="ops-actions-row" style={{ margin: "12px 0" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8 }}>Trạng thái
+          <select value={disposition} onChange={e => { setSelected(null); setDisposition(e.target.value); }} className="ops-select" style={{ width: 230 }}>
             <option value="">Tất cả</option>
             {Object.entries(dispositions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label className="flex gap-2"><input type="checkbox" checked={conflicts} onChange={e => { setSelected(null); setConflicts(e.target.checked); }} />Chỉ lần gửi xung đột</label>
-        <button type="button" className="ops-btn" onClick={() => void load()}>Làm mới</button>
+        <label style={{ display: "flex", alignItems: "center", gap: 8 }}><input type="checkbox" checked={conflicts} onChange={e => { setSelected(null); setConflicts(e.target.checked); }} />Chỉ giao dịch xung đột</label>
+        <button type="button" className="ops-btn ops-btn-secondary" onClick={() => void load()}>Làm mới</button>
       </div>
-      {notice ? <p className="my-2" role="status">{notice}</p> : null}
+      {notice ? <p role="status" style={{ margin: "8px 0" }}>{notice}</p> : null}
       <div className="ops-table-wrap">
         <table className="ops-table">
           <thead><tr><th>SePay / Đơn</th><th>Số tiền</th><th>Giờ ngân hàng</th><th>Kết quả</th><th>Thao tác</th></tr></thead>
@@ -109,17 +116,17 @@ function SepayLedger() {
               <tr key={row.provider_id}>
                 <td><code>{row.provider_id}</code><br />{row.order_id ?? "Chưa có đơn"}
                   {row.bank_reference ? <div>Mã ngân hàng <code>{row.bank_reference}</code></div> : null}
-                  {row.disposition === "confirmed" ? <div>{row.receipt_generated ? "Biên nhận đã tạo" : "Biên nhận chờ tạo"}</div> : null}</td>
+                  {row.disposition === "confirmed" ? <div>{row.receipt_generated ? "Biên nhận đã tạo" : "Chưa tạo biên nhận"}</div> : null}</td>
                 <td>{formatVnd(row.amount_vnd)}</td>
                 <td>{formatAdminDate(row.bank_timestamp)}</td>
-                <td>{dispositions[row.disposition] ?? row.disposition}{row.conflict_count ? <strong className="block">Xung đột {row.conflict_count}</strong> : null}</td>
+                <td>{dispositions[row.disposition] ?? row.disposition}{row.conflict_count ? <strong style={{ display: "block" }}>Xung đột {row.conflict_count}</strong> : null}</td>
                 <td>{canReconcile && !row.conflict_count && row.bank_reference && ["unmatched", "late", "review"].includes(row.disposition)
-                  ? <button className="ops-btn" type="button" onClick={() => { setSelected(row); setNotice(""); }}>Đối soát</button>
+                  ? <button className="ops-btn ops-btn-primary ops-btn-sm" type="button" onClick={() => { setSelected(row); setNotice(""); }}>Đối soát</button>
                   : null}
-                  {row.disposition === "confirmed" ? <button type="button" className="ops-btn" onClick={() => void checkArchive(row.provider_id)}>Kiểm tra kho chứng từ</button> : null}
-                  {archive?.id === row.provider_id ? <div role="status">
-                    <div>Biên nhận · {archiveLabels[archive.receipt]}</div>
-                    <div>Hồ sơ · {archiveLabels[archive.dossier]}</div>
+                  {row.disposition === "confirmed" ? <button type="button" className="ops-btn ops-btn-secondary ops-btn-sm" onClick={() => void checkArchive(row.provider_id)}>Kiểm tra kho chứng từ</button> : null}
+                  {archive?.id === row.provider_id ? <div role="status" className="ops-kpi-meta">
+                    <div>Biên nhận: {archiveLabels[archive.receipt] ?? "Chưa rõ"}</div>
+                    <div>Hồ sơ hành trình: {archiveLabels[archive.dossier] ?? "Chưa rõ"}</div>
                   </div> : null}
                 </td>
               </tr>
@@ -128,15 +135,15 @@ function SepayLedger() {
         </table>
       </div>
       {selected ? (
-        <form key={selected.provider_id} onSubmit={submit} className="mt-4 grid max-w-2xl gap-3">
+        <form key={selected.provider_id} onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 672, marginTop: 16 }}>
           <h3 className="ops-card-title">Đối soát giao dịch SePay {selected.provider_id}</h3>
           <p>Mở giao dịch trong SePay hoặc sao kê, đối chiếu ngân hàng, số tiền, thời điểm và đơn trước khi xác nhận.</p>
-          <label className="grid gap-1">Mã đơn <input name="order_id" className="rounded border p-2" required defaultValue={selected.order_id ?? ""} pattern="[0-9a-fA-F-]{36}" readOnly={Boolean(selected.order_id)} /></label>
-          <label className="grid gap-1">Mã tham chiếu trên chứng từ ngân hàng <input name="bank_reference" className="rounded border p-2" required maxLength={160} autoComplete="off" /></label>
-          <label className="grid gap-1">Lý do đối soát <textarea name="reason" className="rounded border p-2" required minLength={12} maxLength={300} /></label>
-          <div className="flex gap-3">
-            <button type="submit" className="ops-btn" disabled={busy}>{busy ? "Đang ghi nhận…" : "Xác nhận đã nhận tiền"}</button>
-            <button type="button" className="ops-btn" disabled={busy} onClick={() => setSelected(null)}>Đóng</button>
+          <label className="ops-field">Mã đơn <input name="order_id" className="ops-input" required defaultValue={selected.order_id ?? ""} pattern="[0-9a-fA-F-]{36}" readOnly={Boolean(selected.order_id)} /></label>
+          <label className="ops-field">Mã tham chiếu trên chứng từ ngân hàng <input name="bank_reference" className="ops-input" required maxLength={160} autoComplete="off" /></label>
+          <label className="ops-field">Lý do đối soát <textarea name="reason" className="ops-textarea" required minLength={12} maxLength={300} /></label>
+          <div className="ops-actions-row">
+            <button type="submit" className="ops-btn ops-btn-primary" disabled={busy}>{busy ? "Đang ghi nhận…" : "Xác nhận đã nhận tiền"}</button>
+            <button type="button" className="ops-btn ops-btn-secondary" disabled={busy} onClick={() => setSelected(null)}>Đóng</button>
           </div>
         </form>
       ) : null}
@@ -145,7 +152,6 @@ function SepayLedger() {
 }
 
 interface PaymentsPayload {
-  mode_notice: string;
   reconciliation: {
     orders_checked: number;
     paid_demo_orders: number;
@@ -181,7 +187,7 @@ export default function AdminPaymentsPage() {
       const res = await adminFetch<PaymentsPayload>("payments");
       setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải sổ cái thanh toán mô phỏng.");
+      setError(err instanceof Error ? err.message : "Không thể tải lịch sử thanh toán mô phỏng.");
     }
   }, []);
 
@@ -194,8 +200,8 @@ export default function AdminPaymentsPage() {
 
   return (
     <AdminShell
-      title="Thanh toán và đối soát"
-      subtitle="Giao dịch Việt Nam qua SePay và lịch sử thanh toán mô phỏng."
+      title={ADMIN_PAGE_TITLES["/admin/payments"]}
+      subtitle="Đối soát phí dịch vụ nhận qua VietQR và SePay. Lịch sử thanh toán mô phỏng chỉ để tra cứu."
       requiredPermissions={["payments.read"]}
     >
       <SepayLedger />
@@ -212,7 +218,7 @@ export default function AdminPaymentsPage() {
               {data.reconciliation.balanced
                 ? "Khớp hoàn toàn (0 bất thường)"
                 : `Phát hiện ${data.reconciliation.anomalies_count} bất thường cần kiểm tra`}{" "}
-              · {data.mode_notice}
+              · Sổ thanh toán mô phỏng, chỉ đọc.
             </span>
           </div>
 
@@ -222,11 +228,12 @@ export default function AdminPaymentsPage() {
               <div className="ops-kpi-value">{data.reconciliation.orders_checked}</div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Đơn paid_demo</div>
+              <div className="ops-kpi-label">Đơn mô phỏng</div>
               <div className="ops-kpi-value">{data.reconciliation.paid_demo_orders}</div>
+              <div className="ops-kpi-meta">Đã thanh toán</div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Phiên thành công demo</div>
+              <div className="ops-kpi-label">Phiên thành công</div>
               <div className="ops-kpi-value">{data.reconciliation.succeeded_demo_attempts}</div>
             </div>
             <div className="ops-card">
@@ -245,7 +252,7 @@ export default function AdminPaymentsPage() {
                   <tr>
                     <th>Mã phiên / Đơn</th>
                     <th>Giá trị</th>
-                    <th>Kết quả giả lập</th>
+                    <th>Kết quả mô phỏng</th>
                     <th>Trạng thái phiên</th>
                     <th>Thời điểm</th>
                   </tr>
@@ -262,7 +269,7 @@ export default function AdminPaymentsPage() {
                           {a.id.slice(0, 10)}… → {a.order_id.slice(0, 10)}…
                         </td>
                         <td style={{ fontWeight: 600 }}>{formatVnd(a.amount_vnd)}</td>
-                        <td>{a.outcome}</td>
+                        <td>{OUTCOME_LABELS[a.outcome] ?? "Khác"}</td>
                         <td>
                           <StatusBadge status={a.status} />
                         </td>
@@ -277,7 +284,7 @@ export default function AdminPaymentsPage() {
 
           <div className="ops-card">
             <h2 className="ops-card-title" style={{ marginBottom: 12 }}>
-              Sự kiện sổ cái bất biến ({data.events.length})
+              Sự kiện thanh toán ({data.events.length})
             </h2>
             <div className="ops-table-wrap">
               <table className="ops-table">
@@ -285,7 +292,7 @@ export default function AdminPaymentsPage() {
                   <tr>
                     <th>Đơn hàng</th>
                     <th>Trạng thái sự kiện</th>
-                    <th>SHA-256 Fingerprint</th>
+                    <th>Mã SHA-256</th>
                     <th>Thời điểm</th>
                   </tr>
                 </thead>

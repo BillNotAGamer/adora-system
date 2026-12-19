@@ -70,7 +70,7 @@ const EMPTY_CANVAS: JourneyCanvasState = {
   budget_estimate: null,
   unresolved_decisions: [
     "Điểm xuất phát (TP.HCM, Hà Nội hoặc Đà Nẵng)",
-    "Chọn một điểm đến hỗ trợ ghép lịch trình (Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An)",
+    "Chọn điểm đến: Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An",
   ],
   planning_coverage_note: null,
   can_save_journey: false,
@@ -229,7 +229,7 @@ export function LiveConciergeExperience({
       } catch {
         if (active) {
           setErrorMessage(
-            "Chưa thể kết nối dịch vụ ADORA Concierge. Vui lòng thử tải lại hoặc kiểm tra kết nối.",
+            "Chưa kết nối được Trợ lý ADORA. Vui lòng tải lại trang.",
           );
         }
       }
@@ -363,7 +363,7 @@ export function LiveConciergeExperience({
         }
 
         if (!resp.body) {
-          throw new Error("Phản hồi luồng không khả dụng.");
+          throw new Error("Không nhận được phản hồi. Vui lòng thử lại.");
         }
 
         const reader = resp.body.getReader();
@@ -447,13 +447,13 @@ export function LiveConciergeExperience({
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
-          setErrorMessage("Đã dừng phản hồi theo yêu cầu của bạn.");
+          setErrorMessage("Bạn đã dừng câu trả lời.");
           setLastFailedText(content);
         } else {
           const rawMsg = error instanceof Error ? error.message : "";
           const friendly =
             !rawMsg || /failed to fetch|networkerror|load failed/i.test(rawMsg)
-              ? "Mất kết nối tới ADORA Concierge. Vui lòng kiểm tra mạng và bấm Thử gửi lại."
+              ? "Mất kết nối. Kiểm tra mạng rồi bấm Thử gửi lại."
               : rawMsg;
           setErrorMessage(friendly);
           setLastFailedText(content);
@@ -542,14 +542,14 @@ export function LiveConciergeExperience({
         );
       }
       if (action === "register") {
-        setAuthMessage("Đã tạo tài khoản thành công. Hãy đăng nhập để gắn hội thoại.");
+        setAuthMessage("Đã tạo tài khoản. Đăng nhập để gắn hội thoại.");
       } else {
         const parsed = sessionSchema.parse(await resp.json());
         setCustomer(parsed.user);
         setAuthMessage(
           conversation?.owner_scope === "anonymous"
-            ? "Đã đăng nhập. Bấm “Gắn hội thoại này vào tài khoản” để giữ lịch sử trò chuyện."
-            : "Đã đăng nhập thành công.",
+            ? "Đã đăng nhập. Bấm “Gắn hội thoại vào tài khoản” để giữ lịch sử."
+            : "Đã đăng nhập.",
         );
         void refreshList();
       }
@@ -574,7 +574,7 @@ export function LiveConciergeExperience({
         await handleNewConversation();
       }
       await refreshList();
-      setAuthMessage("Đã đăng xuất an toàn.");
+      setAuthMessage("Đã đăng xuất.");
     } finally {
       setAuthBusy(false);
     }
@@ -594,15 +594,15 @@ export function LiveConciergeExperience({
         body: JSON.stringify({ confirm_attach: true }),
       });
       if (!resp.ok) {
-        throw new Error("Không thể gắn hội thoại ẩn danh này vào tài khoản.");
+        throw new Error("Chưa gắn được hội thoại vào tài khoản.");
       }
       const attached = (await resp.json()) as ConciergeConversation;
       setConversation(attached);
       rememberActiveId(attached.id);
       await refreshList();
-      setAuthMessage("Đã gắn hội thoại vào tài khoản của bạn. Bạn có thể mở lại bất cứ lúc nào.");
+      setAuthMessage("Đã gắn hội thoại vào tài khoản. Bạn có thể mở lại bất cứ lúc nào.");
     } catch (error) {
-      setAuthMessage(error instanceof Error ? error.message : "Gắn hội thoại thất bại.");
+      setAuthMessage(error instanceof Error ? error.message : "Chưa gắn được hội thoại.");
     } finally {
       setAuthBusy(false);
     }
@@ -619,7 +619,7 @@ export function LiveConciergeExperience({
       body: JSON.stringify({ title, confirm_save: true }),
     });
     if (!resp.ok) {
-      setAuthMessage("Không thể lưu hành trình. Vui lòng kiểm tra lại lịch trình đã ghép.");
+      setAuthMessage("Chưa lưu được hành trình. Vui lòng kiểm tra lịch trình.");
       return null;
     }
     return (await resp.json()) as { journey_id: string };
@@ -654,23 +654,13 @@ export function LiveConciergeExperience({
       {/* Simplified Calm Header */}
       <header className="v2-topbar">
         <div className="v2-brand-group">
-          {isModal ? (
-            <span className="v2-brand">ADORA</span>
-          ) : (
-            <Link href="/" className="v2-brand" aria-label="ADORA — trở về trang chủ">
-              ADORA
-            </Link>
-          )}
-          <span className="v2-title-sep" aria-hidden="true">
-            ·
-          </span>
           <HeadingTag
             id={titleId}
             ref={headingRef}
             tabIndex={isModal ? -1 : undefined}
             className="v2-title-label"
           >
-            Travel Concierge
+            Trợ lý ADORA
           </HeadingTag>
           <span
             className="v2-mode-pill"
@@ -704,8 +694,8 @@ export function LiveConciergeExperience({
                 <button
                   type="button"
                   className="v2-top-btn v2-hide-mobile"
-                  aria-label="Thu gọn Travel Concierge"
-                  onClick={() => onMinimize(conversation?.title ?? "ADORA Concierge")}
+                  aria-label="Thu gọn Trợ lý ADORA"
+                  onClick={() => onMinimize(conversation?.title ?? "Trợ lý ADORA")}
                   data-v2-minimize-btn
                 >
                   Thu gọn
@@ -714,7 +704,7 @@ export function LiveConciergeExperience({
               <button
                 type="button"
                 className="v2-top-btn v2-top-btn--primary"
-                aria-label="Đóng Travel Concierge"
+                aria-label="Đóng Trợ lý ADORA"
                 onClick={() => onClose?.()}
                 data-v2-close-btn
               >
@@ -735,7 +725,7 @@ export function LiveConciergeExperience({
           id="v2-conversation-drawer"
           className="v2-drawer-panel"
           role="region"
-          aria-label="Quản lý hội thoại và tuỳ chọn AI"
+          aria-label="Quản lý hội thoại và tùy chọn AI"
           data-v2-conversation-drawer
         >
           <div className="v2-drawer-head">
@@ -799,7 +789,7 @@ export function LiveConciergeExperience({
                     onClick={() => setConfirmDelete(true)}
                     data-v2-delete-conversation
                   >
-                    Xoá hội thoại hiện tại
+                    Xóa hội thoại hiện tại
                   </button>
                 ) : (
                   <>
@@ -809,14 +799,14 @@ export function LiveConciergeExperience({
                       onClick={() => void handleDeleteConversation()}
                       data-v2-confirm-delete
                     >
-                      Xác nhận xoá vĩnh viễn
+                      Xác nhận xóa vĩnh viễn
                     </button>
                     <button
                       type="button"
                       className="v2-top-btn"
                       onClick={() => setConfirmDelete(false)}
                     >
-                      Huỷ
+                      Hủy
                     </button>
                   </>
                 )}
@@ -833,7 +823,7 @@ export function LiveConciergeExperience({
                 data-v2-drawer-consent
               />
               <span>
-                Cho phép xử lý nội dung trò chuyện bằng AI trực tiếp của ADORA. Không chia sẻ mật khẩu, số thẻ hay giấy tờ tuỳ thân.
+                Cho phép dịch vụ AI bên ngoài xử lý nội dung trò chuyện. Đừng gửi mật khẩu, số thẻ hay giấy tờ tùy thân.
               </span>
             </label>
           </div>
@@ -847,7 +837,7 @@ export function LiveConciergeExperience({
                     className="v2-top-btn"
                     onClick={() => {
                       setMenuOpen(false);
-                      onMinimize(conversation?.title ?? "ADORA Concierge");
+                      onMinimize(conversation?.title ?? "Trợ lý ADORA");
                     }}
                   >
                     Thu gọn xuống góc
@@ -863,19 +853,18 @@ export function LiveConciergeExperience({
               </>
             ) : (
               <Link href="/ai-planner?mode=smart" className="v2-top-btn">
-                Smart Planner (Tham chiếu)
+                Lập kế hoạch tham chiếu
               </Link>
             )}
           </div>
 
           {/* Internal / Development Diagnostics Disclosure (Non-prominent) */}
           <details className="v2-diagnostics" data-v2-diagnostics>
-            <summary>Thông tin kỹ thuật phiên</summary>
+            <summary>Thông tin phiên</summary>
             <dl>
               <dt>Trạng thái AI</dt>
-              <dd>{liveAuthorized ? "Được cấp phép" : "Chế độ tham chiếu"}</dd>
-              <dt>Phiên bản</dt>
-              <dd>{statusInfo?.operation ?? "adora-concierge-v1"}</dd>
+              <dd>{liveAuthorized ? "Đang bật" : "Chế độ tham chiếu"}</dd>
+              
               {statusInfo?.approved_max_calls ? (
                 <>
                   <dt>Lượt khả dụng</dt>
@@ -884,8 +873,12 @@ export function LiveConciergeExperience({
                   </dd>
                 </>
               ) : null}
-              <dt>Độ phủ khám phá</dt>
-              <dd>{statusInfo?.discovery_entry_count ?? 170} điểm / 34 đơn vị</dd>
+              {statusInfo?.discovery_entry_count ? (
+                <>
+                  <dt>Điểm khám phá</dt>
+                  <dd>{statusInfo.discovery_entry_count}</dd>
+                </>
+              ) : null}
             </dl>
           </details>
         </div>
@@ -923,7 +916,7 @@ export function LiveConciergeExperience({
       {/* Split-Panel Workspace */}
       <div className="v2-workspace" data-mobile-view={mobileView}>
         {/* Left Column: Editorial Conversational Studio */}
-        <section className="v2-chat-col" aria-label="Trò chuyện cùng ADORA Travel Concierge">
+        <section className="v2-chat-col" aria-label="Trò chuyện cùng Trợ lý ADORA">
           <div className="v2-thread-wrap">
             <div
               ref={threadRef}
@@ -938,13 +931,12 @@ export function LiveConciergeExperience({
               <div className="v2-thread-inner">
                 {messages.length === 0 && !pendingUserText ? (
                   <div className="v2-welcome" data-v2-welcome>
-                    <span className="v2-eyebrow">ADORA · Travel Atelier</span>
+                    <span className="v2-eyebrow">Trợ lý ADORA</span>
                     <h3 className="v2-welcome-title">
-                      Kể cho ADORA nghe chuyến đi bạn đang hình dung.
+                      Bạn đang nghĩ đến chuyến đi nào?
                     </h3>
                     <p className="v2-welcome-lead">
-                      Nhắn tự nhiên bằng tiếng Việt về điểm xuất phát, số ngày, nhịp đi hay điều bạn muốn tránh.
-                      Mọi gợi ý điểm đến, phương tiện mô phỏng và lịch trình theo ngày sẽ tự động định hình ở bảng Hành trình bên cạnh.
+                      Cho ADORA biết nơi xuất phát, số ngày và điều bạn thích. Lịch trình gợi ý và phương tiện mô phỏng sẽ hiện ở bảng Hành trình.
                     </p>
                     <div className="v2-starter-grid" aria-label="Gợi ý câu mở đầu">
                       {STARTER_PROMPTS.map((prompt) => (
@@ -971,7 +963,7 @@ export function LiveConciergeExperience({
                         data-v2-message
                       >
                         <div className="v2-msg-meta">
-                          <span>{msg.role === "user" ? "Bạn" : "ADORA Concierge"}</span>
+                          <span>{msg.role === "user" ? "Bạn" : "Trợ lý ADORA"}</span>
                           {msg.role === "assistant" ? (
                             <span className="v2-msg-tag" data-live={msg.mode === "live-ai"}>
                               {msg.mode === "live-ai" ? "AI trực tiếp" : "Chế độ tham chiếu"}
@@ -988,12 +980,12 @@ export function LiveConciergeExperience({
 
                         {msg.redaction_notices.length > 0 ? (
                           <p className="v2-composer-foot" style={{ margin: 0 }}>
-                            Đã tự động ẩn thông tin nhạy cảm ({msg.redaction_notices.join(", ")}) để bảo vệ quyền riêng tư.
+                            ADORA đã ẩn thông tin nhạy cảm ({msg.redaction_notices.join(", ")}).
                           </p>
                         ) : null}
 
                         {msg.tools_used.length > 0 ? (
-                          <div className="v2-tool-strip" aria-label="Dữ liệu đã đối chiếu">
+                          <div className="v2-tool-strip" aria-label="Thông tin đã tra cứu">
                             {msg.tools_used.map((tool, idx) => (
                               <span
                                 key={`${msg.id}-tool-${idx}`}
@@ -1010,7 +1002,7 @@ export function LiveConciergeExperience({
                         ) : null}
 
                         {msg.destination_cards.length > 0 ? (
-                          <div className="v2-dest-grid" aria-label="Gợi ý điểm đến có nguồn">
+                          <div className="v2-dest-grid" aria-label="Gợi ý điểm đến">
                             {msg.destination_cards.map((card) => (
                               <div
                                 key={card.id}
@@ -1024,7 +1016,7 @@ export function LiveConciergeExperience({
                                       className="v2-dest-badge"
                                       data-eligible={card.planning_eligible}
                                     >
-                                      {card.planning_eligible ? "Ghép lịch trình" : "Chỉ khám phá"}
+                                      {card.planning_eligible ? "Có lịch trình" : "Chỉ khám phá"}
                                     </span>
                                   </div>
                                   <p style={{ marginTop: "0.3rem" }}>
@@ -1046,7 +1038,7 @@ export function LiveConciergeExperience({
                                     type="button"
                                     className="v2-dest-action"
                                     disabled={sending}
-                                    onClick={() => void sendMessage(`Tôi chọn ${card.name}.`)}
+                                    onClick={() => void sendMessage(`Chọn ${card.name}.`)}
                                     data-v2-pick-dest={card.cluster}
                                   >
                                     Chọn {card.name} →
@@ -1070,7 +1062,7 @@ export function LiveConciergeExperience({
                         </article>
                         <article className="v2-msg" data-role="assistant" aria-busy="true">
                           <div className="v2-msg-meta">
-                            <span>ADORA Concierge</span>
+                            <span>Trợ lý ADORA</span>
                             <span className="v2-msg-tag" data-live={liveAuthorized && consent}>
                               {activeToolName
                                 ? `Đang ${(TOOL_LABEL_VI[activeToolName] ?? activeToolName).toLowerCase()}…`
@@ -1097,7 +1089,7 @@ export function LiveConciergeExperience({
                               <SafeMarkdown content={streamingText} />
                             ) : (
                               <p className="v2-md-p">
-                                Đang lắng nghe yêu cầu và đối chiếu dữ liệu hành trình ADORA…
+                                Đang tìm gợi ý cho bạn…
                               </p>
                             )}
                             <span className="v2-stream-cursor" aria-hidden="true" />
@@ -1168,10 +1160,10 @@ export function LiveConciergeExperience({
                   onChange={(e) => void handleToggleConsent(e.target.checked)}
                   data-v2-consent-checkbox
                 />
-                <span>Cho phép AI trực tiếp xử lý tin nhắn của tôi</span>
+                <span>Cho phép dịch vụ AI bên ngoài xử lý tin nhắn của tôi</span>
               </label>
               <p className="v2-consent-hint">
-                Không gửi thông tin cá nhân nhạy cảm, mật khẩu hay thẻ thanh toán.
+                Đừng gửi thông tin nhạy cảm, mật khẩu hay thẻ thanh toán.
               </p>
             </div>
           ) : null}
@@ -1180,7 +1172,7 @@ export function LiveConciergeExperience({
           <form className="v2-composer" onSubmit={handleComposerSubmit}>
             <div className="v2-composer-inner">
               <label htmlFor="v2-concierge-input" className="sr-only">
-                Nhập tin nhắn trò chuyện với ADORA Travel Concierge
+                Nhập tin nhắn cho Trợ lý ADORA
               </label>
               <div className="v2-composer-row">
                 <textarea
@@ -1189,7 +1181,7 @@ export function LiveConciergeExperience({
                   rows={2}
                   maxLength={2000}
                   value={draft}
-                  placeholder="Nhắn tự nhiên bằng tiếng Việt, ví dụ: “Đi 3 ngày từ TP.HCM, thích thiên nhiên yên tĩnh…”"
+                  placeholder="Ví dụ: “Đi 3 ngày từ TP.HCM, thích thiên nhiên yên tĩnh…”"
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -1220,7 +1212,7 @@ export function LiveConciergeExperience({
                 )}
               </div>
               <div className="v2-composer-foot">
-                <span>Enter để gửi · Shift+Enter xuống dòng · Dữ liệu di chuyển chỉ mang tính mô phỏng</span>
+                <span>Enter để gửi · Shift+Enter xuống dòng · Di chuyển là mô phỏng</span>
                 <span>{draft.length}/2000</span>
               </div>
             </div>

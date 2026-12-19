@@ -435,7 +435,7 @@ try {
   const hnCheck = await evalJs(`(() => ({
     hasSchematicMap: Boolean(document.querySelector('[data-v2j-schematic-map]')),
     hasDalatImg: Boolean(document.querySelector('img[src*="dalat"]')),
-    hasIllustrationLabel: document.body.innerText.toLowerCase().includes("minh hoạ biên tập"),
+    hasIllustrationLabel: document.body.innerText.toLowerCase().includes("ảnh minh họa"),
   }))()`);
   assert.equal(hnCheck.hasSchematicMap, true, "Hanoi multi-stop schematic map rendered");
   assert.equal(hnCheck.hasDalatImg, false, "NO Da Lat photo on Hanoi");

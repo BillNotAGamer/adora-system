@@ -47,10 +47,10 @@ _CLOUD_CANONICAL_CATALOG_JSON = json.dumps(
     {
         "contract": "adora-demo-service-catalog-v1",
         "sku": "ADORA-PLANNING-DEMO",
-        "name": "Gói lập kế hoạch hành trình cá nhân hóa ADORA (Demo)",
+        "name": "Gói lập kế hoạch hành trình cá nhân hóa ADORA",
         "description": (
-            "Dịch vụ tổ chức lịch trình tham khảo có nguồn kiểm chứng và hồ sơ hành trình "
-            "Travel Dossier PDF. Mọi phương tiện và thanh toán đều ở chế độ mô phỏng."
+            "Dịch vụ sắp xếp lịch trình tham khảo kèm hồ sơ hành trình (PDF). Phương tiện "
+            "trong lịch trình là mô phỏng, không phải vé hay đặt chỗ."
         ),
         "category": "adora_owned_planning",
         "demo_only": True,

@@ -2,7 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, hasPermission } from "@/lib/admin-client";
+import {
+  ACTION_LABELS,
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  clusterLabel,
+  hasPermission,
+} from "@/lib/admin-client";
 
 interface AccomRow {
   id: string;
@@ -21,12 +27,11 @@ function AccommodationWorkspace() {
   const { staff } = useAdminContext();
   const canPublish = hasPermission(staff, "knowledge.publish");
   const [items, setItems] = useState<AccomRow[]>([]);
-  const [disclaimer, setDisclaimer] = useState("");
   const [areaKey, setAreaKey] = useState("dalat-tuyen-lam-quiet");
   const [cluster, setCluster] = useState<"dalat" | "hanoi" | "danang-hoian">("dalat");
   const [areaName, setAreaName] = useState("Khu vực Hồ Tuyền Lâm · Rừng thông yên tĩnh");
   const [rationale, setRationale] = useState(
-    "Phù hợp du khách tìm không gian nghỉ dưỡng tách biệt khỏi khu trung tâm đông đúc, dễ di chuyển xe riêng 15–20 phút vào chợ đêm.",
+    "Phù hợp khách tìm không gian nghỉ dưỡng tách biệt khỏi khu trung tâm đông đúc, dễ di chuyển xe riêng 15–20 phút vào chợ đêm.",
   );
   const [mobility, setMobility] = useState("Ưu tiên di chuyển bằng xe riêng 4 chỗ hoặc taxi nội vùng.");
   const [geoRef, setGeoRef] = useState("Cụm Nam Đà Lạt · OSM Tuyền Lâm");
@@ -37,8 +42,7 @@ function AccommodationWorkspace() {
 
   const load = useCallback(async () => {
     try {
-      const res = await adminFetch<{ disclaimer: string; items: AccomRow[] }>("accommodation/areas");
-      setDisclaimer(res.disclaimer);
+      const res = await adminFetch<{ items: AccomRow[] }>("accommodation/areas");
       setItems(res.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải danh mục khu vực lưu trú.");
@@ -84,9 +88,9 @@ function AccommodationWorkspace() {
     try {
       await adminFetch(`accommodation/areas/${id}/transition`, {
         method: "POST",
-        body: { action, review_notes: `Chuyển trạng thái ${action} cho khu vực lưu trú` },
+        body: { action, review_notes: `${ACTION_LABELS[action]} khu vực lưu trú` },
       });
-      setNotice(`Đã chuyển trạng thái khu vực lưu trú sang ${action}.`);
+      setNotice(`Đã ${ACTION_LABELS[action]?.toLowerCase()} khu vực lưu trú.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể chuyển trạng thái khu vực lưu trú.");
@@ -96,7 +100,7 @@ function AccommodationWorkspace() {
   return (
     <>
       <div className="ops-banner" data-tone="info">
-        <span>{disclaimer || "Gợi ý khu vực lưu trú mang tính định hướng địa lý — tuyệt đối không bịa đặt khách sạn hay giá phòng."}</span>
+        <span>Chỉ gợi ý khu vực, không hiển thị tên khách sạn hay giá phòng.</span>
       </div>
       {error && (
         <div className="ops-banner" data-tone="danger" role="alert">
@@ -169,7 +173,7 @@ function AccommodationWorkspace() {
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={5}>Chưa có gợi ý khu vực lưu trú tuỳ biến nào.</td>
+                  <td colSpan={5}>Chưa có gợi ý khu vực tùy chỉnh.</td>
                 </tr>
               ) : (
                 items.map((a) => (
@@ -177,10 +181,10 @@ function AccommodationWorkspace() {
                     <td>
                       <div style={{ fontWeight: 600 }}>{a.area_name}</div>
                       <div className="ops-mono" style={{ color: "#6f7c77" }}>
-                        {a.area_key} · r{a.revision_no}
+                        {a.area_key} · bản {a.revision_no}
                       </div>
                     </td>
-                    <td>{a.destination_cluster}</td>
+                    <td>{clusterLabel(a.destination_cluster)}</td>
                     <td>{a.editorial_rationale}</td>
                     <td>
                       <StatusBadge status={a.status} />
@@ -194,7 +198,7 @@ function AccommodationWorkspace() {
                         )}
                         {canPublish && a.status === "in_review" && (
                           <button type="button" className="ops-btn ops-btn-primary ops-btn-sm" onClick={() => void transition(a.id, "publish")}>
-                            Xuất bản Live
+                            Xuất bản
                           </button>
                         )}
                       </div>
@@ -213,8 +217,8 @@ function AccommodationWorkspace() {
 export default function AdminAccommodationPage() {
   return (
     <AdminShell
-      title="Gợi ý khu vực lưu trú"
-      subtitle="Quản trị hướng dẫn chọn khu vực lưu trú theo cụm địa lý và nhịp đi. Không bao giờ hiển thị giá phòng hay tình trạng còn phòng giả lập."
+      title={ADMIN_PAGE_TITLES["/admin/accommodation"]}
+      subtitle="Hướng dẫn chọn khu vực ở theo địa lý và nhịp đi. Không hiển thị giá phòng hay tình trạng còn phòng."
       requiredPermissions={["accommodation.manage"]}
     >
       <AccommodationWorkspace />

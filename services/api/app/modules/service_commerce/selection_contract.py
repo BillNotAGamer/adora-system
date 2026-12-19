@@ -198,7 +198,7 @@ def build_commercial_selection(
             else (
                 "Chuyến đi trong ngày không cần lưu trú qua đêm."
                 if nights == 0
-                else "Chi phí và tình trạng phòng lưu trú thực tế chưa có nguồn xác thực."
+                else "Chi phí và tình trạng phòng lưu trú thực tế chưa được xác minh."
             )
         ),
     )
@@ -224,7 +224,7 @@ def build_commercial_selection(
             )
 
     chargeable = ChargeableServiceLine(
-        name="Hồ sơ & Kế hoạch hành trình ADORA (Phiên bản mô phỏng)",
+        name="Hồ sơ & kế hoạch hành trình ADORA",
         service_fee_vnd=CANONICAL_PLANNING_FEE_VND,
     )
 
@@ -237,9 +237,9 @@ def build_commercial_selection(
         chargeable_service_total_vnd=chargeable.service_fee_vnd,
         unverified_cost_categories=unverified,
         disclaimer_vi=(
-            "Chi phí vận chuyển/nội vùng chỉ là ước tính mô phỏng; chi phí lưu trú, vé tham quan "
-            "và ăn uống chưa có báo giá xác thực. Chỉ dịch vụ lập kế hoạch ADORA-PLANNING-DEMO "
-            "(100.000 VND) được xử lý ở luồng thanh toán mô phỏng."
+            "Chi phí vận chuyển và di chuyển tại chỗ chỉ là ước tính mô phỏng; lưu trú, vé tham "
+            "quan và ăn uống chưa có báo giá. Đơn hàng chỉ gồm phí dịch vụ lập kế hoạch "
+            "ADORA (100.000\u00a0₫), không gồm chi phí chuyến đi."
         ),
     )
 

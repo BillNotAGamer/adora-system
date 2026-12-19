@@ -93,7 +93,7 @@ def real_receipt_pdf(snapshot: dict[str, Any]) -> bytes:
         [
             ("title", "Biên nhận chuyển khoản VietQR"),
             ("body", purpose),
-            ("heading", f"Đã nhận {snapshot['amount_vnd']:,} VND"),
+            ("heading", f"Đã nhận {snapshot['amount_vnd']:,}\u00a0₫".replace(",", ".")),
             ("body", f"Dịch vụ · {snapshot['service_name']}"),
             ("body", f"Mã đơn · {snapshot['order_id']}"),
             *(

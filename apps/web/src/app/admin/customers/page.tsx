@@ -8,6 +8,7 @@ import {
   useAdminContext,
 } from "@/components/admin/admin-shell";
 import {
+  ADMIN_PAGE_TITLES,
   adminFetch,
   formatAdminDate,
   formatVnd,
@@ -144,7 +145,7 @@ function CustomersWorkspace() {
         });
         setNotice(
           nextStatus === "suspended"
-            ? `Đã tạm khoá tài khoản ${actionModal.customer.email} và thu hồi toàn bộ phiên.`
+            ? `Đã tạm khóa tài khoản ${actionModal.customer.email} và thu hồi toàn bộ phiên.`
             : `Đã kích hoạt lại tài khoản ${actionModal.customer.email}.`,
         );
       }
@@ -192,7 +193,7 @@ function CustomersWorkspace() {
             >
               <option value="all">Tất cả trạng thái</option>
               <option value="active">Đang hoạt động</option>
-              <option value="suspended">Đang tạm khoá</option>
+              <option value="suspended">Đã tạm khóa</option>
             </select>
             <button type="button" className="ops-btn ops-btn-secondary" onClick={() => void load()}>
               Lọc
@@ -264,7 +265,7 @@ function CustomersWorkspace() {
                               setActionModal({ kind: "suspend", customer: c });
                             }}
                           >
-                            Tạm khoá
+                            Tạm khóa
                           </button>
                         )}
                         {canManage && c.status === "suspended" && (
@@ -276,7 +277,7 @@ function CustomersWorkspace() {
                               setActionModal({ kind: "reactivate", customer: c });
                             }}
                           >
-                            Mở khoá
+                            Mở khóa
                           </button>
                         )}
                         {canRevoke && (
@@ -309,7 +310,7 @@ function CustomersWorkspace() {
                 Hồ sơ khách hàng: {detail.customer.display_name} ({detail.customer.email})
               </h2>
               <div className="ops-kpi-meta" style={{ marginTop: 4 }}>
-                {detail.customer.transcript_privacy_notice} · Hội thoại hoạt động:{" "}
+                Không hiển thị nội dung trò chuyện riêng tư · Hội thoại đang mở:{" "}
                 {detail.customer.active_conversations_count}
               </div>
             </div>
@@ -362,7 +363,7 @@ function CustomersWorkspace() {
 
             <div>
               <h3 className="ops-label" style={{ marginBottom: 8 }}>
-                Đơn dịch vụ demo ({detail.orders.length}) &amp; Hành trình ({detail.saved_journeys.length})
+                Đơn hàng ({detail.orders.length}) &amp; Hành trình ({detail.saved_journeys.length})
               </h3>
               <div className="ops-table-wrap">
                 <table className="ops-table">
@@ -414,9 +415,9 @@ function CustomersWorkspace() {
         open={actionModal !== null}
         title={
           actionModal?.kind === "suspend"
-            ? "Tạm khoá tài khoản khách hàng"
+            ? "Tạm khóa tài khoản khách hàng"
             : actionModal?.kind === "reactivate"
-              ? "Mở khoá tài khoản khách hàng"
+              ? "Mở khóa tài khoản khách hàng"
               : "Thu hồi toàn bộ phiên đăng nhập"
         }
         onClose={() => setActionModal(null)}
@@ -424,10 +425,10 @@ function CustomersWorkspace() {
         {actionModal && (
           <form onSubmit={executeAction} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13.5, color: "#4c5a55" }}>
-              Đối tượng: <strong>{actionModal.customer.email}</strong>. Mọi thao tác đều được ghi
-              vào nhật ký kiểm toán không thể xoá.
+              Khách hàng: <strong>{actionModal.customer.email}</strong>. Thao tác được ghi vào nhật ký
+              kiểm toán và không thể xóa.
               {actionModal.kind === "suspend" &&
-                " Tài khoản bị tạm khoá sẽ lập tức mất hiệu lực JWT và bị thu hồi toàn bộ refresh token."}
+                " Tài khoản sẽ bị đăng xuất khỏi mọi thiết bị ngay lập tức."}
             </p>
             <div className="ops-field">
               <label className="ops-label" htmlFor="cust-action-reason">
@@ -441,7 +442,7 @@ function CustomersWorkspace() {
                 minLength={4}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Nhập lý do rõ ràng để lưu vào Audit Log…"
+                placeholder="Nhập lý do xử lý…"
               />
             </div>
             <div className="ops-actions-row" style={{ justifyContent: "flex-end" }}>
@@ -450,7 +451,7 @@ function CustomersWorkspace() {
                 className="ops-btn ops-btn-secondary"
                 onClick={() => setActionModal(null)}
               >
-                Huỷ
+                Hủy
               </button>
               <button
                 type="submit"
@@ -472,8 +473,8 @@ function CustomersWorkspace() {
 export default function AdminCustomersPage() {
   return (
     <AdminShell
-      title="Quản trị khách hàng"
-      subtitle="Tra cứu tài khoản, kiểm soát trạng thái hoạt động, thu hồi phiên tức thì. Tuyệt đối không hiển thị mật khẩu, token hoặc nội dung hội thoại riêng tư."
+      title={ADMIN_PAGE_TITLES["/admin/customers"]}
+      subtitle="Tra cứu tài khoản, tạm khóa và thu hồi phiên đăng nhập. Không hiển thị mật khẩu hay nội dung trò chuyện riêng tư."
       requiredPermissions={["customers.read"]}
     >
       <CustomersWorkspace />

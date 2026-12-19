@@ -48,6 +48,18 @@ INTENTS = {
     "food": "Cultural exploration; no restaurant/menu claim",
     "romantic": "Pacing preference; no operator promise",
 }
+INTENT_LABELS = {
+    "relaxation": "thư giãn",
+    "nature": "thiên nhiên",
+    "culture": "văn hóa",
+    "discovery": "khám phá",
+    "adventure": "hoạt động ngoài trời",
+    "family": "gia đình",
+    "wellness": "nghỉ dưỡng",
+    "entertainment": "giải trí",
+    "food": "ẩm thực",
+    "romantic": "lãng mạn",
+}
 
 
 def artifact(name: str) -> tuple[dict[str, Any], str]:
@@ -136,8 +148,8 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
                         "quality": p.quality,
                         "intent_tags": list(p.topics),
                         "uncertainty": (
-                            "Tham chiếu nguồn Overture Maps (CDLA-Permissive-2.0); "
-                            "giờ mở cửa và giá vé chưa xác thực."
+                            "Nguồn: Overture Maps (CDLA-Permissive-2.0). "
+                            "Giờ mở cửa và giá vé chưa được xác thực."
                         ),
                         "planning_eligible": False,
                         "independent_entity_verification": False,
@@ -151,8 +163,8 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
             cnt = sum(1 for e in public_entries if e["province_code"] == prov["code"])
             shortfall = max(0, 5 - cnt)
             reason = (
-                "Chế độ public_unrestricted loại trừ bản ghi ODbL-1.0 chưa hoàn tất "
-                f"thẩm định pháp lý công khai (hiện có {cnt} tham chiếu Overture)."
+                "Dữ liệu theo giấy phép ODbL-1.0 đang chờ thẩm định nên chưa hiển thị; "
+                f"hiện có {cnt} địa điểm tham chiếu từ Overture Maps."
                 if shortfall > 0
                 else prov.get("shortfall_reason")
             )
@@ -251,8 +263,8 @@ def transport_options(body: SmartRequest, hub: str, reverse: bool = False) -> li
                 illustrative_fare_vnd=route["fare_vnd"],
                 version=data["version"],
                 explanation=(
-                    "Authored schedule/time/fare simulation; airport geography is source-backed. "
-                    "No actual service or seats confirmed. DEMO — NOT VALID FOR TRAVEL."
+                    "Giờ và giá do ADORA mô phỏng; vị trí sân bay theo dữ liệu nguồn. "
+                    "Chưa xác nhận chuyến hay ghế. DEMO — NOT VALID FOR TRAVEL."
                 ),
             )
         )
@@ -290,14 +302,14 @@ def recommendations(
                 "score": score,
                 "options": [option.model_dump(mode="json") for option in options],
                 "reasons": [
-                    f"Matched editorial intents: {', '.join(matched) or 'exploration only'}",
-                    f"{depth} eligible cluster references"
+                    "Khớp sở thích: "
+                    + (", ".join(INTENT_LABELS[i] for i in matched) or "chỉ để khám phá"),
+                    f"{depth} địa điểm tham chiếu trong khu vực"
                     if hub
-                    else "Discovery only; no pilot itinerary/route coverage",
-                    "Modeled access available" if options else "No modeled direct route",
-                    "Budget compares illustrative transport only; unknown trip costs remain "
-                    "unknown",
-                    f"Group {body.travelers}: vehicle count scales; actual capacity unknown",
+                    else "Chỉ để khám phá; chưa có lịch trình hay tuyến đi",
+                    "Có tuyến đi mô phỏng" if options else "Chưa có tuyến trực tiếp mô phỏng",
+                    "Ngân sách chỉ so chi phí di chuyển minh họa; chi phí khác chưa xác định",
+                    f"Nhóm {body.travelers} người: số xe tính theo nhóm; chưa xác minh sức chứa",
                 ],
             }
         )
@@ -308,8 +320,16 @@ def recommendations(
 
 
 async def compose(
-    body: SmartRequest, knowledge: Knowledge, proposal: ReferenceProposal | None = None
+    body: SmartRequest,
+    knowledge: Knowledge,
+    proposal: ReferenceProposal | None = None,
+    *,
+    without_transport: bool = False,
 ) -> ReferenceResult:
+    """Compose a reference journey.
+
+    `without_transport` leaves the journey unconnected instead of taking the first modeled option.
+    """
     data = discovery(knowledge)
     identity = hashlib.sha256(
         (
@@ -359,7 +379,7 @@ async def compose(
         next((o for o in options if o.id == body.transport_id), None)
         if body.transport_id
         else options[0]
-        if options
+        if options and not without_transport
         else None
     )
     if body.transport_id and inbound is None:
@@ -377,7 +397,10 @@ async def compose(
     ]
     if inbound is None or outbound is None:
         warnings.append(
-            "No modeled direct round-trip connection; no flight or connecting service was invented."
+            "Traveler declined every modeled connection; none was selected on their behalf."
+            if without_transport and options
+            else "No modeled direct round-trip connection; "
+            "no flight or connecting service was invented."
         )
     schedules = []
     legs = []

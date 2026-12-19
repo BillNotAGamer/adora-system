@@ -8,7 +8,13 @@ import {
   StatusBadge,
   useAdminContext,
 } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, hasPermission } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  clusterLabel,
+  formatAdminDate,
+  hasPermission,
+} from "@/lib/admin-client";
 
 interface BaselineCluster {
   source_entry_id: string;
@@ -83,6 +89,30 @@ interface PublicationRow {
   entry_count: number;
   rollback_from_version: number | null;
   published_at: string;
+}
+
+const SCOPE_LABELS: Record<string, string> = {
+  pilot_cluster: "Cụm thí điểm",
+  discovery_entry: "Điểm đến",
+  poi: "Địa điểm",
+};
+
+const TAXONOMY_LABELS: Record<string, string> = {
+  museum: "Bảo tàng",
+  history_museum: "Bảo tàng lịch sử",
+  historic_site: "Di tích",
+  monument: "Đài tưởng niệm",
+  viewpoint: "Điểm ngắm cảnh",
+  park: "Công viên",
+  beach: "Bãi biển",
+  zoo: "Vườn thú",
+  theme_park: "Công viên chủ đề",
+  amusement_park: "Khu vui chơi",
+};
+
+/** Cluster entries show their name; other entries keep their reference code. */
+function entryLabel(sourceEntryId: string): string {
+  return sourceEntryId.startsWith("cluster:") ? clusterLabel(sourceEntryId) : sourceEntryId;
 }
 
 function KnowledgeCmsWorkspace() {
@@ -203,7 +233,7 @@ function KnowledgeCmsWorkspace() {
       setRevisions(revs.items ?? []);
       setPublications(pubs.items ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải dữ liệu Travel Knowledge CMS.");
+      setError(err instanceof Error ? err.message : "Không thể tải kho tri thức.");
     }
   }, [searchQ, provinceFilter, catalogOffset, pilotCluster, pilotSearchQ, pilotOffset]);
 
@@ -258,7 +288,7 @@ function KnowledgeCmsWorkspace() {
               : { source_name: "Baseline Reference Overlay", license_code: "ODbL-1.0" },
         },
       });
-      setNotice(`Đã tạo bản nháp biên tập mới cho ${sourceEntryId}.`);
+      setNotice(`Đã tạo bản nháp mới cho ${entryLabel(sourceEntryId)}.`);
       setDraftOpen(false);
       setTab("revisions");
       await loadAll();
@@ -273,7 +303,7 @@ function KnowledgeCmsWorkspace() {
     setError(null);
     try {
       await adminFetch(`knowledge/entries/${id}/submit`, { method: "POST" });
-      setNotice("Đã gửi bản nháp vào hàng đợi kiểm duyệt (In Review).");
+      setNotice("Đã gửi bản nháp vào hàng chờ duyệt.");
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể gửi kiểm duyệt.");
@@ -292,8 +322,8 @@ function KnowledgeCmsWorkspace() {
       });
       setNotice(
         reviewDecision === "approve"
-          ? `Đã phê duyệt bản ghi ${reviewTarget.display_name} (Approved).`
-          : `Đã từ chối bản ghi ${reviewTarget.display_name} (Rejected).`,
+          ? `Đã phê duyệt bản ghi ${reviewTarget.display_name}.`
+          : `Đã từ chối bản ghi ${reviewTarget.display_name}.`,
       );
       setReviewTarget(null);
       setReviewNotes("");
@@ -316,7 +346,7 @@ function KnowledgeCmsWorkspace() {
           body: {
             change_summary:
               publishSummary.trim() ||
-              "Xuất bản lô nội dung Travel Knowledge đã phê duyệt lên runtime khách hàng",
+              "Xuất bản nội dung đã duyệt cho khách hàng",
           },
         },
       );
@@ -324,10 +354,10 @@ function KnowledgeCmsWorkspace() {
       await loadAll();
       setTab("publications");
       setNotice(
-        `Đã xuất bản phiên bản CMS v${res.version_no} (${res.entry_count} bản ghi) trực tiếp tới hệ thống khách hàng!`,
+        `Đã xuất bản phiên bản v${res.version_no} (${res.entry_count} bản ghi) cho khách hàng.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể xuất bản lên runtime.");
+      setError(err instanceof Error ? err.message : "Không thể xuất bản nội dung.");
     } finally {
       setBusy(false);
     }
@@ -366,7 +396,7 @@ function KnowledgeCmsWorkspace() {
         <div className="ops-banner" data-tone="success">
           <span>{notice}</span>
           <Link href="/destinations" className="ops-btn ops-btn-secondary ops-btn-sm">
-            Kiểm chứng trên /destinations ↗
+            Xem trang điểm đến ↗
           </Link>
         </div>
       )}
@@ -378,7 +408,7 @@ function KnowledgeCmsWorkspace() {
           data-active={tab === "revisions" ? "true" : "false"}
           onClick={() => setTab("revisions")}
         >
-          Quy trình biên tập ({revisions.length})
+          Bản biên tập ({revisions.length})
         </button>
         <button
           type="button"
@@ -386,8 +416,7 @@ function KnowledgeCmsWorkspace() {
           data-active={tab === "catalog" ? "true" : "false"}
           onClick={() => setTab("catalog")}
         >
-          Danh mục Baseline ({coverage?.pilot_cluster_count ?? clusters.length} cụm ·{" "}
-          {coverage?.national_discovery_total ?? baselineTotal} điểm / {coverage?.province_count ?? 34} tỉnh)
+          Điểm đến ({coverage?.national_discovery_total ?? baselineTotal})
         </button>
         <button
           type="button"
@@ -395,7 +424,7 @@ function KnowledgeCmsWorkspace() {
           data-active={tab === "pilot" ? "true" : "false"}
           onClick={() => setTab("pilot")}
         >
-          Hoạt động thí điểm ({coverage?.pilot_eligible_activity_total ?? pilotTotal})
+          Hoạt động ({coverage?.pilot_eligible_activity_total ?? pilotTotal})
         </button>
         <button
           type="button"
@@ -403,7 +432,7 @@ function KnowledgeCmsWorkspace() {
           data-active={tab === "publications" ? "true" : "false"}
           onClick={() => setTab("publications")}
         >
-          Lịch sử Xuất bản Live ({publications.length})
+          Đã xuất bản ({publications.length})
         </button>
       </div>
 
@@ -411,9 +440,9 @@ function KnowledgeCmsWorkspace() {
         <div className="ops-card">
           <div className="ops-card-header">
             <div>
-              <h2 className="ops-card-title">Bản nháp &amp; Kiểm duyệt (Draft → In Review → Approved → Published)</h2>
+              <h2 className="ops-card-title">Bản biên tập</h2>
               <div className="ops-kpi-meta">
-                Bản nháp và bản chờ duyệt tuyệt đối không hiển thị cho khách hàng. Người duyệt phải khác tác giả.
+                Bản nháp → Chờ duyệt → Đã duyệt → Đã xuất bản. Khách hàng chỉ thấy bản đã xuất bản.
               </div>
             </div>
             <div className="ops-actions-row">
@@ -433,7 +462,7 @@ function KnowledgeCmsWorkspace() {
                   className="ops-btn ops-btn-primary"
                   onClick={() => void handlePublishBatch()}
                 >
-                  Xuất bản {approvedCount} bản đã duyệt lên Live
+                  Xuất bản {approvedCount} bản
                 </button>
               )}
             </div>
@@ -444,7 +473,7 @@ function KnowledgeCmsWorkspace() {
               <input
                 type="text"
                 className="ops-input"
-                placeholder="Ghi chú tóm tắt phiên bản xuất bản (tuỳ chọn)…"
+                placeholder="Ghi chú phiên bản (tùy chọn)…"
                 value={publishSummary}
                 onChange={(e) => setPublishSummary(e.target.value)}
               />
@@ -466,15 +495,15 @@ function KnowledgeCmsWorkspace() {
               <tbody>
                 {revisions.length === 0 ? (
                   <tr>
-                    <td colSpan={6}>Chưa có bản nháp biên tập nào. Chuyển sang tab Danh mục nguồn để tạo bản nháp.</td>
+                    <td colSpan={6}>Chưa có bản nháp. Mở tab Điểm đến để tạo bản nháp.</td>
                   </tr>
                 ) : (
                   revisions.map((r) => (
                     <tr key={r.id}>
                       <td>
-                        <div className="ops-mono">{r.source_entry_id}</div>
+                        <div className="ops-mono">{entryLabel(r.source_entry_id)}</div>
                         <div className="ops-kpi-meta">
-                          {r.entity_scope} · r{r.revision_no}
+                          {SCOPE_LABELS[r.entity_scope] ?? "Khác"} · bản {r.revision_no}
                         </div>
                       </td>
                       <td>
@@ -532,16 +561,13 @@ function KnowledgeCmsWorkspace() {
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div className="ops-card">
             <div className="ops-card-header">
-              <h2 className="ops-card-title">3 Cụm điểm đến ghép lịch trình thí điểm</h2>
+              <h2 className="ops-card-title">{clusters.length} cụm điểm đến ghép lịch trình</h2>
             </div>
             <div className="ops-grid-3">
               {clusters.map((c) => (
                 <div key={c.source_entry_id} className="ops-card" style={{ boxShadow: "none", background: "#faf8f4" }}>
                   <div style={{ fontWeight: 700, fontSize: 16 }}>{c.display_name}</div>
-                  <div className="ops-mono" style={{ color: "#6f7c77", margin: "4px 0 8px" }}>
-                    {c.source_entry_id}
-                  </div>
-                  <p style={{ fontSize: 13, color: "#4c5a55", margin: "0 0 12px" }}>{c.tagline}</p>
+                  <p style={{ fontSize: 13, color: "#4c5a55", margin: "8px 0 12px" }}>{c.tagline}</p>
                   {canEdit && (
                     <button
                       type="button"
@@ -562,11 +588,11 @@ function KnowledgeCmsWorkspace() {
             <div className="ops-card-header">
               <div>
                 <h2 className="ops-card-title">
-                  Danh mục {coverage?.national_discovery_total ?? 170} điểm tham chiếu địa lý ({coverage?.province_count ?? 34} tỉnh/đơn vị)
+                  Danh mục {coverage?.national_discovery_total ?? "—"} điểm tham chiếu địa lý ({coverage?.province_count ?? "—"} tỉnh/đơn vị)
                 </h2>
                 <div className="ops-kpi-meta">
                   Hiển thị {baselineEntries.length} / {baselineTotal} mục khớp bộ lọc (
-                  {coverage?.settlement_anchor_count ?? 44} điểm neo đô thị · {coverage?.attraction_reference_count ?? 126} điểm tham quan)
+                  {coverage?.settlement_anchor_count ?? "—"} điểm neo đô thị · {coverage?.attraction_reference_count ?? "—"} điểm tham quan)
                 </div>
               </div>
               <div className="ops-actions-row">
@@ -580,7 +606,7 @@ function KnowledgeCmsWorkspace() {
                     setCatalogOffset(0);
                   }}
                 >
-                  <option value="">Tất cả {provinces.length || 34} tỉnh/đơn vị</option>
+                  <option value="">Tất cả tỉnh/đơn vị</option>
                   {provinces.map((p) => (
                     <option key={p.code} value={p.code}>
                       {p.name}
@@ -607,7 +633,7 @@ function KnowledgeCmsWorkspace() {
               <table className="ops-table">
                 <thead>
                   <tr>
-                    <th>Mã nguồn gốc</th>
+                    <th>Mã nguồn</th>
                     <th>Tên điểm tham chiếu</th>
                     <th>Tỉnh / Đơn vị</th>
                     <th>Phạm vi</th>
@@ -617,7 +643,7 @@ function KnowledgeCmsWorkspace() {
                 <tbody>
                   {baselineEntries.map((e) => (
                     <tr key={e.source_entry_id}>
-                      <td className="ops-mono">{e.source_entry_id}</td>
+                      <td className="ops-mono">{entryLabel(e.source_entry_id)}</td>
                       <td style={{ fontWeight: 600 }}>{e.name}</td>
                       <td>{e.province_name}</td>
                       <td>
@@ -681,10 +707,10 @@ function KnowledgeCmsWorkspace() {
           <div className="ops-card-header">
             <div>
               <h2 className="ops-card-title">
-                Kho {coverage?.pilot_eligible_activity_total ?? 407} hoạt động thí điểm (3 cụm ghép lịch trình)
+                Kho {coverage?.pilot_eligible_activity_total ?? "—"} hoạt động thí điểm
               </h2>
               <div className="ops-kpi-meta">
-                Hiển thị {pilotPlaces.length} / {pilotTotal} hoạt động khớp bộ lọc · Cho phép biên tập lớp phủ CMS (giữ nguyên nguồn ODbL gốc).
+                Hiển thị {pilotPlaces.length} / {pilotTotal} hoạt động khớp bộ lọc · Chỉnh sửa được lưu riêng, nguồn ODbL gốc giữ nguyên.
               </div>
             </div>
             <div className="ops-actions-row">
@@ -698,7 +724,7 @@ function KnowledgeCmsWorkspace() {
                   setPilotOffset(0);
                 }}
               >
-                <option value="all">Tất cả 3 cụm</option>
+                <option value="all">Tất cả cụm</option>
                 <option value="hanoi">Hà Nội</option>
                 <option value="dalat">Đà Lạt</option>
                 <option value="danang-hoian">Đà Nẵng – Hội An</option>
@@ -720,7 +746,7 @@ function KnowledgeCmsWorkspace() {
             <table className="ops-table">
               <thead>
                 <tr>
-                  <th>Mã nguồn OSM</th>
+                  <th>Mã OSM</th>
                   <th>Tên hoạt động</th>
                   <th>Cụm / Khu vực</th>
                   <th>Phân loại</th>
@@ -734,13 +760,13 @@ function KnowledgeCmsWorkspace() {
                     <td className="ops-mono">{p.id}</td>
                     <td style={{ fontWeight: 600 }}>{p.name}</td>
                     <td>
-                      {p.cluster} · {p.area}
+                      {clusterLabel(p.cluster)} · {clusterLabel(p.area)}
                     </td>
-                    <td>{p.taxonomy}</td>
+                    <td>{TAXONOMY_LABELS[p.taxonomy] ?? "Điểm tham quan"}</td>
                     <td>
                       <StatusBadge
                         status={p.cms_overlaid ? "published" : "neutral"}
-                        label={p.cms_overlaid ? `${p.quality} · CMS` : p.quality}
+                        label={p.cms_overlaid ? `Hạng ${p.quality} · Đã sửa` : `Hạng ${p.quality}`}
                       />
                     </td>
                     <td>
@@ -753,11 +779,11 @@ function KnowledgeCmsWorkspace() {
                               "poi",
                               p.id,
                               p.name,
-                              `Biên tập tên hiển thị và mô tả tiếng Việt cho ${p.source_name} (${p.area}).`,
+                              `Biên tập tên hiển thị và mô tả tiếng Việt cho ${p.source_name} (${clusterLabel(p.area)}).`,
                             )
                           }
                         >
-                          Biên tập POI
+                          Biên tập
                         </button>
                       )}
                     </td>
@@ -795,7 +821,7 @@ function KnowledgeCmsWorkspace() {
       {tab === "publications" && (
         <div className="ops-card">
           <div className="ops-card-header">
-            <h2 className="ops-card-title">Các phiên bản Xuất bản Live &amp; Khôi phục (Rollback)</h2>
+            <h2 className="ops-card-title">Phiên bản đã xuất bản</h2>
           </div>
           <div className="ops-table-wrap">
             <table className="ops-table">
@@ -805,7 +831,7 @@ function KnowledgeCmsWorkspace() {
                   <th>Trạng thái</th>
                   <th>Tóm tắt thay đổi</th>
                   <th>Số mục</th>
-                  <th>SHA-256 Snapshot</th>
+                  <th>Mã SHA-256</th>
                   <th>Thời điểm</th>
                   <th>Thao tác</th>
                 </tr>
@@ -813,7 +839,7 @@ function KnowledgeCmsWorkspace() {
               <tbody>
                 {publications.length === 0 ? (
                   <tr>
-                    <td colSpan={7}>Chưa có phiên bản CMS nào được xuất bản; khách hàng đang dùng bộ baseline mặc định.</td>
+                    <td colSpan={7}>Chưa xuất bản phiên bản nào. Khách hàng đang xem nội dung gốc.</td>
                   </tr>
                 ) : (
                   publications.map((p) => (
@@ -850,19 +876,19 @@ function KnowledgeCmsWorkspace() {
         </div>
       )}
 
-      <AdminModal open={draftOpen} title="Tạo bản nháp Travel Knowledge CMS" onClose={() => setDraftOpen(false)}>
+      <AdminModal open={draftOpen} title="Tạo bản nháp tri thức" onClose={() => setDraftOpen(false)}>
         <form onSubmit={handleCreateDraft} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="ops-grid-2">
             <div className="ops-field">
               <label className="ops-label" htmlFor="cms-scope">Phạm vi</label>
               <select id="cms-scope" className="ops-select" value={scope} onChange={(e) => setScope(e.target.value as "pilot_cluster" | "discovery_entry" | "poi")}>
-                <option value="pilot_cluster">Cụm thí điểm (pilot_cluster)</option>
-                <option value="discovery_entry">Điểm Baseline (discovery_entry)</option>
-                <option value="poi">Điểm mới có nguồn (poi)</option>
+                <option value="pilot_cluster">{SCOPE_LABELS.pilot_cluster}</option>
+                <option value="discovery_entry">{SCOPE_LABELS.discovery_entry} có sẵn</option>
+                <option value="poi">{SCOPE_LABELS.poi} mới có nguồn</option>
               </select>
             </div>
             <div className="ops-field">
-              <label className="ops-label" htmlFor="cms-src-id">Source Entry ID</label>
+              <label className="ops-label" htmlFor="cms-src-id">Mã nguồn</label>
               <input id="cms-src-id" type="text" required className="ops-input" value={sourceEntryId} onChange={(e) => setSourceEntryId(e.target.value)} />
             </div>
           </div>
@@ -871,15 +897,15 @@ function KnowledgeCmsWorkspace() {
             <input id="cms-name" type="text" required minLength={2} className="ops-input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
           </div>
           <div className="ops-field">
-            <label className="ops-label" htmlFor="cms-summary">Tóm tắt biên tập (hiển thị live sau khi xuất bản)</label>
+            <label className="ops-label" htmlFor="cms-summary">Tóm tắt biên tập (hiển thị sau khi xuất bản)</label>
             <textarea id="cms-summary" rows={3} required minLength={10} className="ops-textarea" value={summary} onChange={(e) => setSummary(e.target.value)} />
           </div>
           <div className="ops-field">
-            <label className="ops-label" htmlFor="cms-tagline">Tagline ngắn</label>
+            <label className="ops-label" htmlFor="cms-tagline">Câu dẫn ngắn</label>
             <input id="cms-tagline" type="text" className="ops-input" value={tagline} onChange={(e) => setTagline(e.target.value)} />
           </div>
           <div className="ops-field">
-            <label className="ops-label" htmlFor="cms-story">Câu chuyện điểm đến (Editorial Story)</label>
+            <label className="ops-label" htmlFor="cms-story">Câu chuyện điểm đến</label>
             <textarea id="cms-story" rows={3} className="ops-textarea" value={story} onChange={(e) => setStory(e.target.value)} />
           </div>
           <div className="ops-grid-2">
@@ -893,26 +919,26 @@ function KnowledgeCmsWorkspace() {
             </div>
           </div>
           <div className="ops-actions-row" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setDraftOpen(false)}>Huỷ</button>
+            <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setDraftOpen(false)}>Hủy</button>
             <button type="submit" disabled={busy} className="ops-btn ops-btn-primary">
-              {busy ? "Đang lưu…" : "Lưu bản nháp (Draft)"}
+              {busy ? "Đang lưu…" : "Lưu bản nháp"}
             </button>
           </div>
         </form>
       </AdminModal>
 
-      <AdminModal open={reviewTarget !== null} title="Kiểm duyệt bản ghi Travel Knowledge" onClose={() => setReviewTarget(null)}>
+      <AdminModal open={reviewTarget !== null} title="Kiểm duyệt bản ghi" onClose={() => setReviewTarget(null)}>
         {reviewTarget && (
           <form onSubmit={handleReviewSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div>
-              <strong>{reviewTarget.display_name}</strong> ({reviewTarget.source_entry_id} · r{reviewTarget.revision_no})
+              <strong>{reviewTarget.display_name}</strong> ({entryLabel(reviewTarget.source_entry_id)} · bản {reviewTarget.revision_no})
               <p style={{ margin: "6px 0 0", fontSize: 13.5, color: "#4c5a55" }}>{reviewTarget.editorial_summary}</p>
             </div>
             <div className="ops-field">
               <label className="ops-label" htmlFor="rev-decision">Quyết định kiểm duyệt</label>
               <select id="rev-decision" className="ops-select" value={reviewDecision} onChange={(e) => setReviewDecision(e.target.value as "approve" | "reject")}>
-                <option value="approve">Phê duyệt (Approve — sẵn sàng xuất bản)</option>
-                <option value="reject">Từ chối (Reject — trả về chỉnh sửa)</option>
+                <option value="approve">Phê duyệt, sẵn sàng xuất bản</option>
+                <option value="reject">Từ chối, trả về chỉnh sửa</option>
               </select>
             </div>
             <div className="ops-field">
@@ -920,7 +946,7 @@ function KnowledgeCmsWorkspace() {
               <textarea id="rev-notes" rows={3} required minLength={4} className="ops-textarea" value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} />
             </div>
             <div className="ops-actions-row" style={{ justifyContent: "flex-end" }}>
-              <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setReviewTarget(null)}>Huỷ</button>
+              <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setReviewTarget(null)}>Hủy</button>
               <button type="submit" disabled={busy} className="ops-btn ops-btn-primary">
                 {busy ? "Đang lưu…" : "Xác nhận quyết định"}
               </button>
@@ -935,8 +961,8 @@ function KnowledgeCmsWorkspace() {
 export default function AdminKnowledgePage() {
   return (
     <AdminShell
-      title="Travel Knowledge CMS & Xuất bản"
-      subtitle="Quản trị tri thức điểm đến có phiên bản hoá, bắt buộc tách biệt tác giả – người duyệt và đẩy trực tiếp lên Discovery, Destination Detail và AI Concierge mà không cần khởi động lại máy chủ."
+      title={ADMIN_PAGE_TITLES["/admin/knowledge"]}
+      subtitle="Nội dung điểm đến có phiên bản và người duyệt riêng. Bản đã xuất bản hiển thị ngay cho khách hàng và Trợ lý ADORA."
       requiredPermissions={["knowledge.read"]}
     >
       <KnowledgeCmsWorkspace />

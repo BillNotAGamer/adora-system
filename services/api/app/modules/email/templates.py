@@ -15,7 +15,7 @@ import html
 from dataclasses import dataclass
 from typing import Any, Literal
 
-TEMPLATE_VERSION = "adora-email-v1.1.0"
+TEMPLATE_VERSION = "adora-email-v1.2.0"
 
 EmailCategory = Literal[
     "account_verification_otp",
@@ -54,9 +54,9 @@ def _esc(val: Any) -> str:
 
 def _format_vnd(amount: Any) -> str:
     try:
-        return f"{int(amount):,} VND".replace(",", ".")
+        return f"{int(amount):,}\u00a0₫".replace(",", ".")
     except (TypeError, ValueError):
-        return f"{_esc(amount)} VND"
+        return f"{_esc(amount)}\u00a0₫"
 
 
 def _wrap_shell(
@@ -111,7 +111,7 @@ def render_email_template(
     variables: dict[str, Any],
 ) -> RenderedEmail:
     """Render an HTML + plain-text email for one of the 7 canonical ADORA categories."""
-    name = str(variables.get("recipient_name") or "Quý khách").strip()
+    name = str(variables.get("recipient_name") or "bạn").strip()
 
     if category == "account_verification_otp":
         otp_code = str(variables.get("otp_code") or "").strip()
@@ -129,7 +129,7 @@ def render_email_template(
         )
         body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
-<p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#27352D;">Vui lòng nhập mã xác minh 6 chữ số dưới đây để hoàn tất kích hoạt địa chỉ email thành viên ADORA:</p>
+<p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#27352D;">Vui lòng nhập mã xác minh 6 chữ số dưới đây để xác minh địa chỉ email cho tài khoản ADORA:</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0;">
   <tr>
     <td align="center" style="background-color:#17271E;border:1px solid #D7B679;border-radius:8px;padding:22px 16px;">
@@ -142,7 +142,7 @@ def render_email_template(
 {link_block}
 """
         text_content = (
-            f"ADORA — Xác minh địa chỉ email thành viên\n\n"
+            f"ADORA — Xác minh địa chỉ email\n\n"
             f"Xin chào {name},\n\n"
             f"Mã xác minh 6 chữ số (OTP) của bạn là: {otp_code}\n"
             f"Mã có hiệu lực trong {expiry_minutes} phút và chỉ sử dụng một lần.\n"
@@ -155,7 +155,7 @@ def render_email_template(
             template_version=TEMPLATE_VERSION,
             subject=subject,
             html_content=_wrap_shell(
-                eyebrow="Xác minh tài khoản thành viên",
+                eyebrow="Xác minh tài khoản",
                 headline="Mã xác minh email của bạn",
                 preheader=f"Mã xác minh ADORA của bạn có hiệu lực trong {expiry_minutes} phút.",
                 body_html=body_html,
@@ -170,21 +170,21 @@ def render_email_template(
         cta_html = (
             f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 8px 0;">'
             f'<tr><td style="background-color:#17271E;border-radius:6px;">'
-            f'<a href="{_esc(account_url)}" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:600;color:#FAF8F1;text-decoration:none;letter-spacing:0.04em;">Mở Không gian Hành trình ADORA →</a>'
+            f'<a href="{_esc(account_url)}" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:600;color:#FAF8F1;text-decoration:none;letter-spacing:0.04em;">Mở Không gian hành trình →</a>'
             f"</td></tr></table>"
             if account_url
             else ""
         )
         body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
-<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Địa chỉ email của bạn đã được xác minh thành công. Từ bây giờ bạn có thể lưu hành trình cá nhân, đồng bộ hội thoại cùng ADORA Travel Concierge và quản lý hồ sơ Travel Dossier trên tài khoản thành viên của mình.</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Địa chỉ email của bạn đã được xác minh thành công. Bạn có thể lưu hành trình, tiếp tục trò chuyện với Trợ lý ADORA và xem lại đơn hàng, hồ sơ hành trình trong tài khoản.</p>
 {cta_html}
 """
         text_content = (
             f"Chào mừng {name} đến với ADORA!\n\n"
-            "Địa chỉ email thành viên của bạn đã được xác minh thành công.\n"
+            "Địa chỉ email của bạn đã được xác minh thành công.\n"
             + (f"Truy cập tài khoản: {account_url}\n" if account_url else "")
-            + "\nChúc bạn có những hành trình sâu sắc cùng ADORA."
+            + "\nBạn có thể lưu hành trình và tiếp tục trò chuyện với Trợ lý ADORA trong tài khoản."
         )
         return RenderedEmail(
             category=category,
@@ -192,11 +192,11 @@ def render_email_template(
             template_version=TEMPLATE_VERSION,
             subject=subject,
             html_content=_wrap_shell(
-                eyebrow="Thành viên ADORA",
+                eyebrow="Tài khoản ADORA",
                 headline="Chào mừng bạn đến với ADORA",
                 preheader="Địa chỉ email của bạn đã được xác minh thành công.",
                 body_html=body_html,
-                footer_note="Bạn nhận được thư này vì vừa hoàn tất xác minh địa chỉ email thành viên ADORA.",
+                footer_note="Bạn nhận được thư này vì vừa hoàn tất xác minh địa chỉ email cho tài khoản ADORA.",
             ),
             text_content=text_content,
         )
@@ -207,7 +207,7 @@ def render_email_template(
         subject = "ADORA — Yêu cầu đặt lại mật khẩu tài khoản"
         body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
-<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản ADORA của bạn. Nhấn nút bên dưới để mở trang thiết lập mật khẩu mới:</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">ADORA nhận được yêu cầu đặt lại mật khẩu cho tài khoản ADORA của bạn. Nhấn nút bên dưới để mở trang thiết lập mật khẩu mới:</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;">
   <tr>
     <td style="background-color:#17271E;border:1px solid #D7B679;border-radius:6px;">
@@ -273,7 +273,7 @@ def render_email_template(
                 headline="Mật khẩu tài khoản đã được cập nhật",
                 preheader="Mật khẩu ADORA vừa được thay đổi và các phiên cũ đã bị thu hồi.",
                 body_html=body_html,
-                footer_note="Đây là thư thông báo bảo mật bắt buộc nhằm bảo vệ tài khoản thành viên ADORA.",
+                footer_note="Đây là thư thông báo bảo mật bắt buộc nhằm bảo vệ tài khoản ADORA của bạn.",
             ),
             text_content=text_content,
         )
@@ -295,7 +295,10 @@ def render_email_template(
         if commercial:
             headline = "Đã nhận chuyển khoản VietQR" if paid else "Đã tiếp nhận đơn dịch vụ ADORA"
             amount_label = "Số tiền thực nhận" if paid else "Phí dịch vụ phải trả"
-            notice = "Phí dịch vụ ADORA không bao gồm chi phí đặt chỗ hoặc chi phí của bên thứ ba."
+            notice = (
+                "Phí dịch vụ ADORA không gồm vé, phòng hay dịch vụ của bên thứ ba. "
+                "Thư này không phải hóa đơn thuế hay xác nhận đặt chỗ."
+            )
         details = [
             f"Mã đơn · {order_id}",
             f"Dịch vụ · {service}",
@@ -306,8 +309,13 @@ def render_email_template(
                 [
                     f"Mã giao dịch SePay · {variables['transaction_id']}",
                     f"Thời điểm ngân hàng · {variables['paid_at_display']}",
-                    "Biên nhận và hồ sơ có trong mục Tài liệu của tài khoản.",
+                    "Biên nhận và Hồ sơ hành trình có trong mục Tài liệu của tài khoản.",
                 ]
+            )
+        elif commercial:
+            details.append(
+                "Chỉ chuyển khoản khi mã VietQR trong trang đơn hàng còn hiệu lực. Nếu mã đã hết "
+                "hạn, đừng chuyển tiền; hãy mở lại đơn để xem hướng dẫn."
             )
         return RenderedEmail(
             category=category,
@@ -326,7 +334,7 @@ def render_email_template(
 
     if category == "order_confirmation":
         order_id = str(variables.get("order_id") or "")
-        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")
+        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA")
         amount_display = _format_vnd(variables.get("amount_vnd", 100000))
         journey_title = str(variables.get("journey_title") or "Hành trình cá nhân ADORA")
         subject = f"ADORA — Xác nhận đơn dịch vụ mô phỏng #{order_id[:8].upper()}"
@@ -340,11 +348,11 @@ def render_email_template(
       <strong>Hành trình:</strong> {_esc(journey_title)}<br />
       <strong>Dịch vụ:</strong> {_esc(service_name)}<br />
       <strong>Phí dịch vụ (mô phỏng):</strong> <strong>{_esc(amount_display)}</strong><br />
-      <strong>Trạng thái:</strong> Chờ thanh toán mô phỏng (<code>pending_payment</code>)
+      <strong>Trạng thái:</strong> Chờ thanh toán mô phỏng
     </td>
   </tr>
 </table>
-<p style="margin:0;font-size:13px;line-height:1.6;color:#5A665F;"><strong>Lưu ý minh bạch:</strong> Đây là giao dịch mô phỏng nội bộ (<code>isolated-demo-payment-v1</code>), không thu tiền thật, không phải hóa đơn thuế VAT và không tạo đặt chỗ thực tế với nhà cung cấp.</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:#5A665F;"><strong>Lưu ý minh bạch:</strong> Đây là giao dịch mô phỏng, không thu tiền thật, không phải hóa đơn thuế VAT và không tạo đặt chỗ thực tế với nhà cung cấp.</p>
 """
         text_content = (
             f"ADORA — Xác nhận đơn dịch vụ mô phỏng\n\n"
@@ -353,7 +361,7 @@ def render_email_template(
             f"Hành trình: {journey_title}\n"
             f"Dịch vụ: {service_name}\n"
             f"Số tiền mô phỏng: {amount_display}\n"
-            "Trạng thái: pending_payment (chờ thanh toán mô phỏng).\n\n"
+            "Trạng thái: chờ thanh toán mô phỏng.\n\n"
             "Lưu ý: Giao dịch mô phỏng nội bộ — không thu tiền thật, không phải hóa đơn thuế."
         )
         return RenderedEmail(
@@ -374,7 +382,7 @@ def render_email_template(
     if category == "payment_fulfillment":
         order_id = str(variables.get("order_id") or "")
         tx_id = str(variables.get("transaction_id") or "")
-        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")
+        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA")
         amount_display = _format_vnd(variables.get("amount_vnd", 100000))
         paid_at = str(variables.get("paid_at_display") or "")
         included_docs = list(variables.get("included_documents") or [])
@@ -383,15 +391,15 @@ def render_email_template(
             or "<li>Biên nhận giao dịch mô phỏng (PDF)</li>"
         )
         subject = (
-            f"ADORA — Xác nhận thanh toán mô phỏng & Hồ sơ Travel Dossier #{order_id[:8].upper()}"
+            f"ADORA — Xác nhận thanh toán mô phỏng & Hồ sơ hành trình #{order_id[:8].upper()}"
         )
         body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
-<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Giao dịch mô phỏng cho đơn dịch vụ lập kế hoạch ADORA của bạn đã hoàn tất thành công. Các tài liệu bất biến của đơn hàng được đính kèm trực tiếp trong thư này.</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Giao dịch mô phỏng cho đơn dịch vụ lập kế hoạch ADORA của bạn đã hoàn tất thành công. Tài liệu của đơn hàng được đính kèm trực tiếp trong thư này.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#F4F0E6;border:1px solid #D7B679;border-radius:8px;">
   <tr>
     <td style="padding:18px 20px;font-size:14px;line-height:1.75;color:#17271E;">
-      <strong>Trạng thái giao dịch:</strong> <span style="color:#1B5E20;font-weight:700;">Đã thanh toán mô phỏng (paid_demo)</span><br />
+      <strong>Trạng thái giao dịch:</strong> <span style="color:#1B5E20;font-weight:700;">Đã thanh toán mô phỏng</span><br />
       <strong>Mã đơn hàng:</strong> <code>{_esc(order_id)}</code><br />
       <strong>Mã giao dịch mô phỏng:</strong> <code>{_esc(tx_id)}</code><br />
       <strong>Dịch vụ:</strong> {_esc(service_name)}<br />
@@ -402,19 +410,19 @@ def render_email_template(
 </table>
 <p style="margin:0 0 8px 0;font-size:14px;font-weight:600;color:#17271E;">Tài liệu đi kèm:</p>
 <ul style="margin:0 0 16px 0;padding-left:20px;font-size:14px;line-height:1.6;color:#27352D;">{docs_html}</ul>
-<p style="margin:0;font-size:13px;line-height:1.6;color:#5A665F;"><strong>Công bố bắt buộc:</strong> Biên nhận đính kèm là <strong>chứng từ giao dịch mô phỏng nội bộ</strong>, <strong>không phải hóa đơn thuế VAT hợp pháp</strong>, không phát sinh thu tiền thật và không đại diện cho vé máy bay/xe khách hay đặt phòng khách sạn thực tế.</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:#5A665F;"><strong>Lưu ý:</strong> Biên nhận đính kèm là <strong>chứng từ giao dịch mô phỏng nội bộ</strong>, <strong>không phải hóa đơn thuế VAT hợp pháp</strong>, không phát sinh thu tiền thật và không đại diện cho vé máy bay/xe khách hay đặt phòng khách sạn thực tế.</p>
 """
         text_content = (
             f"ADORA — Xác nhận thanh toán mô phỏng & Bàn giao tài liệu\n\n"
             f"Xin chào {name},\n"
-            f"Trạng thái: Đã thanh toán mô phỏng (paid_demo)\n"
+            f"Trạng thái: Đã thanh toán mô phỏng\n"
             f"Mã đơn hàng: {order_id}\n"
             f"Mã giao dịch mô phỏng: {tx_id}\n"
             f"Dịch vụ: {service_name}\n"
             f"Số tiền mô phỏng: {amount_display}\n"
             f"Thời điểm: {paid_at}\n"
             "Tài liệu đi kèm: " + ", ".join(str(d) for d in included_docs) + "\n\n"
-            "Công bố: Giao dịch mô phỏng nội bộ — KHÔNG phải hóa đơn thuế hợp pháp, không thu tiền thật."
+            "Lưu ý: Giao dịch mô phỏng nội bộ — KHÔNG phải hóa đơn thuế hợp pháp, không thu tiền thật."
         )
         return RenderedEmail(
             category=category,
@@ -423,7 +431,7 @@ def render_email_template(
             subject=subject,
             html_content=_wrap_shell(
                 eyebrow="Hoàn tất thanh toán mô phỏng & Tài liệu",
-                headline="Hồ sơ Travel Dossier của bạn đã sẵn sàng",
+                headline="Hồ sơ hành trình của bạn đã sẵn sàng",
                 preheader=f"Đơn mô phỏng {order_id[:8].upper()} ({amount_display}) đã hoàn tất kèm tài liệu PDF.",
                 body_html=body_html,
                 footer_note="Biên nhận mô phỏng ADORA không phải hóa đơn thuế VAT và không đại diện cho giao dịch tiền thật.",
@@ -433,7 +441,7 @@ def render_email_template(
 
     # order_cancellation
     order_id = str(variables.get("order_id") or "")
-    service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")
+    service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA")
     amount_display = _format_vnd(variables.get("amount_vnd", 100000))
     reason = str(
         variables.get("reason") or "Hủy theo yêu cầu trước khi hoàn tất thanh toán mô phỏng"
@@ -441,13 +449,13 @@ def render_email_template(
     subject = f"ADORA — Xác nhận hủy đơn dịch vụ mô phỏng #{order_id[:8].upper()}"
     body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
-<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Đơn dịch vụ mô phỏng dưới đây đã được chuyển sang trạng thái <strong>Đã hủy (cancelled)</strong>.</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Đơn dịch vụ mô phỏng dưới đây đã được chuyển sang trạng thái <strong>Đã hủy</strong>.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#F4F0E6;border:1px solid #DDD6C7;border-radius:8px;">
   <tr>
     <td style="padding:18px 20px;font-size:14px;line-height:1.75;color:#17271E;">
       <strong>Mã đơn hàng:</strong> <code>{_esc(order_id)}</code><br />
       <strong>Dịch vụ:</strong> {_esc(service_name)}<br />
-      <strong>Giá trị tham chiếu:</strong> {_esc(amount_display)}<br />
+      <strong>Giá trị đơn:</strong> {_esc(amount_display)}<br />
       <strong>Lý do:</strong> {_esc(reason)}
     </td>
   </tr>
@@ -459,7 +467,7 @@ def render_email_template(
         f"Xin chào {name},\n"
         f"Mã đơn hàng: {order_id}\n"
         f"Dịch vụ: {service_name}\n"
-        f"Trạng thái: cancelled\n"
+        f"Trạng thái: đã hủy\n"
         f"Lý do: {reason}\n"
     )
     return RenderedEmail(
@@ -502,28 +510,26 @@ def render_synthetic_preview(category: EmailCategory) -> RenderedEmail:
             "changed_at_display": "06/12/2026 · 09:30 (UTC+7)",
         },
         "order_confirmation": {
+            "payment_mode": "sepay_commercial",
             "recipient_name": "Nguyễn Minh Thư (Mẫu kiểm thử)",
             "order_id": "00000000-0000-4000-8000-000000000101",
             "journey_title": "Đà Lạt 3 ngày nhịp chậm giữa rừng thông",
-            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA (Demo)",
+            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA",
             "amount_vnd": 100000,
         },
         "payment_fulfillment": {
+            "payment_mode": "sepay_commercial",
             "recipient_name": "Nguyễn Minh Thư (Mẫu kiểm thử)",
             "order_id": "00000000-0000-4000-8000-000000000101",
             "transaction_id": "00000000-0000-4000-8000-000000000202",
-            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA (Demo)",
+            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA",
             "amount_vnd": 100000,
             "paid_at_display": "06/12/2026 · 09:35 (UTC+7)",
-            "included_documents": [
-                "ADORA-Travel-Pack-DEMO-00000000.pdf (Hồ sơ Travel Dossier bất biến)",
-                "adora-demo-receipt-00000000.pdf (Biên nhận giao dịch mô phỏng — không phải hóa đơn thuế)",
-            ],
         },
         "order_cancellation": {
             "recipient_name": "Nguyễn Minh Thư (Mẫu kiểm thử)",
             "order_id": "00000000-0000-4000-8000-000000000101",
-            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA (Demo)",
+            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA",
             "amount_vnd": 100000,
             "reason": "Khách hàng hủy trước khi thanh toán mô phỏng",
         },

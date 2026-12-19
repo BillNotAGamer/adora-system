@@ -65,13 +65,23 @@ CLUSTER_LABELS_VI: dict[str, str] = {
 }
 
 ORDER_DISCLAIMER_VI = (
-    "Đơn dịch vụ mô phỏng ADORA (DEMO — KHÔNG THU TIỀN THẬT). "
+    "Đơn mô phỏng, KHÔNG THU TIỀN THẬT. "
     "Không phải xác nhận đặt phòng, vé máy bay hay dịch vụ nhà cung cấp."
 )
 DOCUMENT_DISCLAIMER_VI = (
-    "Hồ sơ hành trình / biên nhận mô phỏng từ snapshot bất biến — "
-    "DEMO, không có giá trị thanh toán hay đi lại thật."
+    "Tài liệu của đơn mô phỏng, không thu tiền thật. "
+    "Không có giá trị thanh toán và không dùng để đi lại."
 )
+VIETQR_DISCLAIMER_VI = {
+    "sepay_commercial": (
+        "Phí dịch vụ ADORA thanh toán qua VietQR. "
+        "Không phải hóa đơn thuế, vé hay xác nhận đặt chỗ."
+    ),
+    "sepay_demo": (
+        "Đơn chuyển khoản thử nghiệm bằng tiền thật. "
+        "Không phải hóa đơn thuế, vé hay xác nhận đặt chỗ."
+    ),
+}
 
 
 def _safe_travel_preferences(raw: dict[str, Any] | None) -> TravelPreferences:
@@ -394,7 +404,7 @@ async def _load_owner_orders_and_documents(
 
         svc_name = str(
             (order.service_snapshot or {}).get("name")
-            or "ADORA Travel Dossier & Planning Service (Demo)"
+            or "Dịch vụ lập kế hoạch ADORA"
         )
         attempts = attempts_by_order.get(order.id, [])
         latest_attempt = attempts[0] if attempts else None
@@ -404,12 +414,7 @@ async def _load_owner_orders_and_documents(
         real = order.payment_mode != "simulated"
         has_pack = order.status in {"paid", "paid_demo"} and snap is not None
         receipt_available = succeeded_attempt is not None or bank is not None
-        disclaimer = (
-            "Trình diễn VietQR bằng tiền thật. Chứng từ xác nhận nhận tiền, "
-            "không phải hóa đơn thuế."
-            if real
-            else ORDER_DISCLAIMER_VI
-        )
+        disclaimer = VIETQR_DISCLAIMER_VI.get(order.payment_mode, ORDER_DISCLAIMER_VI)
 
         order_items.append(
             AccountOrderItem(
@@ -671,7 +676,7 @@ async def revoke_other_sessions(
         access_token=fresh_access,
         expires_in=settings.access_token_minutes * 60,
         message=(
-            f"Đã thu hồi {revoked_count} phiên khác và vô hiệu hoá ngay các token truy cập cũ."
+            f"Đã thu hồi {revoked_count} phiên khác và đăng xuất các phiên đó ngay."
             if revoked_count > 0
             else "Đã làm mới mốc bảo mật token. Không có phiên thiết bị nào khác đang hoạt động."
         ),
@@ -809,8 +814,8 @@ async def delete_or_archive_account_journey(
                 journey_id=row.id,
                 action="archived",
                 message=(
-                    "Hành trình này gắn với lịch sử đơn hàng/Travel Dossier bất biến nên đã được "
-                    "chuyển sang Lưu trữ thay vì xoá cứng."
+                    "Hành trình này đã gắn với đơn hàng và hồ sơ hành trình nên được "
+                    "chuyển sang Lưu trữ thay vì xóa hẳn."
                 ),
             )
 
@@ -824,7 +829,7 @@ async def delete_or_archive_account_journey(
         return DeleteJourneyResult(
             journey_id=journey_id,
             action="deleted",
-            message="Đã xoá hành trình khỏi bộ sưu tập cá nhân.",
+            message="Đã xóa hành trình khỏi bộ sưu tập cá nhân.",
         )
 
 

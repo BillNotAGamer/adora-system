@@ -40,6 +40,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(SERVICE_ROOT))
 
+from app.infrastructure.schema_audit import SEPAY_REVISIONS  # noqa: E402
 from app.modules.demo_planning.knowledge import BATCH, MANIFEST_HASH  # noqa: E402
 from app.modules.demo_planning.knowledge import load as load_knowledge  # noqa: E402
 from app.modules.identity.security import hash_password  # noqa: E402
@@ -190,10 +191,10 @@ def run_idempotent_bootstrap(
         with engine.begin() as conn:
             conn.execute(text("SET LOCAL search_path = pg_catalog, public, extensions"))
             rev = conn.scalar(text("SELECT version_num FROM public.alembic_version LIMIT 1"))
-            if rev != "0012_sepay_demo":
+            if rev not in SEPAY_REVISIONS:
                 raise ValueError(
                     f"Refusing bootstrap on incompatible schema revision {rev!r}; "
-                    "expected '0012_sepay_demo'"
+                    f"expected one of {sorted(SEPAY_REVISIONS)}"
                 )
 
             # 1. Verify the 4 canonical RBAC roles seeded by migration 0007 exist.

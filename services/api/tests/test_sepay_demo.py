@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import io
+import re
 import secrets
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -364,7 +365,8 @@ async def test_webhook_validation_conflicts_and_commit(
     receipt = await scenario.client.get(url + "/receipt", headers=scenario.headers())
     assert receipt.status_code == 200
     receipt_text = PdfReader(io.BytesIO(receipt.content)).pages[0].extract_text()
-    assert "Biên nhận chuyển khoản VietQR" in receipt_text and "2,000 VND" in receipt_text
+    assert "Biên nhận chuyển khoản VietQR" in receipt_text
+    assert re.search(r"2\.000\s*₫", receipt_text)
     again = await scenario.client.get(url + "/receipt", headers=scenario.headers())
     assert receipt.content == again.content
     documents = await scenario.client.get("/api/v1/account/documents", headers=scenario.headers())
@@ -752,7 +754,8 @@ async def test_commercial_checkout_exact_amount_and_resume(
     assert receipt.status_code == repeat.status_code == 200
     assert receipt.content == repeat.content
     text = PdfReader(io.BytesIO(receipt.content)).pages[0].extract_text()
-    assert reference in text and f"{amount:,} VND" in text
+    shown = f"{amount:,}".replace(",", ".")
+    assert reference in text and re.search(rf"{re.escape(shown)}\s₫", text)
 
     dossier = await scenario.client.get(f"{orders}/{order['id']}/travel-pack", headers=headers)
     assert dossier.status_code == 200 and dossier.content.startswith(b"%PDF-")

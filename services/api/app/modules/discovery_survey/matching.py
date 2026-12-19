@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 from uuid import uuid4
@@ -87,31 +88,39 @@ _TAG_TO_INTENTS: dict[str, tuple[str, ...]] = {
     "transparent_budget": ("discovery",),
 }
 
+def _whole_words(alternatives: str) -> re.Pattern[str]:
+    return re.compile(rf"\b(?:{alternatives})\b", re.I)
+
+
+# Matched as whole words on NFC text: "hồ" is not "hồi" or "Hồ Chí Minh", nor "thông" "thông tin".
 _VN_KEYWORD_INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (
-        re.compile(r"thư\s*giãn|nghỉ\s*ngơi|yên\s*tĩnh|chậm|xả\s*stress|bình\s*yên", re.I),
+        _whole_words(r"thư\s*giãn|nghỉ\s*ngơi|yên\s*tĩnh|chậm|xả\s*stress|bình\s*yên"),
         ("relaxation", "wellness"),
     ),
     (
-        re.compile(r"thiên\s*nhiên|rừng|thông|núi|cao\s*nguyên|biển|đảo|hồ|cảnh\s*đẹp", re.I),
+        _whole_words(
+            r"thiên\s*nhiên|rừng|thông(?!\s+(?:tin|báo|thường|qua|minh))|núi|cao\s*nguyên"
+            r"|biển|đảo(?!\s+(?:lộn|ngược))|hồ(?!\s+chí)|cảnh\s*đẹp"
+        ),
         ("nature",),
     ),
     (
-        re.compile(
-            r"văn\s*hóa|văn\s*hoá|lịch\s*sử|bảo\s*tàng|di\s*sản|kiến\s*trúc|phố\s*cổ|chùa", re.I
+        _whole_words(
+            r"văn\s*hóa|văn\s*hoá|lịch\s*sử|bảo\s*tàng|di\s*sản|kiến\s*trúc|phố\s*cổ|chùa"
         ),
         ("culture", "discovery"),
     ),
     (
-        re.compile(r"gia\s*đình|trẻ\s*em|vui\s*chơi|giải\s*trí|công\s*viên|sôi\s*động", re.I),
+        _whole_words(r"gia\s*đình|trẻ\s*em|vui\s*chơi|giải\s*trí|công\s*viên|sôi\s*động"),
         ("family", "entertainment"),
     ),
     (
-        re.compile(r"cặp\s*đôi|lãng\s*mạn|kỷ\s*niệm|hai\s*người|người\s*yêu", re.I),
+        _whole_words(r"cặp\s*đôi|lãng\s*mạn|kỷ\s*niệm|hai\s*người|người\s*yêu"),
         ("romantic", "relaxation"),
     ),
-    (re.compile(r"ẩm\s*thực|ăn\s*uống|đặc\s*sản|cà\s*phê", re.I), ("food", "culture")),
-    (re.compile(r"khám\s*phá|trải\s*nghiệm\s*mới|một\s*mình|tự\s*do", re.I), ("discovery",)),
+    (_whole_words(r"ẩm\s*thực|ăn\s*uống|đặc\s*sản|cà\s*phê"), ("food", "culture")),
+    (_whole_words(r"khám\s*phá|trải\s*nghiệm\s*mới|một\s*mình|tự\s*do"), ("discovery",)),
 )
 
 
@@ -147,7 +156,7 @@ def _deterministic_normalize(
     )
     sanitized_text, redactions = sanitize_for_external_ai(combined_text)
     for pattern, mapped in _VN_KEYWORD_INTENTS:
-        if pattern.search(sanitized_text):
+        if pattern.search(unicodedata.normalize("NFC", sanitized_text)):
             _add(*mapped)
 
     for code in prefs.category_codes:
@@ -458,8 +467,8 @@ async def normalize_survey_intent(
             inferred_pace=inferred_pace,
             summary_vi=summary_vi,
             caveats=[
-                "Sở thích định tính được chuẩn hóa bằng Gemini; việc lọc và xếp hạng điểm "
-                "đến do cơ sở dữ liệu ADORA quyết định."
+                "Dịch vụ AI bên ngoài chỉ tóm tắt sở thích bạn mô tả; việc lọc và xếp hạng điểm "
+                "đến do ADORA thực hiện."
             ],
         )
         set_dedup_cached(dedup_key, result_profile)
@@ -514,6 +523,10 @@ async def _load_published_media_by_slug(
         if slug_key not in by_slug:
             by_slug[slug_key] = row
     return by_slug
+
+
+def _vnd(amount: int) -> str:
+    return f"{amount:,}\u00a0₫".replace(",", ".")
 
 
 def _effective_group_budget_vnd(profile: TravelProfile) -> int | None:
@@ -686,8 +699,8 @@ async def compute_recommendations(
                         "reason_code": "budget_below_simulated_travel_subtotal",
                         "reason_vi": (
                             f"Chi phí di chuyển & nội vùng mô phỏng cho {meta['name']} "
-                            f"(~{subtotal_vnd:,} VND) vượt ngân sách "
-                            f"({group_budget_vnd:,} VND)."
+                            f"(~{_vnd(subtotal_vnd)}) vượt ngân sách "
+                            f"({_vnd(group_budget_vnd)})."
                         ),
                     }
                 )
@@ -738,7 +751,7 @@ async def compute_recommendations(
             score += 8
             reasons.append(
                 f"Có {cluster_cat_counts[cluster].get('entertainment', 0)} điểm công viên/giải trí "
-                f"trong hệ tham chiếu phù hợp nhóm gia đình."
+                f"phù hợp cho nhóm gia đình."
             )
         elif profile.companions == "solo" and cluster == "hanoi":
             score += 8
@@ -798,7 +811,7 @@ async def compute_recommendations(
             )
 
         characteristics = [
-            f"{len(c_places)} điểm tham quan & hoạt động có nguồn đối chiếu",
+            f"{len(c_places)} điểm tham quan & hoạt động",
             meta["region_label"],
             meta["exploration_style"],
         ]
@@ -898,9 +911,9 @@ async def compute_recommendations(
                     match_score=min(75, d_score),
                     fit_label_vi="Thông tin khám phá",
                     match_reasons=[
-                        f"Điểm tham chiếu khám phá tại {item['province_name']} "
+                        f"Địa điểm khám phá tại {item['province_name']} "
                         f"({item['type_label_vi']}).",
-                        "Hiện thuộc phạm vi khám phá địa lý toàn quốc — chưa đủ chiều sâu hoạt "
+                        "Mới có trong danh mục khám phá — chưa đủ hoạt "
                         "động để tự ghép lịch trình nhiều ngày.",
                     ],
                     matched_categories=matched_c,
@@ -909,7 +922,7 @@ async def compute_recommendations(
                     characteristics=[
                         item["type_label_vi"],
                         f"Tỉnh/thành: {item['province_name']}",
-                        "Chỉ hỗ trợ khám phá tham chiếu (chưa ghép lịch trình chi tiết)",
+                        "Chỉ hỗ trợ khám phá (chưa xếp lịch trình chi tiết)",
                     ],
                     budget_fit="unknown",
                     media=CandidateMediaRef(
@@ -929,7 +942,7 @@ async def compute_recommendations(
                         else "editorial_fallback",
                     ),
                     data_limitations=[
-                        "Điểm đến này hiện chỉ có tham chiếu địa lý (GeoNames CC-BY-4.0), chưa có "
+                        "Điểm đến này hiện chỉ có thông tin vị trí (GeoNames CC-BY-4.0), chưa có "
                         "danh sách hoạt động đủ sâu để ghép lịch trình chi tiết.",
                         "ADORA không tự bịa điểm tham quan, khách sạn hay tuyến vận chuyển cho "
                         "vùng chưa hỗ trợ.",
@@ -944,8 +957,8 @@ async def compute_recommendations(
     relaxations: list[str] = []
     if not candidates:
         empty_msg = (
-            "Không tìm thấy điểm đến đủ chiều sâu lịch trình thỏa mãn đồng thời các ràng buộc cứng "
-            "bạn đã chọn. ADORA không tự nới lỏng điều kiện hay bịa điểm đến."
+            "Không tìm thấy điểm đến đủ hoạt động và đáp ứng cùng lúc các điều kiện bắt buộc "
+            "bạn đã chọn. ADORA không tự nới điều kiện của bạn."
         )
         if prefs.strict_category_match:
             relaxations.append(

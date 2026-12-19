@@ -8,9 +8,9 @@ A cinematic travel discovery and itinerary-planning experience for Vietnam, deve
 
 The customer web experience includes an editorial homepage, destination and experience discovery with filters, detail pages, sample trips, and an interactive itinerary demonstration. Responsive layouts, keyboard interactions, reduced-motion support, and cinematic motion have automated regression coverage.
 
-The AI Planner uses **scripted demonstration responses**. Live AI generation, booking, checkout, payment processing, and production deployment are not implemented. Editorial/demo content is not a live offer or availability guarantee.
+Trợ lý ADORA answers with Gemini when the customer consents and falls back to grounded local responses. Customers save journeys, receive a backend-priced quote and pay the ADORA service fee by VietQR; SePay webhooks confirm the transfer and unlock the PDF dossier and receipt. Travel fares and schedules are estimates: ADORA does not book flights, coaches or rooms, and its receipts are not tax invoices. Older simulated orders remain labelled as simulated.
 
-The FastAPI service contains PostgreSQL ORM mappings, authentication/session foundations, role and partner authorization, and Catalog/Partner APIs. The frontend currently works with editorial fixtures and an intentional Catalog fallback when the API is offline. Live database integration and full backend regression verification await infrastructure configuration; frontend verification is not a full-stack production-readiness claim.
+The FastAPI service owns identity, the concierge, commerce and payments, email delivery, documents and the Operations Studio, backed by PostgreSQL/PostGIS and Redis. Production runs the web app on Vercel and the API on Render; Render deploys are triggered manually.
 
 ## Stack and repository
 
@@ -87,10 +87,8 @@ After backend contract changes, run `corepack pnpm@12.16.1 api:generate`, review
 
 ## Roadmap
 
-- Restore and verify live frontend/backend data integration.
-- Expand persistent travel data and finalize operational requirements.
-- Integrate live AI planning after the demonstration experience is reviewed.
-- Complete business workflows and deployment verification in separately scoped phases.
+- Expand detailed planning beyond Hà Nội, Đà Lạt and Đà Nẵng – Hội An.
+- Add verified supplier fares and availability before offering any booking.
 
 ## Licensing and asset provenance
 

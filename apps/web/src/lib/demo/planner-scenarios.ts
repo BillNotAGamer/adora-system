@@ -12,10 +12,10 @@ export const PLANNER_SCENARIOS: readonly PlannerScenario[] = [
     aliases: ["Plan a 3-day trip to Da Lat.", "Lên kế hoạch 3 ngày ở Đà Lạt"],
     tripSlug: "da-lat-3-ngay",
     introduction:
-      "Đây là một phản hồi dựng sẵn để minh hoạ cách ADORA trình bày kế hoạch. Với ba ngày ở Đà Lạt và nhịp đi chậm, bản mẫu dưới đây cân bằng thiên nhiên, cà phê và các khoảng nghỉ.",
+      "Với ba ngày thong thả ở Đà Lạt, lịch trình mẫu dưới đây cân bằng thiên nhiên, cà phê và thời gian nghỉ.",
     closing:
-      "Bạn có thể mở lịch trình mẫu đầy đủ để xem từng ngày. Đây không phải kết quả do AI tạo ra và chưa có đặt chỗ hay giá thực tế nào đi kèm.",
-    steps: ["Xác định thời lượng: 3 ngày", "Chọn nhịp: chậm, nhiều thiên nhiên", "Sắp xếp theo buổi trong ngày"],
+      "Mở lịch trình mẫu để xem từng ngày. Nội dung không do AI tạo ra, chưa gồm đặt chỗ hay giá thực tế.",
+    steps: ["Xác định thời lượng: 3 ngày", "Chọn nhịp: thong thả, nhiều thiên nhiên", "Sắp xếp theo buổi trong ngày"],
   },
   {
     id: "dalat-slow-weekend",
@@ -23,10 +23,10 @@ export const PLANNER_SCENARIOS: readonly PlannerScenario[] = [
     aliases: ["Suggest a calm 2-day weekend in Da Lat."],
     tripSlug: "da-lat-cuoi-tuan-2-ngay",
     introduction:
-      "Đây là một phản hồi dựng sẵn khác. Với hai ngày, bản nháp giữ lại những khoảnh khắc nổi bật nhất: rừng thông, cà phê, nhà kính hoa và một điểm ngắm đồi.",
+      "Với hai ngày, lịch trình giữ lại rừng thông, cà phê, nhà kính hoa và một điểm ngắm đồi.",
     closing:
-      "Mở bản nháp để xem chi tiết. Đây là nội dung viết sẵn, không phải kết quả AI, và chưa có đặt chỗ hay giá thực tế.",
-    steps: ["Xác định thời lượng: 2 ngày", "Giữ lại những khoảnh khắc chính", "Bỏ bớt điểm dừng không cần thiết"],
+      "Mở lịch trình để xem chi tiết. Nội dung không do AI tạo ra, chưa gồm đặt chỗ hay giá thực tế.",
+    steps: ["Xác định thời lượng: 2 ngày", "Giữ lại các trải nghiệm chính", "Bỏ bớt điểm dừng không cần thiết"],
   },
 ];
 
@@ -47,4 +47,4 @@ export function getScenarioById(id: string): PlannerScenario | undefined {
 }
 
 export const UNSUPPORTED_PROMPT_REPLY =
-  "ADORA đang ở chế độ demo và chưa kết nối mô hình AI, nên không thể xử lý yêu cầu này. Hãy chọn một trong các gợi ý dựng sẵn bên dưới để xem một kịch bản minh hoạ.";
+  "Chưa có lịch trình mẫu cho yêu cầu này. Hãy chọn một gợi ý bên dưới.";

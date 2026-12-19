@@ -21,7 +21,7 @@ async function handle(request: Request) {
   try {
     const expectedOrigin = resolveRequestOrigin(request);
     if (request.method !== "GET" && request.headers.get("origin") !== expectedOrigin) {
-      return NextResponse.json({ message: "Origin rejected" }, { status: 403, headers });
+      return NextResponse.json({ message: "Yêu cầu không hợp lệ." }, { status: 403, headers });
     }
     const action = new URL(request.url).searchParams.get("action") ?? "discovery";
     if (
@@ -51,7 +51,7 @@ async function handle(request: Request) {
     });
     if (!response.ok) {
       return NextResponse.json(
-        { message: "Reference request unavailable" },
+        { message: "Dữ liệu tham chiếu tạm thời chưa sẵn sàng." },
         { status: response.status, headers },
       );
     }
@@ -68,7 +68,7 @@ async function handle(request: Request) {
     return NextResponse.json(value, { headers });
   } catch {
     return NextResponse.json(
-      { message: "Dữ liệu tham chiếu chưa khả dụng; không thay bằng địa điểm giả." },
+      { message: "Dữ liệu tham chiếu chưa sẵn sàng. Vui lòng thử lại sau." },
       { status: 503, headers },
     );
   }

@@ -2,7 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, hasPermission } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  EMAIL_PROFILE_LABELS,
+  SETTING_CATEGORY_LABELS,
+  SETTING_LABELS,
+  adminFetch,
+  formatAdminDate,
+  formatVnd,
+  hasPermission,
+} from "@/lib/admin-client";
 
 interface SettingRow {
   setting_key: string;
@@ -13,13 +22,41 @@ interface SettingRow {
   updated_at: string;
 }
 
+/** Plain-language reading of a stored value; returns null for settings without a known shape. */
+function settingSummary(key: string, value: Record<string, unknown>): string | null {
+  switch (key) {
+    case "operations.maintenance_banner":
+      return value.enabled ? `Đang hiển thị: ${String(value.message_vi ?? "")}` : "Đang tắt";
+    case "cms.require_distinct_reviewer":
+      return value.enabled ? "Đang bắt buộc" : "Không bắt buộc";
+    case "ai.runtime_kill_switch":
+      return value.force_fallback_only ? "Đang bật: AI bên ngoài đã bị ngắt" : "Đang tắt";
+    case "email.delivery_boundary":
+      return EMAIL_PROFILE_LABELS[String(value.mode)] ?? "Chưa rõ";
+    case "commerce.demo_boundary":
+      return [
+        value.real_payment_gateway_enabled ? "VietQR thu tiền thật đang bật" : "Chỉ mô phỏng, chưa thu tiền thật",
+        typeof value.canonical_fee_vnd === "number" ? `phí cơ bản ${formatVnd(value.canonical_fee_vnd)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    case "privacy.external_ai_allowlist":
+      return [
+        value.raw_source_redistribution_blocked ? "Chặn phân phối dữ liệu thô" : "Chưa chặn dữ liệu thô",
+        value.pii_redaction_enforced ? "ẩn thông tin cá nhân" : "chưa ẩn thông tin cá nhân",
+      ].join(" · ");
+    default:
+      return null;
+  }
+}
+
 function SettingsWorkspace() {
   const { staff } = useAdminContext();
   const canManage = hasPermission(staff, "settings.manage");
   const [items, setItems] = useState<SettingRow[]>([]);
   const [bannerMsg, setBannerMsg] = useState("");
   const [bannerEnabled, setBannerEnabled] = useState(false);
-  const [reason, setReason] = useState("Điều chỉnh cấu hình vận hành được phép từ Operations Studio");
+  const [reason, setReason] = useState("Điều chỉnh cấu hình vận hành từ trang quản trị");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -54,7 +91,7 @@ function SettingsWorkspace() {
         method: "PATCH",
         body: { value_json: valueJson, reason: reason.trim() || "Cập nhật cài đặt an toàn" },
       });
-      setNotice(`Đã cập nhật cài đặt ${key} và ghi nhận Audit Log.`);
+      setNotice(`Đã cập nhật cài đặt “${SETTING_LABELS[key]?.name ?? key}” và ghi vào nhật ký kiểm toán.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể cập nhật cài đặt.");
@@ -80,7 +117,7 @@ function SettingsWorkspace() {
         <div className="ops-card">
           <div className="ops-field" style={{ maxWidth: 560 }}>
             <label className="ops-label" htmlFor="set-reason">
-              Lý do thay đổi cài đặt (lưu kèm vào Audit Log)
+              Lý do thay đổi (lưu vào nhật ký kiểm toán)
             </label>
             <input
               id="set-reason"
@@ -97,20 +134,27 @@ function SettingsWorkspace() {
           const isKillSwitch = item.setting_key === "ai.runtime_kill_switch";
           const isBanner = item.setting_key === "operations.maintenance_banner";
           const killActive = Boolean(item.value_json.force_fallback_only);
+          const summary = settingSummary(item.setting_key, item.value_json);
 
           return (
             <div key={item.setting_key} className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="ops-card-header" style={{ marginBottom: 0 }}>
-                <span className="ops-mono" style={{ fontWeight: 700 }}>
-                  {item.setting_key}
+                <span style={{ fontWeight: 700 }} title={item.setting_key}>
+                  {SETTING_LABELS[item.setting_key]?.name ?? item.setting_key}
                 </span>
                 <StatusBadge
                   status={item.editable ? "active" : "restricted"}
-                  label={item.editable ? "Cho phép chỉnh sửa" : `Khoá (${item.category})`}
+                  label={item.editable ? "Chỉnh được" : `Khóa · ${SETTING_CATEGORY_LABELS[item.category] ?? "Hệ thống"}`}
                 />
               </div>
-              <p style={{ margin: 0, fontSize: 13.5, color: "#4c5a55" }}>{item.description}</p>
-              <pre className="ops-pre">{JSON.stringify(item.value_json, null, 2)}</pre>
+              <p style={{ margin: 0, fontSize: 13.5, color: "#4c5a55" }}>
+                {SETTING_LABELS[item.setting_key]?.description ?? item.description}
+              </p>
+              {summary ? (
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{summary}</div>
+              ) : (
+                <pre className="ops-pre">{JSON.stringify(item.value_json, null, 2)}</pre>
+              )}
 
               {canManage && isKillSwitch && (
                 <div className="ops-actions-row">
@@ -122,7 +166,7 @@ function SettingsWorkspace() {
                       void updateSetting(item.setting_key, { force_fallback_only: !killActive })
                     }
                   >
-                    {killActive ? "Tắt AI Kill-Switch" : "Bật AI Kill-Switch (Ép chế độ cục bộ)"}
+                    {killActive ? "Mở lại AI" : "Tắt AI khẩn cấp"}
                   </button>
                 </div>
               )}
@@ -174,8 +218,8 @@ function SettingsWorkspace() {
 export default function AdminSettingsPage() {
   return (
     <AdminShell
-      title="Cài đặt hệ thống & Ranh giới bảo mật"
-      subtitle="Chỉ những thiết lập vận hành an toàn trong danh sách cho phép mới có thể điều chỉnh. Cấu hình thanh toán thật, SMTP và bí mật triển khai luôn bị khoá cứng."
+      title={ADMIN_PAGE_TITLES["/admin/settings"]}
+      subtitle="Chỉ chỉnh được các thiết lập vận hành an toàn. Thanh toán thật, máy chủ thư và khóa bí mật luôn bị khóa."
       requiredPermissions={["settings.read"]}
     >
       <SettingsWorkspace />

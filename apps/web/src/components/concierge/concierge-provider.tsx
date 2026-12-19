@@ -133,7 +133,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
   const [atelierState, atelierDispatch] = useReducer(atelierReducer, initialAtelierState);
   const [isOpen, setOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [minimizedTitle, setMinimizedTitle] = useState("ADORA Travel Concierge");
+  const [minimizedTitle, setMinimizedTitle] = useState("Trợ lý ADORA");
   const [ConciergeModalHost, setConciergeModalHost] = useState<
     typeof import("./live-concierge-modal").default | null
   >(null);
@@ -311,7 +311,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
   const minimize = useCallback((summaryTitle?: string) => {
     isOpenRef.current = false;
     setOpen(false);
-    setMinimizedTitle(summaryTitle || "ADORA Travel Concierge");
+    setMinimizedTitle(summaryTitle || "Trợ lý ADORA");
     setIsMinimized(true);
     if (
       typeof window !== "undefined" &&
@@ -436,7 +436,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
           <ConciergeModalHost />
         ) : (
           <div role="status" className="concierge-floating">
-            {loadError ? "Không mở được Concierge." : "Đang mở ADORA Travel Concierge…"}{" "}
+            {loadError ? "Không mở được Trợ lý ADORA." : "Đang mở Trợ lý ADORA…"}{" "}
             <a href="/ai-planner" onClick={() => close(false, { navigating: true })}>
               Mở trang đầy đủ
             </a>
@@ -447,7 +447,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
         )
       ) : null}
       {isMinimized && !isOpen && path !== "/ai-planner" ? (
-        <div className="v2-minimized-dock" role="region" aria-label="Tiếp tục ADORA Travel Concierge" data-v2-minimized-dock>
+        <div className="v2-minimized-dock" role="region" aria-label="Tiếp tục với Trợ lý ADORA" data-v2-minimized-dock>
           <button
             type="button"
             className="v2-minimized-resume"

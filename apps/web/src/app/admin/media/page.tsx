@@ -3,11 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
 import {
+  ACTION_LABELS,
+  ADMIN_PAGE_TITLES,
+  STATUS_LABELS,
   adminFetch,
   adminMediaPreviewUrl,
   adminReplaceMedia,
   adminUploadMedia,
   adminUploadMediaBatch,
+  clusterLabel,
   formatAdminDate,
   hasPermission,
 } from "@/lib/admin-client";
@@ -128,12 +132,43 @@ interface AssociableEntitiesResponse {
 
 const ENTITY_TYPE_LABELS: Record<MediaRow["entity_type"], string> = {
   destination: "Điểm đến",
-  activity: "Hoạt động / POI",
+  activity: "Hoạt động",
   transport_flight: "Máy bay mô phỏng",
   transport_coach: "Xe khách mô phỏng",
   transport_local: "Di chuyển nội vùng",
   accommodation_area: "Khu vực lưu trú",
 };
+
+const CATEGORY_LABELS: Record<MediaRow["category"], string> = {
+  hero: "Ảnh chính",
+  gallery: "Bộ sưu tập",
+  activity: "Hoạt động",
+  transport: "Di chuyển",
+  accommodation: "Lưu trú",
+  editorial: "Biên tập",
+};
+
+const VARIANT_LABELS: Record<MediaVariantInfo["variant_kind"], string> = {
+  thumbnail: "Nhỏ",
+  card: "Vừa",
+  hero: "Lớn",
+};
+
+const REVISION_EVENT_LABELS: Record<string, string> = {
+  uploaded: "Tải lên",
+  replaced: "Thay ảnh",
+  metadata_updated: "Sửa thông tin",
+  submitted: "Gửi duyệt",
+  approved: "Đã duyệt",
+  published: "Xuất bản",
+  withdrawn: "Gỡ hiển thị",
+  rejected: "Từ chối",
+  archived: "Lưu trữ",
+};
+
+function providerLabel(provider: string): string {
+  return provider === "r2" ? "Đám mây" : "Nội bộ";
+}
 
 function formatKb(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
@@ -165,9 +200,9 @@ function MediaWorkspace() {
   const [category, setCategory] = useState<MediaRow["category"]>("hero");
   const [altText, setAltText] = useState("");
   const [caption, setCaption] = useState("");
-  const [sourceReference, setSourceReference] = useState("ADORA Editorial Archive");
-  const [creator, setCreator] = useState("ADORA Editorial Photography");
-  const [rightsHolder, setRightsHolder] = useState("ADORA Internal Studio");
+  const [sourceReference, setSourceReference] = useState("Kho tư liệu biên tập ADORA");
+  const [creator, setCreator] = useState("Nhóm ảnh biên tập ADORA");
+  const [rightsHolder, setRightsHolder] = useState("ADORA");
   const [licenseCode, setLicenseCode] = useState("CC-BY-4.0");
   const [attribution, setAttribution] = useState("Ảnh tư liệu ADORA · CC-BY-4.0");
   const [allowedScope, setAllowedScope] =
@@ -209,7 +244,7 @@ function MediaWorkspace() {
       if (res.storage) setStorage(res.storage);
       setEntities(ent);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải danh mục media.");
+      setError(err instanceof Error ? err.message : "Không thể tải thư viện ảnh.");
     }
   }, [filterEntityType, filterProvider, filterStatus, searchQ]);
 
@@ -265,7 +300,7 @@ function MediaWorkspace() {
       setReplaceNotes("");
       setPreviewVariant("card");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải chi tiết media.");
+      setError(err instanceof Error ? err.message : "Không thể tải chi tiết ảnh.");
     }
   };
 
@@ -283,8 +318,8 @@ function MediaWorkspace() {
       }>("media/check-storage", { method: "POST" });
       setStorageProbeMsg(
         res.ok
-          ? `Kết nối ${res.provider.toUpperCase()}${res.bucket ? ` (${res.bucket})` : ""} ổn định · ${res.detail}`
-          : `Cảnh báo lưu trữ (${res.status_code}): ${res.detail}`,
+          ? "Kết nối lưu trữ ổn định."
+          : "Không kết nối được kho lưu trữ. Kiểm tra cấu hình rồi thử lại.",
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể kiểm tra kết nối lưu trữ.");
@@ -317,9 +352,7 @@ function MediaWorkspace() {
         fd.append("allowed_scope", allowedScope);
         fd.append("is_representative", String(isRepresentative));
         const created = await adminUploadMedia<MediaRow>(fd);
-        setNotice(
-          `Đã tối ưu WebP (3 biến thể) và lưu vào ${created.storage_provider.toUpperCase()} ở trạng thái Draft.`,
-        );
+        setNotice("Đã tải ảnh lên, tạo 3 cỡ WebP và lưu ở dạng bản nháp.");
         await load();
         await openDetail(created.id);
       } else {
@@ -357,7 +390,7 @@ function MediaWorkspace() {
       setAltText("");
       setCaption("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Tải lên media bị từ chối.");
+      setError(err instanceof Error ? err.message : "Không thể tải ảnh lên.");
     } finally {
       setBusy(false);
     }
@@ -383,11 +416,11 @@ function MediaWorkspace() {
           source_reference: editSourceRef.trim(),
         },
       });
-      setNotice(`Đã cập nhật thông tin media (rev ${updated.revision_no}).`);
+      setNotice(`Đã lưu thông tin ảnh (lần sửa ${updated.revision_no}).`);
       await load();
       await openDetail(updated.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể cập nhật thông tin media.");
+      setError(err instanceof Error ? err.message : "Không thể lưu thông tin ảnh.");
     } finally {
       setBusy(false);
     }
@@ -404,13 +437,13 @@ function MediaWorkspace() {
       fd.append("expected_revision_no", String(selected.revision_no));
       if (replaceNotes.trim()) fd.append("notes", replaceNotes.trim());
       const updated = await adminReplaceMedia<MediaRow>(selected.id, fd);
-      setNotice(`Đã thay thế ảnh thành công sang phiên bản v${updated.version_no}.`);
+      setNotice(`Đã thay ảnh, phiên bản hiện tại là v${updated.version_no}.`);
       setReplaceFile(null);
       setReplaceNotes("");
       await load();
       await openDetail(updated.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể thay thế ảnh.");
+      setError(err instanceof Error ? err.message : "Không thể thay ảnh.");
     } finally {
       setBusy(false);
     }
@@ -423,15 +456,15 @@ function MediaWorkspace() {
         method: "POST",
         body: {
           action,
-          review_notes: `Thao tác ${action} từ Operations Studio Media Library`,
+          review_notes: `${ACTION_LABELS[action]} ảnh từ thư viện`,
           ...(rev ? { expected_revision_no: rev } : {}),
         },
       });
-      setNotice(`Đã chuyển trạng thái media sang ${action}.`);
+      setNotice(`Đã ${ACTION_LABELS[action]?.toLowerCase()} ảnh.`);
       await load();
       if (selected?.id === id) await openDetail(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể chuyển trạng thái media.");
+      setError(err instanceof Error ? err.message : "Không thể đổi trạng thái ảnh.");
     }
   };
 
@@ -443,7 +476,7 @@ function MediaWorkspace() {
 
   return (
     <div data-admin-media-root style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      {/* Storage Provider & Governance Banner (zero credentials exposed) */}
+      {/* Storage status (no credentials exposed) */}
       <div className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div
           style={{
@@ -458,21 +491,19 @@ function MediaWorkspace() {
             <StatusBadge
               status={storage?.active_provider === "r2" ? "success" : "info"}
               label={
-                storage?.active_provider === "r2"
-                  ? `Cloudflare R2 Private (${storage.r2_bucket_name ?? "adora-system"})`
-                  : "Local External Storage (Offline)"
+                storage?.active_provider === "r2" ? "Lưu trữ đám mây riêng tư" : "Lưu trữ nội bộ"
               }
             />
             {storage?.r2_live_test_enabled && storage.r2_live_campaign_id ? (
               <StatusBadge
                 status="warn"
-                label={`Verification Namespace: ${storage.r2_live_campaign_id} · ${storage.r2_campaign_summary?.objects_created_count ?? 0}/${storage.r2_campaign_summary?.max_objects ?? 20} objects`}
+                label={`Đợt kiểm thử: ${storage.r2_campaign_summary?.objects_created_count ?? 0}/${storage.r2_campaign_summary?.max_objects ?? 20} tệp`}
               />
             ) : null}
             <span className="ops-kpi-meta">
-              Tối ưu WebP Q{storage?.limits.webp_quality ?? 85} · 480 / 960 / 1920px · Tối đa{" "}
+              WebP chất lượng {storage?.limits.webp_quality ?? 85} · 480 / 960 / 1920px · Tối đa{" "}
               {storage?.limits.max_upload_mb ?? 15} MB/ảnh · {storage?.limits.max_batch_files ?? 10}{" "}
-              ảnh/lô · Bucket riêng tư (Private)
+              ảnh/lô
             </span>
           </div>
           <button
@@ -510,10 +541,10 @@ function MediaWorkspace() {
       >
         <div className="ops-card-header" style={{ marginBottom: 0 }}>
           <h2 className="ops-card-title">
-            Tải lên &amp; tối ưu Media (JPEG / PNG / WebP · tối đa 15 MB · tối đa 10 tệp/lô)
+            Tải ảnh lên (JPEG / PNG / WebP)
           </h2>
           <span className="ops-kpi-meta">
-            Tự động xoay EXIF, xoá GPS/metadata, tạo 3 biến thể WebP &amp; giữ bản gốc riêng tư
+            Ảnh được xoay đúng chiều, xóa vị trí GPS và tạo 3 cỡ WebP. Bản gốc giữ riêng tư.
           </span>
         </div>
 
@@ -551,7 +582,7 @@ function MediaWorkspace() {
           </div>
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-entity-id">
-              Thực thể hiện có trong ADORA
+              Đối tượng trong ADORA
             </label>
             <select
               id="media-entity-id"
@@ -587,12 +618,11 @@ function MediaWorkspace() {
               value={category}
               onChange={(e) => setCategory(e.target.value as MediaRow["category"])}
             >
-              <option value="hero">Hero (Ảnh chủ đạo)</option>
-              <option value="gallery">Gallery (Bộ sưu tập)</option>
-              <option value="activity">Activity (Hoạt động / POI)</option>
-              <option value="transport">Transport (Minh hoạ di chuyển)</option>
-              <option value="accommodation">Accommodation (Khu vực lưu trú)</option>
-              <option value="editorial">Editorial (Biên tập)</option>
+              {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="ops-field">
@@ -618,7 +648,7 @@ function MediaWorkspace() {
                 checked={isRepresentative}
                 onChange={(e) => setIsRepresentative(e.target.checked)}
               />
-              Đặt làm ảnh đại diện (Representative)
+              Đặt làm ảnh đại diện
             </label>
           </div>
         </div>
@@ -626,7 +656,7 @@ function MediaWorkspace() {
         <div className="ops-grid-2">
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-alt">
-              Mô tả thay thế (Alt text)
+              Mô tả thay thế
             </label>
             <input
               id="media-alt"
@@ -641,7 +671,7 @@ function MediaWorkspace() {
           </div>
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-cap">
-              Chú thích hiển thị (Caption)
+              Chú thích hiển thị
             </label>
             <input
               id="media-cap"
@@ -651,7 +681,7 @@ function MediaWorkspace() {
               className="ops-input"
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="Không gian sương sớm tại cụm Đà Lạt"
+              placeholder="Không gian sương sớm tại Đà Lạt"
             />
           </div>
         </div>
@@ -672,7 +702,7 @@ function MediaWorkspace() {
           </div>
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-lic">
-              Mã giấy phép &amp; Bản quyền
+              Mã giấy phép
             </label>
             <input
               id="media-lic"
@@ -685,7 +715,7 @@ function MediaWorkspace() {
           </div>
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-attr">
-              Ghi công (Attribution)
+              Ghi công
             </label>
             <input
               id="media-attr"
@@ -701,7 +731,7 @@ function MediaWorkspace() {
         <div className="ops-grid-2">
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-src-ref">
-              Nguồn tham chiếu (Source reference)
+              Nguồn tham chiếu
             </label>
             <input
               id="media-src-ref"
@@ -713,7 +743,7 @@ function MediaWorkspace() {
           </div>
           <div className="ops-field">
             <label className="ops-label" htmlFor="media-rights">
-              Chủ sở hữu quyền (Rights holder)
+              Chủ sở hữu quyền
             </label>
             <input
               id="media-rights"
@@ -732,10 +762,10 @@ function MediaWorkspace() {
             className="ops-btn ops-btn-primary"
           >
             {busy
-              ? "Đang kiểm tra, tối ưu WebP & tải lên…"
+              ? "Đang tối ưu và tải lên…"
               : files.length > 1
-                ? `Tải lên lô ${files.length} ảnh`
-                : "Tải lên kho Media kiểm duyệt"}
+                ? `Tải lên ${files.length} ảnh`
+                : "Tải ảnh lên"}
           </button>
         </div>
       </form>
@@ -752,12 +782,12 @@ function MediaWorkspace() {
           }}
         >
           <h2 className="ops-card-title" style={{ margin: 0 }}>
-            Thư viện Media ({items.length})
+            Ảnh trong thư viện ({items.length})
           </h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <input
               type="search"
-              placeholder="Tìm chú thích, slug, giấy phép…"
+              placeholder="Tìm chú thích, giấy phép…"
               className="ops-input"
               style={{ width: 210 }}
               value={searchQ}
@@ -769,11 +799,11 @@ function MediaWorkspace() {
               onChange={(e) => setFilterStatus(e.target.value)}
             >
               <option value="all">Mọi trạng thái</option>
-              <option value="draft">Draft</option>
-              <option value="in_review">In Review</option>
-              <option value="approved">Approved</option>
-              <option value="published">Published</option>
-              <option value="withdrawn">Withdrawn</option>
+              {["draft", "in_review", "approved", "published", "withdrawn"].map((value) => (
+                <option key={value} value={value}>
+                  {STATUS_LABELS[value]}
+                </option>
+              ))}
             </select>
             <select
               className="ops-select"
@@ -793,21 +823,21 @@ function MediaWorkspace() {
               onChange={(e) => setFilterProvider(e.target.value)}
             >
               <option value="all">Mọi lưu trữ</option>
-              <option value="r2">Cloudflare R2</option>
-              <option value="local">Local</option>
+              <option value="r2">Đám mây</option>
+              <option value="local">Nội bộ</option>
             </select>
             <button
               type="button"
               className="ops-btn ops-btn-secondary ops-btn-sm"
               onClick={() => setViewMode((v) => (v === "grid" ? "list" : "grid"))}
             >
-              {viewMode === "grid" ? "Chế độ Bảng" : "Chế độ Lưới"}
+              {viewMode === "grid" ? "Xem dạng bảng" : "Xem dạng lưới"}
             </button>
           </div>
         </div>
 
         {items.length === 0 ? (
-          <p className="ops-kpi-meta">Chưa có tài nguyên media nào khớp bộ lọc.</p>
+          <p className="ops-kpi-meta">Chưa có ảnh nào khớp bộ lọc.</p>
         ) : viewMode === "grid" ? (
           <div
             style={{
@@ -857,7 +887,7 @@ function MediaWorkspace() {
                       textTransform: "uppercase",
                     }}
                   >
-                    {m.storage_provider === "r2" ? "R2 Cloud" : "Local"} · v{m.version_no}
+                    {providerLabel(m.storage_provider)} · v{m.version_no}
                   </span>
                   {m.is_representative ? (
                     <span
@@ -886,7 +916,7 @@ function MediaWorkspace() {
                     }}
                   >
                     <span style={{ fontSize: 12, fontWeight: 700 }}>
-                      {ENTITY_TYPE_LABELS[m.entity_type]} · {m.entity_id}
+                      {ENTITY_TYPE_LABELS[m.entity_type]} · {clusterLabel(m.entity_id)}
                     </span>
                     <StatusBadge status={m.status} />
                   </div>
@@ -902,7 +932,7 @@ function MediaWorkspace() {
                       className="ops-btn ops-btn-secondary ops-btn-sm"
                       onClick={() => void openDetail(m.id)}
                     >
-                      Chi tiết / Thay ảnh
+                      Chi tiết
                     </button>
                     {m.status === "draft" && (
                       <button
@@ -928,7 +958,7 @@ function MediaWorkspace() {
                         className="ops-btn ops-btn-primary ops-btn-sm"
                         onClick={() => void transition(m.id, "publish", m.revision_no)}
                       >
-                        Xuất bản Live
+                        Xuất bản
                       </button>
                     )}
                     {canPublish && m.status === "published" && (
@@ -937,7 +967,7 @@ function MediaWorkspace() {
                         className="ops-btn ops-btn-secondary ops-btn-sm"
                         onClick={() => void transition(m.id, "withdraw", m.revision_no)}
                       >
-                        Thu hồi
+                        Gỡ hiển thị
                       </button>
                     )}
                   </div>
@@ -951,9 +981,9 @@ function MediaWorkspace() {
               <thead>
                 <tr>
                   <th>Xem trước</th>
-                  <th>Đối tượng &amp; Lưu trữ</th>
-                  <th>Chú thích &amp; Bản quyền</th>
-                  <th>Biến thể WebP</th>
+                  <th>Đối tượng</th>
+                  <th>Chú thích &amp; Giấy phép</th>
+                  <th>Cỡ ảnh WebP</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
@@ -972,10 +1002,10 @@ function MediaWorkspace() {
                     </td>
                     <td>
                       <div style={{ fontWeight: 600 }}>
-                        {ENTITY_TYPE_LABELS[m.entity_type]} · {m.entity_id}
+                        {ENTITY_TYPE_LABELS[m.entity_type]} · {clusterLabel(m.entity_id)}
                       </div>
                       <div className="ops-mono" style={{ color: "#6f7c77" }}>
-                        {m.storage_provider.toUpperCase()} · v{m.version_no} · rev {m.revision_no} ·{" "}
+                        {providerLabel(m.storage_provider)} · v{m.version_no} · lần sửa {m.revision_no} ·{" "}
                         {formatKb(m.byte_size)}
                       </div>
                     </td>
@@ -986,9 +1016,9 @@ function MediaWorkspace() {
                       </div>
                     </td>
                     <td className="ops-mono" style={{ fontSize: 11 }}>
-                      {m.variants?.thumbnail ? `T:${formatKb(m.variants.thumbnail.byte_size)} ` : ""}
-                      {m.variants?.card ? `C:${formatKb(m.variants.card.byte_size)} ` : ""}
-                      {m.variants?.hero ? `H:${formatKb(m.variants.hero.byte_size)}` : ""}
+                      {m.variants?.thumbnail ? `Nhỏ: ${formatKb(m.variants.thumbnail.byte_size)} ` : ""}
+                      {m.variants?.card ? `Vừa: ${formatKb(m.variants.card.byte_size)} ` : ""}
+                      {m.variants?.hero ? `Lớn: ${formatKb(m.variants.hero.byte_size)}` : ""}
                     </td>
                     <td>
                       <StatusBadge status={m.status} />
@@ -1000,7 +1030,7 @@ function MediaWorkspace() {
                           className="ops-btn ops-btn-secondary ops-btn-sm"
                           onClick={() => void openDetail(m.id)}
                         >
-                          Mở
+                          Chi tiết
                         </button>
                         {m.status === "draft" && (
                           <button
@@ -1017,7 +1047,7 @@ function MediaWorkspace() {
                             className="ops-btn ops-btn-primary ops-btn-sm"
                             onClick={() => void transition(m.id, "approve", m.revision_no)}
                           >
-                            Duyệt
+                            Phê duyệt
                           </button>
                         )}
                         {canPublish && (m.status === "approved" || m.status === "withdrawn") && (
@@ -1035,7 +1065,7 @@ function MediaWorkspace() {
                             className="ops-btn ops-btn-secondary ops-btn-sm"
                             onClick={() => void transition(m.id, "withdraw", m.revision_no)}
                           >
-                            Thu hồi
+                            Gỡ hiển thị
                           </button>
                         )}
                       </div>
@@ -1058,11 +1088,10 @@ function MediaWorkspace() {
           <div className="ops-card-header" style={{ marginBottom: 0 }}>
             <div>
               <h2 className="ops-card-title">
-                Chi tiết tài sản Media · v{selected.version_no} (rev {selected.revision_no})
+                Chi tiết ảnh · phiên bản {selected.version_no}
               </h2>
               <span className="ops-kpi-meta">
-                Lưu trữ: {selected.storage_provider.toUpperCase()}
-                {selected.storage_bucket ? ` / ${selected.storage_bucket}` : ""} · SHA-256 gốc:{" "}
+                Lưu trữ: {providerLabel(selected.storage_provider)} · SHA-256 gốc:{" "}
                 <code>{selected.sha256.slice(0, 16)}…</code>
               </span>
             </div>
@@ -1090,7 +1119,7 @@ function MediaWorkspace() {
                     }
                     onClick={() => setPreviewVariant(vk)}
                   >
-                    {vk}
+                    {VARIANT_LABELS[vk]}
                   </button>
                 ))}
               </div>
@@ -1111,9 +1140,10 @@ function MediaWorkspace() {
               </div>
               {activeVariantInfo ? (
                 <div className="ops-kpi-meta">
-                  Biến thể <strong>{activeVariantInfo.variant_kind}</strong>:{" "}
+                  Cỡ <strong>{VARIANT_LABELS[activeVariantInfo.variant_kind]}</strong>:{" "}
                   {activeVariantInfo.width}×{activeVariantInfo.height}px ·{" "}
-                  {activeVariantInfo.mime_type} · {formatKb(activeVariantInfo.byte_size)}
+                  {activeVariantInfo.mime_type === "image/webp" ? "WebP" : activeVariantInfo.mime_type} ·{" "}
+                  {formatKb(activeVariantInfo.byte_size)}
                   {savingsPct !== null ? ` (giảm ~${savingsPct}% so với bản gốc)` : ""} · SHA-256{" "}
                   <code>{activeVariantInfo.sha256.slice(0, 12)}…</code>
                 </div>
@@ -1130,7 +1160,7 @@ function MediaWorkspace() {
                   gap: 8,
                 }}
               >
-                <strong style={{ fontSize: 13 }}>Thay thế ảnh (Tạo phiên bản bất biến mới)</strong>
+                <strong style={{ fontSize: 13 }}>Thay ảnh (tạo phiên bản mới, giữ bản cũ)</strong>
                 <input
                   type="file"
                   accept="image/webp,image/jpeg,image/png"
@@ -1149,7 +1179,7 @@ function MediaWorkspace() {
                   disabled={busy || !replaceFile}
                   className="ops-btn ops-btn-secondary ops-btn-sm"
                 >
-                  Thay thế ảnh sang v{selected.version_no + 1}
+                  Thay ảnh
                 </button>
               </form>
             </div>
@@ -1161,7 +1191,7 @@ function MediaWorkspace() {
                 style={{ display: "flex", flexDirection: "column", gap: 10 }}
               >
                 <div className="ops-field">
-                  <label className="ops-label">Alt text</label>
+                  <label className="ops-label">Mô tả thay thế</label>
                   <input
                     className="ops-input"
                     value={editAlt}
@@ -1170,7 +1200,7 @@ function MediaWorkspace() {
                   />
                 </div>
                 <div className="ops-field">
-                  <label className="ops-label">Caption</label>
+                  <label className="ops-label">Chú thích</label>
                   <input
                     className="ops-input"
                     value={editCaption}
@@ -1186,16 +1216,15 @@ function MediaWorkspace() {
                       value={editCategory}
                       onChange={(e) => setEditCategory(e.target.value as MediaRow["category"])}
                     >
-                      <option value="hero">Hero</option>
-                      <option value="gallery">Gallery</option>
-                      <option value="activity">Activity</option>
-                      <option value="transport">Transport</option>
-                      <option value="accommodation">Accommodation</option>
-                      <option value="editorial">Editorial</option>
+                      {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="ops-field">
-                    <label className="ops-label">Thứ tự gallery</label>
+                    <label className="ops-label">Thứ tự hiển thị</label>
                     <input
                       type="number"
                       min={0}
@@ -1217,7 +1246,7 @@ function MediaWorkspace() {
                     />
                   </div>
                   <div className="ops-field">
-                    <label className="ops-label">Ghi công (Attribution)</label>
+                    <label className="ops-label">Ghi công</label>
                     <input
                       className="ops-input"
                       value={editAttribution}
@@ -1240,11 +1269,11 @@ function MediaWorkspace() {
                     checked={editRep}
                     onChange={(e) => setEditRep(e.target.checked)}
                   />
-                  Ảnh đại diện của thực thể này
+                  Ảnh đại diện của đối tượng này
                 </label>
                 <div className="ops-actions-row">
                   <button type="submit" disabled={busy} className="ops-btn ops-btn-primary ops-btn-sm">
-                    Lưu siêu dữ liệu (rev {selected.revision_no})
+                    Lưu thông tin
                   </button>
                   {selected.status === "draft" && (
                     <button
@@ -1271,7 +1300,7 @@ function MediaWorkspace() {
                         className="ops-btn ops-btn-primary ops-btn-sm"
                         onClick={() => void transition(selected.id, "publish", selected.revision_no)}
                       >
-                        Xuất bản Live
+                        Xuất bản
                       </button>
                     )}
                   {canPublish && selected.status === "published" && (
@@ -1282,7 +1311,7 @@ function MediaWorkspace() {
                         void transition(selected.id, "withdraw", selected.revision_no)
                       }
                     >
-                      Thu hồi khỏi Khách hàng
+                      Gỡ hiển thị
                     </button>
                   )}
                 </div>
@@ -1291,7 +1320,7 @@ function MediaWorkspace() {
               {selected.revisions && selected.revisions.length > 0 ? (
                 <div style={{ borderTop: "1px solid #dfd8cb", paddingTop: 10 }}>
                   <strong style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.08em" }}>
-                    Lịch sử phiên bản &amp; xuất bản ({selected.revisions.length})
+                    Lịch sử thay đổi ({selected.revisions.length})
                   </strong>
                   <ul
                     style={{
@@ -1307,7 +1336,8 @@ function MediaWorkspace() {
                     {selected.revisions.slice(0, 8).map((rev) => (
                       <li key={rev.id} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                         <span>
-                          <strong>{rev.event_type}</strong> · v{rev.version_no} ({rev.storage_provider})
+                          <strong>{REVISION_EVENT_LABELS[rev.event_type] ?? "Thay đổi khác"}</strong> · v{rev.version_no} (
+                          {providerLabel(rev.storage_provider)})
                           {rev.notes ? ` — ${rev.notes}` : ""}
                         </span>
                         <span className="ops-kpi-meta">{formatAdminDate(rev.created_at)}</span>
@@ -1327,8 +1357,8 @@ function MediaWorkspace() {
 export default function AdminMediaPage() {
   return (
     <AdminShell
-      title="Kho Media & Hạ tầng Nội dung Đám mây"
-      subtitle="Quản trị tài sản hình ảnh (Local / Cloudflare R2 Private), tối ưu WebP đa kích thước, gắn kết thực thể và kiểm soát xuất bản – thu hồi tức thì."
+      title={ADMIN_PAGE_TITLES["/admin/media"]}
+      subtitle="Tải ảnh lên, gắn với điểm đến và dịch vụ, duyệt rồi xuất bản hoặc gỡ hiển thị."
       requiredPermissions={["media.manage"]}
     >
       <MediaWorkspace />

@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import hashlib
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -282,7 +283,7 @@ async def test_purchased_snapshot_payment_pack_isolation_and_immutability(
     )
     text = extracted.decode("utf-8")
     assert "Hành trình của bạn." in text and "3 days / 2 nights" in text
-    assert "NOT VALID FOR TRAVEL" in text and "100,000 VND" in text
+    assert "NOT VALID FOR TRAVEL" in text and re.search(r"100\.000\s*₫", text)
     assert "NO REAL PAYMENT COLLECTED" in text and "NOT A TAX INVOICE" in text
     for statement in [
         update(ServiceOrderJourney)

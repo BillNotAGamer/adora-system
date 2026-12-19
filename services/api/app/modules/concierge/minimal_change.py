@@ -89,7 +89,7 @@ def _visit_minutes(place: ReferencePlace) -> int:
 
 
 def _format_vnd(amount: int) -> str:
-    return f"{amount:,} VND".replace(",", ".")
+    return f"{amount:,}\u00a0₫".replace(",", ".")
 
 
 def _duration_label(
@@ -198,7 +198,7 @@ def build_proposal_before_after_diff(
     transport_time_delta: int | None = None
     if (prior_tr.id if prior_tr else None) != (new_tr.id if new_tr else None):
         old_lbl = f"{prior_tr.carrier} ({prior_tr.mode})" if prior_tr else "Chưa chọn"
-        new_lbl = f"{new_tr.carrier} ({new_tr.mode})" if new_tr else "Nội vùng"
+        new_lbl = f"{new_tr.carrier} ({new_tr.mode})" if new_tr else "Chưa chọn"
         transport_change_vi = f"{old_lbl} → {new_lbl}"
         if prior_tr and new_tr:
             transport_time_delta = int(new_tr.estimated_door_to_door_minutes) - int(
@@ -233,14 +233,14 @@ def build_proposal_before_after_diff(
     else:
         budget_implications.append(
             "Chưa đủ dữ liệu báo giá để tính chênh lệch số học; "
-            "không ước đoán chi phí chưa xác thực."
+            "không ước đoán chi phí chưa xác minh."
         )
 
     if prior_days != new_days and new_days is not None and prior_days is not None:
         if new_days > prior_days:
             budget_implications.append(
                 f"Tăng từ {prior_days} lên {new_days} ngày sẽ phát sinh thêm đêm lưu trú "
-                "và chi phí ăn uống thực tế (chưa có nguồn giá xác thực)."
+                "và chi phí ăn uống thực tế (chưa có giá xác minh)."
             )
         elif new_days < prior_days:
             budget_implications.append(
@@ -304,7 +304,8 @@ def summarize_diff_vi(diff: ProposalBeforeAfterDiff) -> list[str]:
         delta_note = ""
         if diff.transport_time_delta_minutes:
             sign = "+" if diff.transport_time_delta_minutes > 0 else ""
-            delta_note = f" ({sign}{diff.transport_time_delta_minutes} phút cửa-tới-cửa)"
+            minutes = f"{sign}{diff.transport_time_delta_minutes}"
+            delta_note = f" ({minutes} phút tổng thời gian di chuyển)"
         bullets.append(f"Di chuyển mô phỏng: {diff.transport_change_vi}{delta_note}")
     if diff.added_activities:
         names = ", ".join(a.display_name for a in diff.added_activities)
@@ -336,6 +337,8 @@ def _select_transport(
     avoid_flight: bool,
     budget: str | None,
 ) -> TransportOption | None:
+    if avoid_flight and preferred_mode == "local":  # planes and coaches both refused
+        options = [o for o in options if o.mode == "local"]
     if not options:
         return None
     if transport_id:
@@ -695,7 +698,7 @@ def apply_minimal_change_modification(
         warnings=[
             "Đề xuất điều chỉnh tối thiểu giữ nguyên các hoạt động bạn đã chọn từ dữ liệu ADORA.",
             "Chi phí di chuyển là ước tính mô phỏng; "
-            "giá phòng, vé vào cửa và ăn uống chưa xác thực.",
+            "giá phòng, vé vào cửa và ăn uống chưa xác minh.",
         ],
     )
     ref_req = reference_request(smart_req, cluster)
@@ -725,7 +728,7 @@ def apply_minimal_change_modification(
         estimated_transport_subtotal_vnd=est_subtotal,
         disclaimer=(
             "Chỉ gồm ước tính mô phỏng vận chuyển và di chuyển nội vùng. "
-            "Lưu trú, vé tham quan và ăn uống chưa có báo giá xác thực."
+            "Lưu trú, vé tham quan và ăn uống chưa có báo giá."
         ),
         items=[
             BudgetEstimateItem(
@@ -743,7 +746,7 @@ def apply_minimal_change_modification(
             BudgetEstimateItem(
                 label="Lưu trú, vé vào cửa & ăn uống",
                 amount_vnd=None,
-                basis="Chưa có nguồn giá xác thực",
+                basis="Chưa có giá xác minh",
                 status="unknown",
             ),
         ],
@@ -790,7 +793,7 @@ def apply_minimal_change_modification(
     stop_refs = [p.id for p in all_retained]
     summary = (
         f"Đã tạo đề xuất điều chỉnh tối thiểu cho hành trình {meta['name']} ({title_span}), "
-        f"giữ nguyên {len(stop_refs)} hoạt động có nguồn."
+        f"giữ nguyên {len(stop_refs)} hoạt động bạn đã chọn."
     )
     return ToolExecutionOutput(
         ok=True,

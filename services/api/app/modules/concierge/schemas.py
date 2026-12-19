@@ -65,6 +65,11 @@ class TravelPreferences(ConciergeDTO):
     crowd_preference: Literal["quiet", "balanced", "lively"] | None = None
     strict_total_days: bool = False
 
+    @property
+    def refuses_intercity_transport(self) -> bool:
+        """Planes and coaches are both refused, so only transport within one city is left."""
+        return self.avoid_flight and self.preferred_transport_mode == "local"
+
     @field_validator("interests")
     @classmethod
     def deduplicate_interests(cls, value: list[Intent]) -> list[Intent]:

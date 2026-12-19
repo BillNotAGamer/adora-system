@@ -44,12 +44,12 @@ const NAV_ITEMS: Array<{
   icon: typeof Compass;
 }> = [
   { id: "overview", href: "/account", label: "Tổng quan", icon: Compass },
-  { id: "journeys", href: "/account/journeys", label: "Hành trình của tôi", icon: Map },
-  { id: "conversations", href: "/account/conversations", label: "Lịch sử Concierge", icon: MessageSquare },
-  { id: "orders", href: "/account/orders", label: "Đơn dịch vụ Demo", icon: Receipt },
-  { id: "documents", href: "/account/documents", label: "Hồ sơ & Chứng từ", icon: FileText },
-  { id: "profile", href: "/account/profile", label: "Hồ sơ & Sở thích", icon: User },
-  { id: "security", href: "/account/security", label: "Bảo mật & Phiên", icon: ShieldCheck },
+  { id: "journeys", href: "/account/journeys", label: "Hành trình", icon: Map },
+  { id: "conversations", href: "/account/conversations", label: "Lịch sử trò chuyện", icon: MessageSquare },
+  { id: "orders", href: "/account/orders", label: "Đơn hàng", icon: Receipt },
+  { id: "documents", href: "/account/documents", label: "Tài liệu & biên nhận", icon: FileText },
+  { id: "profile", href: "/account/profile", label: "Thông tin cá nhân", icon: User },
+  { id: "security", href: "/account/security", label: "Bảo mật", icon: ShieldCheck },
 ];
 
 interface AccountShellProps {
@@ -129,7 +129,7 @@ export function AccountShell({
         <div className="v2a-account-container py-8 sm:py-10">
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
-              <p className="v2a-eyebrow">Không gian Thành viên ADORA</p>
+              <p className="v2a-eyebrow">Tài khoản ADORA</p>
               <h1 className="v2a-serif mt-2 text-[clamp(1.9rem,3.6vw,2.9rem)] leading-[1.06] text-[#f6f2ea]">
                 {title}
               </h1>
@@ -153,7 +153,7 @@ export function AccountShell({
                     data-v2a-unverified-badge
                   >
                     <ShieldAlert className="size-3.5" aria-hidden="true" />
-                    Email chưa xác minh · Xác minh ngay
+                    Chưa xác minh email
                   </Link>
                 )}
 
@@ -164,7 +164,7 @@ export function AccountShell({
                   data-v2a-open-concierge
                 >
                   <Sparkles className="size-3.5" aria-hidden="true" />
-                  Mở AI Concierge
+                  Mở Trợ lý ADORA
                 </button>
 
                 <button
@@ -185,7 +185,7 @@ export function AccountShell({
 
       <main id="main-content" className="v2a-account-container">
         <div className="v2a-account-layout">
-          <nav aria-label="Điều hướng tài khoản cá nhân" className="v2a-sidebar" data-v2a-account-nav>
+          <nav aria-label="Điều hướng tài khoản" className="v2a-sidebar" data-v2a-account-nav>
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isCurrent = item.id === section;
@@ -208,7 +208,7 @@ export function AccountShell({
             {loading || !customer ? (
               <section className="v2a-surface" aria-busy="true">
                 <p className="text-sm text-[var(--v2a-ink-muted)]">
-                  Đang xác thực phiên thành viên và tải dữ liệu tài khoản…
+                  Đang tải tài khoản của bạn…
                 </p>
               </section>
             ) : (

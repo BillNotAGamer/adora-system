@@ -126,7 +126,7 @@ export default async function ExperienceDetailPage({ params }: PageProps) {
               </dl>
 
               <div>
-                <h3 className="text-[0.68rem] font-bold tracking-[0.14em] text-[var(--adora-text-secondary)] uppercase">Lưu ý nhỏ</h3>
+                <h3 className="text-[0.68rem] font-bold tracking-[0.14em] text-[var(--adora-text-secondary)] uppercase">Lưu ý</h3>
                 <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-[var(--adora-text-secondary)] marker:text-[var(--adora-gold)]">
                   {experience.tips.map((tip) => (
                     <li key={tip}>{tip}</li>
@@ -154,9 +154,9 @@ export default async function ExperienceDetailPage({ params }: PageProps) {
                 role="note"
                 className="border border-dashed border-[var(--adora-hairline)] p-5 text-sm leading-6 text-[var(--adora-text-secondary)]"
               >
-                <p className="text-[0.68rem] font-bold tracking-[0.14em] text-[var(--adora-ink)] uppercase">Đặt chỗ · chưa khả dụng</p>
+                <p className="text-[0.68rem] font-bold tracking-[0.14em] text-[var(--adora-ink)] uppercase">Đặt chỗ</p>
                 <p className="mt-2">
-                  ADORA chưa có đặt chỗ, thanh toán hay dữ liệu tồn kho cho trải nghiệm này. Trang chỉ mang tính gợi ý biên tập.
+                  ADORA chưa nhận đặt chỗ cho trải nghiệm này. Thông tin chỉ để tham khảo.
                 </p>
               </div>
             </aside>
@@ -183,8 +183,8 @@ export default async function ExperienceDetailPage({ params }: PageProps) {
         ) : null}
 
         <PlannerCta
-          heading="Đưa khoảnh khắc này vào một hành trình."
-          body="Mở AI Planner để xem kịch bản dựng sẵn sắp xếp các trải nghiệm thành lịch trình theo ngày. Đây là bản minh hoạ, chưa dùng AI thật."
+          heading="Đưa trải nghiệm này vào lịch trình."
+          body="Mở Trợ lý ADORA để xếp trải nghiệm bạn thích thành lịch trình theo ngày."
         />
       </main>
       <SiteFooter showCta={false} />

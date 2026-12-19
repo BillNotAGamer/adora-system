@@ -286,7 +286,7 @@ try {
 
   await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloadDir });
   await click("[data-download-pack]");
-  await until(`document.querySelector('[data-payment-status]').textContent.includes('Đã tải Travel Pack')`);
+  await until(`document.querySelector('[data-payment-status]').textContent.includes('Đã tải Hồ sơ hành trình')`);
   for (let i = 0; i < 60 && !fs.readdirSync(downloadDir).some((f) => f.startsWith("ADORA-Travel-Pack") && f.endsWith(".pdf")); i++) {
     await sleep(100);
   }

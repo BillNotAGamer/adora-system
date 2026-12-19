@@ -243,7 +243,7 @@ async def complete(
                 [
                     (
                         f"ADORA-Travel-Pack-DEMO-{order.id.hex[:8]}.pdf "
-                        "(Hồ sơ Travel Dossier bất biến)"
+                        "(Hồ sơ hành trình, PDF)"
                     ),
                     f"adora-demo-receipt-{order.id.hex[:8]}.pdf "
                     "(Biên nhận giao dịch mô phỏng — không phải hóa đơn thuế)",

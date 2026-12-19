@@ -67,7 +67,7 @@ try {
  await shot('saved-desktop');
  await click('[data-service-entry]');
  await until(`document.querySelector('[data-get-quote]') && !document.querySelector('[data-get-quote]').disabled`);
- check(await evaluate(`document.querySelector('[data-commerce-panel]').textContent.includes('Giá minh hoạ')`),'Commerce: illustrative service price is explicit');
+ check(await evaluate(`document.querySelector('[data-commerce-panel]').textContent.includes('Giá minh họa')`),'Commerce: illustrative service price is explicit');
  await click('[data-get-quote]');await until(`!!document.querySelector('[data-checkout-quote]')`);
  check(await evaluate(`document.querySelector('[data-create-order]').disabled`),'Commerce: explicit demo-order confirmation required');
  await click('[data-confirm-checkout]');
@@ -107,7 +107,7 @@ try {
   await until(`!document.querySelector('[data-resume-simulation]') && document.querySelector('[data-payment-status]')?.textContent === document.querySelector('[data-simulation-status]')?.textContent && !document.querySelector('[data-demo-payment] fieldset')?.disabled`);
  }
  await simulate('declined',1);check(await evaluate(`document.querySelector('[data-simulation-status]').textContent.includes('từ chối')`),'Simulation: declined never marks order successful');
- await simulate('cancelled',2);check(await evaluate(`document.querySelector('[data-simulation-status]').textContent.includes('huỷ')`),'Simulation: cancellation before completion');
+ await simulate('cancelled',2);check(await evaluate(`document.querySelector('[data-simulation-status]').textContent.includes('hủy')`),'Simulation: cancellation before completion');
  await simulate('timeout',3);check(await evaluate(`document.querySelector('[data-simulation-status]').textContent.includes('thời gian')`),'Simulation: synthetic timeout remains retry eligible');
  await simulate('success',4);await until(`document.querySelector('[data-order-status]').textContent.includes('DEMO')`);
  check(await evaluate(`document.querySelector('[data-order-status]').textContent.includes('không thu tiền thật') && !document.querySelector('[data-cancel-order]')`),'Simulation: explicit demo-paid state, no real settlement or cancellation');

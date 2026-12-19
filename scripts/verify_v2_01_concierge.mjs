@@ -247,7 +247,7 @@ try {
     "Immersive modal opens directly from homepage with dialog semantics",
   );
   check(
-    await evaluate(`document.querySelector('[data-v2-mode-badge]').textContent.includes('Chế độ lập kế hoạch tham chiếu') || document.querySelector('[data-v2-mode-badge]').textContent.includes('AI Concierge')`),
+    await evaluate(`document.querySelector('[data-v2-mode-badge]').textContent.includes('Chế độ lập kế hoạch tham chiếu') || document.querySelector('[data-v2-mode-badge]').textContent.includes('Trợ lý ADORA')`),
     "Customer-friendly AI status badge disclosed without raw engineering jargon",
   );
 

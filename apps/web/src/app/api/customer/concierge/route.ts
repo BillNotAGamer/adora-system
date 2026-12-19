@@ -23,10 +23,10 @@ function fail(status: number, message?: string) {
         (status === 401
           ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
           : status === 409
-            ? "Cuộc trò chuyện vừa được cập nhật. Đang đồng bộ lại trạng thái mới nhất."
+            ? "Cuộc trò chuyện vừa được cập nhật. Đang tải lại."
             : status === 429
               ? "Bạn gửi yêu cầu hơi nhanh. Vui lòng đợi vài giây rồi thử lại."
-              : "Không thể kết nối dịch vụ ADORA Concierge. Vui lòng thử lại."),
+              : "Chưa kết nối được Trợ lý ADORA. Vui lòng thử lại."),
     },
     { status, headers: NO_STORE },
   );
@@ -81,7 +81,7 @@ async function handle(request: Request) {
     const { config, target, origin } = await resolveBackend(request);
 
     if (request.method !== "GET" && request.headers.get("origin") !== origin) {
-      return fail(403, "Origin không hợp lệ.");
+      return fail(403, "Yêu cầu không hợp lệ.");
     }
 
     const query = new URL(request.url).searchParams;
@@ -328,7 +328,7 @@ async function handle(request: Request) {
     return response;
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      return fail(499, "Yêu cầu đã được huỷ.");
+      return fail(499, "Yêu cầu đã được hủy.");
     }
     return fail(503);
   }

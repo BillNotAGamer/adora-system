@@ -8,10 +8,11 @@ import {
   useAdminContext,
 } from "@/components/admin/admin-shell";
 import {
-  ROLE_LABELS,
+  ADMIN_PAGE_TITLES,
   adminFetch,
   formatAdminDate,
   hasPermission,
+  roleLabel,
 } from "@/lib/admin-client";
 
 interface StaffRow {
@@ -113,7 +114,7 @@ function StaffWorkspace() {
         method: "PATCH",
         body: { role_codes: editRoles, reason: editReason.trim() },
       });
-      setNotice(`Đã cập nhật vai trò RBAC cho ${roleModal.email}.`);
+      setNotice(`Đã cập nhật vai trò cho ${roleModal.email}.`);
       setRoleModal(null);
       await load();
     } catch (err) {
@@ -133,11 +134,13 @@ function StaffWorkspace() {
           status: nextStatus,
           reason:
             nextStatus === "suspended"
-              ? "Tạm khoá quyền truy cập vận hành từ Operations Studio"
+              ? "Tạm khóa quyền truy cập từ trang quản trị"
               : "Kích hoạt lại tài khoản nhân sự vận hành",
         },
       });
-      setNotice(`Đã chuyển trạng thái ${row.email} sang ${nextStatus}.`);
+      setNotice(
+        nextStatus === "suspended" ? `Đã tạm khóa ${row.email}.` : `Đã kích hoạt lại ${row.email}.`,
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể đổi trạng thái nhân sự.");
@@ -177,9 +180,9 @@ function StaffWorkspace() {
               <tr>
                 <th>Nhân sự</th>
                 <th>Trạng thái</th>
-                <th>Vai trò RBAC</th>
+                <th>Vai trò</th>
                 <th>Số quyền</th>
-                <th>Phiên Admin</th>
+                <th>Phiên quản trị</th>
                 <th>Ngày tạo</th>
                 <th>Thao tác</th>
               </tr>
@@ -205,7 +208,7 @@ function StaffWorkspace() {
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         {row.roles.map((r) => (
                           <span key={r} className="ops-role-tag">
-                            {ROLE_LABELS[r] ?? r}
+                            {roleLabel(r)}
                           </span>
                         ))}
                       </div>
@@ -236,7 +239,7 @@ function StaffWorkspace() {
                             }
                             onClick={() => void handleToggleStatus(row)}
                           >
-                            {row.status === "active" ? "Tạm khoá" : "Kích hoạt"}
+                            {row.status === "active" ? "Tạm khóa" : "Kích hoạt"}
                           </button>
                         </div>
                       ) : (
@@ -271,7 +274,7 @@ function StaffWorkspace() {
               {ALL_ROLE_CODES.map((code) => (
                 <label key={code} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
                   <input type="checkbox" checked={newRoles.includes(code)} onChange={() => toggleRole(newRoles, setNewRoles, code)} />
-                  <span>{ROLE_LABELS[code] ?? code}</span>
+                  <span>{roleLabel(code)}</span>
                 </label>
               ))}
             </div>
@@ -281,7 +284,7 @@ function StaffWorkspace() {
             <input id="st-reason" type="text" required minLength={4} className="ops-input" value={newReason} onChange={(e) => setNewReason(e.target.value)} placeholder="Phân công vận hành theo vai trò" />
           </div>
           <div className="ops-actions-row" style={{ justifyContent: "flex-end" }}>
-            <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setCreateOpen(false)}>Huỷ</button>
+            <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setCreateOpen(false)}>Hủy</button>
             <button type="submit" disabled={busy || newRoles.length === 0} className="ops-btn ops-btn-primary">
               {busy ? "Đang tạo…" : "Tạo nhân sự"}
             </button>
@@ -289,18 +292,18 @@ function StaffWorkspace() {
         </form>
       </AdminModal>
 
-      <AdminModal open={roleModal !== null} title="Cập nhật vai trò RBAC" onClose={() => setRoleModal(null)}>
+      <AdminModal open={roleModal !== null} title="Cập nhật vai trò" onClose={() => setRoleModal(null)}>
         {roleModal && (
           <form onSubmit={handleUpdateRoles} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13.5 }}>
-              Nhân sự: <strong>{roleModal.email}</strong>. Hệ thống bảo vệ không cho phép gỡ quyền
-              Super Admin cuối cùng và lập tức vô hiệu hoá token cũ khi hạ quyền.
+              Nhân sự: <strong>{roleModal.email}</strong>. Không thể gỡ vai trò Quản trị cấp cao cuối
+              cùng. Khi hạ quyền, phiên đăng nhập cũ hết hiệu lực ngay.
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {ALL_ROLE_CODES.map((code) => (
                 <label key={code} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
                   <input type="checkbox" checked={editRoles.includes(code)} onChange={() => toggleRole(editRoles, setEditRoles, code)} />
-                  <span>{ROLE_LABELS[code] ?? code}</span>
+                  <span>{roleLabel(code)}</span>
                 </label>
               ))}
             </div>
@@ -309,7 +312,7 @@ function StaffWorkspace() {
               <input id="edit-role-reason" type="text" required minLength={4} className="ops-input" value={editReason} onChange={(e) => setEditReason(e.target.value)} />
             </div>
             <div className="ops-actions-row" style={{ justifyContent: "flex-end" }}>
-              <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setRoleModal(null)}>Huỷ</button>
+              <button type="button" className="ops-btn ops-btn-secondary" onClick={() => setRoleModal(null)}>Hủy</button>
               <button type="submit" disabled={busy || editRoles.length === 0} className="ops-btn ops-btn-primary">
                 {busy ? "Đang lưu…" : "Lưu thay đổi vai trò"}
               </button>
@@ -324,8 +327,8 @@ function StaffWorkspace() {
 export default function AdminStaffPage() {
   return (
     <AdminShell
-      title="Nhân sự vận hành"
-      subtitle="Quản lý tài khoản nhân sự, phân công vai trò RBAC theo nguyên tắc đặc quyền tối thiểu và bảo vệ Super Admin cuối cùng."
+      title={ADMIN_PAGE_TITLES["/admin/staff"]}
+      subtitle="Quản lý tài khoản nhân sự và phân công vai trò với quyền tối thiểu cần thiết."
       requiredPermissions={["staff.read"]}
     >
       <StaffWorkspace />

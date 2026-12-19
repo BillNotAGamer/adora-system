@@ -52,7 +52,7 @@ import {
 } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 import { clock } from "@/lib/smart-travel";
-import { travelDate } from "@/lib/travel-presentation";
+import { travelLegTime } from "@/lib/travel-presentation";
 
 type WorkspaceTab = "overview" | "itinerary" | "transport" | "accommodation" | "budget";
 
@@ -72,7 +72,7 @@ interface EligibleAlternative {
 
 const TAB_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: "overview", label: "Tổng quan" },
-  { id: "itinerary", label: "Nhật ký lịch trình" },
+  { id: "itinerary", label: "Lịch trình" },
   { id: "transport", label: "Di chuyển" },
   { id: "accommodation", label: "Lưu trú" },
   { id: "budget", label: "Ngân sách" },
@@ -93,11 +93,11 @@ const COACH_CITY_HUB_VI: Record<string, string> = {
 
 const CLUSTER_STORY_VI: Record<string, string> = {
   dalat:
-    "Một bản phác thảo nhẹ nhàng giữa cao nguyên thông xanh, dành nhiều khoảng thở cho hồ nước tĩnh, không gian kiến trúc và nhịp đi không vội vã.",
+    "Lịch trình thong thả ở cao nguyên: rừng thông, hồ nước, kiến trúc và nhiều thời gian nghỉ.",
   hanoi:
-    "Hành trình đi qua những lớp trầm tích kiến trúc, bảo tàng di sản và khoảng lặng phố cổ Hà Nội — sắp xếp theo cụm địa lý để hạn chế di chuyển ngược chiều.",
+    "Phố cổ, bảo tàng và kiến trúc Hà Nội, xếp theo khu vực để bớt đi lại.",
   "danang-hoian":
-    "Mạch khám phá tách bạch giữa sắc xanh duyên hải Đà Nẵng và không gian di sản Hội An, giúp mỗi ngày giữ được nhịp riêng thanh thản.",
+    "Biển Đà Nẵng và phố cổ Hội An, mỗi nơi có ngày riêng.",
 };
 
 const CLUSTER_ACCOMMODATION_ALTS: Record<string, string[]> = {
@@ -118,9 +118,9 @@ const CLUSTER_ACCOMMODATION_ALTS: Record<string, string[]> = {
 // Approved Da Lat photography ONLY — never reused for other destinations
 const DALAT_CHAPTER_IMAGES: Array<{ src: string; caption: string }> = [
   { src: "/images/home/dalat-pine-trail.webp", caption: "Ảnh tư liệu Đà Lạt · Rừng thông cao nguyên" },
-  { src: "/images/home/highland-coffee-ritual.webp", caption: "Ảnh tư liệu Đà Lạt · Khoảng nghỉ buổi sớm" },
-  { src: "/images/discover/dalat-lake-dusk.webp", caption: "Ảnh tư liệu Đà Lạt · Mặt hồ lúc chiều buông" },
-  { src: "/images/discover/dalat-flower-greenhouse.webp", caption: "Ảnh tư liệu Đà Lạt · Không gian vườn hoa" },
+  { src: "/images/home/highland-coffee-ritual.webp", caption: "Ảnh tư liệu Đà Lạt · Cà phê buổi sớm" },
+  { src: "/images/discover/dalat-lake-dusk.webp", caption: "Ảnh tư liệu Đà Lạt · Hồ lúc chiều" },
+  { src: "/images/discover/dalat-flower-greenhouse.webp", caption: "Ảnh tư liệu Đà Lạt · Vườn hoa" },
 ];
 
 const WEEKDAYS_VI = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -146,9 +146,7 @@ function customerAreaLabel(area: string, dayNum: number, hasVisits: boolean): st
   };
   if (mapped[area]) return mapped[area];
   if (area === "unresolved" || !hasVisits) {
-    return dayNum === 1
-      ? "Ngày đến — chưa bố trí hoạt động tham quan do giới hạn thời gian di chuyển."
-      : "Ngày trống — chưa bố trí hoạt động tham quan do giới hạn thời gian.";
+    return dayNum === 1 ? "Ngày đến" : "Ngày tự do";
   }
   return area;
 }
@@ -156,13 +154,13 @@ function customerAreaLabel(area: string, dayNum: number, hasVisits: boolean): st
 function chapterSummaryVi(dayNum: number, area: string, visitCount: number): string {
   if (visitCount === 0) {
     return dayNum === 1
-      ? "Ngày di chuyển tới điểm đến — giữ lịch trống tự nhiên do khung thời gian đến muộn, không thêm điểm giả."
-      : "Khoảng mở tự do trong hành trình — bạn có thể nhờ AI bổ sung điểm tham chiếu phù hợp hoặc giữ trọn ngày nghỉ ngơi.";
+      ? "Bạn đến nơi khá muộn, nên ngày này để trống."
+      : "Ngày tự do. Bạn có thể nhờ Trợ lý ADORA gợi ý thêm hoặc nghỉ ngơi.";
   }
   if (dayNum === 1) {
-    return `Khởi đầu nhẹ nhàng tại ${customerAreaLabel(area, dayNum, true)} với ${visitCount} điểm tham chiếu có nguồn và khoảng nghỉ giữa ngày.`;
+    return `Khởi đầu nhẹ nhàng tại ${customerAreaLabel(area, dayNum, true)} với ${visitCount} điểm và thời gian nghỉ giữa ngày.`;
   }
-  return `Mạch khám phá ${visitCount} điểm tham chiếu tại ${customerAreaLabel(area, dayNum, true)}, kết hợp khoảng đệm di chuyển và nghỉ trưa.`;
+  return `${visitCount} điểm tại ${customerAreaLabel(area, dayNum, true)}, đã chừa thời gian di chuyển và nghỉ trưa.`;
 }
 
 function formatHubForMode(
@@ -194,7 +192,7 @@ async function loadCustomer(): Promise<Customer | null> {
 
 export function JourneyWorkspaceSkeleton({ label }: Readonly<{ label?: string }>) {
   return (
-    <div aria-busy="true" aria-label={label || "Đang mở Không gian Hành trình Cá nhân"}>
+    <div aria-busy="true" aria-label={label || "Đang mở Không gian hành trình"}>
       <section className="v2j-ws-hero">
         <div className="v2j-container v2j-ws-hero-inner">
           <div className="grid gap-3">
@@ -268,8 +266,8 @@ export function PersonalJourneyWorkspace({
       if (!convResp.ok) {
         setErrorMsg(
           convResp.status === 404
-            ? "Không tìm thấy hành trình này hoặc bạn không có quyền truy cập."
-            : "Chưa thể tải Không gian Hành trình. Vui lòng thử lại.",
+            ? "Không tìm thấy hành trình này hoặc bạn không có quyền xem."
+            : "Chưa tải được Không gian hành trình. Vui lòng thử lại.",
         );
         setConversation(null);
         return;
@@ -288,7 +286,7 @@ export function PersonalJourneyWorkspace({
         setAlternatives(altData.alternatives ?? []);
       }
     } catch {
-      setErrorMsg("Mất kết nối tới máy chủ ADORA. Vui lòng kiểm tra kết nối.");
+      setErrorMsg("Mất kết nối. Vui lòng kiểm tra mạng rồi thử lại.");
     } finally {
       setLoading(false);
     }
@@ -322,13 +320,13 @@ export function PersonalJourneyWorkspace({
       if (resp.status === 409) {
         setStaleConflict(true);
         setErrorMsg(
-          "Hành trình vừa được cập nhật từ AI Concierge hoặc tab khác. Hãy tải phiên bản mới nhất trước khi chỉnh sửa tiếp.",
+          "Hành trình vừa được cập nhật ở nơi khác. Hãy tải bản mới nhất rồi chỉnh tiếp.",
         );
         return;
       }
       if (!resp.ok) {
         const errBody = (await resp.json().catch(() => ({}))) as { message?: string };
-        setErrorMsg(errBody.message ?? "Không thể áp dụng chỉnh sửa này.");
+        setErrorMsg(errBody.message ?? "Chưa áp dụng được thay đổi này.");
         return;
       }
       const updated = (await resp.json()) as ConciergeConversation;
@@ -402,17 +400,17 @@ export function PersonalJourneyWorkspace({
     return (
       <div className="v2j-container py-16">
         <div className="v2j-journal-cover">
-          <p className="v2j-eyebrow v2j-eyebrow--sage">Không gian Hành trình Cá nhân</p>
+          <p className="v2j-eyebrow v2j-eyebrow--sage">Không gian hành trình</p>
           <h1 className="v2j-serif mt-3 text-4xl">Chưa mở được hành trình này.</h1>
           <p className="mt-3 text-sm leading-7 text-[var(--v2j-ink-muted)]">
             {errorMsg || "Hành trình có thể đã hết hạn hoặc thuộc tài khoản khác."}
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/journey" className="v2j-btn-primary v2j-btn-sm">
-              Mở Hành trình của tôi
+              Mở Không gian hành trình
             </Link>
             <Link href="/destinations" className="v2j-btn-secondary v2j-btn-sm">
-              Khám phá Điểm đến
+              Khám phá điểm đến
             </Link>
           </div>
         </div>
@@ -469,7 +467,7 @@ export function PersonalJourneyWorkspace({
                   regionLabel={cluster === "hanoi" ? "Đồng bằng sông Hồng" : "Duyên hải miền Trung"}
                   motif={motif}
                   hideTitle
-                  caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
+                  caption="Ảnh minh họa, không phải ảnh chụp địa điểm"
                 />
               </div>
             }
@@ -487,7 +485,7 @@ export function PersonalJourneyWorkspace({
 
         <div className="v2j-container v2j-ws-hero-inner v2j-editorial-enter">
           <div>
-            <p className="v2j-eyebrow">Nhật ký Hành trình Cá nhân · ADORA</p>
+            <p className="v2j-eyebrow">Không gian hành trình · ADORA</p>
             <h1
               className="v2j-serif mt-3 text-[clamp(2.5rem,5.8vw,4.6rem)] leading-[0.98] text-[#fbf8f2]"
               data-v2j-workspace-title
@@ -497,7 +495,7 @@ export function PersonalJourneyWorkspace({
             <p className="mt-3 max-w-2xl text-sm leading-7 text-[#e0d8c8] sm:text-base">
               {cluster
                 ? CLUSTER_STORY_VI[cluster]
-                : "Hãy trao đổi cùng AI Travel Concierge hoặc chọn một cụm điểm đến để khởi tạo bản phác thảo hành trình."}
+                : "Chọn điểm đến hoặc trò chuyện cùng Trợ lý ADORA để bắt đầu lịch trình."}
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#cfc6b6]">
               <span className="inline-flex items-center gap-1.5" data-v2j-duration-label>
@@ -513,7 +511,7 @@ export function PersonalJourneyWorkspace({
                 <span className="inline-flex items-center gap-1.5 text-[var(--v2j-gold-bright)]">
                   <Moon className="size-3.5" aria-hidden="true" />
                   Về lúc {tripSpan.actual_return_time_vi} ngày {tripSpan.actual_return_date_vi} (tổng{" "}
-                  {tripSpan.total_calendar_days} ngày lịch)
+                  {tripSpan.total_calendar_days} ngày)
                 </span>
               ) : null}
             </p>
@@ -531,14 +529,14 @@ export function PersonalJourneyWorkspace({
               }
             >
               <Sparkles className="size-4" aria-hidden="true" />
-              Tinh chỉnh cùng AI
+              Chỉnh cùng Trợ lý ADORA
             </button>
             <button
               type="button"
               className="v2j-btn-ghost v2j-btn-sm"
               onClick={() => setActiveTab("itinerary")}
             >
-              Xem nhật ký từng ngày
+              Xem lịch từng ngày
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </div>
@@ -546,7 +544,7 @@ export function PersonalJourneyWorkspace({
       </section>
 
       {/* Calm Sticky Chapter Navigation */}
-      <nav className="v2j-ws-tabs-bar" aria-label="Các phần của Nhật ký Hành trình">
+      <nav className="v2j-ws-tabs-bar" aria-label="Các phần của Không gian hành trình">
         <div className="v2j-container v2j-ws-tabs-inner">
           <div className="v2j-ws-tabs" role="tablist">
             {TAB_ITEMS.map((tab) => (
@@ -564,7 +562,7 @@ export function PersonalJourneyWorkspace({
             ))}
           </div>
           <span className="hidden text-xs text-[var(--v2j-ink-muted)] md:inline">
-            {stopCount} điểm dừng có nguồn · {ORIGIN_VI[prefs.origin ?? "SGN"] ?? prefs.origin}
+            {stopCount} điểm dừng · Từ {ORIGIN_VI[prefs.origin ?? "SGN"] ?? prefs.origin}
           </span>
         </div>
       </nav>
@@ -616,7 +614,7 @@ export function PersonalJourneyWorkspace({
                     className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--v2j-forest)] hover:underline"
                     onClick={() => setActiveTab("transport")}
                   >
-                    So sánh máy bay mô phỏng để về trong ngày cuối
+                    Xem chuyến bay mô phỏng về trong ngày
                     <ArrowRight className="size-3" aria-hidden="true" />
                   </button>
                 </div>
@@ -628,9 +626,9 @@ export function PersonalJourneyWorkspace({
           {activeTab === "overview" ? (
             <div className="v2j-panel-enter grid gap-7" data-v2j-panel="overview">
               <article className="v2j-journal-cover">
-                <p className="v2j-eyebrow v2j-eyebrow--sage">Mở đầu hành trình</p>
+                <p className="v2j-eyebrow v2j-eyebrow--sage">Tổng quan</p>
                 <h2 className="v2j-serif mt-2 text-[clamp(1.85rem,3vw,2.6rem)] leading-[1.08]">
-                  Bản phác thảo dành riêng cho chuyến đi {destName}
+                  Chuyến đi {destName} của bạn
                 </h2>
 
                 {/* Concise Editorial Signature Strip (replaces 6-box SaaS metric grid!) */}
@@ -646,7 +644,7 @@ export function PersonalJourneyWorkspace({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
-                    {travelers} du khách
+                    {travelers} người
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Compass className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
@@ -667,16 +665,16 @@ export function PersonalJourneyWorkspace({
                 <div className="mt-6 grid gap-5 sm:grid-cols-2">
                   <div>
                     <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
-                      Nhịp điệu &amp; điểm nhấn
+                      Điểm nhấn
                     </p>
                     <p className="mt-2 text-sm leading-7 text-[var(--v2j-ink-muted)]">
-                      Hành trình hiện có <strong className="text-[var(--v2j-ink)]">{stopCount} điểm dừng có nguồn</strong>{" "}
+                      Hành trình có <strong className="text-[var(--v2j-ink)]">{stopCount} điểm dừng</strong>,{" "}
                       khởi hành từ{" "}
                       <strong className="text-[var(--v2j-ink)]">
                         {ORIGIN_VI[prefs.origin ?? "SGN"] ?? prefs.origin}
                       </strong>
                       {prefs.interests.length
-                        ? `, xoay quanh cảm hứng ${prefs.interests
+                        ? `, tập trung vào ${prefs.interests
                             .map((i) => (INTEREST_VI[i] ?? i).toLowerCase())
                             .join(", ")}.`
                         : "."}
@@ -685,21 +683,20 @@ export function PersonalJourneyWorkspace({
 
                   <div>
                     <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
-                      Di chuyển &amp; dự trù minh bạch
+                      Chi phí dự tính
                     </p>
                     <p className="mt-2 text-sm leading-7 text-[var(--v2j-ink-muted)]">
                       {transportSubtotal !== null ? (
                         <>
-                          Phần di chuyển mô phỏng tạm tính{" "}
+                          Di chuyển mô phỏng khoảng{" "}
                           <strong className="text-[var(--v2j-ink)]">
                             {formatVnd(transportSubtotal)}
                           </strong>{" "}
-                          cho {travelers} khách. Chi phí lưu trú, ăn uống và vé tham quan chưa có
-                          nguồn nên luôn giữ nguyên là{" "}
+                          cho {travelers} người. Lưu trú, ăn uống và vé tham quan:{" "}
                           <strong className="text-[var(--v2j-ink)]">Chưa biết</strong>.
                         </>
                       ) : (
-                        "Chọn phương tiện mô phỏng để xem ước tính chi phí di chuyển minh bạch."
+                        "Chọn phương tiện mô phỏng để xem chi phí di chuyển."
                       )}
                     </p>
                   </div>
@@ -737,8 +734,8 @@ export function PersonalJourneyWorkspace({
                               {d.visits.length > 0
                                 ? d.visits.map((v) => v.place.name).join(" · ")
                                 : d.day === 1
-                                  ? "Ngày đến — chưa bố trí hoạt động tham quan"
-                                  : "Khoảng mở tự do"}
+                                  ? "Ngày đến"
+                                  : "Ngày tự do"}
                             </span>
                           </button>
                         );
@@ -753,7 +750,7 @@ export function PersonalJourneyWorkspace({
                     className="v2j-btn-primary"
                     onClick={() => setActiveTab("itinerary")}
                   >
-                    Mở Nhật ký Lịch trình &amp; Chỉnh sửa
+                    Xem &amp; chỉnh lịch trình
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </button>
                   <button
@@ -795,7 +792,7 @@ export function PersonalJourneyWorkspace({
             <div className="v2j-panel-enter grid gap-6" data-v2j-panel="itinerary">
               {/* Chapter Navigation + Collapsible Trip-Frame Atelier Drawer */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="v2j-chapter-nav" role="navigation" aria-label="Chọn ngày trong hành trình">
+                <div className="v2j-chapter-nav" role="navigation" aria-label="Chọn ngày">
                   {(comp?.days ?? []).map((d) => (
                     <button
                       key={d.day}
@@ -822,7 +819,7 @@ export function PersonalJourneyWorkspace({
                   onClick={() => setShowFrameControls((v) => !v)}
                 >
                   <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-                  Điều chỉnh khung hành trình
+                  Chỉnh ngày & số người
                 </button>
               </div>
 
@@ -834,7 +831,7 @@ export function PersonalJourneyWorkspace({
                 data-v2j-frame-controls
               >
                 <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
-                  Điều chỉnh khung chuyến đi · Xác thực lại bởi máy chủ
+                  Chỉnh chuyến đi
                 </p>
                 <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
@@ -880,14 +877,14 @@ export function PersonalJourneyWorkspace({
                   </label>
 
                   <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
-                    Số khách
+                    Số người
                     <select
                       value={travelers}
                       disabled={mutating}
                       onChange={(e) =>
                         void mutateWorkspace(
                           { travelers: Number(e.target.value) },
-                          `Đã cập nhật nhóm ${e.target.value} khách và tính lại di chuyển.`,
+                          `Đã cập nhật nhóm ${e.target.value} người và tính lại di chuyển.`,
                         )
                       }
                       className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
@@ -895,7 +892,7 @@ export function PersonalJourneyWorkspace({
                     >
                       {[1, 2, 3, 4, 5, 6, 8].map((n) => (
                         <option key={n} value={n}>
-                          {n} khách
+                          {n} người
                         </option>
                       ))}
                     </select>
@@ -958,10 +955,8 @@ export function PersonalJourneyWorkspace({
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="max-w-2xl">
                             <p className="v2j-eyebrow v2j-eyebrow--sage">
-                              Chương {String(day.day).padStart(2, "0")} ·{" "}
-                              {schedDay?.date
-                                ? formatUnambiguousViDate(schedDay.date)
-                                : `Ngày ${day.day}`}
+                              Ngày {String(day.day).padStart(2, "0")}
+                              {schedDay?.date ? ` · ${formatUnambiguousViDate(schedDay.date)}` : ""}
                             </p>
                             <h3 className="v2j-serif mt-1.5 text-[clamp(1.6rem,2.6vw,2.2rem)] leading-snug text-[var(--v2j-ink)]">
                               {dayAreaLabel}
@@ -974,7 +969,7 @@ export function PersonalJourneyWorkspace({
                           {schedDay ? (
                             <span className="inline-flex items-center gap-1.5 text-xs text-[var(--v2j-ink-muted)]">
                               <Clock className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
-                              Khung trống {clock(schedDay.free_from_minute)} –{" "}
+                              Khung tham quan {clock(schedDay.free_from_minute)} –{" "}
                               {clock(schedDay.free_until_minute)}
                             </span>
                           ) : null}
@@ -1020,8 +1015,7 @@ export function PersonalJourneyWorkspace({
                                         aria-hidden="true"
                                       />
                                       <span>
-                                        Khoảng nghỉ giữa ngày · dự trù {schedDay.rest_minutes} phút
-                                        dùng bữa và thư giãn tự do (chi phí ăn uống tự túc).
+                                        Nghỉ trưa khoảng {schedDay.rest_minutes} phút · ăn uống tự túc.
                                       </span>
                                     </div>
                                   ) : null}
@@ -1036,18 +1030,14 @@ export function PersonalJourneyWorkspace({
                                               : `Điểm ${vIdx + 1}`}
                                           </span>
                                           <span>·</span>
-                                          <span>
-                                            {visit.place.taxonomy} · ~
-                                            {visit.estimated_visit_minutes} phút
-                                          </span>
+                                          <span>~{visit.estimated_visit_minutes} phút</span>
                                         </div>
 
                                         <h4 className="v2j-serif mt-1 text-2xl text-[var(--v2j-ink)]">
                                           {visit.place.name}
                                         </h4>
                                         <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink-muted)]">
-                                          Điểm tham chiếu có nguồn · Giờ mở cửa, giá vé và điều kiện
-                                          tiếp cận cần tự xác nhận trực tiếp.
+                                          Hãy kiểm tra giờ mở cửa, giá vé và lối vào trước khi đi.
                                         </p>
                                         {governedMedia?.activityMediaById[stopId] ? (
                                           <div className="relative mt-2.5 h-20 w-32 overflow-hidden bg-[#131f1a]">
@@ -1085,7 +1075,7 @@ export function PersonalJourneyWorkspace({
                                         }}
                                       >
                                         <SlidersHorizontal className="size-3" aria-hidden="true" />
-                                        {isEditing || isReplacing ? "Đóng" : "Tuỳ chỉnh"}
+                                        {isEditing || isReplacing ? "Đóng" : "Tùy chỉnh"}
                                       </button>
                                     </div>
 
@@ -1164,7 +1154,7 @@ export function PersonalJourneyWorkspace({
                                           }
                                         >
                                           <RefreshCw className="size-3.5" aria-hidden="true" />
-                                          Đổi điểm khác có nguồn
+                                          Đổi điểm khác
                                         </button>
 
                                         <button
@@ -1175,7 +1165,7 @@ export function PersonalJourneyWorkspace({
                                           onClick={() =>
                                             void mutateWorkspace(
                                               { remove_activity_id: stopId },
-                                              `Đã bỏ "${visit.place.name}" và ghép lại khung giờ hợp lệ.`,
+                                              `Đã bỏ "${visit.place.name}" và xếp lại khung giờ.`,
                                             )
                                           }
                                         >
@@ -1192,7 +1182,7 @@ export function PersonalJourneyWorkspace({
                                         data-v2j-replace-picker={stopId}
                                       >
                                         <p className="text-xs font-semibold text-[#755723]">
-                                          Chọn điểm thay thế đủ điều kiện trong cùng cụm:
+                                          Chọn điểm thay thế trong cùng khu vực:
                                         </p>
                                         <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
                                           {alternatives.slice(0, 6).map((alt) => (
@@ -1219,7 +1209,7 @@ export function PersonalJourneyWorkspace({
                                                   {alt.display_name}
                                                 </strong>
                                                 <span className="text-[var(--v2j-ink-muted)]">
-                                                  {alt.taxonomy} · ~{alt.estimated_visit_minutes}p
+                                                  ~{alt.estimated_visit_minutes} phút
                                                 </span>
                                               </span>
                                               <Check
@@ -1237,9 +1227,8 @@ export function PersonalJourneyWorkspace({
                                     <div>
                                       <span className="v2j-transfer-pill">
                                         <Car className="size-3.5" aria-hidden="true" />
-                                        Chặng di chuyển ước tính: ~{transferLeg.estimated_minutes}{" "}
-                                        phút · {formatVnd(transferLeg.illustrative_cost_vnd)} (nội
-                                        vùng)
+                                        Di chuyển ~{transferLeg.estimated_minutes} phút ·{" "}
+                                        {formatVnd(transferLeg.illustrative_cost_vnd)} (ước tính)
                                       </span>
                                     </div>
                                   ) : null}
@@ -1252,8 +1241,8 @@ export function PersonalJourneyWorkspace({
                             <Clock className="size-4 shrink-0 text-[var(--v2j-gold)]" aria-hidden="true" />
                             <span>
                               {day.day === 1
-                                ? "Ngày đến — chưa bố trí hoạt động tham quan do giới hạn thời gian di chuyển. Không tự chèn điểm giả."
-                                : "Chưa bố trí điểm dừng cố định trong ngày này. Bạn có thể bấm “Tinh chỉnh cùng AI” để mở rộng thêm."}
+                                ? "Ngày đến — bạn còn di chuyển nên chưa xếp điểm tham quan."
+                                : "Ngày này còn trống. Bấm “Chỉnh cùng Trợ lý ADORA” để thêm điểm."}
                             </span>
                           </div>
                         )}
@@ -1263,7 +1252,7 @@ export function PersonalJourneyWorkspace({
                 </div>
               ) : (
                 <div className="v2j-alert">
-                  Chưa có lịch trình ngày. Hãy bấm <strong>Tinh chỉnh cùng AI</strong> để bắt đầu.
+                  Chưa có lịch trình. Hãy bấm <strong>Chỉnh cùng Trợ lý ADORA</strong> để bắt đầu.
                 </div>
               )}
             </div>
@@ -1274,12 +1263,12 @@ export function PersonalJourneyWorkspace({
             <div className="v2j-panel-enter grid gap-6" data-v2j-panel="transport">
               <section className="v2j-journal-cover">
                 <p className="v2j-eyebrow v2j-eyebrow--sage">
-                  Phương tiện liên tỉnh &amp; nội vùng · Mô phỏng
+                  Di chuyển · Mô phỏng
                 </p>
-                <h2 className="v2j-serif mt-2 text-3xl">Chọn cách di chuyển phù hợp nhịp đi</h2>
+                <h2 className="v2j-serif mt-2 text-3xl">Chọn cách đi phù hợp</h2>
                 <p className="mt-2 text-sm leading-7 text-[var(--v2j-ink-muted)]">
-                  Đổi phương tiện sẽ tự động tính lại thời gian đến, khung giờ trống từng ngày và
-                  chặng về (bao gồm cảnh báo minh bạch nếu chuyến về chạy xuyên đêm).
+                  Đổi phương tiện sẽ tính lại giờ đến, khung giờ mỗi ngày và chặng về, kể cả khi
+                  phải đi qua đêm.
                 </p>
 
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -1318,7 +1307,7 @@ export function PersonalJourneyWorkspace({
                       data-v2j-mobility-select
                     >
                       <option value="car">Xe 4 chỗ riêng (mô phỏng)</option>
-                      <option value="minibus">Xe 8 chỗ / Minibus (mô phỏng)</option>
+                      <option value="minibus">Xe 8 chỗ (mô phỏng)</option>
                     </select>
                   </label>
                 </div>
@@ -1349,8 +1338,8 @@ export function PersonalJourneyWorkspace({
                           )}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        {travelDate(smartComp.inbound.departure)} →{" "}
-                        {travelDate(smartComp.inbound.arrival)}
+                        {travelLegTime(smartComp.inbound.departure)} →{" "}
+                        {travelLegTime(smartComp.inbound.arrival)}
                       </p>
                     </div>
                     <div>
@@ -1373,8 +1362,8 @@ export function PersonalJourneyWorkspace({
                           )}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        {travelDate(smartComp.outbound.departure)} →{" "}
-                        {travelDate(smartComp.outbound.arrival)}
+                        {travelLegTime(smartComp.outbound.departure)} →{" "}
+                        {travelLegTime(smartComp.outbound.arrival)}
                       </p>
                     </div>
                   </div>
@@ -1404,13 +1393,13 @@ export function PersonalJourneyWorkspace({
                                   }
                                   alt={
                                     governedMedia.transportMediaByMode[opt.mode]!.alt_text ||
-                                    `Ảnh minh hoạ ${opt.carrier}`
+                                    `Ảnh minh họa ${opt.carrier}`
                                   }
                                   sizes="96px"
                                   testId={`workspace-transport-${opt.mode}`}
                                   fallback={
                                     <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
-                                      Minh hoạ
+                                      Minh họa
                                     </div>
                                   }
                                 />
@@ -1429,13 +1418,13 @@ export function PersonalJourneyWorkspace({
                                 {originText} → {destText}
                               </p>
                               <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                                Cửa-tới-cửa ước tính:{" "}
+                                Tổng thời gian ước tính:{" "}
                                 <strong>{formatMinutes(opt.estimated_door_to_door_minutes)}</strong> ·
                                 Chặng chính: {formatMinutes(opt.estimated_minutes)}
                               </p>
                               {governedMedia?.transportMediaByMode[opt.mode] ? (
                                 <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
-                                  Ảnh minh hoạ cho dịch vụ di chuyển mô phỏng
+                                  Ảnh minh họa phương tiện mô phỏng
                                 </p>
                               ) : null}
                             </div>
@@ -1446,7 +1435,7 @@ export function PersonalJourneyWorkspace({
                               {formatVnd(opt.illustrative_fare_vnd)}
                             </p>
                             <p className="text-[11px] text-[var(--v2j-ink-muted)]">
-                              / khách / chiều (mô phỏng)
+                              / người / chiều (mô phỏng)
                             </p>
                             {!isSelected ? (
                               <button
@@ -1486,13 +1475,13 @@ export function PersonalJourneyWorkspace({
                         src={governedMedia.transportMediaByMode.local.thumbnail_url}
                         alt={
                           governedMedia.transportMediaByMode.local.alt_text ||
-                          "Ảnh minh hoạ di chuyển nội vùng"
+                          "Ảnh minh họa di chuyển nội vùng"
                         }
                         sizes="96px"
                         testId="workspace-transport-local"
                         fallback={
                           <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
-                            Minh hoạ
+                            Minh họa
                           </div>
                         }
                       />
@@ -1500,20 +1489,18 @@ export function PersonalJourneyWorkspace({
                     <div>
                       <p className="text-sm font-semibold text-[var(--v2j-ink)]">
                         Di chuyển nội vùng mô phỏng ·{" "}
-                        {prefs.mobility === "minibus" ? "Xe 8 chỗ / Minibus" : "Xe 4 chỗ riêng"}
+                        {prefs.mobility === "minibus" ? "Xe 8 chỗ" : "Xe 4 chỗ riêng"}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
                         {governedMedia.transportMediaByMode.local.illustrative_notice ??
-                          "Ảnh minh hoạ cho dịch vụ di chuyển nội vùng mô phỏng"}
+                          "Ảnh minh họa di chuyển nội vùng mô phỏng"}
                       </p>
                     </div>
                   </div>
                 ) : null}
 
                 <p className="mt-5 text-xs leading-6 text-[var(--v2j-ink-muted)]">
-                  Mọi lịch trình, điểm đón/trả nội đô xe khách và mức giá di chuyển đều là mô phỏng
-                  nội bộ (DEMO — NOT VALID FOR TRAVEL); không phải bến xe xác minh, vé thật hay xác
-                  nhận hãng.
+                  Điểm đón, giờ chạy và giá đều là mô phỏng, không phải vé hay xác nhận của hãng.
                 </p>
               </section>
             </div>
@@ -1525,8 +1512,8 @@ export function PersonalJourneyWorkspace({
               <section className="v2j-journal-cover">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="v2j-eyebrow v2j-eyebrow--sage">Định hướng khu vực lưu trú</p>
-                    <h2 className="v2j-serif mt-2 text-3xl">Gợi ý khu vực nghỉ chân phù hợp</h2>
+                    <p className="v2j-eyebrow v2j-eyebrow--sage">Khu vực lưu trú</p>
+                    <h2 className="v2j-serif mt-2 text-3xl">Nên ở khu vực nào?</h2>
                   </div>
                   <span className="v2j-pill v2j-pill--discovery">
                     Theo khu vực · Chưa gồm khách sạn
@@ -1537,18 +1524,18 @@ export function PersonalJourneyWorkspace({
                   <div className="mt-5 border-l-2 border-[var(--v2j-gold)] bg-[var(--v2j-paper)] p-5">
                     <div className="flex items-center gap-2 text-xs font-semibold tracking-[0.1em] uppercase text-[#775924]">
                       <BedDouble className="size-4" aria-hidden="true" />
-                      Khu vực ưu tiên cho lịch trình hiện tại
+                      Gợi ý cho lịch trình này
                     </div>
                     <p className="v2j-serif mt-2 text-2xl text-[var(--v2j-ink)]">
                       {canvas.accommodation_area.label}
                     </p>
                     <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink-muted)]">
-                      Khu vực này nằm gần trọng tâm địa lý các điểm tham quan đã chọn trong{" "}
-                      <strong>{prefs.days ?? 3} ngày</strong> với phương tiện nội vùng{" "}
+                      Khu vực này gần các điểm tham quan trong{" "}
+                      <strong>{prefs.days ?? 3} ngày</strong> của bạn, thuận tiện khi đi bằng{" "}
                       <strong>
-                        {prefs.mobility === "minibus" ? "Xe 8 chỗ / Minibus" : "Xe 4 chỗ riêng"}
+                        {prefs.mobility === "minibus" ? "Xe 8 chỗ" : "Xe 4 chỗ riêng"}
                       </strong>
-                      , giúp giảm di chuyển ngược chiều.
+                      .
                     </p>
                   </div>
                 ) : null}
@@ -1556,7 +1543,7 @@ export function PersonalJourneyWorkspace({
                 {cluster && CLUSTER_ACCOMMODATION_ALTS[cluster]?.length ? (
                   <div className="mt-6">
                     <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
-                      Cân nhắc khu vực theo gu trải nghiệm
+                      Các khu vực để cân nhắc
                     </p>
                     <ul className="mt-3 grid gap-3">
                       {CLUSTER_ACCOMMODATION_ALTS[cluster].map((note) => (
@@ -1579,7 +1566,7 @@ export function PersonalJourneyWorkspace({
                             <div className="relative aspect-[16/9] w-full">
                               <GovernedMediaFrame
                                 src={photo.card_url}
-                                alt={photo.alt_text || "Ảnh minh hoạ khu vực lưu trú"}
+                                alt={photo.alt_text || "Ảnh minh họa khu vực lưu trú"}
                                 sizes="(max-width: 640px) 100vw, 340px"
                                 testId={`workspace-accom-${photo.id}`}
                                 fallback={
@@ -1593,7 +1580,7 @@ export function PersonalJourneyWorkspace({
                               />
                             </div>
                             <figcaption className="px-2.5 py-2 text-[11px] text-[#d6cebe]">
-                              {photo.caption || "Ảnh minh hoạ khu vực lưu trú"}
+                              {photo.caption || "Ảnh minh họa khu vực lưu trú"}
                             </figcaption>
                           </figure>
                         ))}
@@ -1603,9 +1590,8 @@ export function PersonalJourneyWorkspace({
                 ) : null}
 
                 <div className="v2j-alert mt-6">
-                  <strong>Giới hạn trung thực:</strong> ADORA hiện cung cấp định hướng khu vực địa
-                  lý biên tập cho 3 cụm hỗ trợ và <em>không</em> gợi ý tên khách sạn giả, hạng sao,
-                  giá phòng hay tình trạng còn phòng.
+                  <strong>Lưu ý:</strong> ADORA chỉ gợi ý khu vực lưu trú, chưa gồm khách sạn, giá
+                  phòng hay tình trạng còn phòng.
                 </div>
               </section>
             </div>
@@ -1617,8 +1603,8 @@ export function PersonalJourneyWorkspace({
               <section className="v2j-journal-cover" data-v2j-budget-breakdown>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="v2j-eyebrow v2j-eyebrow--sage">Phân tách ngân sách minh bạch</p>
-                    <h2 className="v2j-serif mt-2 text-3xl">Tổng quan chi phí chuyến đi</h2>
+                    <p className="v2j-eyebrow v2j-eyebrow--sage">Ngân sách</p>
+                    <h2 className="v2j-serif mt-2 text-3xl">Chi phí chuyến đi</h2>
                   </div>
                   <span className="v2j-pill v2j-pill--discovery">Tổng chuyến đi: Chưa biết</span>
                 </div>
@@ -1626,10 +1612,10 @@ export function PersonalJourneyWorkspace({
                 <div className="mt-5">
                   <div className="v2j-budget-row">
                     <div>
-                      <p className="font-semibold">1. Di chuyển liên tỉnh (Mô phỏng khứ hồi)</p>
+                      <p className="font-semibold">1. Di chuyển liên tỉnh (khứ hồi)</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
                         {transportPerPersonOneWay !== null
-                          ? `${formatVnd(transportPerPersonOneWay)}/khách/chiều × 2 chiều × ${travelers} khách · Không phải vé thật`
+                          ? `${formatVnd(transportPerPersonOneWay)}/người/chiều × 2 chiều × ${travelers} người · Giá mô phỏng`
                           : "Chưa chọn phương tiện liên tỉnh"}
                       </p>
                     </div>
@@ -1647,9 +1633,8 @@ export function PersonalJourneyWorkspace({
                     <div>
                       <p className="font-semibold">2. Di chuyển nội vùng (Ước tính)</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Theo phương tiện{" "}
-                        {prefs.mobility === "minibus" ? "Xe 8 chỗ / Minibus" : "Xe 4 chỗ riêng"} và
-                        khoảng cách tham chiếu giữa các điểm.
+                        {prefs.mobility === "minibus" ? "Xe 8 chỗ" : "Xe 4 chỗ riêng"}, tính theo
+                        khoảng cách giữa các điểm.
                       </p>
                     </div>
                     <div className="text-right">
@@ -1664,7 +1649,7 @@ export function PersonalJourneyWorkspace({
                     <div>
                       <p className="font-semibold">3. Chi phí lưu trú</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Chưa kết nối bảng giá phòng khách sạn — không hiển thị là 0 đ.
+                        Chưa có giá phòng khách sạn.
                       </p>
                     </div>
                     <div className="text-right">
@@ -1676,7 +1661,7 @@ export function PersonalJourneyWorkspace({
                     <div>
                       <p className="font-semibold">4. Vé tham quan &amp; hoạt động</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Giá vé vào cửa và lịch mở cửa cần tự xác nhận trực tiếp tại điểm đến.
+                        Hãy kiểm tra giá vé và giờ mở cửa tại điểm đến.
                       </p>
                     </div>
                     <div className="text-right">
@@ -1688,7 +1673,7 @@ export function PersonalJourneyWorkspace({
                     <div>
                       <p className="font-semibold">5. Ăn uống &amp; chi tiêu cá nhân</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Phụ thuộc hoàn toàn vào lựa chọn thực tế của du khách.
+                        Tùy lựa chọn của bạn.
                       </p>
                     </div>
                     <div className="text-right">
@@ -1699,15 +1684,19 @@ export function PersonalJourneyWorkspace({
                   <div className="v2j-budget-row bg-[#faf6ee] px-3">
                     <div>
                       <p className="font-semibold text-[var(--v2j-forest)]">
-                        6. Phí dịch vụ ADORA Travel Planning (Tách biệt · Demo)
+                        6. Phí lập kế hoạch ADORA
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Phí lập hồ sơ Travel Dossier mô phỏng do máy chủ định giá — không bao gồm
-                        vé, phòng hay chi phí vận hành chuyến đi.
+                        Phí dịch vụ ADORA, trả qua VietQR sau khi bạn xác nhận báo giá. Không gồm vé hay phòng.
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-bold text-[var(--v2j-forest)]">100.000 đ</p>
+                      <p className="font-bold text-[var(--v2j-forest)]">
+                        {formatVnd(
+                          conversation.canvas.commercial_selection?.totals
+                            ?.chargeable_service_total_vnd ?? 100_000,
+                        )}
+                      </p>
                       <span className="v2j-pill v2j-pill--pilot mt-1">Phí riêng ADORA</span>
                     </div>
                   </div>
@@ -1725,9 +1714,9 @@ export function PersonalJourneyWorkspace({
 
                 {conversation.canvas.commercial_selection?.contract_version ? (
                   <div className="v2j-alert mt-4" data-v2j-commercial-contract>
-                    <strong>Minh bạch chi phí &amp; dịch vụ ADORA:</strong>{" "}
+                    <strong>Lưu ý chi phí:</strong>{" "}
                     {conversation.canvas.commercial_selection.totals?.disclaimer_vi ??
-                      "Phân tách rõ chi phí vận chuyển ước tính và phí lập hồ sơ ADORA (100.000 VND mô phỏng)."}
+                      "Chi phí di chuyển là ước tính, tách riêng với phí lập hồ sơ ADORA."}
                   </div>
                 ) : null}
               </section>
@@ -1741,11 +1730,11 @@ export function PersonalJourneyWorkspace({
             .length > 0 ? (
             <section
               className="border border-[var(--v2j-gold)] bg-[#faf6ee] p-4"
-              aria-label="Đề xuất điều chỉnh từ AI Concierge chờ xác nhận"
+              aria-label="Thay đổi Trợ lý ADORA đề xuất, chờ bạn duyệt"
               data-v2j-pending-proposals
             >
               <p className="text-xs font-bold tracking-[0.1em] uppercase text-[var(--v2j-forest)]">
-                Đề xuất điều chỉnh từ Trợ lý ADORA (Chờ bạn duyệt)
+                Trợ lý ADORA đề xuất · Chờ bạn duyệt
               </p>
               {(conversation.canvas.pending_proposals ?? [])
                 .filter((p) => p.status === "pending")
@@ -1838,7 +1827,7 @@ export function PersonalJourneyWorkspace({
                               notifyConversationUpdated();
                             } else {
                               setErrorMsg(
-                                "Đề xuất này đã hết hiệu lực hoặc lịch trình vừa thay đổi. Hãy tải lại phiên bản mới nhất.",
+                                "Đề xuất này không còn hiệu lực vì lịch trình vừa thay đổi. Hãy tải lại trang.",
                               );
                             }
                           }}
@@ -1883,11 +1872,11 @@ export function PersonalJourneyWorkspace({
 
           <section className="border-t border-[var(--v2j-hairline)] pt-5">
             <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
-              Trò chuyện nối tiếp cùng AI
+              Trợ lý ADORA
             </p>
             <p className="mt-2 text-xs leading-6 text-[var(--v2j-ink-muted)]">
-              Mọi chỉnh sửa tại Nhật ký Hành trình được đồng bộ hai chiều với AI Travel Concierge để
-              bạn tiếp tục tinh chỉnh tự nhiên trên đúng hành trình này.
+              Trợ lý ADORA thấy các thay đổi của bạn, nên bạn có thể trò chuyện tiếp về đúng hành
+              trình này.
             </p>
             <button
               type="button"
@@ -1896,43 +1885,35 @@ export function PersonalJourneyWorkspace({
                 openWithContext(e.currentTarget, {
                   conversationId: conversation.id,
                   prompt:
-                    "Giải thích giúp mình trạng thái hành trình hiện tại sau các chỉnh sửa vừa rồi nhé.",
+                    "Giải thích trạng thái hành trình hiện tại sau các chỉnh sửa vừa rồi.",
                 })
               }
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              Hỏi AI về hành trình này
+              Hỏi về hành trình này
             </button>
           </section>
 
-          {/* Secondary Technical & Provenance Disclosure (hidden from primary luxury hierarchy!) */}
+          {/* Secondary sync details */}
           <details className="border-t border-[var(--v2j-hairline)] pt-4 text-xs text-[var(--v2j-ink-muted)]">
             <summary className="cursor-pointer font-medium text-[var(--v2j-ink)] select-none">
-              Thông số đối chiếu &amp; đồng bộ nguồn
+              Thông tin hành trình
             </summary>
             <div className="mt-3 grid gap-2 leading-5">
               <p className="m-0">
-                Phiên bản đồng bộ:{" "}
+                Bản hiện tại:{" "}
                 <strong data-v2j-revision-badge>Phiên bản #{conversation.revision}</strong>
               </p>
               <p className="m-0">
-                Trạng thái ghép khung:{" "}
+                Trạng thái lịch trình:{" "}
                 <strong>
                   {smartComp?.status === "complete"
-                    ? "Đủ khung dự kiến"
+                    ? "Đã đủ các ngày"
                     : smartComp?.status === "partial"
-                      ? "Phác thảo một phần"
-                      : "Đang phác thảo"}
+                      ? "Mới có một phần"
+                      : "Đang soạn"}
                 </strong>
               </p>
-              <p className="m-0">
-                Mã hội thoại: <code className="break-all">{conversation.id}</code>
-              </p>
-              {tripSpan?.transport_hub_overlay_version ? (
-                <p className="m-0">
-                  Lớp điểm đón xe khách: <code>{tripSpan.transport_hub_overlay_version}</code>
-                </p>
-              ) : null}
               <button
                 type="button"
                 className="mt-1 inline-flex items-center gap-1.5 text-left font-semibold text-[var(--v2j-forest)] hover:underline"
@@ -1940,7 +1921,7 @@ export function PersonalJourneyWorkspace({
                 onClick={() => void loadWorkspace()}
               >
                 <RefreshCw className="size-3" aria-hidden="true" />
-                Làm mới trạng thái từ máy chủ
+                Tải lại hành trình
               </button>
             </div>
           </details>
@@ -1949,11 +1930,10 @@ export function PersonalJourneyWorkspace({
             <div className="v2j-alert">
               <p className="m-0 flex items-center gap-1.5 text-xs font-semibold">
                 <AlertTriangle className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
-                Phác thảo một phần trung thực
+                Lịch trình một phần
               </p>
               <p className="mt-1 m-0 text-xs leading-5 text-[var(--v2j-ink-muted)]">
-                Một số ngày có thể ít hoạt động do thời gian di chuyển. ADORA không tự thêm điểm
-                tham quan giả để lấp lịch.
+                Một số ngày ít điểm hơn vì thời gian di chuyển.
               </p>
             </div>
           ) : null}

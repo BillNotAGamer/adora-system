@@ -12,7 +12,7 @@ export const rankedSchema = z.object({ catalog: discoverySchema, ranked: z.array
 export type Discovery = z.infer<typeof discoverySchema>;
 export type Ranking = z.infer<typeof rankedSchema>;
 export const INITIAL_SMART_REQUEST: SmartRequest = { destination_id: "osm:way/340128580", origin: "SGN", start_date: "2026-12-10", days: 3, intents: ["culture"], budget: "balanced", pace: "balanced", travelers: 2, transport_id: null, mobility: "car", excluded_ids: [], day_start_minute: 540, day_end_minute: 1080 };
-export const INTENT_LABELS = { relaxation: "Thư giãn", nature: "Thiên nhiên", culture: "Văn hoá", discovery: "Khám phá", adventure: "Phiêu lưu", family: "Gia đình", wellness: "Nghỉ dưỡng", entertainment: "Giải trí", food: "Ẩm thực", romantic: "Lãng mạn" };
+export const INTENT_LABELS = { relaxation: "Thư giãn", nature: "Thiên nhiên", culture: "Văn hóa", discovery: "Khám phá", adventure: "Phiêu lưu", family: "Gia đình", wellness: "Nghỉ dưỡng", entertainment: "Giải trí", food: "Ẩm thực", romantic: "Lãng mạn" };
 export const clock = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 export const intentRecommendationSchema = z.strictObject({ survey: smartRequestSchema, consent: z.boolean() });
@@ -20,5 +20,5 @@ export const intentResponseSchema = z.object({ mode: z.enum(["live-ai-assisted-i
 
 export function discoveryCategory(entry: Pick<Discovery["entries"][number], "entity_type" | "type">) {
   const settlement = entry.entity_type === "PPLA" || entry.entity_type === "PPLA2";
-  return settlement ? { label: "Vùng khám phá", description: "Điểm neo khu dân cư có nguồn địa lý; không phải điểm tham quan đã xác minh." } : { label: "Địa điểm tham chiếu", description: "Danh tính và toạ độ có nguồn; giờ mở cửa, quyền tiếp cận và hoạt động chưa xác minh." };
+  return settlement ? { label: "Vùng khám phá", description: "Khu dân cư dùng làm mốc, không phải điểm tham quan đã xác minh." } : { label: "Địa điểm tham chiếu", description: "Chưa xác minh giờ mở cửa, lối vào và hoạt động." };
 }

@@ -120,7 +120,7 @@ async def cancel(identifier: UUID, principal: Principal, db: Session) -> OrderVi
             template_variables={
                 "order_id": str(row.id),
                 "service_name": str(
-                    row.service_snapshot.get("name") or "Dịch vụ lập kế hoạch ADORA (Demo)"
+                    row.service_snapshot.get("name") or "Dịch vụ lập kế hoạch ADORA"
                 ),
                 "amount_vnd": row.amount_vnd,
                 "reason": "Khách hàng hủy đơn trước khi hoàn tất thanh toán mô phỏng",

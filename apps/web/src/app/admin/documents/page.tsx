@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
 import {
+  ADMIN_PAGE_TITLES,
   adminFetch,
   adminTravelPackDownloadUrl,
   formatAdminDate,
@@ -19,7 +20,6 @@ interface DocumentRow {
   pdf_sha256: string | null;
   pdf_available: boolean;
   pdf_size_bytes: number;
-  renderer_version: string | null;
   created_at: string;
 }
 
@@ -27,16 +27,14 @@ function DocumentsWorkspace() {
   const { staff } = useAdminContext();
   const canDownload = hasPermission(staff, "documents.download");
   const [items, setItems] = useState<DocumentRow[]>([]);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const res = await adminFetch<{ immutability_notice: string; items: DocumentRow[] }>("documents");
-      setNotice(res.immutability_notice);
+      const res = await adminFetch<{ items: DocumentRow[] }>("documents");
       setItems(res.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải danh mục hồ sơ Travel Dossier.");
+      setError(err instanceof Error ? err.message : "Không thể tải danh mục hồ sơ PDF.");
     }
   }, []);
 
@@ -50,10 +48,7 @@ function DocumentsWorkspace() {
   return (
     <>
       <div className="ops-banner" data-tone="info">
-        <span>
-          {notice ||
-            "Hồ sơ Travel Dossier PDF sau khi phát hành là bất biến (immutable bytes) và mọi lượt tải đều được kiểm toán."}
-        </span>
+        <span>Hồ sơ hành trình đã phát hành không thể sửa. Mọi lượt tải được ghi vào nhật ký kiểm toán.</span>
       </div>
       {error && (
         <div className="ops-banner" data-tone="danger">
@@ -69,15 +64,15 @@ function DocumentsWorkspace() {
                 <th>Đơn hàng &amp; Khách hàng</th>
                 <th>Trạng thái</th>
                 <th>SHA-256 PDF</th>
-                <th>Dung lượng / Renderer</th>
+                <th>Dung lượng</th>
                 <th>Ngày phát hành</th>
-                <th>Tải xuống kiểm toán</th>
+                <th>Tải xuống</th>
               </tr>
             </thead>
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>Chưa có hồ sơ Travel Dossier nào được phát hành.</td>
+                  <td colSpan={6}>Chưa có hồ sơ hành trình nào được phát hành.</td>
                 </tr>
               ) : (
                 items.map((d) => (
@@ -93,8 +88,7 @@ function DocumentsWorkspace() {
                       {d.pdf_sha256 ? `${d.pdf_sha256.slice(0, 18)}…` : "Chưa xuất PDF"}
                     </td>
                     <td>
-                      {d.pdf_available ? `${(d.pdf_size_bytes / 1024).toFixed(1)} KB` : "—"} ·{" "}
-                      {d.renderer_version || "—"}
+                      {d.pdf_available ? `${(d.pdf_size_bytes / 1024).toFixed(1)} KB` : "—"}
                     </td>
                     <td>{formatAdminDate(d.created_at)}</td>
                     <td>
@@ -105,11 +99,11 @@ function DocumentsWorkspace() {
                           rel="noreferrer"
                           className="ops-btn ops-btn-primary ops-btn-sm"
                         >
-                          Tải PDF (Có kiểm toán)
+                          Tải PDF
                         </a>
                       ) : (
                         <span className="ops-kpi-meta">
-                          {d.pdf_available ? "Thiếu quyền documents.download" : "Chưa sẵn sàng"}
+                          {d.pdf_available ? "Không có quyền tải" : "Chưa sẵn sàng"}
                         </span>
                       )}
                     </td>
@@ -127,8 +121,8 @@ function DocumentsWorkspace() {
 export default function AdminDocumentsPage() {
   return (
     <AdminShell
-      title="Hồ sơ Travel Dossier (Bất biến)"
-      subtitle="Kiểm tra toàn vẹn SHA-256 của tệp PDF đã giao cho khách hàng. Không hỗ trợ sửa đè hoặc chia sẻ URL công khai."
+      title={ADMIN_PAGE_TITLES["/admin/documents"]}
+      subtitle="Đối chiếu mã SHA-256 của hồ sơ đã giao cho khách hàng. Không sửa đè và không có liên kết công khai."
       requiredPermissions={["documents.read"]}
     >
       <DocumentsWorkspace />

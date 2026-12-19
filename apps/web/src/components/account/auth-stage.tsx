@@ -26,7 +26,7 @@ export function AuthStage({
 }: Readonly<AuthStageProps>) {
   return (
     <div className="v2a-auth-root" data-v2a-auth-stage>
-      <aside className="v2a-auth-visual" aria-label="Không gian thành viên ADORA">
+      <aside className="v2a-auth-visual" aria-label="Giới thiệu tài khoản ADORA">
         <Image
           src={imageSrc}
           alt={imageCaption}
@@ -61,19 +61,19 @@ export function AuthStage({
             <div className="v2a-auth-pillar">
               <span className="v2a-auth-pillar-dot" aria-hidden="true" />
               <span>
-                Lưu giữ trọn vẹn hội thoại AI Concierge, bản nháp đang chỉnh sửa và bộ sưu tập hành trình có nguồn.
+                Lưu lại cuộc trò chuyện với Trợ lý ADORA, bản nháp và lịch trình đã chọn.
               </span>
             </div>
             <div className="v2a-auth-pillar">
               <span className="v2a-auth-pillar-dot" aria-hidden="true" />
               <span>
-                Truy cập lịch sử đơn dịch vụ mô phỏng và tải lại Hồ sơ Travel Dossier bất biến bất cứ lúc nào.
+                Xem đơn hàng, tải lại hồ sơ hành trình và biên nhận bất cứ lúc nào.
               </span>
             </div>
             <div className="v2a-auth-pillar">
               <span className="v2a-auth-pillar-dot" aria-hidden="true" />
               <span>
-                Phiên đăng nhập bảo vệ bằng cookie HttpOnly, xoay vòng token và kiểm soát thiết bị minh bạch.
+                Đăng nhập an toàn, dễ kiểm soát các thiết bị đang dùng.
               </span>
             </div>
           </div>

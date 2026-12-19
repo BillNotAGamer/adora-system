@@ -293,6 +293,12 @@
   gap: 16px;
 }
 
+.ops-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
 .ops-card {
   background: var(--ops-surface);
   border: 1px solid var(--ops-border);

@@ -2,7 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, formatVnd } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  clusterLabel,
+  formatAdminDate,
+  formatVnd,
+} from "@/lib/admin-client";
 
 interface JourneyRow {
   id: string;
@@ -41,8 +47,8 @@ export default function AdminJourneysPage() {
 
   return (
     <AdminShell
-      title="Hành trình đã lưu (Chỉ đọc)"
-      subtitle="Tra cứu siêu dữ liệu hành trình của khách hàng, phiên bản dữ liệu nguồn và liên kết đơn dịch vụ. Không hiển thị nội dung hội thoại riêng tư."
+      title={ADMIN_PAGE_TITLES["/admin/journeys"]}
+      subtitle="Thông tin tóm tắt hành trình khách đã lưu và đơn hàng liên kết. Chỉ xem, không hiển thị nội dung trò chuyện riêng tư."
       requiredPermissions={["journeys.read"]}
     >
       {error && (
@@ -73,7 +79,7 @@ export default function AdminJourneysPage() {
                     <td>
                       <div style={{ fontWeight: 600 }}>{j.title}</div>
                       <div className="ops-mono" style={{ color: "#6f7c77" }}>
-                        r{j.revision} · {j.manifest_sha256 ? `${j.manifest_sha256.slice(0, 12)}…` : "—"}
+                        bản {j.revision} · {j.manifest_sha256 ? `${j.manifest_sha256.slice(0, 12)}…` : "—"}
                       </div>
                     </td>
                     <td>
@@ -83,7 +89,7 @@ export default function AdminJourneysPage() {
                       </div>
                     </td>
                     <td>
-                      {j.origin || "—"} → {j.cluster || "—"} · {j.days ?? "—"} ngày ({j.travelers ?? "—"} khách)
+                      {j.origin || "—"} → {clusterLabel(j.cluster)} · {j.days ?? "—"} ngày ({j.travelers ?? "—"} khách)
                     </td>
                     <td>
                       {j.linked_orders.length === 0 ? (

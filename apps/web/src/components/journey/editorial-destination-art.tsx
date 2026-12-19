@@ -16,7 +16,7 @@ export function EditorialDestinationArt({
   latitude,
   longitude,
   hideTitle = false,
-  caption = "Minh hoạ biên tập · Không phải ảnh chụp địa điểm",
+  caption = "Ảnh minh họa, không phải ảnh chụp địa điểm",
 }: Readonly<{
   title: string;
   regionLabel: string;
@@ -238,7 +238,7 @@ export function EditorialDestinationArt({
               fontSize="40"
               fontFamily="var(--font-display), Georgia, serif"
             >
-              {title.slice(0, 28)}
+              {title.length > 28 ? `${title.slice(0, 27).trimEnd()}…` : title}
             </text>
           </>
         ) : null}
@@ -310,14 +310,14 @@ export function SchematicRouteMap({
   return (
     <figure className="v2j-dossier-card v2j-dossier-card--obsidian" data-v2j-schematic-map>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="v2j-eyebrow">Sơ đồ toạ độ tham chiếu · Đường chim bay</span>
+        <span className="v2j-eyebrow">Sơ đồ vị trí · Đường chim bay</span>
         {areaLabel ? <span className="text-xs text-[#d6cec0]">{areaLabel}</span> : null}
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`Sơ đồ tương đối của ${points.length} điểm tham chiếu có nguồn`}
+        aria-label={`Sơ đồ vị trí tương đối của ${points.length} điểm tham quan`}
         className="w-full"
         style={{ background: "#09110e", border: "1px solid rgba(244,238,228,0.12)" }}
       >
@@ -379,7 +379,7 @@ export function SchematicRouteMap({
       </ol>
 
       <figcaption className="mt-3 text-xs leading-relaxed text-[#bdb4a4]">
-        Vị trí tương đối từ toạ độ nguồn và đường nối thẳng theo thứ tự — không phải tuyến đường bộ hay thời gian di chuyển thực tế.
+        Vị trí tương đối, nối thẳng theo thứ tự — không phải đường bộ hay thời gian di chuyển.
       </figcaption>
     </figure>
   );

@@ -31,7 +31,7 @@ function RegisterFormInner() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!pw.allPassed) {
-      setErrorMsg("Mật khẩu cần tối thiểu 12 ký tự gồm chữ thường, chữ hoa, số và ký tự đặc biệt.");
+      setErrorMsg("Mật khẩu cần 12+ ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.");
       return;
     }
     setBusy(true);
@@ -52,7 +52,7 @@ function RegisterFormInner() {
         if (resp.status === 429) {
           setErrorMsg("Bạn gửi yêu cầu quá nhanh. Vui lòng đợi một phút rồi thử lại.");
         } else {
-          setErrorMsg("Không thể tiếp nhận đăng ký. Vui lòng kiểm tra lại email và mật khẩu.");
+          setErrorMsg("Không thể đăng ký. Vui lòng kiểm tra lại email và mật khẩu.");
         }
         return;
       }
@@ -64,10 +64,10 @@ function RegisterFormInner() {
       setExternalEmailDelivered(Boolean(data.external_email_delivered));
       setSubmittedNotice(
         data.message ??
-          "Yêu cầu đăng ký đã được tiếp nhận. Nếu email hợp lệ và dịch vụ gửi email đã bật, hướng dẫn xác minh sẽ được gửi tới hộp thư của bạn.",
+          "ADORA đã nhận yêu cầu đăng ký. Nếu email hợp lệ và dịch vụ email đang bật, bạn sẽ nhận được hướng dẫn xác minh.",
       );
     } catch {
-      setErrorMsg("Chưa thể kết nối máy chủ đăng ký ADORA. Vui lòng thử lại.");
+      setErrorMsg("Chưa thể kết nối tới ADORA. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -75,24 +75,24 @@ function RegisterFormInner() {
 
   return (
     <AuthStage
-      eyebrow="Gia nhập ADORA"
-      headline="Tạo tài khoản cho những chuyến đi có chiều sâu."
-      subtitle="Lưu lại hành trình cùng Travel Concierge, quản lý bản nháp theo ngày và tải Hồ sơ Travel Dossier bất biến."
+      eyebrow="Đăng ký ADORA"
+      headline="Tạo tài khoản để lưu hành trình."
+      subtitle="Lưu cuộc trò chuyện, quản lý bản nháp theo ngày và tải hồ sơ hành trình PDF."
       imageSrc="/images/discover/dalat-lake-dusk.webp"
-      imageCaption="Ảnh tư liệu Đà Lạt lúc hoàng hôn · Thành viên ADORA"
+      imageCaption="Đà Lạt lúc hoàng hôn · ADORA"
     >
       <div data-v2a-register-page>
-        <p className="v2a-eyebrow">Tạo tài khoản thành viên</p>
+        <p className="v2a-eyebrow">Tạo tài khoản</p>
         <h2 className="v2a-serif mt-2 text-[1.9rem] leading-[1.12] text-[var(--v2a-ink)]">
           Bắt đầu hành trình riêng
         </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--v2a-ink-muted)]">
-          Tài khoản công khai luôn được cấp quyền khách du lịch tiêu chuẩn. Sự đồng ý dùng AI luôn tách biệt và chỉ hỏi khi bạn kích hoạt Concierge.
+          ADORA chỉ hỏi bạn về việc dùng AI khi bạn mở Trợ lý ADORA.
         </p>
 
         {handoff === "attach" ? (
           <div className="v2a-banner v2a-banner--info mt-5" role="status" data-v2a-handoff-banner>
-            <strong className="font-semibold">Bản nháp hành trình đang được giữ an toàn.</strong> Sau khi tạo tài khoản và đăng nhập, bạn sẽ quay lại đúng hành trình để chủ động xác nhận gắn vào tài khoản.
+            <strong className="font-semibold">Bản nháp của bạn vẫn được giữ.</strong> Sau khi tạo tài khoản và đăng nhập, bạn sẽ quay lại đúng hành trình để tự xác nhận lưu vào tài khoản.
           </div>
         ) : null}
 
@@ -110,14 +110,14 @@ function RegisterFormInner() {
             </div>
             {externalEmailDelivered ? (
               <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-                Chúng tôi đã xếp hàng gửi mã OTP 6 chữ số (hiệu lực 10 phút) tới địa chỉ email của bạn.
+                Nếu email hợp lệ, mã OTP 6 chữ số (hiệu lực 10 phút) đang được gửi tới hộp thư của bạn.
               </p>
             ) : (
               <p
                 className="v2a-banner v2a-banner--info text-xs leading-5"
                 data-v2a-local-sink-notice
               >
-                Chế độ email hiện tại đang lưu nội bộ trên máy chủ (chưa bật gửi thư ra hộp thư thật), vì vậy mã OTP chưa được gửi tới email cá nhân của bạn. Bạn có thể đăng nhập trực tiếp để tiếp tục sử dụng tài khoản.
+                Dịch vụ gửi email tạm chưa bật nên mã OTP chưa được gửi tới hộp thư của bạn. Bạn vẫn có thể đăng nhập ngay.
               </p>
             )}
             <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -193,7 +193,7 @@ function RegisterFormInner() {
 
             <div className="v2a-field">
               <label htmlFor="reg-password" className="v2a-label">
-                Mật khẩu bảo mật (tối thiểu 12 ký tự)
+                Mật khẩu (12+ ký tự)
               </label>
               <div className="relative">
                 <input
@@ -224,19 +224,19 @@ function RegisterFormInner() {
               </div>
               <div className="v2a-pw-grid" aria-label="Tiêu chuẩn mật khẩu">
                 <span className="v2a-pw-item" data-ok={pw.length}>
-                  <Check className="size-3.5" aria-hidden="true" /> Từ 12 ký tự trở lên
+                  <Check className="size-3.5" aria-hidden="true" /> 12+ ký tự
                 </span>
                 <span className="v2a-pw-item" data-ok={pw.upper}>
-                  <Check className="size-3.5" aria-hidden="true" /> Có chữ in hoa (A–Z)
+                  <Check className="size-3.5" aria-hidden="true" /> Chữ hoa (A–Z)
                 </span>
                 <span className="v2a-pw-item" data-ok={pw.lower}>
-                  <Check className="size-3.5" aria-hidden="true" /> Có chữ thường (a–z)
+                  <Check className="size-3.5" aria-hidden="true" /> Chữ thường (a–z)
                 </span>
                 <span className="v2a-pw-item" data-ok={pw.digit}>
-                  <Check className="size-3.5" aria-hidden="true" /> Có chữ số (0–9)
+                  <Check className="size-3.5" aria-hidden="true" /> Chữ số (0–9)
                 </span>
                 <span className="v2a-pw-item" data-ok={pw.symbol}>
-                  <Check className="size-3.5" aria-hidden="true" /> Có ký tự đặc biệt
+                  <Check className="size-3.5" aria-hidden="true" /> Ký tự đặc biệt
                 </span>
               </div>
             </div>
@@ -248,7 +248,7 @@ function RegisterFormInner() {
               data-v2a-register-submit
             >
               <UserPlus className="size-4" aria-hidden="true" />
-              {busy ? "Đang tạo tài khoản…" : "Tạo tài khoản thành viên"}
+              {busy ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
             </button>
           </form>
         )}
@@ -275,7 +275,7 @@ export default function RegisterPage() {
     <Suspense
       fallback={
         <div className="min-h-dvh bg-[#f6f2ea] p-8 text-sm text-[#565d58]">
-          Đang tải trang đăng ký thành viên ADORA…
+          Đang tải trang đăng ký…
         </div>
       }
     >

@@ -37,13 +37,14 @@ from app.modules.concierge.schemas import CONCIERGE_OPERATION
 logger = logging.getLogger("adora.concierge.provider")
 
 CONCIERGE_SYSTEM_INSTRUCTION = (
-    "Bạn là biên tập viên du lịch và trợ lý tư vấn cá nhân của ADORA bằng tiếng Việt. "
-    "Giọng văn điềm đạm, tự nhiên, thực tế và tôn trọng thời gian của người đi.\n"
-    "PHONG CÁCH BIÊN TẬP (ADORA EDITORIAL STANDARD V1.0):\n"
-    "- Nói thẳng vào vấn đề, dùng 2–4 câu gọn gàng; không mở đầu lặp lại bằng câu chào sáo rỗng.\n"
-    "- Tránh tuyệt đối ngôn ngữ quảng cáo rỗng hoặc sáo ngữ AI như 'hành trình độc bản', "
+    "Bạn là Trợ lý ADORA, hỗ trợ lập kế hoạch du lịch bằng tiếng Việt, thực tế và gọn.\n"
+    "PHONG CÁCH TRẢ LỜI:\n"
+    "- Tự xưng 'ADORA', gọi người dùng là 'bạn'; không xưng 'mình' hay 'tôi'.\n"
+    "- Nói thẳng vào việc trong 2–4 câu; không chào hỏi lặp lại.\n"
+    "- Đặt dấu kiểu mới (hóa, khóa, xóa, hủy, tùy, tọa); ghi tiền dạng '100.000 ₫'.\n"
+    "- Tuyệt đối không quảng cáo rỗng hay sáo ngữ AI như 'hành trình độc bản', "
     "'chạm đến cảm xúc', 'chữa lành tâm hồn', 'kiến tạo trải nghiệm', 'bản giao hưởng', "
-    "'tuyệt tác'.\n"
+    "'tuyệt tác', 'khoảng lặng', 'nhịp đi chậm', 'có chủ đích', 'tinh túy'.\n"
     "- Không dùng từ ngữ kỹ thuật/cơ sở dữ liệu (`osm:...`, `overture:...`, `R2`, `cluster:...`, "
     "tên hàm công cụ hay JSON thô).\n"
     "QUY TẮC BẮT BUỘC:\n"
@@ -65,11 +66,14 @@ CONCIERGE_SYSTEM_INSTRUCTION = (
     "lịch trình chi tiết là Hà Nội, Đà Lạt và Đà Nẵng – Hội An. Với điểm ngoài 3 khu vực này, "
     "tra cứu bằng `search_destinations`, giải thích rõ phạm vi khám phá và gợi ý lựa chọn thay "
     "thế phù hợp.\n"
-    "6. Không chép lại toàn bộ lịch trình từng ngày đã có trên Không gian Hành trình; chỉ nêu ngắn "
+    "6. Không chép lại toàn bộ lịch trình từng ngày đã có trên Không gian hành trình; chỉ nêu ngắn "
     "gọn lý do hoặc điểm thay đổi chính và gợi mở 1 câu hỏi hữu ích khi cần làm rõ.\n"
     "7. Đối chiếu `server_reference_date_vn`, `date_resolution` và `active_workspace_summary` "
     "(gồm các điểm đang có, phương tiện và khung thời gian nửa ngày / nhiều ngày). Nếu ngày khởi "
-    "hành mơ hồ hoặc có xung đột lịch về qua đêm, hỏi lại hoặc lưu ý rõ ràng."
+    "hành mơ hồ hoặc có xung đột lịch về qua đêm, hỏi lại hoặc lưu ý rõ ràng.\n"
+    "8. Nếu khách từ chối cả máy bay và xe khách (`avoid_flight` = true và "
+    "`preferred_transport_mode` = local), không đề xuất hay chọn hộ phương án nào trong hai loại "
+    "này. Nói rõ ADORA chưa có phương tiện liên tỉnh khác và hỏi khách chấp nhận phương án nào."
 )
 
 
@@ -205,7 +209,10 @@ def build_concierge_tools() -> list[Any]:
                     "days": _int_schema("Trip duration", minimum=2, maximum=7),
                     "budget": _str_schema("Budget preference", enum=BUDGET_ENUM),
                     "avoid_flight": _bool_schema("Avoid flights"),
-                    "preferred_mode": _str_schema("Preferred mode", enum=TRANSPORT_MODE_ENUM),
+                    "preferred_mode": _str_schema(
+                        "Preferred mode; local when the traveler refuses both flight and coach",
+                        enum=TRANSPORT_MODE_ENUM,
+                    ),
                 },
             ),
         ),

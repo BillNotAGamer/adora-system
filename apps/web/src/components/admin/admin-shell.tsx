@@ -6,11 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import "./v2-admin.css";
 import {
   type AdminStaffIdentity,
-  ROLE_LABELS,
+  ADMIN_PAGE_TITLES,
   STATUS_TONE_MAP,
   fetchAdminSession,
   hasAnyPermission,
   logoutAdmin,
+  permissionLabel,
+  roleLabel,
+  statusLabel,
 } from "@/lib/admin-client";
 
 interface NavItem {
@@ -27,44 +30,44 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     title: "Tổng quan",
-    items: [{ href: "/admin", label: "Operations Overview", requiredPermissions: [] }],
+    items: [{ href: "/admin", label: ADMIN_PAGE_TITLES["/admin"], requiredPermissions: [] }],
   },
   {
     title: "Người dùng & Phân quyền",
     items: [
-      { href: "/admin/customers", label: "Khách hàng", requiredPermissions: ["customers.read"] },
-      { href: "/admin/staff", label: "Nhân sự vận hành", requiredPermissions: ["staff.read"] },
-      { href: "/admin/roles", label: "Vai trò & Quyền hạn", requiredPermissions: ["staff.read"] },
+      { href: "/admin/customers", label: ADMIN_PAGE_TITLES["/admin/customers"], requiredPermissions: ["customers.read"] },
+      { href: "/admin/staff", label: ADMIN_PAGE_TITLES["/admin/staff"], requiredPermissions: ["staff.read"] },
+      { href: "/admin/roles", label: ADMIN_PAGE_TITLES["/admin/roles"], requiredPermissions: ["staff.read"] },
     ],
   },
   {
-    title: "Travel Knowledge CMS",
+    title: "Nội dung du lịch",
     items: [
-      { href: "/admin/knowledge", label: "Tri thức & Xuất bản", requiredPermissions: ["knowledge.read"] },
-      { href: "/admin/content", label: "Nội dung điểm đến", requiredPermissions: ["knowledge.read"] },
-      { href: "/admin/media", label: "Media được kiểm duyệt", requiredPermissions: ["media.manage"] },
-      { href: "/admin/sources", label: "Nguồn dữ liệu & Quyền", requiredPermissions: ["sources.manage"] },
-      { href: "/admin/transport", label: "Di chuyển mô phỏng", requiredPermissions: ["transport.manage"] },
-      { href: "/admin/accommodation", label: "Khu vực lưu trú", requiredPermissions: ["accommodation.manage"] },
+      { href: "/admin/knowledge", label: ADMIN_PAGE_TITLES["/admin/knowledge"], requiredPermissions: ["knowledge.read"] },
+      { href: "/admin/content", label: ADMIN_PAGE_TITLES["/admin/content"], requiredPermissions: ["knowledge.read"] },
+      { href: "/admin/media", label: ADMIN_PAGE_TITLES["/admin/media"], requiredPermissions: ["media.manage"] },
+      { href: "/admin/sources", label: ADMIN_PAGE_TITLES["/admin/sources"], requiredPermissions: ["sources.manage"] },
+      { href: "/admin/transport", label: ADMIN_PAGE_TITLES["/admin/transport"], requiredPermissions: ["transport.manage"] },
+      { href: "/admin/accommodation", label: ADMIN_PAGE_TITLES["/admin/accommodation"], requiredPermissions: ["accommodation.manage"] },
     ],
   },
   {
     title: "AI & Hành trình",
     items: [
-      { href: "/admin/ai", label: "Vận hành AI & Giới hạn", requiredPermissions: ["ai.read"] },
-      { href: "/admin/journeys", label: "Hành trình đã lưu", requiredPermissions: ["journeys.read"] },
+      { href: "/admin/ai", label: ADMIN_PAGE_TITLES["/admin/ai"], requiredPermissions: ["ai.read"] },
+      { href: "/admin/journeys", label: ADMIN_PAGE_TITLES["/admin/journeys"], requiredPermissions: ["journeys.read"] },
     ],
   },
   {
-    title: "Thương mại & Quản trị",
+    title: "Bán hàng & Hệ thống",
     items: [
-      { href: "/admin/services", label: "Danh mục dịch vụ", requiredPermissions: ["services.manage"] },
-      { href: "/admin/orders", label: "Đơn dịch vụ demo", requiredPermissions: ["orders.read"] },
-      { href: "/admin/payments", label: "Thanh toán & Đối soát", requiredPermissions: ["payments.read"] },
-      { href: "/admin/documents", label: "Hồ sơ Travel Dossier", requiredPermissions: ["documents.read"] },
-      { href: "/admin/email", label: "Vận hành Email (Brevo)", requiredPermissions: ["email.read"] },
-      { href: "/admin/audit", label: "Nhật ký kiểm toán", requiredPermissions: ["audit.read"] },
-      { href: "/admin/settings", label: "Cài đặt hệ thống", requiredPermissions: ["settings.read"] },
+      { href: "/admin/services", label: ADMIN_PAGE_TITLES["/admin/services"], requiredPermissions: ["services.manage"] },
+      { href: "/admin/orders", label: ADMIN_PAGE_TITLES["/admin/orders"], requiredPermissions: ["orders.read"] },
+      { href: "/admin/payments", label: ADMIN_PAGE_TITLES["/admin/payments"], requiredPermissions: ["payments.read"] },
+      { href: "/admin/documents", label: ADMIN_PAGE_TITLES["/admin/documents"], requiredPermissions: ["documents.read"] },
+      { href: "/admin/email", label: ADMIN_PAGE_TITLES["/admin/email"], requiredPermissions: ["email.read"] },
+      { href: "/admin/audit", label: ADMIN_PAGE_TITLES["/admin/audit"], requiredPermissions: ["audit.read"] },
+      { href: "/admin/settings", label: ADMIN_PAGE_TITLES["/admin/settings"], requiredPermissions: ["settings.read"] },
     ],
   },
 ];
@@ -89,7 +92,7 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
   const tone = STATUS_TONE_MAP[status] ?? "neutral";
   return (
     <span className="ops-badge" data-tone={tone}>
-      {label ?? status}
+      {label ?? statusLabel(status)}
     </span>
   );
 }
@@ -181,9 +184,9 @@ export function AdminShell({
     return (
       <div className="ops-root" style={{ alignItems: "center", justifyContent: "center" }}>
         <div className="ops-card" style={{ maxWidth: 400, textAlign: "center" }}>
-          <p style={{ margin: 0, fontWeight: 600 }}>Đang xác thực phiên Operations Studio…</p>
+          <p style={{ margin: 0, fontWeight: 600 }}>Đang xác thực phiên quản trị…</p>
           <p className="ops-kpi-meta" style={{ marginTop: 6 }}>
-            Kiểm tra quyền trực tiếp từ máy chủ ADORA.
+            Đang kiểm tra quyền truy cập.
           </p>
         </div>
       </div>
@@ -204,7 +207,7 @@ export function AdminShell({
           <div className="ops-brand">
             <Link href="/admin" className="ops-brand-mark" onClick={() => setDrawerOpen(false)}>
               <span className="ops-brand-title">ADORA</span>
-              <span className="ops-brand-sub">Operations Studio</span>
+              <span className="ops-brand-sub">Trang quản trị</span>
             </Link>
           </div>
           <nav className="ops-nav">
@@ -238,7 +241,7 @@ export function AdminShell({
             })}
           </nav>
           <div className="ops-rail-footer">
-            <div>Phiên quản trị tách biệt · HttpOnly</div>
+            <div>Phiên quản trị riêng biệt</div>
             <Link
               href="/destinations"
               style={{ color: "#e9d4b0", textDecoration: "none", fontWeight: 500 }}
@@ -261,7 +264,7 @@ export function AdminShell({
               </button>
               <div className="ops-breadcrumb">
                 <Link href="/admin" style={{ color: "inherit", textDecoration: "none" }}>
-                  Operations Studio
+                  Quản trị
                 </Link>
                 <span>/</span>
                 <strong>{title}</strong>
@@ -272,7 +275,7 @@ export function AdminShell({
                 <span>{staff.display_name}</span>
                 {staff.roles.map((r) => (
                   <span key={r} className="ops-role-tag">
-                    {ROLE_LABELS[r] ?? r}
+                    {roleLabel(r)}
                   </span>
                 ))}
               </div>
@@ -298,10 +301,10 @@ export function AdminShell({
             {!authorized ? (
               <div className="ops-banner" data-tone="danger" role="alert">
                 <div>
-                  <strong>Không có quyền truy cập khu vực này (403 Forbidden).</strong>
+                  <strong>Bạn không có quyền truy cập trang này.</strong>
                   <div style={{ marginTop: 4 }}>
-                    Vai trò hiện tại ({staff.roles.map((r) => ROLE_LABELS[r] ?? r).join(", ")}) không
-                    được cấp quyền: <span className="ops-mono">{requiredPermissions.join(", ")}</span>.
+                    Vai trò hiện tại ({staff.roles.map((r) => roleLabel(r)).join(", ")}) cần thêm quyền:{" "}
+                    {requiredPermissions.map((key) => permissionLabel(key)).join(", ")}.
                   </div>
                 </div>
                 <Link href="/admin" className="ops-btn ops-btn-secondary ops-btn-sm">

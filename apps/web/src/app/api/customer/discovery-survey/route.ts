@@ -57,8 +57,8 @@ function fail(status: number, message?: string, detail?: unknown) {
     status === 401
       ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
       : status === 409
-        ? "Lựa chọn hiện tại có xung đột thời lượng hoặc trạng thái."
-        : "Không thể kết nối dịch vụ Khám phá ADORA. Vui lòng thử lại.";
+        ? "Lựa chọn hiện tại đang xung đột. Vui lòng kiểm tra lại."
+        : "Chưa kết nối được mục Khám phá. Vui lòng thử lại.";
   return NextResponse.json(
     detail !== undefined ? { message: message ?? defaultMsg, detail } : { message: message ?? defaultMsg },
     { status, headers: NO_STORE },
@@ -71,7 +71,7 @@ async function handle(request: Request) {
     const { config, target, origin } = await verifyAttestedBackend(request);
 
     if (request.method !== "GET" && request.headers.get("origin") !== origin) {
-      return fail(403, "Origin không hợp lệ.");
+      return fail(403, "Yêu cầu không hợp lệ.");
     }
 
     const query = new URL(request.url).searchParams;

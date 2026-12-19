@@ -67,7 +67,7 @@ try {
  await shot('saved-desktop');
  await click('[data-service-entry]');
  await until(`document.querySelector('[data-get-quote]') && !document.querySelector('[data-get-quote]').disabled`);
- check(await evaluate(`document.querySelector('[data-commerce-panel]').textContent.includes('Giá minh hoạ')`),'Commerce: illustrative service price is explicit');
+ check(await evaluate(`document.querySelector('[data-commerce-panel]').textContent.includes('Giá minh họa')`),'Commerce: illustrative service price is explicit');
  await click('[data-get-quote]');await until(`!!document.querySelector('[data-checkout-quote]')`);
  check(await evaluate(`document.querySelector('[data-create-order]').disabled`),'Commerce: explicit demo-order confirmation required');
  await click('[data-confirm-checkout]');
@@ -95,11 +95,11 @@ try {
  const csrf=await fetch(base+'/api/customer?resource=commerce&action=orders',{method:'POST',headers:{Origin:'https://untrusted.invalid','Content-Type':'application/json'},body:'{}'});
  check(csrf.status===403,'Commerce: cross-origin order creation rejected');
  await logout();await login(a);await click('[data-my-orders]');await until(`!!document.querySelector('[data-service-order]')`);
- await click('[data-cancel-order]');await click('[data-confirm-cancel]');await until(`document.querySelector('[data-order-status]')?.textContent==='Đã huỷ'`);
+ await click('[data-cancel-order]');await click('[data-confirm-cancel]');await until(`document.querySelector('[data-order-status]')?.textContent==='Đã hủy'`);
  check(await evaluate(`!document.querySelector('[data-cancel-order]')`),'Lifecycle: cancellation is terminal; payment controls are absent');
  const terminal=await evaluate(`(async()=>{const user=(await fetch('/api/customer').then(r=>r.json())).user;return (await fetch('/api/customer?resource=commerce&action=cancel&id=${orderId}',{method:'POST',headers:{'Content-Type':'application/json','X-Adora-Expected-Customer':user.id},body:'{}'})).status})()`);
  check(terminal===409,'Lifecycle: repeated terminal transition rejected');
- await send('Page.reload',{ignoreCache:true});await until(`!!document.querySelector('[data-customer-email]')`);await click('[data-my-orders]');await until(`document.querySelector('[data-order-status]')?.textContent==='Đã huỷ'`);
+ await send('Page.reload',{ignoreCache:true});await until(`!!document.querySelector('[data-customer-email]')`);await click('[data-my-orders]');await until(`document.querySelector('[data-order-status]')?.textContent==='Đã hủy'`);
  check(await evaluate(`document.querySelectorAll('[data-service-order]').length===1`),'Refresh: persisted cancelled order remains singular; no automatic checkout submission');
  for(const width of [360,390,768,1024,1440,1920]){await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});await sleep(100);check(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`),`Commerce responsive ${width}: no overflow`);if(width===390){await evaluate(`document.querySelector('[data-commerce-panel]').scrollIntoView({behavior:'instant'})`);await shot('order-history-mobile');}}
  check(report.exceptions.length===0,'No uncaught browser exceptions');report.status='passed';
