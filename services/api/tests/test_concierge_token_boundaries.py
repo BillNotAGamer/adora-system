@@ -264,10 +264,12 @@ async def test_refusing_both_modes_selects_neither_and_asks(knowledge: Knowledge
     )
     assert_no_transport_chosen(first)
     assert "chấp nhận một trong hai" in first.assistant_text
+    assert "0 điểm tham quan" not in first.assistant_text
 
     # The refusal outlives the message, and accepting one mode later lifts it.
     longer = await turn(knowledge, "Tăng lên 4 ngày", first.canvas)
     assert_no_transport_chosen(longer)
+    assert "0 điểm tham quan" not in longer.assistant_text
     accepted = await turn(knowledge, "Vậy đi xe khách cũng được.", longer.canvas)
     assert accepted.canvas.selected_transport is not None
     assert accepted.canvas.selected_transport.mode == "coach"

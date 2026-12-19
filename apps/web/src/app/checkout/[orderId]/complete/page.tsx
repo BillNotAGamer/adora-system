@@ -8,9 +8,8 @@ import { Suspense, useEffect, useState } from "react";
 import "@/components/journey/v2-journey.css";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { loadCustomerSession, type CustomerSessionUser } from "@/lib/account-client";
+import { formatViDate, loadCustomerSession, type CustomerSessionUser } from "@/lib/account-client";
 import { completionView, type CompletionReceipt } from "@/lib/checkout-completion";
-import { travelDate } from "@/lib/travel-presentation";
 
 interface OrderView {
   id: string;
@@ -211,7 +210,7 @@ function CheckoutCompleteContent() {
                   <span className="block text-[0.65rem] tracking-[0.16em] uppercase text-[#a8a092]">
                     Ngày xác nhận
                   </span>
-                  <strong className="mt-1 block">{travelDate(order.updated_at.slice(0, 10))}</strong>
+                  <strong className="mt-1 block">{formatViDate(order.updated_at)}</strong>
                 </div>
                 <div>
                   <span className="block text-[0.65rem] tracking-[0.16em] uppercase text-[#a8a092]">

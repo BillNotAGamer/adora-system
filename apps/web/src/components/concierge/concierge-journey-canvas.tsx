@@ -66,6 +66,7 @@ export function ConciergeJourneyCanvas({
   const [saving, setSaving] = useState(false);
 
   const prefs = canvas.preferences;
+  const refusedBothModes = prefs.avoid_flight && prefs.preferred_transport_mode === "local";
   const updated = new Set(canvas.updated_sections);
   const effectiveTitle = saveTitle || canvas.save_preview?.suggested_title || "Hành trình mới";
   const heroCluster = prefs.destination_cluster ?? canvas.selected_destination?.cluster;
@@ -196,7 +197,7 @@ export function ConciergeJourneyCanvas({
           <div className="v2-brief-item">
             <span className="v2-brief-label">Di chuyển</span>
             <span className="v2-brief-value">
-              {prefs.avoid_flight && prefs.preferred_transport_mode === "local"
+              {refusedBothModes
                 ? "Không máy bay, không xe khách"
                 : prefs.avoid_flight
                 ? "Tránh máy bay · ưu tiên đường bộ"
@@ -229,6 +230,12 @@ export function ConciergeJourneyCanvas({
             <h3>Phương tiện khứ hồi (Mô phỏng)</h3>
             <span className="v2-brief-label">MÔ PHỎNG — KHÔNG PHẢI VÉ THẬT</span>
           </div>
+          {refusedBothModes && !canvas.selected_transport ? (
+            <p className="v2-canvas-note" data-v2-transport-refused>
+              Bạn không đi máy bay và xe khách nên ADORA chưa chọn phương tiện. Nhắn ADORA nếu bạn
+              muốn xem lại một trong hai, tự thu xếp di chuyển hoặc đổi điểm đến.
+            </p>
+          ) : (
           <div className="v2-transport-list">
             {canvas.transport_options.map((opt) => {
               const isSelected = canvas.selected_transport?.id === opt.id;
@@ -263,9 +270,12 @@ export function ConciergeJourneyCanvas({
               );
             })}
           </div>
-          <p className="v2-canvas-note">
-            Giờ và giá vé là mô phỏng, không phải chỗ trống hay vé thật.
-          </p>
+          )}
+          {refusedBothModes && !canvas.selected_transport ? null : (
+            <p className="v2-canvas-note">
+              Giờ và giá vé là mô phỏng, không phải chỗ trống hay vé thật.
+            </p>
+          )}
           {canvas.trip_span?.has_overnight_return && canvas.trip_span.return_semantics_note_vi ? (
             <p className="v2-canvas-note" style={{ color: "#e8cf97", marginTop: "0.45rem" }}>
               {canvas.trip_span.return_semantics_note_vi}
@@ -326,7 +336,9 @@ export function ConciergeJourneyCanvas({
                   </div>
                   {!day.visits.length ? (
                     <p className="v2-canvas-note">
-                      Chưa có điểm phù hợp cho khung giờ này.
+                      {refusedBothModes && !canvas.selected_transport
+                        ? "Sẽ xếp khi có giờ đến và giờ về."
+                        : "Chưa có điểm phù hợp cho khung giờ này."}
                     </p>
                   ) : (
                     <ol className="v2-stop-list">

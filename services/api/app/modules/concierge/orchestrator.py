@@ -1216,14 +1216,19 @@ class ConciergeOrchestrator:
                 else "Bạn có thể nói tự nhiên để đổi sang xe khách/máy bay, tăng giảm số ngày, "
                 "giảm nhịp độ hoặc bỏ bớt hoạt động."
             )
+            stops_line = (
+                "ADORA sẽ xếp điểm tham quan khi có giờ đến và giờ về"
+                if prefs.refuses_intercity_transport and not stop_count
+                else f"Lịch trình hiện gồm **{stop_count} điểm tham quan** (giờ mở "
+                "cửa, vé và phòng lưu trú cần xác nhận trực tiếp)"
+            )
             reply = (
                 f"ADORA đã chọn **{CLUSTER_LABELS[target_cluster]}** và cập nhật "
                 "bảng Hành trình bên cạnh "
                 f"cho chuyến đi **{prefs.days or 3} ngày** xuất phát từ "
                 f"**{ORIGIN_LABELS[prefs.origin or 'SGN']}**.\n\n"
                 f"• Phương tiện đang chọn: {tr_label}.\n"
-                f"• Lịch trình hiện gồm **{stop_count} điểm tham quan** (giờ mở "
-                "cửa, vé và phòng lưu trú cần xác nhận trực tiếp).\n\n"
+                f"• {stops_line}.\n\n"
                 f"{next_step}\n\n"
                 f"({status_notice})"
             )
@@ -1371,11 +1376,16 @@ class ConciergeOrchestrator:
                 )
                 changes_vi.append(f"đã loại bỏ 1 hoạt động{day_suffix}")
             summary_line = ", ".join(changes_vi) or "các tiêu chí mới"
+            stops_line = (
+                "ADORA sẽ xếp điểm tham quan khi có giờ đến và giờ về"
+                if transport_open and not stop_count
+                else f"Lịch trình sau khi xếp lại có **{stop_count} điểm tham quan** "
+                f"trong **{prefs.days or 3} ngày**"
+            )
             reply = (
                 f"ADORA đã cập nhật hành trình **{prefs.destination_name}** hiện "
                 f"tại: {summary_line}.\n\n"
-                f"• Lịch trình sau khi xếp lại có **{stop_count} điểm tham quan** "
-                f"trong **{prefs.days or 3} ngày**.\n"
+                f"• {stops_line}.\n"
                 "• Mọi lựa chọn vận chuyển và thời lượng vẫn gắn nhãn mô phỏng — chưa phải "
                 "đặt chỗ thật.\n\n"
                 + (

@@ -169,7 +169,7 @@ export function AccountShell({
 
                 <button
                   type="button"
-                  className="inline-flex min-h-9.5 items-center gap-1.5 border border-white/25 px-3 text-xs font-semibold text-[#f4efe6] transition-colors hover:bg-white hover:text-[#0d1411]"
+                  className="inline-flex min-h-9.5 items-center gap-1.5 border border-white/25 px-3 !text-xs font-semibold text-[#f4efe6] transition-colors hover:bg-white hover:text-[#0d1411]"
                   disabled={signingOut}
                   onClick={() => void handleLogout()}
                   data-v2a-signout-btn

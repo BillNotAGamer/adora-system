@@ -9,11 +9,10 @@ import "@/components/journey/v2-journey.css";
 import { useCountdown } from "@/components/planner/vietqr-payment";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { buildAuthHref } from "@/lib/account-client";
+import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { catalogSchema, orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
-import { travelDate } from "@/lib/travel-presentation";
 
 interface SavedJourneySummary {
   id: string;
@@ -270,10 +269,11 @@ function CheckoutStartInner() {
                   </div>
                 ) : (
                   <div className="mt-3 grid gap-3">
-                    <div className="v2j-field">
+                    <div className="v2j-field min-w-0">
                       <label htmlFor="co-journey-select">Chọn hành trình đã lưu</label>
                       <select
                         id="co-journey-select"
+                        className="w-full min-w-0 max-w-full truncate"
                         value={selectedJourneyId ?? ""}
                         disabled={quoting || creating}
                         onChange={(e) => {
@@ -283,7 +283,7 @@ function CheckoutStartInner() {
                       >
                         {savedJourneys.map((sj) => (
                           <option key={sj.id} value={sj.id}>
-                            {sj.title} (Phiên bản #{sj.revision} · {travelDate(sj.updated_at.slice(0, 10))})
+                            {sj.title} (Phiên bản #{sj.revision} · {formatViDate(sj.updated_at)})
                           </option>
                         ))}
                       </select>
@@ -339,7 +339,7 @@ function CheckoutStartInner() {
                   </div>
 
                   <div className="v2j-alert mt-4">
-                    <strong>Không bao gồm:</strong> {quote.service.exclusions}
+                    <strong>Không bao gồm:</strong> {quote.service.exclusions.replace(/^Không bao gồm:?\s+/iu, "")}
                   </div>
 
                   <label className="mt-5 flex items-start gap-3 text-sm leading-6">
