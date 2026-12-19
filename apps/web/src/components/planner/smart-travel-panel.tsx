@@ -139,6 +139,6 @@ export function SmartTravelPanel() {
       {catalog?.entries.find(e => e.id === input.destination_id)?.cluster === "discovery-only" ? <p data-discovery-only>Điểm này chưa có lịch trình chi tiết. Hãy chọn Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An.</p> : null}
       <button className="cxp04-dark-btn" type="button" data-smart-compose disabled={busy || !input.intents.length || catalog?.entries.find(e => e.id === input.destination_id)?.cluster === "discovery-only"} onClick={() => request("compose")}>Tạo lịch trình →</button>
     </div>
-    <p role="status" aria-live="polite" data-intent-mode>{busy ? "Đang tạo gợi ý…" : intentMode === "live-ai-assisted-intent" ? "Trợ lý ADORA đã hỗ trợ hiểu sở thích của bạn." : <><span hidden>deterministic-preview</span>Gợi ý dựa trên sở thích bạn chọn.</>}</p>{error && errorAction !== "recommend" ? <p role="alert">{error}</p> : null}
+    <p role="status" aria-live="polite" data-intent-mode>{busy ? "Đang tạo gợi ý…" : intentMode === "live-ai-assisted-intent" ? "Trợ lý ADORA đã hỗ trợ hiểu sở thích của bạn." : <><span hidden aria-hidden="true">deterministic-preview</span>Gợi ý dựa trên sở thích bạn chọn.</>}</p>{error && errorAction !== "recommend" ? <p role="alert">{error}</p> : null}
   </div>;
 }

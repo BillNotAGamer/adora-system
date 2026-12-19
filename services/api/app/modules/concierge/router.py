@@ -93,7 +93,7 @@ ANONYMOUS_RETENTION_DAYS = 7
 AUTHENTICATED_RETENTION_DAYS = 30
 RETENTION_NOTICE_VI = (
     "Hội thoại ẩn danh tự động hết hạn sau 7 ngày; hội thoại gắn tài khoản lưu tối đa 30 "
-    "ngày và bạn có thể xoá bất cứ lúc nào. "
+    "ngày và bạn có thể xóa bất cứ lúc nào. "
     "Không nhập mật khẩu, số thẻ thanh toán hay thông tin định danh cá nhân."
 )
 

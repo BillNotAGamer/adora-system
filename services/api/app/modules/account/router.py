@@ -394,7 +394,7 @@ async def _load_owner_orders_and_documents(
 
         svc_name = str(
             (order.service_snapshot or {}).get("name")
-            or "ADORA Travel Dossier & Planning Service (Demo)"
+            or "Dịch vụ lập kế hoạch ADORA"
         )
         attempts = attempts_by_order.get(order.id, [])
         latest_attempt = attempts[0] if attempts else None
@@ -661,7 +661,7 @@ async def revoke_other_sessions(
         access_token=fresh_access,
         expires_in=settings.access_token_minutes * 60,
         message=(
-            f"Đã thu hồi {revoked_count} phiên khác và vô hiệu hoá ngay các token truy cập cũ."
+            f"Đã thu hồi {revoked_count} phiên khác và đăng xuất các phiên đó ngay."
             if revoked_count > 0
             else "Đã làm mới mốc bảo mật token. Không có phiên thiết bị nào khác đang hoạt động."
         ),
@@ -799,8 +799,8 @@ async def delete_or_archive_account_journey(
                 journey_id=row.id,
                 action="archived",
                 message=(
-                    "Hành trình này gắn với lịch sử đơn hàng/Travel Dossier bất biến nên đã được "
-                    "chuyển sang Lưu trữ thay vì xoá cứng."
+                    "Hành trình này đã gắn với đơn hàng và hồ sơ hành trình nên được "
+                    "chuyển sang Lưu trữ thay vì xóa hẳn."
                 ),
             )
 
@@ -814,7 +814,7 @@ async def delete_or_archive_account_journey(
         return DeleteJourneyResult(
             journey_id=journey_id,
             action="deleted",
-            message="Đã xoá hành trình khỏi bộ sưu tập cá nhân.",
+            message="Đã xóa hành trình khỏi bộ sưu tập cá nhân.",
         )
 
 

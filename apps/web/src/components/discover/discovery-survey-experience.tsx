@@ -1147,7 +1147,7 @@ export function DiscoverySurveyExperience() {
                     className="mt-0.5"
                   />
                   <span>
-                    Cho phép AI tóm tắt câu trả lời tự do thành sở thích du lịch (nếu tắt, ADORA dùng bộ lọc có sẵn).
+                    Cho phép dịch vụ AI bên ngoài tóm tắt câu trả lời tự do thành sở thích du lịch (nếu tắt, ADORA dùng bộ lọc có sẵn).
                   </span>
                 </label>
               </div>

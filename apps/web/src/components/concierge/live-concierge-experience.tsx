@@ -823,7 +823,7 @@ export function LiveConciergeExperience({
                 data-v2-drawer-consent
               />
               <span>
-                Cho phép AI trực tiếp của ADORA xử lý nội dung trò chuyện. Đừng gửi mật khẩu, số thẻ hay giấy tờ tùy thân.
+                Cho phép dịch vụ AI bên ngoài xử lý nội dung trò chuyện. Đừng gửi mật khẩu, số thẻ hay giấy tờ tùy thân.
               </span>
             </label>
           </div>
@@ -1038,7 +1038,7 @@ export function LiveConciergeExperience({
                                     type="button"
                                     className="v2-dest-action"
                                     disabled={sending}
-                                    onClick={() => void sendMessage(`Tôi chọn ${card.name}.`)}
+                                    onClick={() => void sendMessage(`Chọn ${card.name}.`)}
                                     data-v2-pick-dest={card.cluster}
                                   >
                                     Chọn {card.name} →
@@ -1160,7 +1160,7 @@ export function LiveConciergeExperience({
                   onChange={(e) => void handleToggleConsent(e.target.checked)}
                   data-v2-consent-checkbox
                 />
-                <span>Cho phép AI xử lý tin nhắn của tôi</span>
+                <span>Cho phép dịch vụ AI bên ngoài xử lý tin nhắn của tôi</span>
               </label>
               <p className="v2-consent-hint">
                 Đừng gửi thông tin nhạy cảm, mật khẩu hay thẻ thanh toán.

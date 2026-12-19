@@ -80,7 +80,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("PK", "MT", "viewpoint", "CAVE"),
         cluster_affinities=("dalat",),
         disclosure_vi=(
-            "Có lịch trình chi tiết tại cụm Đà Lạt và tham chiếu khám phá vùng núi toàn quốc."
+            "Có lịch trình chi tiết tại Đà Lạt và thông tin khám phá vùng núi toàn quốc."
         ),
     ),
     CategorySpec(
@@ -94,7 +94,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         cluster_affinities=("danang-hoian",),
         disclosure_vi=(
             "Có lịch trình chi tiết tại cụm Đà Nẵng – Hội An; các đảo khác hiện ở mức "
-            "tham chiếu khám phá, chưa có tồn kho tàu/khách sạn."
+            "mức khám phá, chưa có thông tin chỗ tàu hay khách sạn."
         ),
     ),
     CategorySpec(
@@ -107,7 +107,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("PRK", "RESN", "LK"),
         cluster_affinities=("dalat", "danang-hoian", "hanoi"),
         disclosure_vi=(
-            "Dữ liệu tham chiếu mảng xanh & khu bảo tồn có nguồn; quy định vào cửa "
+            "Có thông tin mảng xanh & khu bảo tồn; quy định vào cửa "
             "cần xác minh trực tiếp."
         ),
     ),
@@ -121,7 +121,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("FLLS",),
         cluster_affinities=("dalat", "danang-hoian"),
         disclosure_vi=(
-            "Có 5 điểm thác nước & suối đã đối chiếu nguồn tại Đà Lạt và Đà Nẵng; "
+            "Có 5 điểm thác nước & suối tại Đà Lạt và Đà Nẵng; "
             "lưu lượng nước theo mùa và giá vé cần kiểm tra trước khi đi."
         ),
     ),
@@ -137,7 +137,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=(),
         cluster_affinities=("danang-hoian", "dalat", "hanoi"),
         disclosure_vi=(
-            "Có các làng nghề và không gian thủ công đã đối chiếu nguồn; giờ mở cửa xưởng "
+            "Có các làng nghề và không gian thủ công; giờ mở cửa xưởng "
             "và lịch trải nghiệm trực tiếp cần xác nhận trước."
         ),
     ),
@@ -164,7 +164,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("PGDA", "TMPL", "MNMT"),
         cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Gồm các công trình kiến trúc & di sản có nguồn đối chiếu; vé vào cửa chưa xác thực."
+            "Gồm các công trình kiến trúc & di sản; giá vé vào cửa chưa được xác minh."
         ),
     ),
     CategorySpec(
@@ -191,7 +191,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("PPLA", "PPLA2"),
         cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Tham chiếu khu vực đô thị & phố cổ có nguồn; lịch chợ đêm và quầy ẩm thực thực tế "
+            "Có thông tin khu đô thị & phố cổ; lịch chợ đêm và quầy ẩm thực thực tế "
             "chưa có dữ liệu vận hành."
         ),
     ),
@@ -205,8 +205,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=(),
         cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Có tham chiếu công viên giải trí/chủ đề trong 3 cụm lập kế hoạch; lịch biểu diễn, "
-            "giá vé và mức độ phù hợp trẻ nhỏ chưa được xác thực."
+            "Có công viên giải trí/chủ đề tại 3 khu vực đang hỗ trợ; lịch biểu diễn, "
+            "giá vé và mức độ phù hợp trẻ nhỏ chưa được xác minh."
         ),
     ),
     CategorySpec(
@@ -403,7 +403,7 @@ def audit_taxonomy(knowledge: Knowledge) -> SurveyTaxonomyResponse:
         disclosure = spec.disclosure_vi
         if knowledge.catalog_profile == "public_unrestricted" and spec.code == "historical_sites":
             disclosure = (
-                f"Hiện có {len(matched_places)} điểm di tích/bảo tàng có nguồn công khai hợp lệ "
+                f"Hiện có {len(matched_places)} điểm di tích/bảo tàng được phép hiển thị công khai "
                 "(đã loại trừ bản ghi ODbL-1.0 chờ thẩm định)."
             )
 

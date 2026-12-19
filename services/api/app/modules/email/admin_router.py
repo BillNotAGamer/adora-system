@@ -482,7 +482,7 @@ async def list_email_templates(
         ),
         "payment_fulfillment": (
             "Xác nhận thanh toán mô phỏng & Bàn giao tài liệu",
-            "Đính kèm Hồ sơ Travel Dossier bất biến và biên nhận giao dịch mô phỏng (PDF).",
+            "Đính kèm hồ sơ hành trình (PDF) và biên nhận giao dịch mô phỏng (PDF).",
         ),
         "order_cancellation": (
             "Xác nhận hủy đơn dịch vụ mô phỏng",

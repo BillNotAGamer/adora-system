@@ -54,9 +54,9 @@ def _esc(val: Any) -> str:
 
 def _format_vnd(amount: Any) -> str:
     try:
-        return f"{int(amount):,} VND".replace(",", ".")
+        return f"{int(amount):,}\u00a0₫".replace(",", ".")
     except (TypeError, ValueError):
-        return f"{_esc(amount)} VND"
+        return f"{_esc(amount)}\u00a0₫"
 
 
 def _wrap_shell(
@@ -177,7 +177,7 @@ def render_email_template(
         )
         body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
-<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Địa chỉ email của bạn đã được xác minh thành công. Từ bây giờ bạn có thể lưu hành trình cá nhân, đồng bộ hội thoại cùng ADORA Travel Concierge và quản lý hồ sơ Travel Dossier trên tài khoản thành viên của mình.</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Địa chỉ email của bạn đã được xác minh thành công. Từ bây giờ bạn có thể lưu hành trình cá nhân, đồng bộ hội thoại cùng ADORA Travel Concierge và quản lý hồ sơ hành trình trên tài khoản thành viên của mình.</p>
 {cta_html}
 """
         text_content = (
@@ -318,7 +318,7 @@ def render_email_template(
 
     if category == "order_confirmation":
         order_id = str(variables.get("order_id") or "")
-        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")
+        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA")
         amount_display = _format_vnd(variables.get("amount_vnd", 100000))
         journey_title = str(variables.get("journey_title") or "Hành trình cá nhân ADORA")
         subject = f"ADORA — Xác nhận đơn dịch vụ mô phỏng #{order_id[:8].upper()}"
@@ -366,7 +366,7 @@ def render_email_template(
     if category == "payment_fulfillment":
         order_id = str(variables.get("order_id") or "")
         tx_id = str(variables.get("transaction_id") or "")
-        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")
+        service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA")
         amount_display = _format_vnd(variables.get("amount_vnd", 100000))
         paid_at = str(variables.get("paid_at_display") or "")
         included_docs = list(variables.get("included_documents") or [])
@@ -375,7 +375,7 @@ def render_email_template(
             or "<li>Biên nhận giao dịch mô phỏng (PDF)</li>"
         )
         subject = (
-            f"ADORA — Xác nhận thanh toán mô phỏng & Hồ sơ Travel Dossier #{order_id[:8].upper()}"
+            f"ADORA — Xác nhận thanh toán mô phỏng & Hồ sơ hành trình #{order_id[:8].upper()}"
         )
         body_html = f"""
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.65;color:#27352D;">Xin chào <strong>{_esc(name)}</strong>,</p>
@@ -415,7 +415,7 @@ def render_email_template(
             subject=subject,
             html_content=_wrap_shell(
                 eyebrow="Hoàn tất thanh toán mô phỏng & Tài liệu",
-                headline="Hồ sơ Travel Dossier của bạn đã sẵn sàng",
+                headline="Hồ sơ hành trình của bạn đã sẵn sàng",
                 preheader=f"Đơn mô phỏng {order_id[:8].upper()} ({amount_display}) đã hoàn tất kèm tài liệu PDF.",
                 body_html=body_html,
                 footer_note="Biên nhận mô phỏng ADORA không phải hóa đơn thuế VAT và không đại diện cho giao dịch tiền thật.",
@@ -425,7 +425,7 @@ def render_email_template(
 
     # order_cancellation
     order_id = str(variables.get("order_id") or "")
-    service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA (Demo)")
+    service_name = str(variables.get("service_name") or "Dịch vụ lập kế hoạch ADORA")
     amount_display = _format_vnd(variables.get("amount_vnd", 100000))
     reason = str(
         variables.get("reason") or "Hủy theo yêu cầu trước khi hoàn tất thanh toán mô phỏng"
@@ -439,7 +439,7 @@ def render_email_template(
     <td style="padding:18px 20px;font-size:14px;line-height:1.75;color:#17271E;">
       <strong>Mã đơn hàng:</strong> <code>{_esc(order_id)}</code><br />
       <strong>Dịch vụ:</strong> {_esc(service_name)}<br />
-      <strong>Giá trị tham chiếu:</strong> {_esc(amount_display)}<br />
+      <strong>Giá trị đơn:</strong> {_esc(amount_display)}<br />
       <strong>Lý do:</strong> {_esc(reason)}
     </td>
   </tr>
@@ -497,25 +497,25 @@ def render_synthetic_preview(category: EmailCategory) -> RenderedEmail:
             "recipient_name": "Nguyễn Minh Thư (Mẫu kiểm thử)",
             "order_id": "00000000-0000-4000-8000-000000000101",
             "journey_title": "Đà Lạt 3 ngày nhịp chậm giữa rừng thông",
-            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA (Demo)",
+            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA",
             "amount_vnd": 100000,
         },
         "payment_fulfillment": {
             "recipient_name": "Nguyễn Minh Thư (Mẫu kiểm thử)",
             "order_id": "00000000-0000-4000-8000-000000000101",
             "transaction_id": "00000000-0000-4000-8000-000000000202",
-            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA (Demo)",
+            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA",
             "amount_vnd": 100000,
             "paid_at_display": "06/12/2026 · 09:35 (UTC+7)",
             "included_documents": [
-                "ADORA-Travel-Pack-DEMO-00000000.pdf (Hồ sơ Travel Dossier bất biến)",
+                "ADORA-Travel-Pack-DEMO-00000000.pdf (Hồ sơ hành trình, PDF)",
                 "adora-demo-receipt-00000000.pdf (Biên nhận giao dịch mô phỏng — không phải hóa đơn thuế)",
             ],
         },
         "order_cancellation": {
             "recipient_name": "Nguyễn Minh Thư (Mẫu kiểm thử)",
             "order_id": "00000000-0000-4000-8000-000000000101",
-            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA (Demo)",
+            "service_name": "Dịch vụ lập kế hoạch hành trình ADORA",
             "amount_vnd": 100000,
             "reason": "Khách hàng hủy trước khi thanh toán mô phỏng",
         },

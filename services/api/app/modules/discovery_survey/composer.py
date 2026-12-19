@@ -137,9 +137,9 @@ async def list_eligible_activities_for_destination(
             activities=[],
             selected_activity_ids=[],
             data_limitations=[
-                "Điểm đến này thuộc phạm vi khám phá địa lý toàn quốc và chưa đủ chiều "
-                "sâu hoạt động để ghép lịch trình chi tiết.",
-                "ADORA không tự tạo hoạt động hay điểm tham quan không có nguồn.",
+                "Điểm đến này mới có trong danh mục khám phá, chưa đủ hoạt động "
+                "để xếp lịch trình chi tiết.",
+                "ADORA không tự thêm hoạt động hay điểm tham quan chưa được kiểm tra.",
             ],
         )
 
@@ -263,7 +263,7 @@ def validate_confirmed_selection(
         if place is None:
             raise HTTPException(
                 status_code=422,
-                detail=f"Mã hoạt động không tồn tại trong cơ sở dữ liệu tham chiếu: {aid}",
+                detail=f"Mã hoạt động không tồn tại trong dữ liệu: {aid}",
             )
         if place.cluster != cluster:
             raise HTTPException(
@@ -761,7 +761,7 @@ def compose_confirmed_itinerary(
             BudgetEstimateItem(
                 label="Lưu trú, vé vào cửa & ăn uống",
                 amount_vnd=None,
-                basis="Chưa có nguồn giá xác thực",
+                basis="Chưa có giá xác minh",
                 status="unknown",
             ),
         ],

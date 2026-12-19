@@ -10,7 +10,7 @@ from app.modules.concierge.dates import format_date_vi
 from app.modules.concierge.schemas import JourneyCanvasState
 
 _VND_AMOUNT_RE = re.compile(
-    r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:triệu|tr\b|k\b|nghìn|ngàn|vnđ|vnd|đ\b)",
+    r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:triệu|tr\b|k\b|nghìn|ngàn|vnđ|vnd|đ\b|₫)",
     re.IGNORECASE,
 )
 _DAYS_CLAIM_RE = re.compile(r"\b([2-9])\s*ngày\b", re.IGNORECASE)
@@ -168,11 +168,10 @@ def validate_and_reconcile_narrative(
     if "fabricated_itinerary_for_unsupported_destination" in issues:
         dest = canvas.preferences.requested_unsupported_destination or "điểm đến này"
         rebuilt = (
-            f"Hiện tại ADORA chỉ có dữ liệu tham chiếu khám phá cho **{dest}** và chưa hỗ trợ "
-            "ghép lịch trình chi tiết theo ngày cho khu vực này, nên mình không tạo lịch trình "
-            "giả.\n\n"
-            "Bạn có thể chọn một trong ba cụm đã có dữ liệu nguồn đầy đủ (**Đà Lạt**, **Hà Nội**, "
-            "hoặc **Đà Nẵng – Hội An**) để ghép lịch trình xác thực."
+            f"ADORA hiện mới có thông tin khám phá về **{dest}**, chưa hỗ trợ xếp lịch trình "
+            "chi tiết theo ngày cho khu vực này, nên không tạo lịch trình giả.\n\n"
+            "Bạn có thể chọn **Đà Lạt**, **Hà Nội** hoặc **Đà Nẵng – Hội An** "
+            "để xếp lịch trình đầy đủ."
         )
         return NarrativeAuditResult(text=rebuilt, consistent=False, issues=issues, reconciled=True)
 
@@ -188,7 +187,7 @@ def validate_and_reconcile_narrative(
         date_str = f" (khởi hành {format_date_vi(start_iso)})" if start_iso else ""
         summary_bits.append(
             f"**{canvas.selected_destination.name}** · **{len(canvas.composition.days)} ngày**"
-            f"{date_str} · **{stop_count} điểm tham chiếu có nguồn**"
+            f"{date_str} · **{stop_count} điểm tham quan**"
         )
     if canvas.selected_transport:
         mode_vi = {
@@ -197,15 +196,17 @@ def validate_and_reconcile_narrative(
             "local": "Di chuyển nội vùng",
         }.get(canvas.selected_transport.mode, canvas.selected_transport.mode)
         fare_str = f"{canvas.selected_transport.illustrative_fare_vnd:,}".replace(",", ".")
-        summary_bits.append(f"Phương tiện đang chọn: **{mode_vi}** (tham khảo {fare_str} đ/chiều)")
+        summary_bits.append(
+            f"Phương tiện đang chọn: **{mode_vi}** (tham khảo {fare_str}\u00a0₫/chiều)"
+        )
     if (
         canvas.budget_estimate
         and canvas.budget_estimate.estimated_transport_subtotal_vnd is not None
     ):
         sub = f"{canvas.budget_estimate.estimated_transport_subtotal_vnd:,}".replace(",", ".")
         summary_bits.append(
-            f"Tạm tính di chuyển mô phỏng: **{sub} đ** "
-            "(chi phí lưu trú, vé tham quan và ăn uống hiện chưa có nguồn xác thực)"
+            f"Tạm tính di chuyển mô phỏng: **{sub}\u00a0₫** "
+            "(lưu trú, vé tham quan và ăn uống chưa có giá xác minh)"
         )
 
     reconciled_note = (

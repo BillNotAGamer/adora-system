@@ -52,7 +52,7 @@ import {
 } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 import { clock } from "@/lib/smart-travel";
-import { travelDate } from "@/lib/travel-presentation";
+import { travelLegTime } from "@/lib/travel-presentation";
 
 type WorkspaceTab = "overview" | "itinerary" | "transport" | "accommodation" | "budget";
 
@@ -1338,8 +1338,8 @@ export function PersonalJourneyWorkspace({
                           )}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        {travelDate(smartComp.inbound.departure)} →{" "}
-                        {travelDate(smartComp.inbound.arrival)}
+                        {travelLegTime(smartComp.inbound.departure)} →{" "}
+                        {travelLegTime(smartComp.inbound.arrival)}
                       </p>
                     </div>
                     <div>
@@ -1362,8 +1362,8 @@ export function PersonalJourneyWorkspace({
                           )}
                       </p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        {travelDate(smartComp.outbound.departure)} →{" "}
-                        {travelDate(smartComp.outbound.arrival)}
+                        {travelLegTime(smartComp.outbound.departure)} →{" "}
+                        {travelLegTime(smartComp.outbound.arrival)}
                       </p>
                     </div>
                   </div>

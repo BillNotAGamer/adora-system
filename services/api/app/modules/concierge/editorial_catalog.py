@@ -62,34 +62,34 @@ EDITORIAL_LABEL_REFINEMENTS: dict[str, tuple[str, str]] = {
     # Mixed-language / colonial-suffix GeoNames attraction entries
     "geonames:1569779": (
         "Đỉnh Phia Oắc (khu vực phía Nam)",
-        "Điểm tham chiếu cảnh quan núi cao thuộc vùng Cao Bằng; phù hợp khám phá thiên nhiên.",
+        "Đỉnh núi cao thuộc vùng Cao Bằng, hợp để khám phá thiên nhiên.",
     ),
     "geonames:11790610": (
         "Chùa Bái Đính",
-        "Quần thể kiến trúc Phật giáo nổi bật tại Ninh Bình (chỉ ở mức tham chiếu khám phá).",
+        "Quần thể kiến trúc Phật giáo nổi bật tại Ninh Bình.",
     ),
     "geonames:10281266": (
         "Hang Sơn Đoòng",
         (
-            "Điểm tham chiếu hang động tự nhiên tại Quảng Trị/Quảng Bình; "
+            "Hang động tự nhiên tại Quảng Trị/Quảng Bình; "
             "điều kiện tiếp cận cần xác minh riêng."
         ),
     ),
     "geonames:13732545": (
         "Bảo tàng Quảng Trị",
-        "Điểm tham chiếu bảo tàng văn hoá – lịch sử tại khu vực Quảng Trị.",
+        "Bảo tàng văn hóa – lịch sử tại khu vực Quảng Trị.",
     ),
     "geonames:11790588": (
         "Chùa Thiên Mụ",
-        "Điểm tham chiếu di sản kiến trúc Phật giáo bên sông Hương, Huế.",
+        "Di sản kiến trúc Phật giáo bên sông Hương, Huế.",
     ),
     "geonames:13732518": (
-        "Bảo tàng Văn hoá Huế",
-        "Điểm tham chiếu tìm hiểu di sản văn hoá Cố đô Huế.",
+        "Bảo tàng Văn hóa Huế",
+        "Nơi tìm hiểu di sản văn hóa Cố đô Huế.",
     ),
     "geonames:13732507": (
         "Bảo tàng Ninh Thuận",
-        "Điểm tham chiếu bảo tàng địa phương tại khu vực Khánh Hòa – Ninh Thuận.",
+        "Bảo tàng địa phương tại khu vực Khánh Hòa – Ninh Thuận.",
     ),
     # Raw English / administrative-prefix settlement anchors
     "geonames:1581298": (
@@ -98,15 +98,15 @@ EDITORIAL_LABEL_REFINEMENTS: dict[str, tuple[str, str]] = {
     ),
     "geonames:1563704": (
         "Vùng khám phá Trùng Khánh",
-        "Điểm neo khám phá vùng biên giới Đông Bắc thuộc Cao Bằng.",
+        "Khu vực khám phá vùng biên giới Đông Bắc thuộc Cao Bằng.",
     ),
     "geonames:1582467": (
         "Vùng khám phá Đồng Văn",
-        "Điểm neo khám phá khu vực cao nguyên đá cực Bắc thuộc Tuyên Quang – Hà Giang.",
+        "Khu vực khám phá cao nguyên đá cực Bắc thuộc Tuyên Quang – Hà Giang.",
     ),
     "geonames:1567878": (
         "Vùng khám phá Sìn Hồ",
-        "Điểm neo khám phá vùng cao nguyên mây núi thuộc Lai Châu.",
+        "Khu vực khám phá cao nguyên mây núi thuộc Lai Châu.",
     ),
 }
 
@@ -115,67 +115,67 @@ _ENTITY_TYPE_VI: dict[str, tuple[str, str]] = {
     "PPLA": (
         "Vùng khám phá trung tâm tỉnh",
         (
-            "Điểm neo địa lý cấp trung tâm tỉnh — giúp định vị vùng khám phá, "
+            "Trung tâm tỉnh, dùng để định vị khu vực khám phá; "
             "không phải một điểm tham quan đơn lẻ."
         ),
     ),
     "PPLA2": (
         "Vùng khám phá địa phương",
         (
-            "Điểm neo địa lý cấp vùng/thị trấn — dùng làm mốc định hướng "
-            "không gian khám phá tại địa phương."
+            "Thị trấn hoặc trung tâm vùng, dùng làm mốc "
+            "khi khám phá địa phương."
         ),
     ),
     "CAVE": (
         "Hang động tự nhiên",
         (
-            "Điểm tham chiếu cảnh quan hang động tự nhiên; cần kiểm tra "
+            "Cảnh quan hang động tự nhiên; cần kiểm tra "
             "điều kiện tham quan và an toàn thực tế."
         ),
     ),
-    "LK": ("Hồ & mặt nước", "Điểm tham chiếu cảnh quan mặt nước và thiên nhiên yên tĩnh."),
-    "HSTS": ("Di tích lịch sử", "Điểm tham chiếu không gian lịch sử – ký ức địa phương."),
-    "MNMT": ("Công trình tưởng niệm", "Điểm tham chiếu kiến trúc tưởng niệm và di sản văn hoá."),
+    "LK": ("Hồ & mặt nước", "Cảnh quan mặt nước và thiên nhiên."),
+    "HSTS": ("Di tích lịch sử", "Di tích gắn với lịch sử địa phương."),
+    "MNMT": ("Công trình tưởng niệm", "Công trình tưởng niệm và di sản văn hóa."),
     "ISL": (
         "Đảo & duyên hải",
-        "Điểm tham chiếu đảo/vùng biển; điều kiện di chuyển đường thuỷ cần xác nhận riêng.",
+        "Đảo hoặc vùng biển; điều kiện di chuyển đường thủy cần xác nhận riêng.",
     ),
-    "TMPL": ("Đền & không gian tín ngưỡng", "Điểm tham chiếu kiến trúc tâm linh truyền thống."),
+    "TMPL": ("Đền & không gian tín ngưỡng", "Kiến trúc tâm linh truyền thống."),
     "PGDA": (
         "Chùa & kiến trúc Phật giáo",
-        "Điểm tham chiếu kiến trúc chùa truyền thống và không gian tĩnh tại.",
+        "Kiến trúc chùa truyền thống và không gian tĩnh lặng.",
     ),
-    "PRK": ("Công viên & không gian xanh", "Điểm tham chiếu mảng xanh dạo bộ và thư giãn."),
+    "PRK": ("Công viên & không gian xanh", "Mảng xanh để dạo bộ và thư giãn."),
     "MUS": (
         "Bảo tàng",
         (
-            "Điểm tham chiếu bảo tàng văn hoá – lịch sử; giờ mở cửa và vé "
+            "Bảo tàng văn hóa – lịch sử; giờ mở cửa và vé "
             "vào cửa cần xác nhận trực tiếp."
         ),
     ),
     "museum": (
         "Bảo tàng & di sản",
-        "Điểm tham chiếu văn hoá có nguồn đối chiếu trong cụm lập kế hoạch.",
+        "Điểm văn hóa có thể đưa vào lịch trình.",
     ),
     "RESN": (
         "Khu bảo tồn thiên nhiên",
         (
-            "Điểm tham chiếu khu bảo tồn sinh thái; quy định tham quan "
+            "Khu bảo tồn sinh thái; quy định tham quan "
             "cần kiểm tra với đơn vị quản lý."
         ),
     ),
-    "BCH": ("Bãi biển", "Điểm tham chiếu cảnh quan bờ biển tự nhiên."),
+    "BCH": ("Bãi biển", "Cảnh quan bờ biển tự nhiên."),
     "PK": (
         "Đỉnh núi",
         (
-            "Điểm tham chiếu địa hình núi cao; điều kiện đường đi và "
+            "Địa hình núi cao; điều kiện đường đi và "
             "thời tiết cần kiểm tra trước chuyến đi."
         ),
     ),
-    "MT": ("Vùng núi", "Điểm tham chiếu cảnh quan núi rừng tự nhiên."),
+    "MT": ("Vùng núi", "Cảnh quan núi rừng tự nhiên."),
     "viewpoint": (
         "Cảnh quan & điểm ngắm",
-        "Điểm tham chiếu cảnh quan thiên nhiên có nguồn đối chiếu trong cụm lập kế hoạch.",
+        "Điểm ngắm cảnh thiên nhiên có thể đưa vào lịch trình.",
     ),
 }
 
@@ -188,7 +188,7 @@ PILOT_CLUSTER_METADATA: dict[str, dict[str, Any]] = {
         "region_label": "Cao nguyên Lâm Viên",
         "tagline": "Cao nguyên thông xanh, sương sớm và nhịp đi thong thả.",
         "story": (
-            "Đà Lạt phù hợp cho những chuyến đi ưu tiên khoảng thở yên tĩnh, "
+            "Đà Lạt phù hợp cho những chuyến đi ưu tiên không gian yên tĩnh, "
             "cảnh quan hồ – đồi thông và lịch trình không vội vã."
         ),
         "exploration_style": (
@@ -214,10 +214,10 @@ PILOT_CLUSTER_METADATA: dict[str, dict[str, Any]] = {
         "province_code": "VN01",
         "province_name": "Hà Nội",
         "region_label": "Đồng bằng sông Hồng",
-        "tagline": "Phố cổ, kiến trúc di sản và những lớp ký ức văn hoá sâu lắng.",
+        "tagline": "Phố cổ, kiến trúc di sản và đời sống văn hóa lâu đời.",
         "story": (
-            "Hà Nội mang đến mạch khám phá giàu chiều sâu về lịch sử, bảo tàng, "
-            "kiến trúc phố cổ và nhịp sống đô thị nhiều tầng."
+            "Hà Nội hợp để tìm hiểu lịch sử, thăm bảo tàng, "
+            "ngắm kiến trúc phố cổ và cảm nhận nhịp sống đô thị."
         ),
         "exploration_style": (
             "Nhịp cân bằng · xen kẽ không gian đi bộ phố cổ và các bảo tàng di sản."
@@ -243,14 +243,14 @@ PILOT_CLUSTER_METADATA: dict[str, dict[str, Any]] = {
         "province_code": "VN48",
         "province_name": "Đà Nẵng",
         "region_label": "Duyên hải miền Trung",
-        "tagline": "Kết nối duyên hải khoáng đạt và phố cổ Hội An tách biệt theo ngày.",
+        "tagline": "Biển Đà Nẵng và phố cổ Hội An, mỗi nơi một ngày riêng.",
         "story": (
-            "Cụm Đà Nẵng – Hội An tách bạch các ngày khám phá giữa ven biển Đà Nẵng "
-            "và không gian di sản – làng nghề tại Hội An để hạn chế di chuyển ngược chiều."
+            "Lịch trình Đà Nẵng – Hội An xếp riêng ngày đi biển ở Đà Nẵng "
+            "và ngày thăm di sản, làng nghề ở Hội An để bạn đỡ phải đi đi về về."
         ),
         "exploration_style": (
-            "Nhịp cân bằng · tách riêng ngày Đà Nẵng và ngày Hội An; công bố minh bạch "
-            "khi khung giờ chỉ cho phép phác thảo một phần."
+            "Nhịp cân bằng · tách riêng ngày Đà Nẵng và ngày Hội An; ADORA báo rõ "
+            "khi khung giờ chỉ đủ xếp một phần lịch."
         ),
         "intents": ["culture", "discovery", "nature", "relaxation"],
         # Deliberate editorial SVG composition — never mislabel another city's photo
@@ -466,8 +466,8 @@ def build_editorial_catalog(
         type_label_vi, default_summary = _ENTITY_TYPE_VI.get(
             etype,
             (
-                "Tham chiếu địa lý",
-                "Điểm tham chiếu địa lý có nguồn đối chiếu trong danh mục quốc gia ADORA.",
+                "Địa danh",
+                "Địa danh trong danh mục khám phá của ADORA.",
             ),
         )
 
@@ -526,7 +526,7 @@ def build_editorial_catalog(
                 "source_url": entry.get("source_url"),
                 "uncertainty": entry.get("uncertainty")
                 or (
-                    "Chỉ ở mức tham chiếu địa lý; giờ mở cửa, vé và tình trạng "
+                    "ADORA mới có thông tin vị trí; giờ mở cửa, vé và tình trạng "
                     "tiếp cận cần xác nhận trực tiếp."
                 ),
             }
@@ -730,7 +730,7 @@ def get_destination_detail(
                         "alt_text": t_media_list[0]["alt_text"],
                         "caption": t_media_list[0]["caption"],
                         "attribution_text": t_media_list[0]["attribution_text"],
-                        "illustrative_notice": "Ảnh minh hoạ cho dịch vụ di chuyển mô phỏng",
+                        "illustrative_notice": "Ảnh minh họa cho dịch vụ di chuyển mô phỏng",
                     }
             transport_previews.append({"origin": origin, "options": opts})
 
@@ -743,7 +743,7 @@ def get_destination_detail(
                 "alt_text": local_tr_list[0]["alt_text"],
                 "caption": local_tr_list[0]["caption"],
                 "attribution_text": local_tr_list[0]["attribution_text"],
-                "illustrative_notice": "Ảnh minh hoạ cho dịch vụ di chuyển nội vùng mô phỏng",
+                "illustrative_notice": "Ảnh minh họa cho dịch vụ di chuyển nội vùng mô phỏng",
             }
             if local_tr_list
             else None
@@ -791,16 +791,16 @@ def get_destination_detail(
             "transport_previews": transport_previews,
             "disclosures": [
                 (
-                    "Lịch trình và chi phí di chuyển là dữ liệu mô phỏng nội bộ "
-                    "(DEMO — NOT VALID FOR TRAVEL)."
+                    "Thời gian và chi phí di chuyển là ước tính mô phỏng, "
+                    "chưa phải báo giá hay lịch chạy thực tế."
                 ),
                 (
                     "Giờ mở cửa, giá vé tham quan, điều kiện tiếp cận và chỗ lưu trú "
                     "cần được xác nhận trực tiếp trước chuyến đi."
                 ),
                 (
-                    f"Đối chiếu trên {len(places)} điểm tham chiếu đủ điều kiện thuộc kho "
-                    f"tri thức ADORA (manifest {knowledge.manifest_sha256[:12]})."
+                    f"ADORA hiện có {len(places)} địa điểm dùng được "
+                    "để lên lịch trình tại đây."
                 ),
             ],
             "overlay_version": catalog["overlay_version"],
@@ -840,13 +840,13 @@ def get_destination_detail(
         "story": match["editorial_summary"],
         "exploration_style": (
             (
-                "Điểm neo khám phá vùng địa lý — dùng làm mốc định vị khu vực "
-                "trước khi chọn điểm đến chi tiết."
+                "Khu vực để định hướng trước "
+                "khi chọn điểm đến cụ thể."
             )
             if match["reference_kind"] == "settlement"
             else (
-                "Tham chiếu địa điểm đơn lẻ — hiện ở mức khám phá có nguồn, "
-                "chưa mở ghép lịch trình tự động."
+                "Địa điểm để tham khảo, "
+                "chưa hỗ trợ xếp lịch trình tự động."
             )
         ),
         "planning_eligible": match["planning_eligible"],
@@ -863,8 +863,8 @@ def get_destination_detail(
         "disclosures": [
             match["uncertainty"],
             (
-                "ADORA không tự bịa lịch trình ngày, thứ hạng phổ biến, thời tiết, "
-                "giờ mở cửa hay giá vé cho điểm đến ngoài 3 cụm hỗ trợ."
+                "Ngoài 3 khu vực đang hỗ trợ, ADORA chưa cung cấp lịch trình theo ngày, "
+                "xếp hạng, thời tiết, giờ mở cửa hay giá vé."
             ),
         ],
         "overlay_version": catalog["overlay_version"],

@@ -57,9 +57,9 @@ CLUSTER_LABELS: dict[str, str] = {
 }
 
 CLUSTER_STORIES: dict[str, str] = {
-    "hanoi": "Phố cổ, kiến trúc và những lớp ký ức văn hoá sâu lắng theo nhịp riêng.",
-    "dalat": "Cao nguyên thông xanh, khoảng thở yên tĩnh và nhịp đi thong thả.",
-    "danang-hoian": "Kết nối duyên hải Đà Nẵng và phố cổ Hội An với các ngày khám phá tách biệt.",
+    "hanoi": "Phố cổ, kiến trúc và bảo tàng, theo nhịp đi của bạn.",
+    "dalat": "Cao nguyên thông xanh, không gian yên tĩnh và nhịp đi thong thả.",
+    "danang-hoian": "Biển Đà Nẵng và phố cổ Hội An, mỗi nơi một ngày riêng.",
 }
 
 # Primary grounded anchor ID for each pilot planning cluster in data/demo05/discovery.json
@@ -183,7 +183,7 @@ def _transport_options_with_overlay(
                 version="cms-simulated-v1",
                 explanation=str(
                     raw.get("city_pickup_note")
-                    or "Phương án di chuyển mô phỏng do ADORA Operations CMS xuất bản."
+                    or "Phương án di chuyển mô phỏng do ADORA biên soạn."
                 ),
             )
         )
@@ -282,11 +282,11 @@ def _compute_unresolved_decisions(canvas: JourneyCanvasState) -> list[str]:
     if not prefs.days:
         open_items.append("Số ngày dự kiến (từ 2 đến 7 ngày)")
     if not prefs.interests:
-        open_items.append("Gu trải nghiệm ưu tiên (thiên nhiên, văn hoá, thư giãn…)")
+        open_items.append("Gu trải nghiệm ưu tiên (thiên nhiên, văn hóa, thư giãn…)")
     if prefs.destination_cluster and not canvas.selected_transport:
         open_items.append("Chọn phương tiện di chuyển khứ hồi mô phỏng")
     if not prefs.start_date:
-        open_items.append("Ngày khởi hành dự kiến (đang dùng ngày tham chiếu mặc định khi ghép)")
+        open_items.append("Ngày khởi hành dự kiến (đang tạm dùng ngày mặc định khi ghép)")
     if not canvas.composition:
         open_items.append("Chưa ghép lịch trình chi tiết theo ngày")
     return open_items
@@ -303,7 +303,7 @@ def _build_budget_estimate(result: ReferenceResult | None) -> BudgetEstimate | N
             BudgetEstimateItem(
                 label=f"Chặng đi · {comp.inbound.carrier} ({travelers} khách)",
                 amount_vnd=comp.inbound.illustrative_fare_vnd * travelers,
-                basis="Giá vé mô phỏng minh hoạ — DEMO, không phải giá bán thật",
+                basis="Giá vé ước tính mô phỏng, chưa phải báo giá.",
                 status="simulated",
             )
         )
@@ -312,7 +312,7 @@ def _build_budget_estimate(result: ReferenceResult | None) -> BudgetEstimate | N
             BudgetEstimateItem(
                 label=f"Chặng về · {comp.outbound.carrier} ({travelers} khách)",
                 amount_vnd=comp.outbound.illustrative_fare_vnd * travelers,
-                basis="Giá vé mô phỏng minh hoạ — DEMO, không phải giá bán thật",
+                basis="Giá vé ước tính mô phỏng, chưa phải báo giá.",
                 status="simulated",
             )
         )
@@ -324,7 +324,7 @@ def _build_budget_estimate(result: ReferenceResult | None) -> BudgetEstimate | N
                 f"({'xe 4 chỗ' if comp.request.mobility == 'car' else 'xe 8 chỗ'})"
             ),
             amount_vnd=local_sum,
-            basis="Ước tính biên tập cho các chặng di chuyển nội bộ",
+            basis="Ước tính cho các chặng di chuyển tại điểm đến",
             status="estimated",
         )
     )
@@ -340,9 +340,8 @@ def _build_budget_estimate(result: ReferenceResult | None) -> BudgetEstimate | N
         estimated_transport_subtotal_vnd=comp.estimated_transport_subtotal_vnd,
         total_trip_price_vnd=None,
         disclaimer=(
-            "Chỉ tạm tính phần di chuyển mô phỏng bằng VND. Lưu trú, ăn uống và vé tham quan "
-            "chưa xác minh "
-            "nên tổng chi phí chuyến đi vẫn để mở (không bịa giá)."
+            "Chỉ tạm tính phần di chuyển mô phỏng (₫), chưa phải báo giá. Lưu trú, ăn uống "
+            "và vé tham quan chưa có giá xác minh nên chưa tính tổng chi phí chuyến đi."
         ),
         items=items,
     )
@@ -588,10 +587,10 @@ class ConciergeToolRegistry:
         if discovery_matches and not _cluster_from_text(query_norm):
             prefs.requested_unsupported_destination = discovery_matches[0].province_name
             canvas.planning_coverage_note = (
-                f"{discovery_matches[0].province_name} hiện thuộc phạm vi khám phá địa lý "
-                "trong danh mục "
-                "170 điểm tham chiếu trên 34 tỉnh/đơn vị hành chính, chưa có bộ hoạt động "
-                "thí điểm để ghép "
+                f"{discovery_matches[0].province_name} hiện mới có trong "
+                "danh mục khám phá "
+                "170 địa điểm trên 34 tỉnh, thành; chưa đủ hoạt động "
+                "để xếp "
                 "lịch trình chi tiết. ADORA hiện hỗ trợ ghép lịch trình đầy đủ cho Hà Nội, "
                 "Đà Lạt và Đà Nẵng – Hội An."
             )
@@ -620,7 +619,7 @@ class ConciergeToolRegistry:
         return ToolExecutionOutput(
             ok=True,
             tool_name="search_destinations",
-            summary=f"Đã đối chiếu {len(combined)} gợi ý điểm đến từ 170 tham chiếu địa lý.",
+            summary=f"Đã đối chiếu {len(combined)} gợi ý điểm đến từ danh mục 170 địa điểm.",
             grounded_refs=[c.id for c in combined],
             model_signal={
                 "ok": True,
@@ -716,7 +715,7 @@ class ConciergeToolRegistry:
             return ToolExecutionOutput(
                 ok=False,
                 tool_name="get_destination_details",
-                summary="Không tìm thấy điểm đến khớp trong danh mục 170 tham chiếu địa lý.",
+                summary="Không tìm thấy điểm đến khớp trong danh mục 170 địa điểm.",
                 error_code="destination_not_found",
                 model_signal={"ok": False, "error": "destination_not_found"},
             )
@@ -739,8 +738,8 @@ class ConciergeToolRegistry:
                 CLUSTER_STORIES[resolved_cluster]
                 if eligible
                 else (
-                    "Điểm tham chiếu khám phá địa lý · chưa có bộ hoạt động "
-                    "thí điểm để ghép lịch trình."
+                    "Địa điểm khám phá · chưa đủ hoạt động "
+                    "để xếp lịch trình."
                 )
             ],
             options,
@@ -759,8 +758,8 @@ class ConciergeToolRegistry:
         else:
             prefs.requested_unsupported_destination = card.province_name
             canvas.planning_coverage_note = (
-                f"{card.province_name} hiện chỉ nằm trong lớp khám phá địa lý quốc gia (170 "
-                "điểm trên 34 tỉnh/đơn vị), "
+                f"{card.province_name} hiện mới có trong danh mục khám phá (170 "
+                "địa điểm trên 34 tỉnh, thành), "
                 "chưa hỗ trợ ghép lịch trình chi tiết. Bạn có thể chọn Hà Nội, Đà Lạt hoặc "
                 "Đà Nẵng – Hội An để ghép lịch trình đầy đủ."
             )
@@ -879,16 +878,16 @@ class ConciergeToolRegistry:
                     canvas.planning_coverage_note = (
                         f"'{args.destination_id_or_cluster}' chưa thuộc 3 cụm hỗ trợ ghép "
                         "lịch trình thí điểm "
-                        "(Hà Nội, Đà Lạt, Đà Nẵng – Hội An). ADORA không tự bịa lịch trình "
-                        "cho điểm chưa đủ độ phủ."
+                        "(Hà Nội, Đà Lạt, Đà Nẵng – Hội An). ADORA chưa xếp lịch trình "
+                        "cho điểm đến chưa đủ dữ liệu."
                     )
                     updated.add("coverage")
                     return ToolExecutionOutput(
                         ok=False,
                         tool_name="compose_itinerary",
                         summary=(
-                            "Điểm đến chưa thuộc phạm vi ghép lịch trình chi tiết; giữ "
-                            "nguyên trung thực."
+                            "Điểm đến này chưa được hỗ trợ xếp lịch "
+                            "trình chi tiết."
                         ),
                         error_code="discovery_only_destination_no_planning_coverage",
                         model_signal={
@@ -991,7 +990,7 @@ class ConciergeToolRegistry:
             tool_name="compose_itinerary",
             summary=(
                 f"Đã ghép lịch trình {prefs.destination_name} {req.days} ngày với "
-                f"{len(stop_refs)} điểm tham chiếu có nguồn."
+                f"{len(stop_refs)} điểm tham quan."
             ),
             grounded_refs=stop_refs,
             model_signal={
@@ -1143,7 +1142,7 @@ class ConciergeToolRegistry:
             return ToolExecutionOutput(
                 ok=False,
                 tool_name="estimate_trip_budget",
-                summary="Cần ghép lịch trình trước khi tạm tính phần di chuyển minh hoạ.",
+                summary="Cần ghép lịch trình trước khi tạm tính chi phí di chuyển.",
                 error_code="itinerary_required_for_budget",
                 model_signal={"ok": False, "error": "itinerary_required_for_budget"},
             )
@@ -1175,7 +1174,7 @@ class ConciergeToolRegistry:
             return ToolExecutionOutput(
                 ok=False,
                 tool_name="prepare_journey",
-                summary="Hành trình chưa đủ điểm dừng có nguồn để chuẩn bị lưu.",
+                summary="Hành trình chưa đủ điểm tham quan để chuẩn bị lưu.",
                 error_code="journey_not_ready_to_save",
                 model_signal={"ok": False, "error": "journey_not_ready_to_save"},
             )
@@ -1186,7 +1185,7 @@ class ConciergeToolRegistry:
             ok=True,
             tool_name="prepare_journey",
             summary=(
-                "Đã chuẩn bị bản nháp hành trình có chữ ký xác thực nguồn, sẵn sàng chờ "
+                "Bản nháp hành trình đã sẵn sàng, chờ "
                 "bạn xác nhận lưu."
             ),
             grounded_refs=[canvas.save_preview.manifest_sha256],

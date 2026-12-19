@@ -61,6 +61,9 @@ def pack_html(
     def esc(value: object) -> str:
         return html.escape(str(value))
 
+    def vnd(value: int) -> str:
+        return f"{value:,}\u00a0₫".replace(",", ".")
+
     def clock(value: int) -> str:
         return f"{value // 60:02d}:{value % 60:02d}"
 
@@ -87,8 +90,8 @@ def pack_html(
         "arrival transfer": "Chặng từ điểm đến về khu vực lưu trú",
         "departure transfer": "Chặng ra điểm khởi hành",
         "inter-area transfer": "Chuyển giữa các khu vực",
-        "accommodation-area to activity": "Từ khu lưu trú đến tham chiếu",
-        "between activity references": "Giữa các tham chiếu hoạt động",
+        "accommodation-area to activity": "Từ khu lưu trú đến điểm tham quan",
+        "between activity references": "Giữa các điểm tham quan",
     }
     hub_lookup = {hub.id: (hub.name, hub.code) for hub in composition.hubs}
     places = {v.place.id: v.place for day in result.days for v in day.visits}
@@ -189,8 +192,8 @@ def pack_html(
                 f"<p>{esc(orig_label)} → {esc(dest_label)}</p>"
                 f"<p>{esc(local_time(option.departure))} → {esc(local_time(option.arrival))}</p>"
                 f"{overnight_html}"
-                f"<p>{option.estimated_door_to_door_minutes} phút từ cửa đến cửa (ước tính); "
-                f"{option.illustrative_fare_vnd:,} VND / người / chiều (minh hoạ).</p>"
+                f"<p>Tổng thời gian di chuyển khoảng {option.estimated_door_to_door_minutes} phút; "
+                f"{vnd(option.illustrative_fare_vnd)} / người / chiều (ước tính).</p>"
                 "<p>Không có vé, ghế, PNR, QR hay xác nhận nhà cung cấp.</p></article>"
             )
     grouped: dict[tuple[str, int, int], list[int]] = defaultdict(list)
@@ -202,13 +205,13 @@ def pack_html(
         leg_references.append(
             f"<li>Ngày {leg.day} · {esc(leg_names.get(leg.kind, leg.kind))}: "
             f"{from_lbl} → {to_lbl} · "
-            f"{leg.estimated_minutes} phút · {leg.illustrative_cost_vnd:,} VND.</li>"
+            f"{leg.estimated_minutes} phút · {vnd(leg.illustrative_cost_vnd)}.</li>"
         )
     legs = "".join(
         f"<tr><td>{esc(leg_names.get(kind, kind))}<br>Ngày "
         + ", ".join(str(d) for d in sorted(set(days)))
         + f"</td><td>{len(days)} × {minutes} phút</td>"
-        + f"<td>{len(days)} × {amount:,}<br>= {len(days) * amount:,} VND</td></tr>"
+        + f"<td>{len(days)} × {vnd(amount)}<br>= {vnd(len(days) * amount)}</td></tr>"
         for (kind, minutes, amount), days in grouped.items()
     )
     warnings = (
@@ -216,12 +219,12 @@ def pack_html(
         "quyền tiếp cận, giao thông và tình trạng hoạt động trước khi đi.</li>"
         "<li>Không có phòng, ghế hay nhà cung cấp được xác nhận. Khoảng cách đường thẳng "
         "không phải thời gian di chuyển đường bộ.</li>"
-        "<li>Tham chiếu nội bộ; không nâng hạng dữ liệu R3 hay cấp quyền xuất bản.</li>"
+        "<li>Tài liệu chỉ để tham khảo, không dùng để xuất bản.</li>"
     )
     if composition.status != "complete":
         warnings += (
             "<li>Bản phác thảo một phần: chưa đáp ứng đầy đủ khung thời gian "
-            "hoặc số điểm yêu cầu. Không thêm địa điểm giả.</li>"
+            "hoặc số điểm yêu cầu.</li>"
         )
     template = Template(
         Path(__file__).with_name("travel_pack_template.html").read_text(encoding="utf-8")
@@ -270,20 +273,25 @@ def pack_html(
         leg_references="".join(leg_references),
         original_assumptions="".join(f"<li>{esc(w)}</li>" for w in composition.warnings),
         days="".join(sections),
-        transport_total=f"{composition.estimated_transport_subtotal_vnd:,}",
+        transport_total=vnd(composition.estimated_transport_subtotal_vnd),
         warnings=warnings,
         order_id=esc(receipt["order_id"]),
         transaction_id=esc(receipt["transaction_id"]),
         timestamp=esc(local_time(str(receipt["timestamp"]))),
         original_timestamp=esc(receipt["timestamp"]),
-        service_amount=f"{receipt['amount_vnd']:,}",
+        service_amount=vnd(int(str(receipt["amount_vnd"]))),
         receipt_title="BIÊN NHẬN CHUYỂN KHOẢN VIETQR" if real else "BIÊN NHẬN GIAO DỊCH DEMO",
         receipt_notice=(
             "Chuyển khoản trình diễn bằng tiền thật · Chứng từ không có giá trị hóa đơn thuế"
             if real else "DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED"
         ),
         receipt_mode="VietQR · Trình diễn" if real else "SIMULATED / isolated-demo-payment-v1",
-        amount_label="Số tiền thực nhận" if real else "Phí ADORA minh hoạ",
+        amount_label="Số tiền thực nhận" if real else "Phí ADORA minh họa",
+        cover_notice=(
+            "Phí dịch vụ được chuyển khoản thử nghiệm qua VietQR bằng tiền thật."
+            if real
+            else "Không thu tiền thật."
+        ),
         receipt_hash=hashlib.sha256(receipt_bytes or receipt_pdf(receipt)).hexdigest(),
         source_snapshot=esc(result.manifest_sha256),
         discovery_version=esc(composition.discovery_version),

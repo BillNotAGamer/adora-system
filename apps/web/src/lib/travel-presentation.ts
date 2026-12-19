@@ -8,6 +8,12 @@ export function travelTimestamp(value: string | number): string {
   if (Number.isNaN(date.getTime())) return "Thời điểm chưa xác định";
   return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date) + " (UTC+7)";
 }
+// Transport legs arrive as VN timestamps (smart planning) or clock labels (published CMS options).
+export function travelLegTime(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) return travelTimestamp(value);
+  if (/^\d{2}:\d{2}\b/.test(value)) return value;
+  return travelDate(value);
+}
 export const CLUSTER_STORIES: Record<string, { name: string; line: string }> = {
   hanoi: { name: "Hà Nội", line: "Phố cổ, kiến trúc và bảo tàng, theo nhịp đi của bạn." },
   dalat: { name: "Đà Lạt", line: "Rừng thông, hồ nước và vườn cây cho những ngày thong thả." },

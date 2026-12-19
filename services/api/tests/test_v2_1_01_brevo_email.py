@@ -1011,7 +1011,7 @@ async def test_commerce_bootstrap_checkout_immutable_pdf_attachments_and_dedup(
         e for e in _sink_envelopes_for(sink_dir, email) if e.get("category") == "order_confirmation"
     ]
     assert len(order_envs) == 1
-    assert "100.000 VND" in order_envs[0]["text_content"]
+    assert "100.000\u00a0₫" in order_envs[0]["text_content"]
 
     # 4. Initiate & Complete simulated payment -> ONE payment_fulfillment email with 2 immutable PDFs
     sim_init = await api_client.post(
@@ -1272,7 +1272,7 @@ async def test_email_operations_rbac_masking_retry_reconcile_and_previews(
     )
     assert prev.status_code == 200
     assert prev.json()["synthetic_only"] is True
-    assert "Travel Dossier" in prev.json()["html_content"]
+    assert "Hồ sơ hành trình" in prev.json()["html_content"]
     assert raw_secret_email not in prev.json()["html_content"]
 
     # 6. Verify immutable audit logs recorded both retry and reconcile actions

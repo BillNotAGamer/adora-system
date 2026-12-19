@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import "@/components/journey/v2-journey.css";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { formatVnd } from "@/lib/concierge-v2";
+import { completionView, type CompletionReceipt } from "@/lib/checkout-completion";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 import { travelDate } from "@/lib/travel-presentation";
 
@@ -17,7 +17,8 @@ interface OrderView {
   journey_id: string;
   journey_revision: number;
   amount_vnd: number;
-  status: "pending_payment" | "cancelled" | "paid_demo";
+  status: "pending_payment" | "cancelled" | "paid_demo" | "paid" | "manual_review";
+  received_amount?: number | null;
   created_at: string;
   updated_at: string;
   service_snapshot: {
@@ -89,7 +90,14 @@ function CheckoutCompleteContent() {
     };
   }, [orderId]);
 
-  const downloadPdf = async (action: "travel-pack" | "receipt", targetId: string, filename: string) => {
+  const view = order ? completionView(order, order.amount_vnd, receiptSimId) : null;
+  const receipt = view?.receipt ?? null;
+
+  const downloadPdf = async (
+    action: "travel-pack" | CompletionReceipt["action"],
+    targetId: string,
+    filename: string,
+  ) => {
     if (!customer || downloading) return;
     setDownloading(true);
     setErrorMsg("");
@@ -123,7 +131,7 @@ function CheckoutCompleteContent() {
         setDossierBytes(bytes.byteLength);
         setStatusMsg("Đã tải hồ sơ hành trình (PDF).");
       } else {
-        setStatusMsg("Đã tải biên nhận thanh toán mô phỏng (PDF).");
+        setStatusMsg(receipt?.downloadedMessage ?? "Đã tải biên nhận (PDF).");
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Chưa tải được tệp PDF.");
@@ -147,7 +155,7 @@ function CheckoutCompleteContent() {
           </div>
           <div className="v2j-step-item" data-state="done">
             <span className="v2j-step-num">3</span>
-            <span>Thanh toán mô phỏng</span>
+            <span>{view?.paymentStepLabel ?? "Thanh toán"}</span>
           </div>
           <div className="v2j-step-item" data-state="active">
             <span className="v2j-step-num">4</span>
@@ -159,9 +167,9 @@ function CheckoutCompleteContent() {
           <div className="v2j-dossier-card v2j-dossier-card--ivory mt-8">
             <p className="text-sm text-[var(--v2j-ink-muted)]">Đang mở hồ sơ hành trình…</p>
           </div>
-        ) : !order || order.status !== "paid_demo" ? (
+        ) : !order || !view ? (
           <div className="v2j-dossier-card mt-8">
-            <p className="v2j-eyebrow">Chưa hoàn tất thanh toán mô phỏng</p>
+            <p className="v2j-eyebrow">Chưa hoàn tất thanh toán</p>
             <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
               Đơn hàng chưa hoàn tất hoặc không thuộc tài khoản này.
             </p>
@@ -176,10 +184,10 @@ function CheckoutCompleteContent() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] uppercase text-[var(--v2j-gold-bright)]">
                   <CheckCircle2 className="size-4" aria-hidden="true" />
-                  Đơn mô phỏng đã hoàn tất
+                  {view.eyebrow}
                 </span>
                 <span className="v2j-pill v2j-pill--dark">
-                  Mô phỏng — không phải vé hay hóa đơn thuế
+                  {view.disclosure}
                 </span>
               </div>
 
@@ -188,7 +196,7 @@ function CheckoutCompleteContent() {
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-[#cfc8ba]">
                 Tệp PDF giữ nguyên nội dung tại thời điểm đặt:{" "}
-                <strong>{order.service_snapshot.name}</strong> ({formatVnd(order.amount_vnd)} · mô phỏng, không thu tiền thật), hành trình phiên bản #{order.journey_revision}.
+                <strong>{order.service_snapshot.name}</strong> ({view.paymentSummary}), hành trình phiên bản #{order.journey_revision}.
               </p>
 
               <div className="mt-6 grid gap-3 border-y border-white/15 py-5 text-xs text-[#dfd7c8] sm:grid-cols-3">
@@ -231,18 +239,18 @@ function CheckoutCompleteContent() {
                   <Download className="size-4" aria-hidden="true" />
                   {downloading ? "Đang tải PDF…" : "Tải hồ sơ (PDF)"}
                 </button>
-                {receiptSimId ? (
+                {receipt ? (
                   <button
                     type="button"
                     className="v2j-btn-ghost"
                     disabled={downloading}
                     data-v2j-download-receipt
                     onClick={() =>
-                      void downloadPdf("receipt", receiptSimId, `adora-demo-${receiptSimId}.pdf`)
+                      void downloadPdf(receipt.action, receipt.targetId, receipt.filename)
                     }
                   >
                     <FileCheck2 className="size-4" aria-hidden="true" />
-                    Tải biên nhận mô phỏng
+                    {receipt.buttonLabel}
                   </button>
                 ) : null}
                 <Link href="/journey" className="v2j-btn-ghost">

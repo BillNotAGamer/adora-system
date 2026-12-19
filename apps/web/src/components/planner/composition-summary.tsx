@@ -19,7 +19,7 @@ export function CompositionSummary({ value }: { value: Composition }) {
     <details><summary>Lưu trú và di chuyển tại chỗ</summary><p>{value.accommodation.label}</p><p>Chưa có giá phòng hay tình trạng phòng trống.</p><ul>{value.local_legs.map((leg, i) => <li key={i}>Ngày {leg.day} · {LEG_LABELS[leg.kind] ?? leg.kind} · {leg.estimated_minutes} phút · {formatDemoVnd(leg.illustrative_cost_vnd)} / nhóm · ước tính, chưa đo theo đường thực tế.</li>)}</ul></details>
     <div className="smart-time-summary">{value.days.map(day => <p key={day.day}>Ngày {day.day} · {travelDate(day.date)} · {AREA_LABELS[day.area] ?? day.area}<br />Khung tham quan {clock(day.free_from_minute)}–{clock(day.free_until_minute)} · nghỉ khoảng {day.rest_minutes} phút · {day.visits.length} điểm</p>)}</div>
     <p><strong>{formatDemoVnd(value.estimated_transport_subtotal_vnd)}</strong> · di chuyển mô phỏng cho cả nhóm.</p><p>Chưa gồm phòng ở, ăn uống, vé tham quan và phí dịch vụ ADORA.</p>
-    <details><summary>Lưu ý về lịch trình</summary><ul>{value.warnings.map(w => <li key={w}>{planningNotice(w)}</li>)}</ul><time hidden dateTime={value.request.start_date}>{value.request.start_date}</time></details>
+    <details><summary>Lưu ý về lịch trình</summary><ul>{value.warnings.map(w => <li key={w}>{planningNotice(w)}</li>)}</ul><time hidden aria-hidden="true" dateTime={value.request.start_date}>{value.request.start_date}</time></details>
     <a className="cxp04-dark-btn" href="#customer-journeys" onClick={() => {
       const account = document.querySelector<HTMLDetailsElement>("#customer-journeys > details");
       if (account) account.open = true;

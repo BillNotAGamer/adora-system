@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><title>ADORA · Hồ sơ hành trình tham chiếu</title>
+<html lang="vi"><head><meta charset="utf-8"><title>ADORA · Hồ sơ hành trình</title>
 <style>
 @page { size:A4; margin:17mm 17mm 18mm; }
 * { box-sizing:border-box; }
@@ -35,9 +35,9 @@ ul { padding-left:18px; } .reference-block { font-size:9px; overflow-wrap:anywhe
 </style></head><body>
 <div class="cover"><p class="eyebrow">A D O R A · HỒ SƠ HÀNH TRÌNH CÁ NHÂN</p>
 <h1>Hành trình của bạn.<br>Những nơi có thật.</h1><p class="trip">$trip_summary</p>
-<p>Những điểm dừng có nguồn. Khoảng thở được dự trù.<br>Một bản phác thảo để tiếp tục khám phá, không phải lời hứa vận hành.</p>
+<p>Lịch từng ngày, có khoảng nghỉ.<br>Một bản phác thảo để tiếp tục khám phá, không phải lời hứa vận hành.</p>
 <div class="notice"><strong>DEMO — NOT VALID FOR TRAVEL</strong><br>
-Tài liệu tham chiếu nội bộ. Không phải vé, đặt chỗ, dịch vụ đã cung ứng hay hoá đơn thuế. Không thu tiền thật.</div>
+Tài liệu tham khảo. Không phải vé, đặt chỗ, dịch vụ đã cung ứng hay hóa đơn thuế. $cover_notice</div>
 <p>Giờ mở cửa, quyền tiếp cận, chi phí hoạt động, phòng ở và chỗ trống vẫn chưa được xác minh.</p></div>
 <section class="overview"><p class="eyebrow">01 · DI CHUYỂN & LƯU TRÚ</p>
 <h2>Đến nơi, theo nhịp riêng.</h2>$transport
@@ -45,12 +45,12 @@ Tài liệu tham chiếu nội bộ. Không phải vé, đặt chỗ, dịch v�
 <p>Gợi ý địa lý biên tập, không phải đánh giá khách sạn. Cần tự kiểm tra mức phù hợp, quyền tiếp cận và quãng đường. Giá phòng và tồn phòng chưa biết.</p>
 <h3>Di chuyển tại chỗ · các khoảng đệm</h3>
 <p>Các chặng giống nhau được nhóm để đọc nhanh. Số lượng, thời lượng và chi phí từng chặng được giữ nguyên; chi tiết ở phụ lục.</p>
-<table><thead><tr><th>Nhóm chặng / ngày</th><th>Số chặng × thời lượng</th><th>Chi phí nhóm minh hoạ</th></tr></thead><tbody>$legs</tbody></table>
+<table><thead><tr><th>Nhóm chặng / ngày</th><th>Số chặng × thời lượng</th><th>Chi phí nhóm (ước tính)</th></tr></thead><tbody>$legs</tbody></table>
 </section>
 $days
-<section class="budget"><p class="eyebrow">NGÂN SÁCH THAM CHIẾU</p>
+<section class="budget"><p class="eyebrow">NGÂN SÁCH ƯỚC TÍNH</p>
 <h2>Minh bạch từng điều chưa biết.</h2>
-<table><tr><td>Vận chuyển liên tỉnh và tại chỗ · tổng mô phỏng</td><td class="amount">$transport_total VND</td></tr>
+<table><tr><td>Vận chuyển liên tỉnh và tại chỗ · tổng mô phỏng</td><td class="amount">$transport_total</td></tr>
 <tr><td>Lưu trú, ăn uống, vé tham quan</td><td>Chưa biết</td></tr>
 <tr><td>Tổng chi phí chuyến đi thực tế</td><td>Chưa thể xác định</td></tr></table>
 <p>Không cộng các ước tính này vào phí dịch vụ ADORA. Không có báo giá hoặc khả năng đặt chỗ thực tế.</p><ul>$warnings</ul></section>
@@ -58,16 +58,16 @@ $days
 <h2>ADORA · Dịch vụ lập kế hoạch</h2><div class="notice">
 <strong>$receipt_notice</strong></div>
 <p>Đơn: $order_id<br>Giao dịch: $transaction_id<br>Thời điểm Việt Nam: $timestamp<br>Chế độ: $receipt_mode</p>
-<p class="amount">$amount_label: $service_amount VND</p>
-<p>Phí dịch vụ tách biệt hoàn toàn với ước tính vận chuyển và lưu trú. Không tính VAT, không phải hoá đơn điện tử và không xác nhận dịch vụ đã được thực hiện.</p></section>
+<p class="amount">$amount_label: $service_amount</p>
+<p>Phí dịch vụ tách biệt hoàn toàn với ước tính vận chuyển và lưu trú. Không tính VAT, không phải hóa đơn điện tử và không xác nhận dịch vụ đã được thực hiện.</p></section>
 <section class="appendix"><p class="eyebrow">PHỤ LỤC · NGUỒN & GIẢ ĐỊNH</p>
 <h2>Những điều làm nên bản phác thảo.</h2>
-<p>Danh tính và toạ độ có nguồn; vị trí đại diện không phải lối vào đã xác minh. R1/R2 giữ nguyên, không phải R3. Nội dung biên tập không chứng minh mức phổ biến hay điều kiện hoạt động.</p>
+<p>Tên và tọa độ địa điểm lấy từ dữ liệu công khai; vị trí đại diện không phải lối vào đã xác minh. Mô tả không xác nhận mức độ phổ biến hay điều kiện hoạt động.</p>
 <div class="source-grid">$sources</div>
 <h3>Chặng di chuyển · dấu vết đầy đủ</h3><ul class="reference-block">$leg_references</ul>
-<h3>Nhận diện địa lý khu lưu trú</h3><p class="source">$anchor · chỉ là điểm neo địa lý, không có nguồn phòng.</p>
-<details open><summary>Giả định gốc của bản chụp</summary><ul class="reference-block">$original_assumptions</ul></details>
-<p class="trip-reference">Ngày ISO / bản chụp gốc: $trip_reference</p>
+<h3>Nhận diện địa lý khu lưu trú</h3><p class="source">$anchor · chỉ là vị trí khu vực, chưa có thông tin phòng.</p>
+<details open><summary>Giả định gốc khi lập lịch trình</summary><ul class="reference-block">$original_assumptions</ul></details>
+<p class="trip-reference">Ngày ISO / bản gốc: $trip_reference</p>
 <div class="footer">Hành trình $journey_id · phiên bản $journey_revision<br>Thời điểm giao dịch gốc: $original_timestamp<br>
 SHA-256 biên nhận: $receipt_hash<br>Nguồn: $source_snapshot<br>
 Danh mục khám phá: $discovery_version / $discovery_hash<br>Mô phỏng: $transport_version / $transport_hash<br>

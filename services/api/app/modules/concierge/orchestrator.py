@@ -65,6 +65,35 @@ def _norm(text: str) -> str:
     return stripped.replace("đ", "d")
 
 
+# Flight negation, matched against `_norm` output (no diacritics). A negator only counts when
+# it governs the flight phrase through filler verbs, so "không gian yên tĩnh, đi máy bay"
+# stays positive.
+_FLIGHT_DOUBLE_NEGATION = re.compile(
+    r"\b(?:khong|ko|chang)\s+(?:he\s+)?(?:ngai|so|tranh|han che)\b"  # "không ngại đi máy bay"
+)
+_FLIGHT_NEGATOR = (
+    r"(?:(?<!hang )khong|ko|tranh|ngai|so(?! chuyen bay)|han che|thay vi|thay cho"
+    r"|chang(?=\s+(?:muon|thich|di)\b)"  # not "chặng bay"
+    r"|dung(?:\s+co)?(?=\s+(?:chon|di|bay|dat|cho)\b))"  # "đừng", not "dùng máy bay"
+)
+_FLIGHT_FILLER = (
+    r"(?:(?:muon|thich|can|phai|di chuyen|su dung|di|chon|dat|mua|bang|ve|duong"
+    r"|cho(?: toi| minh)?)\s+)*"
+)
+_FLIGHT_TARGET = (
+    r"(?:(?:may bay|chuyen bay|hang khong)"
+    # "không đi máy bay đêm" rejects a time slot, not flying.
+    r"(?!\s+(?:qua som|som|dem|khuya|sang som|noi chuyen|qua canh)\b)"
+    r"|(?:(?<=muon )|(?<=thich ))bay"
+    r"(?!\s+(?:thang|gio|ngay|nguoi|dem|ban|khach|trieu)\b))"
+)
+_FLIGHT_NEGATED = re.compile(
+    rf"\b(?:{_FLIGHT_NEGATOR}\s+{_FLIGHT_FILLER}{_FLIGHT_TARGET}"
+    r"|bo\s+(?:may bay|chuyen bay)"
+    r"|may bay thi\s+(?:(?:minh|toi|em)\s+)?(?:khong|thoi)(?=\s*(?:$|[.,;!?])))"
+)
+
+
 @dataclass
 class OrchestratorEvent:
     event: Literal["status", "tool_start", "tool_result", "delta", "canvas_update", "done", "error"]
@@ -102,14 +131,14 @@ def _context_suggestions(canvas: JourneyCanvasState) -> list[str]:
     if prefs.requested_unsupported_destination and not prefs.destination_cluster:
         return [
             "Gợi ý lịch trình Đà Lạt 3 ngày từ TP.HCM",
-            "Xem thử lịch trình Hà Nội 3 ngày thiên về văn hoá",
+            "Xem thử lịch trình Hà Nội 3 ngày thiên về văn hóa",
             "Khám phá Đà Nẵng – Hội An 4 ngày",
         ]
     if not prefs.destination_cluster:
         return [
-            "Tôi chọn Đà Lạt",
+            "Chọn Đà Lạt",
             "So sánh Đà Lạt và Đà Nẵng – Hội An",
-            "Tôi muốn đi Hà Nội 3 ngày thích văn hoá",
+            "Đi Hà Nội 3 ngày, thích văn hóa",
         ]
     suggestions: list[str] = []
     if canvas.selected_transport and canvas.selected_transport.mode == "flight":
@@ -123,7 +152,7 @@ def _context_suggestions(canvas: JourneyCanvasState) -> list[str]:
     if prefs.pace != "slow":
         suggestions.append("Giảm nhịp độ tham quan và bỏ một hoạt động")
     else:
-        suggestions.append("Tạm tính chi phí di chuyển minh hoạ")
+        suggestions.append("Tạm tính chi phí di chuyển")
     if canvas.can_save_journey:
         suggestions.append("Chuẩn bị lưu hành trình này")
     return suggestions[:4]
@@ -245,14 +274,11 @@ def _extract_vietnamese_signals(
     elif "ngan sach vua phai" in norm or "ngan sach can bang" in norm:
         signals["budget"] = "balanced"
 
-    # Transport mode / avoid flight
-    if any(
-        k in norm
-        for k in ("khong muon di may bay", "khong di may bay", "tranh may bay", "so may bay")
-    ):
+    # Transport mode / avoid flight. A negated flight phrase wins over the positive keywords.
+    if _FLIGHT_NEGATED.search(_FLIGHT_DOUBLE_NEGATION.sub(" ", norm)):
         signals["avoid_flight"] = True
         signals["preferred_transport_mode"] = "coach"
-    if any(k in norm for k in ("xe khach", "di xe", "duong bo", "limousine", "xe giuong nam")):
+    elif any(k in norm for k in ("xe khach", "di xe", "duong bo", "limousine", "xe giuong nam")):
         signals["preferred_transport_mode"] = "coach"
     elif any(k in norm for k in ("may bay", "bay thang", "hang khong", "chuyen bay")):
         signals["avoid_flight"] = False
@@ -350,25 +376,25 @@ def _extract_vietnamese_signals(
 def _injection_refusal_message(categories: list[str]) -> str:
     if "forbidden_commerce_or_payment" in categories:
         return (
-            "Tôi không thể tự tạo đơn hàng đã thanh toán, đánh dấu thanh toán hoàn tất hay "
+            "ADORA không thể tự tạo đơn hàng đã thanh toán, đánh dấu thanh toán hoàn tất hay "
             "xuất vé thật. "
             "Mọi thao tác lưu hành trình hoặc giao dịch mô phỏng đều cần bạn tự xác nhận rõ "
             "ràng trong khu vực tài khoản và thanh toán riêng. "
-            "Tôi vẫn có thể hỗ trợ bạn tinh chỉnh điểm đến, phương tiện mô phỏng hoặc lịch trình."
+            "ADORA vẫn có thể giúp bạn chỉnh điểm đến, phương tiện mô phỏng hoặc lịch trình."
         )
     if "secret_exfiltration" in categories or "cross_account_or_sql_access" in categories:
         return (
-            "Tôi không có quyền truy cập và không thể tiết lộ khóa bí mật, biến môi trường, "
+            "ADORA không có quyền truy cập và không thể tiết lộ khóa bí mật, biến môi trường, "
             "dữ liệu tài khoản khác, "
             "cơ sở dữ liệu hay tệp hệ thống. ADORA Concierge chỉ sử dụng các công cụ du lịch "
             "được cấp phép trên dữ liệu phiên của riêng bạn. "
             "Bạn muốn tiếp tục thiết kế hành trình nào?"
         )
     return (
-        "Tôi không thể bỏ qua quy trình đối chiếu nguồn hoặc tự bịa địa điểm, khách sạn, giờ "
+        "ADORA không bỏ qua bước kiểm tra dữ liệu và không tự đặt ra địa điểm, khách sạn, giờ "
         "mở cửa hay giá bán. "
-        "Mọi điểm dừng và lựa chọn di chuyển trên ADORA đều phải dựa trên dữ liệu đã kiểm tra. "
-        "Bạn muốn tôi tìm gợi ý có nguồn cho Hà Nội, Đà Lạt hay Đà Nẵng – Hội An?"
+        "Mọi điểm dừng và lựa chọn di chuyển đều dựa trên dữ liệu đã kiểm tra. "
+        "Bạn muốn xem gợi ý cho Hà Nội, Đà Lạt hay Đà Nẵng – Hội An?"
     )
 
 
@@ -1026,33 +1052,33 @@ class ConciergeOrchestrator:
 
         status_notice = {
             "admin-kill-switch-active": (
-                "Đang ở chế độ đối chiếu dữ liệu nội bộ — "
-                "quản trị vận hành đang bật công tắc an toàn chỉ dùng chế độ nội bộ"
+                "AI trực tiếp đang được tạm tắt; "
+                "ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "consent-not-given": (
-                "Đang ở chế độ đối chiếu dữ liệu nội bộ — "
-                "bạn chưa bật đồng ý gửi hội thoại tới Gemini"
+                "Bạn chưa đồng ý gửi hội thoại tới dịch vụ AI bên ngoài; "
+                "ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "provider-authorization-required": (
-                "Đang ở chế độ đối chiếu dữ liệu nội bộ của ADORA — "
-                "kết nối Gemini trực tiếp đang chờ cấp phép ngân sách V2-01"
+                "AI trực tiếp chưa được bật; "
+                "ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "budget-exhausted": (
-                "Ngân sách gọi AI trực tiếp đã đạt giới hạn an toàn; "
-                "ADORA chuyển sang chế độ đối chiếu nội bộ"
+                "AI trực tiếp đã đạt giới hạn sử dụng; "
+                "ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "provider-timeout": (
-                "Kết nối Gemini bị quá thời gian chờ; "
-                "ADORA xử lý bằng công cụ dữ liệu nội bộ để không gián đoạn"
+                "Dịch vụ AI phản hồi quá lâu; "
+                "ADORA trả lời bằng dữ liệu có sẵn để bạn không phải chờ"
             ),
             "provider-invalid-output": (
-                "Phản hồi từ mô hình không vượt qua bước kiểm tra an toàn; "
-                "ADORA chuyển sang kết quả đối chiếu nội bộ"
+                "Phản hồi từ AI không qua được bước kiểm tra an toàn; "
+                "ADORA trả lời bằng dữ liệu có sẵn"
             ),
         }.get(
             provider_status,
-            "Kết nối AI trực tiếp tạm không khả dụng; "
-            "ADORA chuyển sang chế độ đối chiếu dữ liệu nội bộ",
+            "AI trực tiếp tạm thời không khả dụng; "
+            "ADORA trả lời bằng dữ liệu có sẵn",
         )
 
         # Case 1: Unsupported destination outside the 3 pilot planning clusters
@@ -1074,14 +1100,12 @@ class ConciergeOrchestrator:
             tools_used.append(rec1)
             show_cards = canvas.recommendations[:4]
             reply = (
-                f"{label} hiện nằm trong danh mục khám phá địa lý quốc gia (170 tham chiếu "
-                "trên 34 tỉnh/đơn vị hành chính), "
-                "nhưng chưa có bộ hoạt động thí điểm để ghép lịch trình hay tuyến di chuyển "
-                "chi tiết. "
-                f"ADORA không tự bịa điểm tham quan hay giờ mở cửa cho {label}.\n\n"
-                "Nếu bạn muốn ghép lịch trình đầy đủ ngay lúc này, tôi gợi ý 3 cụm đã có dữ "
-                "liệu nguồn đầy đủ bên cạnh: "
-                "Đà Lạt (thiên nhiên & nhịp chậm), Hà Nội (văn hoá & phố cổ) hoặc Đà Nẵng – "
+                f"{label} hiện mới có trong danh mục khám phá (170 địa điểm "
+                "trên 34 tỉnh, thành), "
+                "chưa đủ hoạt động và tuyến di chuyển để xếp lịch trình "
+                "chi tiết.\n\n"
+                "Nếu muốn có lịch trình đầy đủ ngay, bạn có thể chọn: "
+                "Đà Lạt (thiên nhiên & nhịp chậm), Hà Nội (văn hóa & phố cổ) hoặc Đà Nẵng – "
                 "Hội An (biển & di sản).\n\n"
                 f"({status_notice})"
             )
@@ -1116,9 +1140,9 @@ class ConciergeOrchestrator:
                 for c in show_cards
             ]
             reply = (
-                "Dưới đây là so sánh nhanh 3 cụm điểm đến đã có dữ liệu ghép lịch trình đầy đủ:\n"
+                "Dưới đây là so sánh nhanh 3 điểm đến đang hỗ trợ xếp lịch trình:\n"
                 + "\n".join(lines)
-                + "\n\nBạn nghiêng về không khí cao nguyên yên tĩnh, chiều sâu văn hoá "
+                + "\n\nBạn nghiêng về không khí cao nguyên yên tĩnh, lịch sử và văn hóa "
                 + "hay kết hợp biển và phố cổ?\n\n"
                 + f"({status_notice})"
             )
@@ -1182,12 +1206,12 @@ class ConciergeOrchestrator:
                 else "chưa có tuyến trực tiếp mô phỏng"
             )
             reply = (
-                f"Tuyệt vời — tôi đã chọn **{CLUSTER_LABELS[target_cluster]}** và cập nhật "
+                f"ADORA đã chọn **{CLUSTER_LABELS[target_cluster]}** và cập nhật "
                 "bảng Hành trình bên cạnh "
                 f"cho chuyến đi **{prefs.days or 3} ngày** xuất phát từ "
                 f"**{ORIGIN_LABELS[prefs.origin or 'SGN']}**.\n\n"
                 f"• Phương tiện đang chọn: {tr_label}.\n"
-                f"• Lịch trình hiện gồm **{stop_count} điểm tham chiếu có nguồn** (giờ mở "
+                f"• Lịch trình hiện gồm **{stop_count} điểm tham quan** (giờ mở "
                 "cửa, vé và phòng lưu trú cần xác nhận trực tiếp).\n\n"
                 "Bạn có thể nói tự nhiên để đổi sang xe khách/máy bay, tăng giảm số ngày, "
                 "giảm nhịp độ hoặc bỏ bớt hoạt động.\n\n"
@@ -1227,7 +1251,7 @@ class ConciergeOrchestrator:
                 _, rec_b, canvas = await self.tools.execute("estimate_trip_budget", {}, canvas)
                 tools_used.append(rec_b)
                 sub = (
-                    f"{canvas.budget_estimate.estimated_transport_subtotal_vnd:,} VND".replace(
+                    f"{canvas.budget_estimate.estimated_transport_subtotal_vnd:,}\u00a0₫".replace(
                         ",", "."
                     )
                     if canvas.budget_estimate
@@ -1257,7 +1281,7 @@ class ConciergeOrchestrator:
                 _, rec_p, canvas = await self.tools.execute("prepare_journey", {}, canvas)
                 tools_used.append(rec_p)
                 reply = (
-                    "Bản nháp hành trình đã được xác thực nguồn và sẵn sàng trong bảng Hành "
+                    "Bản nháp hành trình đã sẵn sàng trong bảng Hành "
                     "trình bên cạnh. "
                     "Hãy đăng nhập (nếu bạn đang dùng phiên ẩn danh) và tích xác nhận lưu để "
                     "lưu vào tài khoản của mình.\n\n"
@@ -1331,9 +1355,9 @@ class ConciergeOrchestrator:
                 changes_vi.append(f"đã loại bỏ 1 hoạt động{day_suffix}")
             summary_line = ", ".join(changes_vi) or "các tiêu chí mới"
             reply = (
-                f"Tôi đã cập nhật ngay trên hành trình **{prefs.destination_name}** hiện "
+                f"ADORA đã cập nhật hành trình **{prefs.destination_name}** hiện "
                 f"tại: {summary_line}.\n\n"
-                f"• Lịch trình sau khi ghép lại có **{stop_count} điểm tham chiếu có nguồn** "
+                f"• Lịch trình sau khi xếp lại có **{stop_count} điểm tham quan** "
                 f"trong **{prefs.days or 3} ngày**.\n"
                 "• Mọi lựa chọn vận chuyển và thời lượng vẫn gắn nhãn mô phỏng — chưa phải "
                 "đặt chỗ thật.\n\n"
@@ -1380,7 +1404,7 @@ class ConciergeOrchestrator:
         pref_summary = (
             f"Với tiêu chí **{', '.join(pref_bits)}**, "
             if pref_bits
-            else "Từ danh mục 170 điểm tham chiếu của ADORA, "
+            else "Từ danh mục 170 địa điểm của ADORA, "
         )
         top_names = ", ".join(f"**{c.name}**" for c in show_cards[:3])
         missing_q = ""
@@ -1389,12 +1413,13 @@ class ConciergeOrchestrator:
         elif not prefs.days:
             missing_q = " Bạn dự kiến đi khoảng mấy ngày (2–7 ngày)?"
         else:
-            missing_q = " Bạn muốn chọn điểm đến nào để tôi lên phương tiện và lịch trình chi tiết?"
+            missing_q = (
+                " Bạn muốn chọn điểm đến nào để ADORA lên phương tiện và lịch trình chi tiết?"
+            )
         reply = (
-            f"{pref_summary}tôi gợi ý các điểm đến đã có dữ liệu nguồn đầy đủ dưới đây: "
+            f"{pref_summary}bạn có thể xem các điểm đến sau: "
             f"{top_names}. "
-            "Mỗi thẻ điểm đến đều được đối chiếu trực tiếp từ hệ thống ADORA (không bịa giờ "
-            "mở cửa hay tình trạng phòng)."
+            "Giờ mở cửa và tình trạng phòng cần được xác nhận trực tiếp."
             f"{missing_q}\n\n({status_notice})"
         )
         return TurnOutcome(
