@@ -1,7 +1,9 @@
 """Request correlation, origin authentication, and access logging."""
 
 import hmac
+import ipaddress
 import logging
+import re
 import time
 import uuid
 
@@ -22,6 +24,29 @@ _PROXY_FORWARD_HEADERS = (
     "x-forwarded-host",
     "forwarded",
 )
+
+
+CLIENT_IP_HEADER = "x-adora-client-ip"
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,64}")
+
+
+def _adopt_client_ip(request: Request) -> None:
+    """Use the visitor address reported by the web tier as this request's client.
+
+    Call only after the origin secret has been verified: without it the header is caller-supplied
+    text. Rewriting the ASGI client means every rate limiter sees the visitor, not the proxy.
+    """
+    try:
+        address = ipaddress.ip_address(request.headers.get(CLIENT_IP_HEADER, "").strip())
+    except ValueError:
+        return
+    if isinstance(address, ipaddress.IPv6Address):
+        # One subscriber normally controls a whole /64, so limit the network, not the address.
+        address = (
+            address.ipv4_mapped
+            or ipaddress.ip_network((address, 64), strict=False).network_address
+        )
+    request.scope["client"] = (str(address), 0)
 
 
 def _is_direct_loopback_health_check(request: Request) -> bool:
@@ -95,12 +120,15 @@ class OriginAuthMiddleware(BaseHTTPMiddleware):
                 },
                 headers={"Cache-Control": "no-store"},
             )
+        _adopt_client_ip(request)
         return await call_next(request)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        request_id = request.headers.get("x-request-id", str(uuid.uuid4()))
+        supplied = request.headers.get("x-request-id", "")
+        request_id = supplied if _REQUEST_ID.fullmatch(supplied) else str(uuid.uuid4())
+        request.state.request_id = request_id
         started = time.perf_counter()
         response = await call_next(request)
         duration_ms = round((time.perf_counter() - started) * 1000, 2)

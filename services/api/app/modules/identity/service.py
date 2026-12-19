@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,10 +45,9 @@ from app.modules.identity.security import (
     generate_refresh_token,
     hash_action_token,
     hash_client_ip,
-    hash_password,
+    hash_password_async,
     hash_refresh_token,
-    perform_dummy_password_check,
-    verify_password,
+    verify_password_async,
 )
 from app.modules.identity.verification import (
     VerificationTicket,
@@ -108,7 +109,7 @@ class IdentityService:
 
         user = User(
             email=norm_email,
-            password_hash=hash_password(request.password.get_secret_value()),
+            password_hash=await hash_password_async(request.password.get_secret_value()),
             display_name=request.display_name,
             status="active",
         )
@@ -202,11 +203,11 @@ class IdentityService:
             challenge_id=uuid4(),
             account_id=uuid4(),
             issued_at=datetime.now(UTC),
-            password_hash=hash_password(request.password.get_secret_value()),
+            password_hash=await hash_password_async(request.password.get_secret_value()),
             display_name=request.display_name,
         )
         await self.request_email_verification(
-            email=email, client_ip=client_ip, enforce_cooldown=True
+            email=email, client_ip=client_ip
         )
         challenge = await self._pending_challenge(email)
         if challenge is not None:
@@ -246,11 +247,10 @@ class IdentityService:
         password = request.password.get_secret_value()
         async with self.session.begin():
             user = await self.repository.get_user_by_email(str(request.email).lower())
-            password_valid = False
-            if user is None:
-                perform_dummy_password_check(password)
-            else:
-                password_valid = verify_password(password, user.password_hash)
+        # Outside the transaction: a queue of password checks must not hold database connections.
+        password_valid = await verify_password_async(
+            password, user.password_hash if user is not None else None
+        )
 
         if user is None or not password_valid:
             await self._record_auth_rejection(
@@ -393,7 +393,7 @@ class IdentityService:
         token_hash = hash_action_token(raw_token)
         now = datetime.now(UTC)
         verified_at: datetime | None = None
-        async with self.session.begin():
+        async with self._durable_rejection(InvalidActionTokenError):
             action_token = await self.repository.get_action_token_for_update(
                 token_hash, "email_verification"
             )
@@ -673,7 +673,7 @@ class IdentityService:
                     raise InactiveAccountError("Account is not active")
                 if user.email_verified_at is not None:
                     raise AlreadyVerifiedError("Email is already verified and cannot be replaced")
-                if not verify_password(current_password, user.password_hash):
+                if not await verify_password_async(current_password, user.password_hash):
                     raise InvalidCredentialsError("Current password is incorrect")
 
                 existing = await self.repository.get_user_by_email(norm_new)
@@ -760,7 +760,6 @@ class IdentityService:
         email: str | None = None,
         user_id: UUID | None = None,
         client_ip: str | None = None,
-        enforce_cooldown: bool = True,
     ) -> bool:
         now = datetime.now(UTC)
         raw_token = generate_action_token()
@@ -793,8 +792,7 @@ class IdentityService:
                 )
                 cooldown_s = self.settings.email_otp_resend_cooldown_seconds
                 if (
-                    enforce_cooldown
-                    and latest_otp is not None
+                    latest_otp is not None
                     and (now - latest_otp.created_at).total_seconds() < cooldown_s
                 ):
                     self.repository.add_audit_event(
@@ -889,6 +887,16 @@ class IdentityService:
         async with self.session.begin():
             user = await self.repository.get_user_by_email(normalize_email(email))
             if user is not None and user.status == "active":
+                latest = await self.session.scalar(
+                    select(func.max(AuthActionToken.created_at)).where(
+                        AuthActionToken.user_id == user.id,
+                        AuthActionToken.purpose == "password_reset",
+                    )
+                )
+                cooldown_s = self.settings.email_otp_resend_cooldown_seconds
+                if latest is not None and (now - latest).total_seconds() < cooldown_s:
+                    # The link sent moments ago still works; the caller sees the same notice.
+                    return False
                 await self.repository.revoke_active_action_tokens(user.id, "password_reset", now)
                 action_tok = AuthActionToken(
                     user_id=user.id,
@@ -936,7 +944,7 @@ class IdentityService:
     async def reset_password(self, raw_token: str, new_password: str) -> None:
         token_hash = hash_action_token(raw_token)
         now = datetime.now(UTC)
-        async with self.session.begin():
+        async with self._durable_rejection(InvalidActionTokenError):
             action_token = await self.repository.get_action_token_for_update(
                 token_hash, "password_reset"
             )
@@ -961,7 +969,7 @@ class IdentityService:
 
             action_token.consumed_at = now
             await self.repository.revoke_active_action_tokens(user.id, "password_reset", now)
-            user.password_hash = hash_password(new_password)
+            user.password_hash = await hash_password_async(new_password)
             user.tokens_valid_after = now
             user.updated_at = now
             revoked_sessions = await self.repository.revoke_active_sessions(user.id, now)
@@ -999,13 +1007,13 @@ class IdentityService:
     ) -> AuthResult:
         now = datetime.now(UTC)
         new_refresh_token = generate_refresh_token()
-        async with self.session.begin():
+        async with self._durable_rejection(InvalidCredentialsError):
             user = await self.repository.get_user_by_id_for_update(user_id)
             if user is None:
                 raise InvalidCredentialsError("Account not found")
             if user.status != "active":
                 raise InactiveAccountError("Account is not active")
-            if not verify_password(current_password, user.password_hash):
+            if not await verify_password_async(current_password, user.password_hash):
                 self.repository.add_audit_event(
                     "identity.password_change_failed",
                     actor_user_id=user.id,
@@ -1014,10 +1022,10 @@ class IdentityService:
                     metadata={"reason": "wrong_current_password"},
                 )
                 raise InvalidCredentialsError("Current password is incorrect")
-            if verify_password(new_password, user.password_hash):
+            if await verify_password_async(new_password, user.password_hash):
                 raise PasswordUnchangedError("New password must differ from current password")
 
-            user.password_hash = hash_password(new_password)
+            user.password_hash = await hash_password_async(new_password)
             user.tokens_valid_after = now
             user.updated_at = now
             revoked_sessions = await self.repository.revoke_active_sessions(user.id, now)
@@ -1061,6 +1069,21 @@ class IdentityService:
             refresh_token=new_refresh_token,
             user=user,
         )
+
+    @asynccontextmanager
+    async def _durable_rejection(self, rejection: type[Exception]) -> AsyncIterator[None]:
+        """Run one transaction whose audit entry survives when `rejection` ends it.
+
+        Raised before any other change is made, so committing keeps only the audit record.
+        """
+        refused: Exception | None = None
+        async with self.session.begin():
+            try:
+                yield
+            except rejection as exc:
+                refused = exc
+        if refused is not None:
+            raise refused
 
     async def _record_auth_rejection(self, action: str, user_id: UUID | None, reason: str) -> None:
         async with self.session.begin():
