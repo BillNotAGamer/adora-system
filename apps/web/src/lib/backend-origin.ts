@@ -4,6 +4,25 @@ export interface ResolvedBackendConfig {
   origin: string;
   isRemoteHttps: boolean;
   originAuthToken: string | null;
+  /** Visitor address for the API's rate limits; only ever sent together with the origin token. */
+  clientIp?: string | null;
+}
+
+/**
+ * The visitor address as observed by Vercel's edge, or null when nothing trustworthy set it.
+ *
+ * Vercel replaces `x-vercel-forwarded-for` and `x-real-ip` on every request, so a browser cannot
+ * choose them. Outside Vercel they are ordinary client input and are ignored.
+ */
+export function trustedClientIp(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  if (env.VERCEL !== "1") return null;
+  const raw =
+    request.headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? request.headers.get("x-real-ip");
+  const value = raw?.trim() ?? "";
+  return /^[0-9a-fA-F.:]{3,45}$/.test(value) ? value : null;
 }
 
 /**
@@ -67,6 +86,14 @@ export function resolveBackendConfig(
   };
 }
 
+/** Backend configuration for one incoming request, carrying the visitor address with it. */
+export function resolveRequestBackend(
+  request: Request,
+  env: Record<string, string | undefined> = process.env,
+): ResolvedBackendConfig {
+  return { ...resolveBackendConfig(env), clientIp: trustedClientIp(request, env) };
+}
+
 export function resolveBackendOrigin(
   env: Record<string, string | undefined> = process.env,
 ): string {
@@ -80,6 +107,7 @@ export function buildBackendHeaders(
   const headers: Record<string, string> = { ...(extra ?? {}) };
   if (config.originAuthToken) {
     headers["X-Adora-Origin-Token"] = config.originAuthToken;
+    if (config.clientIp) headers["X-Adora-Client-IP"] = config.clientIp;
   }
   return headers;
 }
@@ -117,7 +145,7 @@ export async function verifyAttestedBackend(
   request: Request,
   env: Record<string, string | undefined> = process.env,
 ): Promise<{ config: ResolvedBackendConfig; target: string; origin: string }> {
-  const config = resolveBackendConfig(env);
+  const config = resolveRequestBackend(request, env);
   const token = (env.ADORA_CUSTOMER_LOCAL_ATTESTATION || "").trim();
 
   if (config.isRemoteHttps && !token) {

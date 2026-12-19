@@ -5,7 +5,9 @@ import {
   buildBackendHeaders,
   CLOUD_BACKEND_TIMEOUT_MS,
   resolveBackendConfig,
+  resolveRequestBackend,
   resolveRequestOrigin,
+  trustedClientIp,
   verifyAttestedBackend,
 } from "./backend-origin.ts";
 
@@ -119,4 +121,34 @@ test("academic access gate artifacts and passcode env requirements are permanent
   assert.equal(remote.isRemoteHttps, true);
   assert.equal(remote.originAuthToken, STRONG_SECRET);
   assert.equal(CLOUD_BACKEND_TIMEOUT_MS >= 45000 && CLOUD_BACKEND_TIMEOUT_MS <= 55000, true);
+});
+
+test("visitor address is forwarded only from Vercel's own headers and only with the origin token", () => {
+  const request = new Request("https://adora-system-five.vercel.app/api/customer", {
+    headers: {
+      "x-forwarded-for": "6.6.6.6",
+      "x-adora-client-ip": "6.6.6.6",
+      "x-vercel-forwarded-for": "203.0.113.7",
+      "x-real-ip": "203.0.113.7",
+    },
+  });
+  const cloud = {
+    VERCEL: "1",
+    ADORA_BACKEND_BASE_URL: "https://adora-api.onrender.com",
+    ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
+  };
+  assert.equal(trustedClientIp(request, cloud), "203.0.113.7");
+  assert.equal(
+    buildBackendHeaders(resolveRequestBackend(request, cloud))["X-Adora-Client-IP"],
+    "203.0.113.7",
+  );
+  // Outside Vercel the same headers are plain client input.
+  assert.equal(trustedClientIp(request, {}), null);
+  // Without the origin secret the API would ignore it, so it is not sent.
+  assert.equal(
+    buildBackendHeaders({ ...resolveBackendConfig({ ADORA_DEMO_API_BASE_URL: "http://127.0.0.1:8160" }), clientIp: "203.0.113.7" })[
+      "X-Adora-Client-IP"
+    ],
+    undefined,
+  );
 });

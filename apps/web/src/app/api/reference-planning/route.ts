@@ -1,7 +1,7 @@
 import {
   buildBackendHeaders,
   CLOUD_BACKEND_TIMEOUT_MS,
-  resolveBackendConfig,
+  resolveRequestBackend,
   resolveRequestOrigin,
   type ResolvedBackendConfig,
 } from "@/lib/backend-origin";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     return error(415, "Dữ liệu gửi lên không đúng định dạng.");
   let config: ResolvedBackendConfig;
   try {
-    config = resolveBackendConfig();
+    config = resolveRequestBackend(request);
   } catch {
     return error(503, "Gợi ý lịch trình tạm thời chưa sẵn sàng.");
   }

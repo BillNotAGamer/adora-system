@@ -4,7 +4,7 @@ import {
   buildBackendHeaders,
   CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
-  resolveBackendConfig,
+  resolveRequestBackend,
   resolveRequestOrigin,
   type ResolvedBackendConfig,
 } from "@/lib/backend-origin";
@@ -20,7 +20,7 @@ function resolveOrigin(request: Request): {
   target: string;
   origin: string;
 } {
-  const config = resolveBackendConfig();
+  const config = resolveRequestBackend(request);
   return { config, target: config.origin, origin: resolveRequestOrigin(request) };
 }
 
@@ -128,7 +128,9 @@ export async function GET(request: Request) {
         { authenticated: false, staff: null },
         { status: 200, headers: NO_STORE },
       );
-      if (upstream.status === 401 || upstream.status === 403) {
+      // A 401 can mean another tab has just renewed the session; deleting here would wipe its
+      // fresh cookies. A truly dead refresh cookie is harmless and expires by itself.
+      if (upstream.status === 403) {
         resp.cookies.delete({ name: ADMIN_ACCESS, path: "/api/admin" });
         resp.cookies.delete({ name: ADMIN_REFRESH, path: "/api/admin" });
       }
@@ -215,10 +217,7 @@ export async function POST(request: Request) {
       if (!refreshToken) return errorResponse(401, "Phiên quản trị đã hết hạn.");
       const rotated = await tryRefresh(config, target, origin, refreshToken);
       if (!rotated) {
-        const resp = errorResponse(401, "Không thể làm mới phiên quản trị.");
-        resp.cookies.delete({ name: ADMIN_ACCESS, path: "/api/admin" });
-        resp.cookies.delete({ name: ADMIN_REFRESH, path: "/api/admin" });
-        return resp;
+        return errorResponse(401, "Không thể làm mới phiên quản trị.");
       }
       const resp = NextResponse.json({ refreshed: true }, { status: 200, headers: NO_STORE });
       resp.cookies.set(ADMIN_ACCESS, rotated.accessToken, { ...opts, maxAge: rotated.expiresIn });
