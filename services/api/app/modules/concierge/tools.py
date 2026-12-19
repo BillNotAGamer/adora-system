@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import time
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as clock_time
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
@@ -31,6 +32,13 @@ from app.modules.concierge.schemas import (
     TravelPreferences,
 )
 from app.modules.concierge.vietnamese_signals import mentions
+from app.modules.demo_planning.itinerary import (
+    ZONE,
+    choose_connection,
+    modeled_options,
+    return_connection,
+    transport_gap_note,
+)
 from app.modules.demo_planning.journeys import receipt as build_receipt
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.schemas import ReferenceResult
@@ -50,6 +58,9 @@ from app.modules.demo_planning.smart import (
     transport_options as smart_transport_options,
 )
 from app.modules.demo_planning.smart_schemas import Intent, SmartRequest, TransportOption
+
+# A published template has no timetable, so its simulated departure is 08:00 on the trip date.
+CMS_DEPARTURE = clock_time(8, 0)
 
 CLUSTER_LABELS: dict[str, str] = {
     "hanoi": "Hà Nội",
@@ -74,6 +85,7 @@ ORIGIN_LABELS: dict[str, str] = {
     "SGN": "TP. Hồ Chí Minh (SGN)",
     "HAN": "Hà Nội (HAN)",
     "DAD": "Đà Nẵng (DAD)",
+    "DLI": "Đà Lạt (DLI)",
 }
 
 
@@ -133,44 +145,33 @@ def _build_smart_request(
 def _select_transport_option(
     options: list[TransportOption], prefs: TravelPreferences
 ) -> TransportOption | None:
-    if prefs.refuses_intercity_transport:
-        options = [o for o in options if o.mode == "local"]
-    if not options:
-        return None
-    if prefs.transport_id:
-        exact = next((o for o in options if o.id == prefs.transport_id), None)
-        if exact is not None:
-            return exact
-    filtered = list(options)
-    if prefs.avoid_flight:
-        non_flight = [o for o in filtered if o.mode != "flight"]
-        if non_flight:
-            filtered = non_flight
-    if prefs.preferred_transport_mode:
-        preferred = [o for o in filtered if o.mode == prefs.preferred_transport_mode]
-        if preferred:
-            filtered = preferred
-    if prefs.budget == "low":
-        filtered.sort(key=lambda o: (o.illustrative_fare_vnd, o.estimated_door_to_door_minutes))
-    return filtered[0]
+    """The stated mode, or nothing: an unavailable mode is never swapped for another one."""
+    return choose_connection(
+        options,
+        transport_id=prefs.transport_id,
+        preferred_mode=prefs.preferred_transport_mode,
+        avoid_flight=prefs.avoid_flight,
+        budget=prefs.budget,
+    )
 
 
 def _transport_options_with_overlay(
     req: SmartRequest,
     cluster: str,
     overlay: PublishedRuntimeOverlay | None,
+    *,
+    trip_days: int | None = None,
 ) -> list[TransportOption]:
-    base = list(smart_transport_options(req, CLUSTER_HUB[cluster]))
+    base = modeled_options(req, cluster, trip_days=trip_days or req.days)
     if overlay is None:
         return base
-    extras = overlay.transport_by_route.get((req.origin, cluster), [])
-    if not extras:
-        return base
     seen_ids = {opt.id for opt in base}
-    for raw in extras:
+    leaves = datetime.combine(date.fromisoformat(req.start_date), CMS_DEPARTURE, ZONE)
+    for raw in overlay.transport_by_route.get((req.origin, cluster), []):
         opt_id = str(raw["id"])
         if opt_id in seen_ids:
             continue
+        minutes = int(raw["estimated_minutes"])
         base.append(
             TransportOption(
                 id=opt_id,
@@ -178,9 +179,9 @@ def _transport_options_with_overlay(
                 carrier=str(raw["carrier"]),
                 origin_hub=str(raw["hub_origin"]),
                 destination_hub=str(raw["hub_destination"]),
-                departure="08:00 (mô phỏng)",
-                arrival="10:30 (mô phỏng)",
-                estimated_minutes=int(raw["estimated_minutes"]),
+                departure=leaves.isoformat(),
+                arrival=(leaves + timedelta(minutes=minutes)).isoformat(),
+                estimated_minutes=minutes,
                 estimated_door_to_door_minutes=int(raw["estimated_door_to_door_minutes"]),
                 illustrative_fare_vnd=int(raw["illustrative_fare_vnd"]),
                 version="cms-simulated-v1",
@@ -277,7 +278,7 @@ def _compute_unresolved_decisions(canvas: JourneyCanvasState) -> list[str]:
     prefs = canvas.preferences
     open_items: list[str] = []
     if not prefs.origin:
-        open_items.append("Điểm xuất phát (TP.HCM, Hà Nội hoặc Đà Nẵng)")
+        open_items.append("Điểm xuất phát (TP.HCM, Hà Nội, Đà Nẵng hoặc Đà Lạt)")
     if not prefs.destination_cluster:
         open_items.append(
             "Chọn một điểm đến hỗ trợ ghép lịch trình (Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An)"
@@ -319,7 +320,8 @@ def _build_budget_estimate(result: ReferenceResult | None) -> BudgetEstimate | N
                 status="simulated",
             )
         )
-    local_sum = sum(leg.illustrative_cost_vnd for leg in comp.local_legs)
+    intercity = [leg.illustrative_fare_vnd for leg in (comp.inbound, comp.outbound) if leg]
+    local_sum = comp.estimated_transport_subtotal_vnd - sum(intercity) * travelers
     items.append(
         BudgetEstimateItem(
             label=(
@@ -941,23 +943,48 @@ class ConciergeToolRegistry:
         prefs.destination_id = str(anchor["id"])
         prefs.destination_name = CLUSTER_LABELS[prefs.destination_cluster]
 
+        prefs.excluded_ids = [i for i in prefs.excluded_ids if i in self.knowledge.places]
+
         # Resolve transport option matching current constraints
         base_req = _build_smart_request(prefs, prefs.destination_id, include_transport=False)
         options = _transport_options_with_overlay(base_req, prefs.destination_cluster, self.overlay)
         selected_transport = _select_transport_option(options, prefs)
-        if selected_transport:
-            prefs.transport_id = selected_transport.id
-        else:
-            prefs.transport_id = None
-
-        # Pass base-engine transport_id only; CMS-overlaid options are applied on canvas
-        use_base_transport = bool(prefs.transport_id and not prefs.transport_id.startswith("cms:"))
-        req = _build_smart_request(
-            prefs, prefs.destination_id, include_transport=use_base_transport
+        prefs.transport_id = selected_transport.id if selected_transport else None
+        gap_note = (
+            None
+            if selected_transport
+            else transport_gap_note(
+                base_req.origin,
+                prefs.destination_cluster,
+                options,
+                preferred_mode=prefs.preferred_transport_mode,
+                avoid_flight=prefs.avoid_flight,
+            )
         )
         result = await smart_compose(
-            req, self.knowledge, without_transport=selected_transport is None
+            base_req,
+            self.knowledge,
+            without_transport=selected_transport is None,
+            connection=(
+                selected_transport,
+                return_connection(
+                    selected_transport,
+                    modeled_options(
+                        base_req,
+                        prefs.destination_cluster,
+                        trip_days=base_req.days,
+                        reverse=True,
+                    ),
+                    start_date=base_req.start_date,
+                    trip_days=base_req.days,
+                ),
+            )
+            if selected_transport
+            else None,
+            schedule_without_transport=selected_transport is None,
         )
+        if gap_note:
+            result.warnings.insert(0, gap_note)
         result.generation_receipt = build_receipt(result)
 
         canvas.selected_destination = _entry_to_card(
@@ -969,11 +996,7 @@ class ConciergeToolRegistry:
             self.overlay,
         )
         canvas.transport_options = options
-        canvas.selected_transport = (
-            selected_transport
-            if selected_transport and selected_transport.id.startswith("cms:")
-            else (result.composition.inbound if result.composition else selected_transport)
-        )
+        canvas.selected_transport = selected_transport
         accom = result.composition.accommodation if result.composition else None
         if accom is not None and self.overlay is not None:
             cms_areas = self.overlay.accommodation_by_cluster.get(prefs.destination_cluster, [])
@@ -984,7 +1007,11 @@ class ConciergeToolRegistry:
         canvas.accommodation_area = accom
         canvas.composition = result
         canvas.budget_estimate = _build_budget_estimate(result)
-        canvas.planning_coverage_note = None
+        canvas.planning_coverage_note = gap_note
+        if canvas.commercial_selection is not None:
+            from app.modules.concierge.minimal_change import refresh_commercial_selection
+
+            refresh_commercial_selection(canvas)
         updated.update(
             {"destination", "preferences", "transport", "itinerary", "budget", "accommodation"}
         )
@@ -994,15 +1021,15 @@ class ConciergeToolRegistry:
             ok=True,
             tool_name="compose_itinerary",
             summary=(
-                f"Đã ghép lịch trình {prefs.destination_name} {req.days} ngày với "
-                f"{len(stop_refs)} điểm tham quan."
+                f"Đã ghép lịch trình {prefs.destination_name} {base_req.days} ngày với "
+                f"{len(stop_refs)} điểm tham quan." + (f" {gap_note}" if gap_note else "")
             ),
             grounded_refs=stop_refs,
             model_signal={
                 "ok": True,
                 "cluster": prefs.destination_cluster,
-                "days": req.days,
-                "pace": req.pace,
+                "days": base_req.days,
+                "pace": base_req.pace,
                 "status": result.status,
                 "stop_count": len(stop_refs),
                 "stops_per_day": [len(d.visits) for d in result.days],
@@ -1037,15 +1064,31 @@ class ConciergeToolRegistry:
                 model_signal={"ok": False, "error": "no_active_itinerary"},
             )
 
-        # J-01 Minimal-change principle: when the customer's selections are confirmed & locked,
-        # preserve their exact activity set unless full regeneration is explicitly requested.
+        # J-01 Minimal-change principle: an existing itinerary keeps its exact activity set unless
+        # the customer moves to another destination or explicitly asks for a new one.
         if (
-            canvas.confirmed_selections_locked
-            and canvas.composition is not None
+            canvas.composition is not None
+            and canvas.composition.composition is not None
+            and canvas.composition.request.cluster == prefs.destination_cluster
+            and any(day.visits for day in canvas.composition.days)
             and not args.full_regeneration
         ):
-            from app.modules.concierge.minimal_change import apply_minimal_change_modification
+            from app.modules.concierge.minimal_change import (
+                apply_minimal_change_modification,
+                suggestions_for_new_days,
+            )
 
+            ideas = await suggestions_for_new_days(canvas, self.knowledge, args.days)
+            if ideas and not args.add_activity_ids:
+                extended = apply_minimal_change_modification(
+                    args.model_copy(update={"add_activity_ids": [p.id for p in ideas]}),
+                    canvas,
+                    self.knowledge,
+                    updated,
+                    overlay=self.overlay,
+                )
+                if extended.ok:
+                    return extended
             return apply_minimal_change_modification(
                 args, canvas, self.knowledge, updated, overlay=self.overlay
             )

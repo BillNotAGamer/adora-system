@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { customerFetch } from "@/lib/customer-session";
 import { bankDisplayName, formatDemoVnd, paymentSchema } from "@/lib/commerce-contract";
 import { nextPollDelay, transferSummary, type Payment } from "@/lib/payment-view";
 import { travelTimestamp } from "@/lib/travel-presentation";
@@ -77,9 +78,9 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       if (controller.signal.aborted || reading) return;
       reading = true;
       try {
-        const response = await fetch(url("payment"), {
+        const response = await customerFetch(url("payment"), {
           ...options, signal: AbortSignal.any([options.signal, AbortSignal.timeout(20000)]),
-        });
+        }, owner);
         if (response.status === 401) return onExpired();
         if (!response.ok) throw new Error();
         update(await response.json());
@@ -94,9 +95,9 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
     async function stream() {
       reading = true;
       try {
-        const response = await fetch(url("payment-events"), {
+        const response = await customerFetch(url("payment-events"), {
           ...options, signal: AbortSignal.any([options.signal, AbortSignal.timeout(27000)]),
-        });
+        }, owner);
         if (response.status === 401) return onExpired();
         if (!response.ok || !response.body) throw new Error();
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -146,7 +147,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
 
   async function download(action: "payment-receipt" | "travel-pack") {
     try {
-      const response = await fetch(api(action), { headers, cache: "no-store" });
+      const response = await customerFetch(api(action), { headers }, owner);
       if (response.status === 401) return onExpired();
       if (!response.ok) throw new Error();
       const objectUrl = URL.createObjectURL(await response.blob());

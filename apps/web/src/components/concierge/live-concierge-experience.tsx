@@ -32,6 +32,7 @@ import {
   type ToolExecutionRecord,
 } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
+import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
 
 export interface LiveConciergeExperienceProps {
   variant?: "modal" | "page";
@@ -70,7 +71,7 @@ const EMPTY_CANVAS: JourneyCanvasState = {
   composition: null,
   budget_estimate: null,
   unresolved_decisions: [
-    "Điểm xuất phát (TP.HCM, Hà Nội hoặc Đà Nẵng)",
+    "Điểm xuất phát (TP.HCM, Hà Nội, Đà Nẵng hoặc Đà Lạt)",
     "Chọn điểm đến: Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An",
   ],
   planning_coverage_note: null,
@@ -78,22 +79,6 @@ const EMPTY_CANVAS: JourneyCanvasState = {
   save_preview: null,
   updated_sections: [],
 };
-
-async function fetchCustomerSession(): Promise<Customer | null> {
-  const resp = await fetch("/api/customer", { cache: "no-store" });
-  if (!resp.ok) return null;
-  const parsed = sessionSchema.parse(await resp.json());
-  if (!parsed.user && parsed.can_restore) {
-    const refreshed = await fetch("/api/customer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "restore" }),
-    });
-    if (!refreshed.ok) return null;
-    return sessionSchema.parse(await refreshed.json()).user;
-  }
-  return parsed.user;
-}
 
 export function LiveConciergeExperience({
   variant = "modal",
@@ -154,14 +139,14 @@ export function LiveConciergeExperience({
   }, []);
 
   const refreshStatus = useCallback(async () => {
-    const resp = await fetch("/api/customer/concierge?action=status", { cache: "no-store" });
+    const resp = await customerFetch("/api/customer/concierge?action=status", { cache: "no-store" });
     if (resp.ok) {
       setStatusInfo((await resp.json()) as ConciergeStatus);
     }
   }, []);
 
   const refreshList = useCallback(async () => {
-    const resp = await fetch("/api/customer/concierge?action=list", { cache: "no-store" });
+    const resp = await customerFetch("/api/customer/concierge?action=list", { cache: "no-store" });
     if (resp.ok) {
       const items = (await resp.json()) as ConciergeConversationSummary[];
       setHistoryList(items);
@@ -172,7 +157,7 @@ export function LiveConciergeExperience({
 
   const loadConversationById = useCallback(
     async (id: string): Promise<ConciergeConversation | null> => {
-      const resp = await fetch(`/api/customer/concierge?action=get&id=${id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=get&id=${id}`, {
         cache: "no-store",
       });
       if (!resp.ok) return null;
@@ -191,15 +176,17 @@ export function LiveConciergeExperience({
     let active = true;
     void (async () => {
       try {
-        const [stResp, user] = await Promise.all([
-          fetch("/api/customer/concierge?action=status", { cache: "no-store" }),
-          fetchCustomerSession().catch(() => null),
+        const [stResp, session] = await Promise.all([
+          customerFetch("/api/customer/concierge?action=status", { cache: "no-store" }),
+          readCustomerSession(),
         ]);
         if (!active) return;
         if (stResp.ok) {
           setStatusInfo((await stResp.json()) as ConciergeStatus);
         }
-        setCustomer(user);
+        if (session.state !== "unavailable") {
+          setCustomer(session.state === "member" ? session.user : null);
+        }
 
         const items = await refreshList();
         if (!active) return;
@@ -284,7 +271,7 @@ export function LiveConciergeExperience({
 
   const ensureConversation = useCallback(async (): Promise<ConciergeConversation> => {
     if (conversation) return conversation;
-    const resp = await fetch("/api/customer/concierge?action=create", {
+    const resp = await customerFetch("/api/customer/concierge?action=create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ai_consent: consent }),
@@ -304,7 +291,7 @@ export function LiveConciergeExperience({
     setConsent(checked);
     if (!conversation) return;
     try {
-      const resp = await fetch(`/api/customer/concierge?action=consent&id=${conversation.id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=consent&id=${conversation.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ai_consent: checked }),
@@ -343,11 +330,10 @@ export function LiveConciergeExperience({
       try {
         const activeConv = await ensureConversation();
         const requestKey = createClientRequestKey();
-        const resp = await fetch(`/api/customer/concierge?action=stream&id=${activeConv.id}`, {
+        const resp = await customerFetch(`/api/customer/concierge?action=stream&id=${activeConv.id}`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(customer ? { "X-Adora-Expected-Customer": customer.id } : {}),
           },
           body: JSON.stringify({
             content,
@@ -356,7 +342,7 @@ export function LiveConciergeExperience({
             expected_revision: activeConv.revision,
           }),
           signal: controller.signal,
-        });
+        }, customer?.id);
 
         if (!resp.ok) {
           const err = (await resp.json().catch(() => ({}))) as { message?: string };
@@ -506,10 +492,9 @@ export function LiveConciergeExperience({
 
   const handleDeleteConversation = async () => {
     if (!conversation) return;
-    const resp = await fetch(`/api/customer/concierge?action=delete&id=${conversation.id}`, {
+    const resp = await customerFetch(`/api/customer/concierge?action=delete&id=${conversation.id}`, {
       method: "DELETE",
-      headers: customer ? { "X-Adora-Expected-Customer": customer.id } : {},
-    });
+    }, customer?.id);
     if (resp.ok || resp.status === 204) {
       await handleNewConversation();
       await refreshList();
@@ -590,16 +575,15 @@ export function LiveConciergeExperience({
     setAuthBusy(true);
     setAuthMessage("");
     try {
-      const resp = await fetch(`/api/customer/concierge?action=attach&id=${conversation.id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=attach&id=${conversation.id}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({ confirm_attach: true }),
-      });
+      }, customer.id);
       if (!resp.ok) {
-        throw new Error("Chưa gắn được hội thoại vào tài khoản.");
+        throw new Error(await responseMessage(resp, "Chưa gắn được hội thoại vào tài khoản."));
       }
       const attached = (await resp.json()) as ConciergeConversation;
       setConversation(attached);
@@ -615,16 +599,17 @@ export function LiveConciergeExperience({
 
   const handleSaveJourney = async (title: string): Promise<{ journey_id: string } | null> => {
     if (!conversation || !customer) return null;
-    const resp = await fetch(`/api/customer/concierge?action=save-journey&id=${conversation.id}`, {
+    const resp = await customerFetch(`/api/customer/concierge?action=save-journey&id=${conversation.id}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Adora-Expected-Customer": customer.id,
       },
       body: JSON.stringify({ title, confirm_save: true }),
-    });
+    }, customer.id);
     if (!resp.ok) {
-      setAuthMessage("Chưa lưu được hành trình. Vui lòng kiểm tra lịch trình.");
+      setAuthMessage(
+        await responseMessage(resp, "Chưa lưu được hành trình. Vui lòng thử lại."),
+      );
       return null;
     }
     return (await resp.json()) as { journey_id: string };

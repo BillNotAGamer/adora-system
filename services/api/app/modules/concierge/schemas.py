@@ -44,7 +44,7 @@ class ConciergeDTO(BaseModel):
 
 
 class TravelPreferences(ConciergeDTO):
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     destination_id: str | None = Field(default=None, max_length=100)
     destination_cluster: Literal["hanoi", "dalat", "danang-hoian"] | None = None
     destination_name: str | None = Field(default=None, max_length=140)
@@ -261,6 +261,8 @@ class ConciergeConversationSummary(ConciergeDTO):
     owner_scope: Literal["anonymous", "authenticated"]
     destination_name: str | None = None
     days: int | None = None
+    # The saved journey this draft was stored as, so lists need not show the same trip twice.
+    saved_journey_id: UUID | None = None
     updated_at: datetime
     expires_at: datetime
 
@@ -381,7 +383,7 @@ class SaveFromConversationResponse(ConciergeDTO):
 class SearchDestinationsInput(ConciergeDTO):
     query: str | None = Field(default=None, max_length=120)
     province_name: str | None = Field(default=None, max_length=80)
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     interests: list[Intent] = Field(default_factory=list, max_length=5)
     days: int | None = Field(default=None, ge=2, le=7)
     pace: Literal["slow", "balanced", "active"] | None = None
@@ -392,19 +394,19 @@ class SearchDestinationsInput(ConciergeDTO):
 
 class CompareDestinationsInput(ConciergeDTO):
     destination_queries: list[str] = Field(min_length=2, max_length=4)
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     days: int | None = Field(default=None, ge=2, le=7)
     budget: Literal["low", "balanced", "comfortable"] | None = None
 
 
 class GetDestinationDetailsInput(ConciergeDTO):
     destination_id_or_name: str = Field(min_length=1, max_length=120)
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
 
 
 class FindTransportOptionsInput(ConciergeDTO):
     destination_cluster: Literal["hanoi", "dalat", "danang-hoian"]
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=2, le=7)
     budget: Literal["low", "balanced", "comfortable"] | None = None
@@ -414,7 +416,7 @@ class FindTransportOptionsInput(ConciergeDTO):
 
 class ComposeItineraryInput(ConciergeDTO):
     destination_id_or_cluster: str | None = Field(default=None, max_length=120)
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=2, le=7)
     interests: list[Intent] | None = Field(default=None, max_length=5)
@@ -433,7 +435,7 @@ class ModifyItineraryInput(ConciergeDTO):
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
     travelers: int | None = Field(default=None, ge=1, le=12)
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     preferred_transport_mode: Literal["flight", "coach", "local"] | None = None
     transport_id: str | None = Field(default=None, max_length=80)
@@ -483,7 +485,7 @@ class ReorderDayInput(ConciergeDTO):
 class WorkspaceMutationRequest(ConciergeDTO):
     expected_revision: int = Field(ge=0)
     destination_cluster: Literal["hanoi", "dalat", "danang-hoian"] | None = None
-    origin: Literal["SGN", "HAN", "DAD"] | None = None
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=2, le=7)
     travelers: int | None = Field(default=None, ge=1, le=12)

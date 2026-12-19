@@ -9,8 +9,9 @@ import {
   buildAuthHref,
   sanitizeAuthReturnPath,
 } from "@/lib/account-client";
-import type { ConciergeConversation } from "@/lib/concierge-v2";
+import { isCatalogueChange, type ConciergeConversation } from "@/lib/concierge-v2";
 import type { Customer } from "@/lib/customer-contract";
+import { customerFetch, responseMessage } from "@/lib/customer-session";
 
 export interface AuthHandoffCardProps {
   conversation: ConciergeConversation;
@@ -19,6 +20,8 @@ export interface AuthHandoffCardProps {
   onCustomerChange: (customer: Customer | null) => void;
   onConversationChange: (conversation: ConciergeConversation) => void;
   onJourneySaved?: (journeyId: string) => void;
+  /** Lays the same stops out again on today's catalogue, after a save was refused for it. */
+  onUpdateToCurrentCatalogue?: () => Promise<void>;
 }
 
 /**
@@ -33,6 +36,7 @@ export function AuthHandoffCard({
   onCustomerChange,
   onConversationChange,
   onJourneySaved,
+  onUpdateToCurrentCatalogue,
 }: Readonly<AuthHandoffCardProps>) {
   const safeReturnTo = sanitizeAuthReturnPath(returnTo, `/journey/${conversation.id}`);
   const [busy, setBusy] = useState(false);
@@ -44,6 +48,7 @@ export function AuthHandoffCard({
       `Hành trình ${conversation.canvas.selected_destination?.name ?? "ADORA"}`,
   );
   const [confirmSave, setConfirmSave] = useState(false);
+  const [catalogChanged, setCatalogChanged] = useState(false);
   const [savedJourneyId, setSavedJourneyId] = useState<string | null>(null);
 
   const loginHref = buildAuthHref("/login", { returnTo: safeReturnTo, handoff: "attach" });
@@ -75,16 +80,20 @@ export function AuthHandoffCard({
     setErrorMsg("");
     setStatusMsg("");
     try {
-      const resp = await fetch(`/api/customer/concierge?action=attach&id=${conversation.id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=attach&id=${conversation.id}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({ confirm_attach: true }),
-      });
+      }, customer.id);
       if (!resp.ok) {
-        throw new Error("Chưa gắn được cuộc trò chuyện vào tài khoản. Vui lòng thử lại.");
+        throw new Error(
+          await responseMessage(
+            resp,
+            "Chưa gắn được cuộc trò chuyện vào tài khoản. Vui lòng thử lại.",
+          ),
+        );
       }
       const updated = (await resp.json()) as ConciergeConversation;
       onConversationChange(updated);
@@ -102,23 +111,30 @@ export function AuthHandoffCard({
     setErrorMsg("");
     setStatusMsg("");
     try {
-      const resp = await fetch(
+      const resp = await customerFetch(
         `/api/customer/concierge?action=save-journey&id=${conversation.id}`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-Adora-Expected-Customer": customer.id,
           },
           body: JSON.stringify({ title: saveTitle.trim(), confirm_save: true }),
         },
+        customer.id,
       );
       if (!resp.ok) {
-        throw new Error("Chưa lưu được. Hãy kiểm tra lịch trình đã đủ các ngày.");
+        const message = await responseMessage(resp, "Chưa lưu được hành trình. Vui lòng thử lại.");
+        setCatalogChanged(isCatalogueChange(message));
+        throw new Error(message);
       }
       const saved = (await resp.json()) as { journey_id: string };
       setSavedJourneyId(saved.journey_id);
       setConfirmSave(false);
+      setCatalogChanged(false);
+      // Saving also moves the draft into the account.
+      if (conversation.owner_scope === "anonymous") {
+        onConversationChange({ ...conversation, owner_scope: "authenticated" });
+      }
       setStatusMsg("Đã lưu hành trình vào tài khoản. Chưa tạo đơn hay thu tiền.");
       onJourneySaved?.(saved.journey_id);
     } catch (err) {
@@ -145,7 +161,8 @@ export function AuthHandoffCard({
       {!customer ? (
         <div className="mt-4 grid gap-3">
           <p className="text-xs leading-6 text-[#cfc8ba]">
-            Bản nháp được giữ trên trình duyệt này tối đa 7 ngày. Đăng nhập để lưu và xem báo giá.
+            Bản nháp được giữ trên trình duyệt này 7 ngày kể từ khi tạo. Đăng nhập để lưu và xem báo
+            giá.
           </p>
           <Link href={loginHref} className="v2j-btn-gold w-full" data-v2j-open-auth>
             <Lock className="size-3.5" aria-hidden="true" />
@@ -261,8 +278,12 @@ export function AuthHandoffCard({
                 Xem báo giá & xác nhận
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
-              <Link href="/account/journeys" className="v2j-btn-ghost w-full">
-                Hành trình đã lưu
+              <Link
+                href={`/journey/saved/${savedJourneyId}`}
+                className="v2j-btn-ghost w-full"
+                data-v2j-open-saved
+              >
+                Xem hành trình đã lưu
               </Link>
             </div>
           ) : null}
@@ -278,6 +299,21 @@ export function AuthHandoffCard({
         <p className="mt-3 text-xs leading-5 text-[#f4b4ae]" role="alert" data-v2j-handoff-error>
           {errorMsg}
         </p>
+      ) : null}
+      {catalogChanged && onUpdateToCurrentCatalogue ? (
+        <button
+          type="button"
+          className="v2j-btn-ghost v2j-btn-sm mt-3 w-full"
+          disabled={busy}
+          onClick={() => {
+            setErrorMsg("");
+            setCatalogChanged(false);
+            void onUpdateToCurrentCatalogue();
+          }}
+          data-v2j-update-catalogue
+        >
+          Cập nhật lịch trình theo danh mục mới
+        </button>
       ) : null}
     </section>
   );

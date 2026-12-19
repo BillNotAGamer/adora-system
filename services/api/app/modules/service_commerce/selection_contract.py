@@ -137,13 +137,18 @@ def build_commercial_selection(
     intercity_total = roundtrip_per_person * travelers
 
     mode_name = str(inbound.get("mode") or outbound.get("mode") or "local")
-    carrier = str(inbound.get("carrier") or outbound.get("carrier") or "Di chuyển nội vùng")
+    carrier = str(inbound.get("carrier") or outbound.get("carrier") or "")
     route_ref = f"{inbound.get('id') or 'local'} / {outbound.get('id') or 'local'}"
 
     intercity_line = TransportSelectionLine(
         category="intercity_transport",
         mode=mode_name,
-        label=f"{carrier} ({mode_name}, khứ hồi mô phỏng)",
+        label=(
+            f"{carrier} ({mode_name}, khứ hồi mô phỏng)"
+            if carrier
+            # No connection was arranged: this is not the same as a journey without one.
+            else "Chưa tính di chuyển liên tỉnh (bạn tự sắp xếp)"
+        ),
         route_reference=route_ref,
         quantity=travelers,
         unit_label="hành khách khứ hồi",

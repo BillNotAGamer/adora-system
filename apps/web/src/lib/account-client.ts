@@ -5,6 +5,8 @@
 
 import type { PaymentState } from "@/lib/payment-view";
 
+import { readCustomerSession } from "./customer-session.ts";
+
 export interface CustomerSessionUser {
   id: string;
   email: string;
@@ -323,23 +325,12 @@ export function broadcastCustomerAuthChange(): void {
   window.dispatchEvent(new CustomEvent("adora:customer-auth-changed"));
 }
 
+/**
+ * The signed-in customer, or null when the browser is definitely signed out. Throws when that
+ * could not be determined, so a network error is never shown as a logout.
+ */
 export async function loadCustomerSession(): Promise<CustomerSessionUser | null> {
-  const resp = await fetch("/api/customer", { cache: "no-store" });
-  if (!resp.ok) return null;
-  const data = (await resp.json()) as {
-    user: CustomerSessionUser | null;
-    can_restore: boolean;
-  };
-  if (data.user) return data.user;
-  if (data.can_restore) {
-    const refreshed = await fetch("/api/customer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "restore" }),
-    });
-    if (!refreshed.ok) return null;
-    const restored = (await refreshed.json()) as { user: CustomerSessionUser | null };
-    return restored.user;
-  }
-  return null;
+  const session = await readCustomerSession();
+  if (session.state === "unavailable") throw new Error("Customer session unavailable");
+  return session.state === "member" ? session.user : null;
 }

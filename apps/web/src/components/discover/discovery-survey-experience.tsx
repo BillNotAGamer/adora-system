@@ -48,8 +48,26 @@ import {
   type SurveyTaxonomyResponse,
   type TravelProfile,
 } from "@/lib/discovery-survey";
+import { customerFetch } from "@/lib/customer-session";
 
 const STORAGE_KEY = "adora_active_discovery_survey_id";
+
+/** Kept for the browser, not the tab: a survey promised for days must survive closing the tab. */
+function rememberedSurveyId(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) ?? window.sessionStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberSurveyId(id: string): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, id);
+  } catch {
+    // Storage blocked: the survey still works in this tab.
+  }
+}
 
 const CATEGORY_CARD_VISUALS: Record<string, { src: string; alt: string; caption: string }> = {
   mountains_highlands: {
@@ -154,7 +172,7 @@ export function DiscoverySurveyExperience() {
   }, []);
 
   const loadActivities = useCallback(async (surveyId: string) => {
-    const res = await fetch(
+    const res = await customerFetch(
       `/api/customer/discovery-survey?action=activities&id=${encodeURIComponent(surveyId)}`,
       { cache: "no-store" },
     );
@@ -173,7 +191,7 @@ export function DiscoverySurveyExperience() {
       setLoading(true);
       setErrorMsg(null);
       try {
-        const taxRes = await fetch("/api/customer/discovery-survey?action=taxonomy", {
+        const taxRes = await customerFetch("/api/customer/discovery-survey?action=taxonomy", {
           cache: "no-store",
         });
         if (!taxRes.ok) throw new Error("Không thể tải danh mục điểm đến.");
@@ -181,10 +199,9 @@ export function DiscoverySurveyExperience() {
         if (!active) return;
         setTaxonomy(taxJson);
 
-        const existingId =
-          typeof window !== "undefined" ? window.sessionStorage.getItem(STORAGE_KEY) : null;
+        const existingId = rememberedSurveyId();
         if (existingId) {
-          const getRes = await fetch(
+          const getRes = await customerFetch(
             `/api/customer/discovery-survey?action=get&id=${encodeURIComponent(existingId)}`,
             { cache: "no-store" },
           );
@@ -197,6 +214,11 @@ export function DiscoverySurveyExperience() {
               await loadActivities(existing.id);
             }
             return;
+          }
+          // Only start over when the survey is really gone, not when it could not be reached.
+          if (getRes.status !== 404) {
+            const err = (await getRes.json().catch(() => ({}))) as { message?: string };
+            throw new Error(err.message ?? "Chưa mở được khảo sát. Vui lòng tải lại trang.");
           }
         }
 
@@ -223,7 +245,7 @@ export function DiscoverySurveyExperience() {
       try {
         let surveyId = survey?.id;
         if (!surveyId) {
-          const createRes = await fetch("/api/customer/discovery-survey?action=create", {
+          const createRes = await customerFetch("/api/customer/discovery-survey?action=create", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ ai_consent: false }),
@@ -231,11 +253,11 @@ export function DiscoverySurveyExperience() {
           if (!createRes.ok) throw new Error("Không thể khởi tạo phiên khảo sát mới.");
           const created = (await createRes.json()) as DiscoverySurveyView;
           surveyId = created.id;
-          window.sessionStorage.setItem(STORAGE_KEY, created.id);
+          rememberSurveyId(created.id);
           // Keep the id even if saving the answers fails, so a retry does not create another row.
           setSurvey(created);
         }
-        const res = await fetch(
+        const res = await customerFetch(
           `/api/customer/discovery-survey?action=stages&id=${encodeURIComponent(surveyId)}`,
           {
             method: "PATCH",
@@ -271,7 +293,7 @@ export function DiscoverySurveyExperience() {
     setErrorMsg(null);
     setInspectedDiscoveryOnly(null);
     try {
-      const res = await fetch(
+      const res = await customerFetch(
         `/api/customer/discovery-survey?action=complete&id=${encodeURIComponent(survey.id)}`,
         {
           method: "POST",
@@ -311,7 +333,7 @@ export function DiscoverySurveyExperience() {
       setConflictReport(null);
       setInspectedDiscoveryOnly(null);
       try {
-        const res = await fetch(
+        const res = await customerFetch(
           `/api/customer/discovery-survey?action=select-destination&id=${encodeURIComponent(survey.id)}`,
           {
             method: "POST",
@@ -350,7 +372,7 @@ export function DiscoverySurveyExperience() {
       setSelectedActivityIds(next);
       setConflictReport(null);
       try {
-        const res = await fetch(
+        const res = await customerFetch(
           `/api/customer/discovery-survey?action=select-activities&id=${encodeURIComponent(survey.id)}`,
           {
             method: "PUT",
@@ -381,7 +403,7 @@ export function DiscoverySurveyExperience() {
       setConflictReport(null);
       try {
         // Ensure latest selected IDs are persisted first
-        await fetch(
+        const persisted = await customerFetch(
           `/api/customer/discovery-survey?action=select-activities&id=${encodeURIComponent(survey.id)}`,
           {
             method: "PUT",
@@ -389,8 +411,12 @@ export function DiscoverySurveyExperience() {
             body: JSON.stringify({ activity_ids: selectedActivityIds }),
           },
         );
+        if (!persisted.ok) {
+          const err = (await persisted.json().catch(() => ({}))) as { message?: string };
+          throw new Error(err.message ?? "Chưa lưu được các hoạt động bạn chọn.");
+        }
 
-        const res = await fetch(
+        const res = await customerFetch(
           `/api/customer/discovery-survey?action=confirm-and-compose&id=${encodeURIComponent(survey.id)}`,
           {
             method: "POST",
@@ -440,14 +466,14 @@ export function DiscoverySurveyExperience() {
     setConflictReport(null);
     setInspectedDiscoveryOnly(null);
     try {
-      const res = await fetch("/api/customer/discovery-survey?action=create", {
+      const res = await customerFetch("/api/customer/discovery-survey?action=create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ai_consent: false }),
       });
       if (!res.ok) throw new Error("Không thể tạo phiên khảo sát mới.");
       const created = (await res.json()) as DiscoverySurveyView;
-      if (typeof window !== "undefined") window.sessionStorage.setItem(STORAGE_KEY, created.id);
+      rememberSurveyId(created.id);
       syncFromSurvey(created);
       setActivitiesData(null);
       setStage("emotional");
@@ -1045,9 +1071,18 @@ export function DiscoverySurveyExperience() {
                     const raw = e.target.value.trim();
                     setProfile((p) => ({
                       ...p,
-                      total_budget_vnd: raw ? Math.max(100000, Number(raw) || 0) : null,
+                      total_budget_vnd: raw ? Number(raw) || null : null,
                     }));
                   }}
+                  onBlur={() =>
+                    setProfile((p) => ({
+                      ...p,
+                      total_budget_vnd:
+                        p.total_budget_vnd === null
+                          ? null
+                          : Math.min(500_000_000, Math.max(100_000, Math.round(p.total_budget_vnd))),
+                    }))
+                  }
                 />
                 {budgetBreakdown.groupVnd !== null ? (
                   <p className="mt-1.5 text-xs text-[var(--adora-text-secondary)]">
@@ -1456,9 +1491,12 @@ export function DiscoverySurveyExperience() {
                         if (alt.action === "extend_days" && alt.suggested_days) {
                           void handleConfirmAndCompose({ override_days: alt.suggested_days });
                         } else if (alt.action === "switch_pace_active") {
-                          void handleConfirmAndCompose({ override_pace: "active" });
-                        } else if (alt.action === "trim_selection" && alt.keep_count) {
-                          setSelectedActivityIds((prev) => prev.slice(0, alt.keep_count));
+                          void handleConfirmAndCompose({
+                            override_pace: alt.suggested_pace ?? "active",
+                          });
+                        } else if (alt.action === "trim_selection" && alt.keep_activity_ids) {
+                          const keep = new Set(alt.keep_activity_ids);
+                          setSelectedActivityIds((prev) => prev.filter((id) => keep.has(id)));
                           setConflictReport(null);
                         }
                       }}

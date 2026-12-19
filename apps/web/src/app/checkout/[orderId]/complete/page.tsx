@@ -11,6 +11,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { completionView, type CompletionReceipt } from "@/lib/checkout-completion";
 import { loadCheckoutOrder } from "@/lib/checkout-order";
+import { customerFetch } from "@/lib/customer-session";
 import { orderLabel, type Order } from "@/lib/commerce-contract";
 
 interface SimulationHistory {
@@ -56,11 +57,11 @@ function CheckoutCompleteContent() {
       setLoading(false);
       if (result.order.payment_mode !== "simulated") return;
       try {
-        const response = await fetch(`/api/customer?resource=commerce&action=simulations&id=${orderId}`, {
-          cache: "no-store",
-          signal: controller.signal,
-          headers: { "X-Adora-Expected-Customer": result.customer.id },
-        });
+        const response = await customerFetch(
+          `/api/customer?resource=commerce&action=simulations&id=${orderId}`,
+          { signal: controller.signal },
+          result.customer.id,
+        );
         if (!response.ok) throw new Error();
         const history = (await response.json()) as SimulationHistory;
         const attempt = history.attempts.find((item) => item.receipt_available);
@@ -89,10 +90,11 @@ function CheckoutCompleteContent() {
     setErrorMsg("");
     setStatusMsg("");
     try {
-      const resp = await fetch(`/api/customer?resource=commerce&action=${action}&id=${targetId}`, {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customerId },
-      });
+      const resp = await customerFetch(
+        `/api/customer?resource=commerce&action=${action}&id=${targetId}`,
+        {},
+        customerId,
+      );
       if (!resp.ok) {
         throw new Error("Chưa tải được tệp PDF. Vui lòng thử lại.");
       }

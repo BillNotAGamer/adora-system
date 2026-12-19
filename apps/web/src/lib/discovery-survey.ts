@@ -199,6 +199,8 @@ export interface CompositionConflictReport {
     suggested_days?: number;
     suggested_pace?: PaceType;
     keep_count?: number;
+    /** Exactly the activities that fit together; keeping the first few may not. */
+    keep_activity_ids?: string[];
     label_vi: string;
   }>;
 }
@@ -330,7 +332,7 @@ export const INITIAL_TRAVEL_PROFILE: TravelProfile = {
   days: 3,
   start_date: null,
   flexible_dates: true,
-  total_budget_vnd: 8_000_000,
+  total_budget_vnd: null,
   budget_scope: "total_group",
   review_importance: "medium",
   mobility_preferences: "standard",

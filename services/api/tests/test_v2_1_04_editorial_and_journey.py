@@ -346,8 +346,8 @@ async def test_j02_half_day_duration_invariant_and_conflict(
     )
     r_acts = await api_client.get(f"/api/v1/discovery-surveys/{sv['id']}/activities", headers=hdr)
     acts = r_acts.json()["activities"]
-    # Pick 3 museums (75 min each = 225 min visit + travel + 45 min buffer > 240 min half-day!)
-    museums = [a["entity_id"] for a in acts if a["estimated_visit_minutes"] >= 75][:3]
+    # Three visits of 75 minutes are 225 minutes before any travel or pause: more than 240 in all.
+    museums = [a["entity_id"] for a in acts if a["estimated_visit_minutes"] == 75][:3]
     assert len(museums) == 3
     await api_client.put(
         f"/api/v1/discovery-surveys/{sv['id']}/select-activities",

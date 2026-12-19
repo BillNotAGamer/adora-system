@@ -11,6 +11,7 @@ import {
   type AccountDocumentsPageDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { customerFetch } from "@/lib/customer-session";
 
 const PAGE_SIZE = 12;
 
@@ -33,10 +34,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
         limit: String(PAGE_SIZE),
         offset: String(offset),
       });
-      const resp = await fetch(`/api/customer/account?${qs.toString()}`, {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      const resp = await customerFetch(`/api/customer/account?${qs.toString()}`, {}, customer.id);
       if (!resp.ok) throw new Error("Không thể tải tài liệu.");
       setPage((await resp.json()) as AccountDocumentsPageDto);
     } catch (err) {
@@ -63,10 +61,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
         : doc.document_type === "sepay_receipt" ? "payment-receipt" : "receipt";
       const targetId = doc.document_type === "demo_receipt" ? doc.attempt_id : doc.order_id;
       if (!targetId) throw new Error("Thiếu mã tài liệu hợp lệ.");
-      const resp = await fetch(`/api/customer?resource=commerce&action=${action}&id=${targetId}`, {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      const resp = await customerFetch(`/api/customer?resource=commerce&action=${action}&id=${targetId}`, {}, customer.id);
       if (!resp.ok) throw new Error("Không thể tải PDF. Vui lòng đăng nhập lại rồi thử.");
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);

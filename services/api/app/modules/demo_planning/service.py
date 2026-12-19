@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from app.modules.atelier.ai_provider import AIError, Provider
 from app.modules.demo_planning import editorial
 from app.modules.demo_planning.knowledge import Knowledge, distance
+from app.modules.demo_planning.scheduling import visit_minutes
 from app.modules.demo_planning.schemas import (
     ReferenceDay,
     ReferencePlace,
@@ -85,13 +86,6 @@ def validate_proposal(
         total = sum(distance(a, b) for a, b in zip(points, points[1:], strict=False))
         if total > request.max_daily_geodesic_km:
             raise PreviewError("geographic_constraint_unsatisfied")
-    if (
-        request.cluster == "danang-hoian"
-        and request.days >= 2
-        and {p.area for p in pool.values()} >= {"danang", "hoian"}
-        and {p.area for ps in day_points.values() for p in ps} != {"danang", "hoian"}
-    ):
-        raise PreviewError("combined_cluster_coverage_missing")
 
 
 async def plan(
@@ -156,7 +150,7 @@ async def plan(
         visits = [
             ReferenceVisit(
                 place=p,
-                estimated_visit_minutes=60,
+                estimated_visit_minutes=visit_minutes(p),
                 geodesic_from_previous_km=round(distance(points[i - 1], p), 3) if i else None,
             )
             for i, p in enumerate(points)

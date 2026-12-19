@@ -40,24 +40,29 @@ def mentions_place(spoken: str, norm: str, name: str) -> bool:
 _HCM = r"(?:tp\.?\s*hcm|tphcm|hcm|sai gon|saigon|(?:tp\.?\s*|thanh pho\s+)?ho chi minh)"
 _HANOI = r"(?:ha noi|hanoi)"
 _DANANG = r"(?:da nang|danang)"
+_DALAT = r"(?:da lat|dalat)"
 _FROM = r"(?<!thu )\btu"  # "từ", not "thứ tư"
 
 # "xuất phát từ Hà Nội" names an origin, so it must not also read as the destination.
-ORIGIN_PHRASE = rf"(?:\bxuat phat\s+)?{_FROM}\s+(?:{_HCM}|{_HANOI}|{_DANANG})\b"
+ORIGIN_PHRASE = rf"(?:\bxuat phat\s+)?{_FROM}\s+(?:{_HCM}|{_HANOI}|{_DANANG}|{_DALAT})\b"
 
 _DEPARTURE_CITY = (
-    ("SGN", rf"{_FROM}\s+{_HCM}\b|\bxuat phat tu tp\b(?!\.?\s*(?:{_DANANG}|{_HANOI}))"),
+    ("SGN", rf"{_FROM}\s+{_HCM}\b|\bxuat phat tu tp\b(?!\.?\s*(?:{_DANANG}|{_HANOI}|{_DALAT}))"),
     ("HAN", rf"{_FROM}\s+{_HANOI}\b"),
     ("DAD", rf"{_FROM}\s+{_DANANG}\b"),
+    ("DLI", rf"{_FROM}\s+{_DALAT}\b"),
 )
-_STAYING_CITY = (("SGN", rf"\bo\s+{_HCM}\b"), ("HAN", rf"\bo\s+{_HANOI}\b"))
+_STAYING_CITY = (  # "ở Hà Nội 3 ngày" is a stay at the destination
+    ("SGN", rf"\bo\s+{_HCM}\b"),
+    ("HAN", rf"\bo\s+{_HANOI}\b(?!\s+(?:khoang\s+|trong\s+)?\d+\s*(?:ngay|dem)\b)"),
+)
 
 # "han" and "dad" are ordinary words, so an airport code counts only after a departure word or
 # when typed in capitals. "sgn" collides with nothing.
 _CODE_AFTER_FROM = re.compile(
-    r"\b(?:từ|tu|from)\s+(?:(?:sân bay|san bay)\s+)?(sgn|han|dad)\b(?!\s+(?:quoc|che)\b)"
+    r"\b(?:từ|tu|from)\s+(?:(?:sân bay|san bay)\s+)?(sgn|han|dad|dli)\b(?!\s+(?:quoc|che)\b)"
 )
-_BARE_CODE = re.compile(r"\b(SGN|HAN|DAD|[Ss]gn)\b")
+_BARE_CODE = re.compile(r"\b(SGN|HAN|DAD|DLI|[Ss]gn)\b")
 _ARRIVAL_LEAD = re.compile(
     r"\b(?:đến|den|tới|toi|vào|vao|ra|về|ve|đi|di|sang|to)\s+(?:(?:sân bay|san bay)\s+)?$"
 )

@@ -11,7 +11,7 @@ import { JourneyWorkspaceSkeleton } from "@/components/journey/personal-journey-
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import type { ConciergeConversationSummary } from "@/lib/concierge-v2";
-import { sessionSchema, type Customer } from "@/lib/customer-contract";
+import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
 import { travelDate } from "@/lib/travel-presentation";
 
 interface SavedJourneyItem {
@@ -47,7 +47,6 @@ function JourneyHubInner() {
 
   const [conversations, setConversations] = useState<ConciergeConversationSummary[]>([]);
   const [savedJourneys, setSavedJourneys] = useState<SavedJourneyItem[]>([]);
-  const [customer, setCustomer] = useState<Customer | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -56,15 +55,19 @@ function JourneyHubInner() {
     setCreating(cluster);
     setError("");
     try {
-      const createResp = await fetch("/api/customer/concierge?action=create", {
+      const createResp = await customerFetch("/api/customer/concierge?action=create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ai_consent: false }),
       });
-      if (!createResp.ok) throw new Error("Chưa mở được Không gian hành trình. Vui lòng thử lại.");
+      if (!createResp.ok) {
+        throw new Error(
+          await responseMessage(createResp, "Chưa mở được Không gian hành trình. Vui lòng thử lại."),
+        );
+      }
       const created = (await createResp.json()) as { id: string; revision: number };
 
-      const initResp = await fetch(`/api/customer/concierge?action=workspace&id=${created.id}`, {
+      const initResp = await customerFetch(`/api/customer/concierge?action=workspace&id=${created.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -76,7 +79,11 @@ function JourneyHubInner() {
           travelers: 2,
         }),
       });
-      if (!initResp.ok) throw new Error("Chưa dựng được lịch trình đầu tiên. Vui lòng thử lại.");
+      if (!initResp.ok) {
+        throw new Error(
+          await responseMessage(initResp, "Chưa dựng được lịch trình đầu tiên. Vui lòng thử lại."),
+        );
+      }
       try {
         window.sessionStorage.setItem("adora.v2.activeConversationId", created.id);
       } catch {
@@ -101,26 +108,24 @@ function JourneyHubInner() {
     let active = true;
     (async () => {
       try {
-        const [listResp, authResp] = await Promise.all([
-          fetch("/api/customer/concierge?action=list", { cache: "no-store" }),
-          fetch("/api/customer", { cache: "no-store" }),
+        const session = await readCustomerSession();
+        if (session.state === "unavailable") throw new Error();
+        const [listResp, savedResp] = await Promise.all([
+          customerFetch("/api/customer/concierge?action=list"),
+          session.state === "member"
+            ? customerFetch("/api/customer?resource=journeys", {}, session.user.id)
+            : null,
         ]);
-        if (listResp.ok && active) {
-          setConversations((await listResp.json()) as ConciergeConversationSummary[]);
-        }
-        if (authResp.ok && active) {
-          const parsed = sessionSchema.parse(await authResp.json());
-          setCustomer(parsed.user);
-          if (parsed.user) {
-            const jResp = await fetch("/api/customer?resource=journeys", {
-              cache: "no-store",
-              headers: { "X-Adora-Expected-Customer": parsed.user.id },
-            });
-            if (jResp.ok && active) {
-              setSavedJourneys((await jResp.json()) as SavedJourneyItem[]);
-            }
-          }
-        }
+        if (!listResp.ok || (savedResp && !savedResp.ok)) throw new Error();
+        const drafts = (await listResp.json()) as ConciergeConversationSummary[];
+        const saved = savedResp ? ((await savedResp.json()) as SavedJourneyItem[]) : [];
+        if (!active) return;
+        const savedIds = new Set(saved.map((item) => item.id));
+        setSavedJourneys(saved);
+        // A draft that was saved is listed once, as the journey it became.
+        setConversations(
+          drafts.filter((item) => !item.saved_journey_id || !savedIds.has(item.saved_journey_id)),
+        );
       } catch {
         if (active) setError("Chưa tải được danh sách hành trình.");
       } finally {
@@ -230,7 +235,7 @@ function JourneyHubInner() {
             ) : null}
 
             {/* Saved Journeys (Authenticated Customer) */}
-            {customer && savedJourneys.length > 0 ? (
+            {savedJourneys.length > 0 ? (
               <section aria-labelledby="saved-journeys-heading">
                 <h2 id="saved-journeys-heading" className="v2j-serif text-3xl">
                   Hành trình đã lưu ({savedJourneys.length})
@@ -253,10 +258,10 @@ function JourneyHubInner() {
                         </p>
                       </div>
                       <Link
-                        href={`/checkout?journey=${sj.id}`}
+                        href={`/journey/saved/${sj.id}`}
                         className="v2j-btn-primary v2j-btn-sm w-full"
                       >
-                        Xem báo giá →
+                        Xem hành trình →
                       </Link>
                     </div>
                   ))}
@@ -270,6 +275,9 @@ function JourneyHubInner() {
               <h2 id="quickstart-heading" className="v2j-serif mt-2 text-3xl">
                 {PILOT_QUICK_STARTS.length} khu vực có sẵn lịch trình
               </h2>
+              <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
+                Bản đầu tiên tính cho 2 người đi từ TP. Hồ Chí Minh. Bạn đổi được sau khi mở.
+              </p>
               <div className="mt-5 grid gap-4 sm:grid-cols-3">
                 {PILOT_QUICK_STARTS.map((item) => (
                   <div key={item.cluster} className="v2j-catalog-row">

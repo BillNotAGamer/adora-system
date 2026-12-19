@@ -13,6 +13,7 @@ import {
   type CustomerSessionUser,
 } from "@/lib/account-client";
 import { PAYMENT_STATE_VI } from "@/lib/payment-view";
+import { customerFetch } from "@/lib/customer-session";
 
 const PAGE_SIZE = 10;
 
@@ -46,10 +47,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
         limit: String(PAGE_SIZE),
         offset: String(offset),
       });
-      const resp = await fetch(`/api/customer/account?${qs.toString()}`, {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      const resp = await customerFetch(`/api/customer/account?${qs.toString()}`, {}, customer.id);
       if (!resp.ok) throw new Error("Không thể tải đơn hàng.");
       setPage((await resp.json()) as AccountOrdersPageDto);
     } catch (err) {
@@ -80,14 +78,11 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch(`/api/customer?resource=commerce&action=cancel&id=${orderId}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
-        },
-        body: "{}",
-      });
+      const resp = await customerFetch(
+        `/api/customer?resource=commerce&action=cancel&id=${orderId}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+        customer.id,
+      );
       if (!resp.ok) throw new Error("Không thể hủy đơn này (đơn có thể đã hoàn tất hoặc đã hủy).");
       setCancelTargetId(null);
       setStatusMsg("Đã hủy đơn đang chờ thanh toán.");

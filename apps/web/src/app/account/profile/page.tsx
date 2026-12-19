@@ -11,6 +11,7 @@ import {
   type AccountProfileDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { customerFetch } from "@/lib/customer-session";
 
 function ProfileContent({
   customer,
@@ -46,10 +47,7 @@ function ProfileContent({
     let active = true;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      void fetch("/api/customer/account?section=profile", {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      })
+      void customerFetch("/api/customer/account?section=profile", {}, customer.id)
         .then(async (resp) => {
           if (!active) return;
           if (!resp.ok) throw new Error("Không thể tải thông tin cá nhân.");
@@ -80,11 +78,10 @@ function ProfileContent({
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch("/api/customer/account?section=profile", {
+      const resp = await customerFetch("/api/customer/account?section=profile", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({
           display_name: displayName.trim(),
@@ -97,7 +94,7 @@ function ProfileContent({
             opt_in_concierge_defaults: optInDefaults,
           },
         }),
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể lưu. Vui lòng kiểm tra lại thông tin.");
       applyProfile((await resp.json()) as AccountProfileDto);
       broadcastCustomerAuthChange();
@@ -115,14 +112,13 @@ function ProfileContent({
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch("/api/customer/account?section=profile", {
+      const resp = await customerFetch("/api/customer/account?section=profile", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({ clear_travel_preferences: true }),
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể xóa sở thích du lịch.");
       applyProfile((await resp.json()) as AccountProfileDto);
       setStatusMsg("Đã xóa sở thích đã lưu.");

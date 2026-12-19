@@ -163,9 +163,11 @@ def pack_html(
             )
             sections.append(f"<p>{empty_msg}</p>")
         if not is_half_day:
+            rest = (
+                f"Khoảng nghỉ giữa các điểm: {day.rest_minutes} phút. " if day.rest_minutes else ""
+            )
             sections.append(
-                "<p>Dự trù nghỉ/ăn trưa: 60 phút; thời gian thực tế phụ thuộc "
-                "giao thông và lịch mở cửa.</p></section>"
+                f"<p>{rest}Thời gian thực tế phụ thuộc giao thông và lịch mở cửa.</p></section>"
             )
         else:
             sections.append("<p>Hành trình nửa ngày không phát sinh lưu trú qua đêm.</p></section>")

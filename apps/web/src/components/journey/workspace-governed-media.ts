@@ -2,6 +2,9 @@ export interface GovernedThumbnailMedia {
   thumbnail_url: string;
   alt_text?: string;
   illustrative_notice?: string;
+  attribution_text?: string | null;
+  source_url?: string | null;
+  license_url?: string | null;
 }
 
 export interface WorkspaceGovernedMedia {
@@ -27,7 +30,13 @@ export interface DestinationDetailMediaResponse {
   governed_media?: Array<{ attribution_text?: string }>;
   representative_activities?: Array<{
     id: string;
-    media?: { thumbnail_url?: string; alt_text?: string } | null;
+    media?: {
+      thumbnail_url?: string;
+      alt_text?: string;
+      attribution_text?: string | null;
+      source_url?: string | null;
+      license_url?: string | null;
+    } | null;
   }>;
   transport_previews?: Array<{
     options: Array<{
@@ -85,6 +94,9 @@ export function parseWorkspaceGovernedMedia(
       actMap[act.id] = {
         thumbnail_url: act.media.thumbnail_url,
         alt_text: act.media.alt_text,
+        attribution_text: act.media.attribution_text,
+        source_url: act.media.source_url,
+        license_url: act.media.license_url,
       };
     }
   }

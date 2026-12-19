@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import unicodedata
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 from uuid import uuid4
@@ -36,8 +37,10 @@ from app.modules.concierge.privacy import (
     evaluate_live_authorization,
     sanitize_for_external_ai,
 )
+from app.modules.demo_planning.itinerary import modeled_options, transport_gap_note
 from app.modules.demo_planning.knowledge import Knowledge
-from app.modules.demo_planning.smart import CLUSTER_HUB, discovery, transport_options
+from app.modules.demo_planning.scheduling import budget_tier_for, typical_local_vnd
+from app.modules.demo_planning.smart import CLUSTER_HUB, discovery
 from app.modules.demo_planning.smart_schemas import SmartRequest
 from app.modules.discovery_survey.schemas import (
     AiInterpretedProfile,
@@ -87,6 +90,7 @@ _TAG_TO_INTENTS: dict[str, tuple[str, ...]] = {
     "nature_views": ("nature", "relaxation"),
     "transparent_budget": ("discovery",),
 }
+
 
 def _whole_words(alternatives: str) -> re.Pattern[str]:
     return re.compile(rf"\b(?:{alternatives})\b", re.I)
@@ -537,60 +541,74 @@ def _effective_group_budget_vnd(profile: TravelProfile) -> int | None:
     return profile.total_budget_vnd
 
 
-def _estimate_local_mobility_vnd(profile: TravelProfile) -> int:
-    daily = 700_000 if profile.travelers <= 4 else 1_100_000
-    if profile.duration_kind == "half_day":
-        return daily // 2
-    return daily * profile.days
+def budget_tier(profile: TravelProfile) -> Literal["low", "balanced", "comfortable"] | None:
+    """Spending tier of a stated budget. No stated budget means no tier, never a guess."""
+    total = _effective_group_budget_vnd(profile)
+    return None if total is None else budget_tier_for(total)
 
 
-def _estimate_transport_for_cluster(
-    cluster: str, profile: TravelProfile
-) -> tuple[int, int, int, str]:
-    """Return (roundtrip_group_vnd, roundtrip_per_person_vnd, min_oneway_door_minutes, mode)."""
-    hub = CLUSTER_HUB[cluster]
-    trip_start = (
-        profile.start_date or (datetime.now(VN_ZONE).date() + timedelta(days=14)).isoformat()
+@dataclass(frozen=True)
+class ClusterTransport:
+    group_roundtrip_vnd: int
+    per_person_roundtrip_vnd: int
+    oneway_door_minutes: int | None
+    mode: Literal["flight", "coach", "local"] | None  # None: ADORA models no acceptable route
+    note_vi: str | None = None
+
+
+def _estimate_local_mobility_vnd(profile: TravelProfile, *, intercity: bool) -> int:
+    return typical_local_vnd(
+        days=profile.days,
+        pace=profile.pace,
+        travelers=profile.travelers,
+        mobility="car" if profile.travelers <= 4 else "minibus",
+        intercity=intercity,
+        half_day=profile.duration_kind == "half_day",
     )
-    origin_for_smart: Literal["SGN", "HAN", "DAD"] = (
-        "HAN"
-        if profile.departure_origin == "HAN"
-        else "DAD"
-        if profile.departure_origin == "DAD"
-        else "SGN"
-    )
-    if profile.departure_origin == hub:
-        return 0, 0, 20, "local"
 
-    req = SmartRequest(
+
+def _estimate_transport_for_cluster(cluster: str, profile: TravelProfile) -> ClusterTransport:
+    """Round trip from the traveler's real origin; a missing route is reported, never replaced."""
+    if profile.departure_origin == CLUSTER_HUB[cluster]:
+        return ClusterTransport(0, 0, 20, "local")
+    request = SmartRequest(
         destination_id=CLUSTER_TO_DEST_ID[cluster],
-        origin=origin_for_smart,
-        start_date=trip_start,
+        origin=profile.departure_origin,
+        start_date=profile.start_date
+        or (datetime.now(VN_ZONE).date() + timedelta(days=14)).isoformat(),
         days=max(2, profile.days),
         intents=["discovery"],
-        budget="low"
-        if (profile.total_budget_vnd and profile.total_budget_vnd < 6_000_000)
-        else "balanced",
+        budget=budget_tier(profile) or "balanced",
         pace=profile.pace,
         travelers=profile.travelers,
     )
-    outbound = transport_options(req, hub, reverse=False)
-    if profile.avoid_flight:
-        non_flight = [o for o in outbound if o.mode != "flight"]
-        if non_flight:
-            outbound = non_flight
-    if not outbound:
-        return 0, 0, 240, "local"
-    cheapest = min(
-        outbound, key=lambda o: (o.illustrative_fare_vnd, o.estimated_door_to_door_minutes)
+    options = modeled_options(request, cluster, trip_days=profile.days)
+    usable = [o for o in options if not (profile.avoid_flight and o.mode == "flight")]
+    if not usable:
+        return ClusterTransport(
+            0,
+            0,
+            None,
+            None,
+            transport_gap_note(
+                profile.departure_origin, cluster, options, avoid_flight=profile.avoid_flight
+            ),
+        )
+    chosen = min(
+        usable,
+        key=lambda o: (
+            (o.illustrative_fare_vnd, o.estimated_door_to_door_minutes)
+            if profile.total_budget_vnd is not None
+            else (o.estimated_door_to_door_minutes, o.illustrative_fare_vnd)
+        ),
     )
-    fastest = min(
-        outbound, key=lambda o: (o.estimated_door_to_door_minutes, o.illustrative_fare_vnd)
+    per_person = chosen.illustrative_fare_vnd * 2
+    return ClusterTransport(
+        per_person * profile.travelers,
+        per_person,
+        chosen.estimated_door_to_door_minutes,
+        chosen.mode,
     )
-    chosen = cheapest if _effective_group_budget_vnd(profile) is not None else fastest
-    per_person_rt = chosen.illustrative_fare_vnd * 2
-    group_rt = per_person_rt * profile.travelers
-    return group_rt, per_person_rt, chosen.estimated_door_to_door_minutes, chosen.mode
 
 
 async def compute_recommendations(
@@ -622,7 +640,6 @@ async def compute_recommendations(
             cluster_cat_counts[p.cluster][cat] = cluster_cat_counts[p.cluster].get(cat, 0) + 1
 
     group_budget_vnd = _effective_group_budget_vnd(profile)
-    local_mobility_vnd = _estimate_local_mobility_vnd(profile)
     requested_cats = [c for c in prefs.category_codes if c in CATEGORY_BY_CODE]
     requested_intents = list(interpreted.normalized_intents)
 
@@ -654,13 +671,13 @@ async def compute_recommendations(
             continue
 
         # 2. Compute simulated transport & geographic feasibility
-        rt_group_vnd, rt_pp_vnd, min_door_min, best_mode = _estimate_transport_for_cluster(
-            cluster, profile
-        )
-        subtotal_vnd = rt_group_vnd + local_mobility_vnd
+        transport = _estimate_transport_for_cluster(cluster, profile)
+        min_door_min, best_mode = transport.oneway_door_minutes, transport.mode
+        local_mobility_vnd = _estimate_local_mobility_vnd(profile, intercity=best_mode != "local")
+        subtotal_vnd = transport.group_roundtrip_vnd + local_mobility_vnd
 
         # Hard constraint: half-day or one-day trips cannot require > 180m one-way door-to-door
-        if profile.duration_kind == "half_day" and min_door_min > 90:
+        if profile.duration_kind == "half_day" and (min_door_min is None or min_door_min > 90):
             filtered_out.append(
                 {
                     "destination_id": dest_id,
@@ -669,12 +686,13 @@ async def compute_recommendations(
                     "reason_vi": (
                         f"Chuyến đi nửa ngày từ {profile.departure_origin} không khả thi để di "
                         "chuyển"
-                        f"tới {meta['name']} (ước tính {min_door_min} phút/chiều)."
+                        f" tới {meta['name']}"
+                        + (f" (ước tính {min_door_min} phút/chiều)." if min_door_min else ".")
                     ),
                 }
             )
             continue
-        if profile.duration_kind == "one_day" and min_door_min > 240:
+        if profile.duration_kind == "one_day" and (min_door_min is None or min_door_min > 240):
             filtered_out.append(
                 {
                     "destination_id": dest_id,
@@ -682,7 +700,11 @@ async def compute_recommendations(
                     "reason_code": "one_day_geographic_infeasible",
                     "reason_vi": (
                         f"Chuyến đi 1 ngày từ {profile.departure_origin} tới {meta['name']} "
-                        f"cần khoảng {min_door_min} phút/chiều, không đủ thời gian tham quan."
+                        + (
+                            f"cần khoảng {min_door_min} phút/chiều, không đủ thời gian tham quan."
+                            if min_door_min
+                            else "chưa có tuyến di chuyển phù hợp trong dữ liệu ADORA."
+                        )
                     ),
                 }
             )
@@ -705,7 +727,10 @@ async def compute_recommendations(
                     }
                 )
                 continue
-            budget_fit = "tight" if subtotal_vnd > int(group_budget_vnd * 0.72) else "within_budget"
+            if best_mode is not None:
+                budget_fit = (
+                    "tight" if subtotal_vnd > int(group_budget_vnd * 0.72) else "within_budget"
+                )
 
         # 4. Transparent multi-factor scoring
         score = 35
@@ -763,7 +788,7 @@ async def compute_recommendations(
             reasons.append(
                 f"Xuất phát ngay tại khu vực {meta['name']}, tối ưu thời gian & ngân sách."
             )
-        elif min_door_min <= 240:
+        elif min_door_min is not None and min_door_min <= 240:
             score += 4
             reasons.append(
                 f"Kết nối di chuyển mô phỏng từ {profile.departure_origin} khoảng "
@@ -796,6 +821,7 @@ async def compute_recommendations(
             )
 
         limitations = [
+            *([transport.note_vi] if transport.note_vi else []),
             "Chi phí vận chuyển/nội vùng là giá trị mô phỏng; giá lưu trú, vé tham "
             "quan và ăn uống chưa có báo giá xác thực.",
             "Giờ mở cửa và tình trạng hoạt động thực tế cần kiểm tra trực tiếp trước ngày đi.",
@@ -841,8 +867,13 @@ async def compute_recommendations(
                 matched_intents=matched_intents,
                 tagline=meta["tagline"],
                 characteristics=characteristics,
-                estimated_transport_roundtrip_group_vnd=rt_group_vnd,
-                estimated_transport_per_person_vnd=rt_pp_vnd,
+                # An unmodeled route has an unknown price, not a free one.
+                estimated_transport_roundtrip_group_vnd=(
+                    transport.group_roundtrip_vnd if best_mode else None
+                ),
+                estimated_transport_per_person_vnd=(
+                    transport.per_person_roundtrip_vnd if best_mode else None
+                ),
                 estimated_local_mobility_group_vnd=local_mobility_vnd,
                 estimated_travel_subtotal_group_vnd=subtotal_vnd,
                 min_door_to_door_minutes=min_door_min,
@@ -913,8 +944,7 @@ async def compute_recommendations(
                     match_score=min(75, d_score),
                     fit_label_vi="Thông tin khám phá",
                     match_reasons=[
-                        f"Địa điểm khám phá tại {item['province_name']} "
-                        f"({item['type_label_vi']}).",
+                        f"Địa điểm khám phá tại {item['province_name']} ({item['type_label_vi']}).",
                         "Mới có trong danh mục khám phá — chưa đủ hoạt "
                         "động để tự ghép lịch trình nhiều ngày.",
                     ],
@@ -1006,7 +1036,9 @@ async def compute_recommendations(
             "itinerary_ready_clusters": ["dalat", "hanoi", "danang-hoian"],
         },
         estimated_values={
-            "local_mobility_group_vnd": local_mobility_vnd,
+            "local_mobility_group_vnd": _estimate_local_mobility_vnd(
+                profile, intercity=profile.departure_origin not in CLUSTER_HUB.values()
+            ),
             "visit_duration_per_stop_minutes": 60,
         },
         simulated_service_data={

@@ -227,8 +227,12 @@ def enrich_canvas_semantics(
 ) -> JourneyCanvasState:
     """Attach computed trip_span semantics onto JourneyCanvasState in place."""
     inner = canvas.composition.composition if canvas.composition is not None else None
+    kind = canvas.preferences.duration_kind
+    if inner is not None and kind is not None and (kind == "multi_day") != (len(inner.days) > 1):
+        kind = None  # the stated kind belongs to an earlier version of the trip
     canvas.trip_span = compute_trip_span_semantics(
         inner,
         strict_total_days_requested=strict_total_days_requested,
+        duration_kind=kind,
     )
     return canvas

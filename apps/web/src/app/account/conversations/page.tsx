@@ -22,6 +22,7 @@ import {
   type AccountConversationsPageDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { customerFetch } from "@/lib/customer-session";
 
 const PAGE_SIZE = 10;
 
@@ -48,10 +49,7 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
         offset: String(offset),
       });
       if (query.trim()) qs.set("q", query.trim());
-      const resp = await fetch(`/api/customer/account?${qs.toString()}`, {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      const resp = await customerFetch(`/api/customer/account?${qs.toString()}`, {}, customer.id);
       if (!resp.ok) throw new Error("Không thể tải lịch sử trò chuyện.");
       setPage((await resp.json()) as AccountConversationsPageDto);
     } catch (err) {
@@ -74,14 +72,13 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch(`/api/customer/concierge?action=rename&id=${item.id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=rename&id=${item.id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({ title: editTitle.trim() }),
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể đổi tên cuộc trò chuyện.");
       setEditingId(null);
       setStatusMsg("Đã cập nhật tên cuộc trò chuyện.");
@@ -98,10 +95,9 @@ function ConversationsContent({ customer }: Readonly<{ customer: CustomerSession
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch(`/api/customer/concierge?action=delete&id=${id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=delete&id=${id}`, {
         method: "DELETE",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể xóa cuộc trò chuyện này.");
       setConfirmDeleteId(null);
       setStatusMsg(

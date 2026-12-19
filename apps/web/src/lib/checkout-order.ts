@@ -1,5 +1,6 @@
 import { orderSchema, type Order } from "@/lib/commerce-contract";
-import { sessionSchema, type Customer } from "@/lib/customer-contract";
+import type { Customer } from "@/lib/customer-contract";
+import { customerFetch, readCustomerSession } from "@/lib/customer-session";
 
 export type CheckoutOrderResult =
   | { kind: "loaded"; customer: Customer; order: Order }
@@ -10,36 +11,27 @@ export async function loadCheckoutOrder(
   orderId: string,
   signal: AbortSignal,
 ): Promise<CheckoutOrderResult> {
-  const options = { signal, cache: "no-store" as const };
-  async function read(url: string, headers?: HeadersInit) {
-    const response = await fetch(url, { ...options, headers });
-    if ([502, 503, 504].includes(response.status) && !signal.aborted) {
-      await new Promise((resolve) => window.setTimeout(resolve, 1800));
-      return fetch(url, { ...options, headers });
-    }
-    return response;
-  }
+  const pause = () => new Promise((resolve) => window.setTimeout(resolve, 1800));
   try {
-    const session = await read("/api/customer");
-    if (session.status === 401) return { kind: "signed-out" };
-    if (!session.ok) return { kind: "failed" };
-    const current = sessionSchema.parse(await session.json());
-    let customer = current.user;
-    if (!customer && current.can_restore) {
-      const restored = await fetch("/api/customer", {
-        method: "POST",
-        signal,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "restore" }),
-      });
-      if (restored.ok) customer = sessionSchema.parse(await restored.json()).user;
-      else if (restored.status !== 401) return { kind: "failed" };
+    let session = await readCustomerSession();
+    if (session.state === "unavailable" && !signal.aborted) {
+      await pause();
+      session = await readCustomerSession();
     }
-    if (!customer) return { kind: "signed-out" };
-    const response = await read(
-      `/api/customer?resource=commerce&action=orders&id=${encodeURIComponent(orderId)}`,
-      { "X-Adora-Expected-Customer": customer.id },
-    );
+    if (session.state === "unavailable") return { kind: "failed" };
+    if (session.state === "guest") return { kind: "signed-out" };
+    const customer = session.user;
+    const read = () =>
+      customerFetch(
+        `/api/customer?resource=commerce&action=orders&id=${encodeURIComponent(orderId)}`,
+        { signal },
+        customer.id,
+      );
+    let response = await read();
+    if ([502, 503, 504].includes(response.status) && !signal.aborted) {
+      await pause();
+      response = await read();
+    }
     if (response.status === 401) return { kind: "signed-out" };
     if (response.status === 404 || response.status === 422) return { kind: "not-found" };
     if (!response.ok) return { kind: "failed" };

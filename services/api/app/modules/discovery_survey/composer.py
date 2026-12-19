@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import math
-from datetime import date, datetime, timedelta
-from typing import Any, Literal, cast
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Literal, cast, get_args
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -26,27 +26,29 @@ from app.modules.concierge.schemas import (
 )
 from app.modules.concierge.trip_semantics import compute_trip_span_semantics
 from app.modules.demo_planning import editorial as core_editorial
-from app.modules.demo_planning.journeys import receipt as sign_generation_receipt
-from app.modules.demo_planning.knowledge import Knowledge, distance
-from app.modules.demo_planning.schemas import (
-    ReferenceDay,
-    ReferencePlace,
-    ReferenceRequest,
-    ReferenceResult,
-    ReferenceVisit,
+from app.modules.demo_planning import scheduling
+from app.modules.demo_planning.itinerary import (
+    ItineraryConflict,
+    StopPlan,
+    build_result,
+    choose_connection,
+    cost_summary,
+    modeled_options,
+    plan_stops,
+    return_connection,
+    transport_gap_note,
 )
-from app.modules.demo_planning.smart import CLUSTER_HUB, artifact, discovery, transport_options
+from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.scheduling import HALF_DAY_MINUTES as HALF_DAY_TIME_BUDGET_MINUTES
+from app.modules.demo_planning.scheduling import visit_minutes as _visit_minutes
+from app.modules.demo_planning.schemas import ReferencePlace, ReferenceResult
 from app.modules.demo_planning.smart_schemas import (
     AccommodationArea,
-    Composition,
-    HubReference,
-    LocalLeg,
-    ScheduleDay,
+    Intent,
     SmartRequest,
-    TimedStop,
     TransportOption,
 )
-from app.modules.discovery_survey.matching import CLUSTER_TO_DEST_ID
+from app.modules.discovery_survey.matching import CLUSTER_TO_DEST_ID, budget_tier
 from app.modules.discovery_survey.schemas import (
     ActivityListResponse,
     CompositionConflictReport,
@@ -66,28 +68,6 @@ from app.modules.service_commerce.selection_contract import (
 VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 DEST_ID_TO_CLUSTER = {v: k for k, v in CLUSTER_TO_DEST_ID.items()}
 
-ESTIMATED_VISIT_MINUTES_BY_TAXONOMY: dict[str, int] = {
-    "museum": 75,
-    "history_museum": 75,
-    "historic_site": 60,
-    "theme_park": 150,
-    "amusement_park": 120,
-    "zoo": 120,
-    "park": 60,
-    "viewpoint": 45,
-    "beach": 90,
-    "monument": 45,
-    "attraction": 60,
-    "osm_explicit_tag_policy_v1": 60,
-}
-
-
-def _visit_minutes(place: ReferencePlace) -> int:
-    return ESTIMATED_VISIT_MINUTES_BY_TAXONOMY.get(place.taxonomy, 60)
-
-
-HALF_DAY_TIME_BUDGET_MINUTES = 240  # Explicit 4-hour half-day budget (visit + travel + buffers)
-HALF_DAY_BUFFER_PER_STOP_MINUTES = 15
 ONE_DAY_TIME_BUDGET_MINUTES = 480
 
 
@@ -103,13 +83,14 @@ def _capacity_for_profile(
         pace = "balanced"
 
     if profile.duration_kind == "half_day" and override_days is None:
-        return 1, 3, 3, HALF_DAY_TIME_BUDGET_MINUTES
+        slots = min(3, scheduling.stops_per_day(pace))
+        return 1, slots, slots, HALF_DAY_TIME_BUDGET_MINUTES
     if profile.duration_kind == "one_day" and override_days is None:
-        per_day = {"slow": 2, "balanced": 3, "active": 4}[pace]
+        per_day = scheduling.stops_per_day(pace)
         return 1, per_day, per_day, ONE_DAY_TIME_BUDGET_MINUTES
 
     days = max(1, min(7, override_days if override_days is not None else profile.days))
-    per_day = {"slow": 2, "balanced": 3, "active": 4}[pace]
+    per_day = scheduling.stops_per_day(pace)
     return days, per_day, days * per_day, days * ONE_DAY_TIME_BUDGET_MINUTES
 
 
@@ -220,6 +201,93 @@ async def list_eligible_activities_for_destination(
     )
 
 
+@dataclass
+class _TripSetup:
+    """Everything the shared scheduler needs, resolved once from the survey profile."""
+
+    request: SmartRequest
+    days: int
+    half_day: bool
+    options: list[TransportOption]
+    inbound: TransportOption | None
+    outbound: TransportOption | None
+    max_per_day: int | None
+
+
+def _allowed_intents(normalized_intents: list[str]) -> list[Intent]:
+    allowed = set(get_args(Intent))
+    kept = [cast(Intent, i) for i in dict.fromkeys(normalized_intents) if i in allowed]
+    return kept[:5] or ["discovery"]
+
+
+def _trip_setup(
+    cluster: str,
+    places: list[ReferencePlace],
+    profile: TravelProfile,
+    *,
+    normalized_intents: list[str],
+    preferred_transport_mode: Literal["flight", "coach", "local"] | None,
+    mobility: Literal["car", "minibus"] | None,
+    override_days: int | None,
+    override_pace: Literal["slow", "balanced", "active"] | None,
+) -> _TripSetup:
+    days, _per_day, _slots, _minutes = _capacity_for_profile(
+        profile, override_days=override_days, override_pace=override_pace
+    )
+    tier = budget_tier(profile)
+    request = SmartRequest(
+        destination_id=places[0].id,
+        origin=profile.departure_origin,
+        start_date=profile.start_date
+        or (datetime.now(VN_ZONE).date() + timedelta(days=14)).isoformat(),
+        days=max(2, days),  # SmartRequest starts at 2 days; `days` stays the real trip length
+        intents=_allowed_intents(normalized_intents),
+        budget=tier or "balanced",
+        pace=override_pace or profile.pace,
+        travelers=profile.travelers,
+        mobility=mobility or ("car" if profile.travelers <= 4 else "minibus"),
+        day_start_minute=scheduling.DEFAULT_DAY_START_MINUTE,
+        day_end_minute=scheduling.DEFAULT_DAY_END_MINUTE,
+    )
+    options = modeled_options(request, cluster, trip_days=days)
+    inbound = choose_connection(
+        options,
+        preferred_mode=preferred_transport_mode,
+        avoid_flight=profile.avoid_flight and preferred_transport_mode != "flight",
+        budget=tier,
+    )
+    return _TripSetup(
+        request=request,
+        days=days,
+        half_day=profile.duration_kind == "half_day" and override_days is None,
+        options=options,
+        inbound=inbound,
+        outbound=return_connection(
+            inbound,
+            modeled_options(request, cluster, trip_days=days, reverse=True),
+            start_date=request.start_date,
+            trip_days=days,
+        ),
+        max_per_day=3 if profile.mobility_preferences != "standard" else None,
+    )
+
+
+def _fit(
+    knowledge: Knowledge, cluster: str, places: list[ReferencePlace], setup: _TripSetup
+) -> StopPlan:
+    return plan_stops(
+        knowledge,
+        cluster=cluster,
+        places=places,
+        request=setup.request,
+        days=setup.days,
+        inbound=setup.inbound,
+        outbound=setup.outbound,
+        half_day=setup.half_day,
+        max_per_day=setup.max_per_day,
+    )
+
+
 def validate_confirmed_selection(
     knowledge: Knowledge,
     *,
@@ -228,10 +296,12 @@ def validate_confirmed_selection(
     profile: TravelProfile,
     override_days: int | None = None,
     override_pace: Literal["slow", "balanced", "active"] | None = None,
+    preferred_transport_mode: Literal["flight", "coach", "local"] | None = None,
 ) -> tuple[str, list[ReferencePlace], CompositionConflictReport]:
-    """Validate destination eligibility, entity IDs, duration capacity, and area feasibility.
+    """Check the chosen stops against the same schedule the composer will build.
 
-    NEVER silently drops a customer-selected activity; reports conflicts and concrete alternatives.
+    Never drops a chosen activity: a conflict explains itself and offers the smallest changes
+    that really fit.
     """
     if not destination_id:
         raise HTTPException(
@@ -273,124 +343,38 @@ def validate_confirmed_selection(
         deduped_ids.append(aid)
         places.append(place)
 
-    days, per_day, max_slots, available_minutes = _capacity_for_profile(
+    _days, _per_day, max_slots, _available = _capacity_for_profile(
         profile, override_days=override_days, override_pace=override_pace
     )
-
-    visit_minutes = sum(_visit_minutes(p) for p in places)
-    # Geospatial inter-stop travel minutes + entry/rest buffers (J-02 time-budget invariant)
-    transfer_minutes = 0
-    for idx in range(1, len(places)):
-        km = distance(places[idx - 1], places[idx])
-        transfer_minutes += max(12, min(45, math.ceil((km / 25.0) * 60 + 8)))
-    buffer_minutes = len(places) * HALF_DAY_BUFFER_PER_STOP_MINUTES
-    estimated_total = visit_minutes + transfer_minutes + buffer_minutes
-
-    conflict_codes: list[str] = []
-    alternatives: list[dict[str, Any]] = []
-    overflow_ids: list[str] = []
-    is_half_day = profile.duration_kind == "half_day" and override_days is None
-
-    if len(places) > max_slots or estimated_total > available_minutes:
-        conflict_codes.append(
-            "half_day_time_budget_exceeded" if is_half_day else "duration_capacity_exceeded"
-        )
-        overflow_ids = (
-            [p.id for p in places[max_slots:]] if len(places) > max_slots else [places[-1].id]
-        )
-        if is_half_day:
-            alternatives.append(
-                {
-                    "action": "extend_days",
-                    "suggested_days": 2,
-                    "label_vi": f"Mở rộng lên 2 ngày để giữ trọn {len(places)} điểm đã chọn",
-                }
-            )
-            keep_fit = max(1, len(places) - 1)
-            alternatives.append(
-                {
-                    "action": "trim_selection",
-                    "keep_count": keep_fit,
-                    "label_vi": (
-                        f"Giữ {keep_fit} điểm để vừa khung nửa ngày "
-                        f"({HALF_DAY_TIME_BUDGET_MINUTES} phút / 4 giờ)"
-                    ),
-                }
-            )
-        else:
-            needed_days = min(7, max(days + 1, (len(places) + per_day - 1) // per_day))
-            if needed_days > days:
-                alternatives.append(
-                    {
-                        "action": "extend_days",
-                        "suggested_days": needed_days,
-                        "label_vi": (
-                            f"Tăng thời lượng lên {needed_days} ngày để giữ trọn "
-                            f"{len(places)} điểm đã chọn"
-                        ),
-                    }
-                )
-            if (override_pace or profile.pace) != "active":
-                alternatives.append(
-                    {
-                        "action": "switch_pace_active",
-                        "suggested_pace": "active",
-                        "label_vi": "Chuyển sang nhịp năng động (tối đa 4 điểm/ngày)",
-                    }
-                )
-            keep_n = min(max_slots, max(1, len(places) - 1))
-            drop_n = max(1, len(places) - keep_n)
-            alternatives.append(
-                {
-                    "action": "trim_selection",
-                    "keep_count": keep_n,
-                    "label_vi": f"Bỏ bớt {drop_n} hoạt động để vừa lịch trình hiện tại",
-                }
-            )
-
-    areas = {p.area for p in places}
-    if cluster == "danang-hoian" and days < 2 and len(areas) > 1:
-        conflict_codes.append("combined_area_requires_two_days")
-        alternatives.append(
-            {
-                "action": "extend_days",
-                "suggested_days": 2,
-                "label_vi": "Tăng lên ít nhất 2 ngày để tách riêng ngày Đà Nẵng và ngày Hội An",
-            }
-        )
-
-    if conflict_codes:
-        if is_half_day:
-            msg = (
-                f"Bạn đã chọn {len(places)} hoạt động (ước tính ~{estimated_total} phút gồm "
-                f"{visit_minutes} phút tham quan, {transfer_minutes} phút di chuyển và "
-                f"{buffer_minutes} phút đệm), vượt khung nửa ngày ({available_minutes} phút / "
-                "4 giờ). ADORA giữ nguyên lựa chọn của bạn — hãy bỏ bớt hoạt động hoặc mở rộng "
-                "thời lượng."
-            )
-        else:
-            msg = (
-                f"Bạn đã chọn {len(places)} hoạt động (~{estimated_total} phút gồm tham quan, "
-                f"di chuyển và đệm nghỉ), vượt sức chứa hợp lý của lịch trình hiện tại "
-                f"({max_slots} điểm / ~{available_minutes} phút). "
-                "ADORA không tự ý xóa điểm bạn đã chọn — vui lòng chọn phương án điều chỉnh."
-            )
+    setup = _trip_setup(
+        cluster,
+        places,
+        profile,
+        normalized_intents=[],
+        preferred_transport_mode=preferred_transport_mode,
+        mobility=None,
+        override_days=override_days,
+        override_pace=override_pace,
+    )
+    try:
+        plan = _fit(knowledge, cluster, places, setup)
+    except ItineraryConflict as conflict:
+        report = conflict.report
         return (
             cluster,
             places,
             CompositionConflictReport(
                 has_conflict=True,
-                conflict_codes=conflict_codes,
-                message_vi=msg,
+                conflict_codes=report.codes,
+                message_vi=report.message_vi,
                 selected_count=len(places),
                 max_slots_for_profile=max_slots,
-                estimated_total_minutes=estimated_total,
-                available_minutes=available_minutes,
-                overflow_activity_ids=overflow_ids,
-                alternatives=alternatives,
+                estimated_total_minutes=report.needed_minutes,
+                available_minutes=report.available_minutes,
+                overflow_activity_ids=report.overflow_ids,
+                alternatives=report.alternatives,
             ),
         )
-
     return (
         cluster,
         places,
@@ -398,22 +382,14 @@ def validate_confirmed_selection(
             has_conflict=False,
             selected_count=len(places),
             max_slots_for_profile=max_slots,
-            estimated_total_minutes=estimated_total,
-            available_minutes=available_minutes,
+            estimated_total_minutes=sum(
+                day.stops[-1].end_minute - window.low
+                for day, window in zip(plan.timed, plan.windows, strict=True)
+                if day.stops
+            ),
+            available_minutes=sum(window.open_minutes for window in plan.windows),
         ),
     )
-
-
-def _order_geographically(places: list[ReferencePlace]) -> list[ReferencePlace]:
-    if len(places) <= 2:
-        return list(places)
-    remaining = list(places)
-    ordered = [remaining.pop(0)]
-    while remaining:
-        last = ordered[-1]
-        nearest_idx = min(range(len(remaining)), key=lambda i: distance(last, remaining[i]))
-        ordered.append(remaining.pop(nearest_idx))
-    return ordered
 
 
 def compose_confirmed_itinerary(
@@ -429,271 +405,66 @@ def compose_confirmed_itinerary(
     override_pace: Literal["slow", "balanced", "active"] | None = None,
 ) -> tuple[ReferenceResult, JourneyCanvasState, CommercialSelectionContract]:
     """Build canonical ReferenceResult, JourneyCanvasState, and CommercialSelectionContract."""
-    days_count, per_day, _max_slots, _avail_mins = _capacity_for_profile(
-        profile, override_days=override_days, override_pace=override_pace
+    setup = _trip_setup(
+        cluster,
+        confirmed_places,
+        profile,
+        normalized_intents=normalized_intents,
+        preferred_transport_mode=preferred_transport_mode,
+        mobility=mobility,
+        override_days=override_days,
+        override_pace=override_pace,
     )
-    pace: Literal["slow", "balanced", "active"] = override_pace or profile.pace
-    trip_start = (
-        profile.start_date or (datetime.now(VN_ZONE).date() + timedelta(days=14)).isoformat()
-    )
-    start_dt = date.fromisoformat(trip_start)
-
-    by_area: dict[str, list[ReferencePlace]] = {}
-    for p in confirmed_places:
-        by_area.setdefault(p.area, []).append(p)
-    area_queues = {area: _order_geographically(pts) for area, pts in sorted(by_area.items())}
-
-    day_buckets: list[tuple[str, list[ReferencePlace]]] = []
-    for area, pts in area_queues.items():
-        for idx in range(0, len(pts), per_day):
-            day_buckets.append((area, pts[idx : idx + per_day]))
-
-    default_area = next(iter(area_queues.keys()))
-    while len(day_buckets) < days_count:
-        day_buckets.append((default_area, []))
-    effective_days = len(day_buckets)
-
-    # Canonical ReferenceDay / ReferenceResult
-    ref_days: list[ReferenceDay] = []
-    for d_idx, (area, pts) in enumerate(day_buckets, start=1):
-        visits = [
-            ReferenceVisit(
-                place=p,
-                estimated_visit_minutes=_visit_minutes(p),
-                geodesic_from_previous_km=round(distance(pts[i - 1], p), 3) if i else None,
-            )
-            for i, p in enumerate(pts)
-        ]
-        ref_days.append(ReferenceDay(day=d_idx, area=area, visits=visits))
-
-    ref_req = ReferenceRequest(
-        cluster=cluster,  # type: ignore[arg-type]
-        days=effective_days,
-        interests=["discovery"],
-        pace=pace,
-        travelers=profile.travelers,
-        max_daily_geodesic_km=30,
-    )
-
-    # Canonical transport options & SmartRequest
-    disc = discovery(knowledge)
-    hub_code = CLUSTER_HUB[cluster]
-    origin_for_smart: Literal["SGN", "HAN", "DAD"] = (
-        "HAN"
-        if profile.departure_origin == "HAN"
-        else "DAD"
-        if profile.departure_origin == "DAD"
-        else "SGN"
-    )
-    budget_tier: Literal["low", "balanced", "comfortable"] = (
-        "low"
-        if (profile.total_budget_vnd and profile.total_budget_vnd < 6_000_000)
-        else "comfortable"
-        if (profile.total_budget_vnd and profile.total_budget_vnd >= 15_000_000)
-        else "balanced"
-    )
-    local_mobility_mode: Literal["car", "minibus"] = mobility or (
-        "car" if profile.travelers <= 4 else "minibus"
-    )
-    allowed_smart_intents = [
-        i
-        for i in normalized_intents
-        if i
-        in {
-            "relaxation",
-            "nature",
-            "culture",
-            "discovery",
-            "adventure",
-            "family",
-            "wellness",
-            "entertainment",
-            "food",
-            "romantic",
-        }
-    ][:5] or ["discovery"]
-
-    # SmartRequest enforces days >= 2 for its schema; keep effective_days for ScheduleDays!
-    smart_req = SmartRequest(
-        destination_id=confirmed_places[0].id,
-        origin=origin_for_smart,
-        start_date=trip_start,
-        days=max(2, effective_days),
-        intents=allowed_smart_intents,  # type: ignore[arg-type]
-        budget=budget_tier,
-        pace=pace,
-        travelers=profile.travelers,
-        mobility=local_mobility_mode,
-    )
-
-    if profile.departure_origin == hub_code:
-        icao = {"HAN": "VVNB", "SGN": "VVTS", "DAD": "VVDN", "DLI": "VVDL"}[hub_code]
-        local_opt = TransportOption(
-            id=f"local-{hub_code}",
-            mode="local",
-            carrier="Di chuyển nội vùng (cùng thành phố xuất phát)",
-            origin_hub=f"ourairports:{icao}",
-            destination_hub=f"ourairports:{icao}",
-            departure=(
-                datetime.combine(start_dt, datetime.min.time(), VN_ZONE) + timedelta(hours=8)
-            ).isoformat(),
-            arrival=(
-                datetime.combine(start_dt, datetime.min.time(), VN_ZONE) + timedelta(hours=8)
-            ).isoformat(),
-            estimated_minutes=0,
-            estimated_door_to_door_minutes=20,
-            illustrative_fare_vnd=0,
-            version="demo05-transport-v1",
-            explanation="Xuất phát cùng địa phương; không phát sinh vé vận chuyển liên tỉnh.",
-        )
-        in_opts = [local_opt]
-        out_opts = [local_opt]
-    else:
-        in_opts = transport_options(smart_req, hub_code, reverse=False)
-        out_opts = transport_options(smart_req, hub_code, reverse=True)
-
-    def _pick_transport(opts: list[TransportOption]) -> TransportOption | None:
-        if not opts:
-            return None
-        if preferred_transport_mode:
-            for o in opts:
-                if o.mode == preferred_transport_mode:
-                    return o
-        if profile.avoid_flight:
-            non_flight = [o for o in opts if o.mode != "flight"]
-            if non_flight:
-                return non_flight[0]
-        return opts[0]
-
-    inbound = _pick_transport(in_opts)
-    outbound = next(
-        (o for o in out_opts if inbound and o.mode == inbound.mode), None
-    ) or _pick_transport(out_opts)
-
-    # Build ScheduleDay + LocalLeg exactly matching smart_schemas.py
-    is_half_day = profile.duration_kind == "half_day" and override_days is None
+    plan = _fit(knowledge, cluster, confirmed_places, setup)
+    request = setup.request
+    inbound = plan.inbound
+    in_opts = setup.options
+    effective_days = plan.days
+    is_half_day = plan.half_day
     effective_duration_kind: Literal["half_day", "one_day", "multi_day"] = (
         "half_day" if is_half_day else ("one_day" if effective_days == 1 else "multi_day")
     )
-    area_anchor = confirmed_places[0]
-    area_label = core_editorial.AREAS[cluster][1]
-    per_vehicle = (
-        85_000
-        if is_half_day and local_mobility_mode == "car"
-        else (130_000 if is_half_day else (120_000 if local_mobility_mode == "car" else 180_000))
-    )
-    vehicles = math.ceil(profile.travelers / (4 if local_mobility_mode == "car" else 8))
-
-    schedules: list[ScheduleDay] = []
-    legs: list[LocalLeg] = []
-    for d_idx, (area, pts) in enumerate(day_buckets, start=1):
-        day_date = start_dt + timedelta(days=d_idx - 1)
-        start_min = 510  # 08:30
-        end_min = 750 if (profile.duration_kind == "half_day" and override_days is None) else 1080
-        cursor = start_min
-        timed_visits: list[TimedStop] = []
-        prev: ReferencePlace | None = None
-        for p in pts:
-            travel = 25 if prev is None else max(15, int(round(distance(prev, p) * 4.5)) + 10)
-            legs.append(
-                LocalLeg(
-                    day=d_idx,
-                    kind="accommodation-area to activity"
-                    if prev is None
-                    else "between activity references",
-                    from_reference=area_anchor.id if prev is None else prev.id,
-                    to_reference=p.id,
-                    estimated_minutes=travel,
-                    illustrative_cost_vnd=per_vehicle * vehicles,
-                )
-            )
-            cursor += travel
-            dur = _visit_minutes(p)
-            timed_visits.append(
-                TimedStop(
-                    reference_id=p.id,
-                    start_minute=cursor,
-                    end_minute=cursor + dur,
-                )
-            )
-            cursor += dur + 15
-            prev = p
-
-        schedules.append(
-            ScheduleDay(
-                day=d_idx,
-                date=day_date.isoformat(),
-                area=area,
-                free_from_minute=start_min,
-                free_until_minute=end_min,
-                rest_minutes=0 if profile.duration_kind == "half_day" else 60,
-                visits=timed_visits,
-            )
-        )
-
-    hubs_raw, _ = artifact("hubs.json")
-    _, transport_hash = artifact("transport.json")
-    hub_refs = [
-        HubReference.model_validate(h)
-        for h in hubs_raw["hubs"]
-        if any(h["id"] in {o.origin_hub, o.destination_hub} for o in in_opts)
-    ]
-
-    intercity_vnd = (
-        (inbound.illustrative_fare_vnd if inbound else 0)
-        + (outbound.illustrative_fare_vnd if outbound else 0)
-    ) * profile.travelers
-    local_vnd = sum(leg.illustrative_cost_vnd for leg in legs)
-    if is_half_day:
-        half_day_local_cap = (350_000 if local_mobility_mode == "car" else 550_000) * vehicles
-        local_vnd = min(local_vnd, half_day_local_cap)
-    est_subtotal = intercity_vnd + local_vnd
-
+    area_anchor = plan.stops[0]
     accom = AccommodationArea(
         label=(
-            f"{area_label} — gợi ý khu vực địa lý biên tập, chưa xác thực khách sạn "
-            "hay tình trạng phòng thực tế"
+            f"{core_editorial.AREAS[cluster][1]} — gợi ý khu vực địa lý biên tập, chưa xác thực "
+            "khách sạn hay tình trạng phòng thực tế"
         ),
         anchor_source_id=area_anchor.id,
         latitude=area_anchor.latitude,
         longitude=area_anchor.longitude,
     )
-
-    comp = Composition(
-        hubs=hub_refs,
-        request=smart_req,
-        discovery_version=disc["version"],
-        discovery_sha256=disc["sha256"],
-        transport_version="demo05-transport-v1",
-        transport_sha256=transport_hash,
-        status="complete",
-        inbound=inbound,
-        outbound=outbound,
+    gap_note = (
+        transport_gap_note(
+            request.origin,
+            cluster,
+            in_opts,
+            preferred_mode=preferred_transport_mode,
+            avoid_flight=profile.avoid_flight,
+        )
+        if inbound is None
+        else None
+    )
+    ref_result = build_result(
+        knowledge,
+        cluster=cluster,
+        plan=plan,
+        request=request,
         options=in_opts,
-        days=schedules,
-        local_legs=legs,
         accommodation=accom,
-        estimated_transport_subtotal_vnd=est_subtotal,
         warnings=[
+            *([gap_note] if gap_note else []),
             "Lịch trình được tạo sau khi bạn xác nhận điểm đến và danh sách hoạt động "
             "từ cơ sở dữ liệu ADORA.",
             "Chi phí vận chuyển và di chuyển nội vùng là ước tính mô phỏng; giá "
             "phòng, vé vào cửa và ăn uống chưa xác thực.",
         ],
     )
-
-    ref_result = ReferenceResult(
-        status="complete",
-        request=ref_req,
-        manifest_sha256=knowledge.manifest_sha256,
-        considered=len(confirmed_places),
-        eligible=len(confirmed_places),
-        rejection_counts={},
-        days=ref_days,
-        warnings=list(comp.warnings),
-        composition=comp,
-    )
-    ref_result.generation_receipt = sign_generation_receipt(ref_result)
+    comp = ref_result.composition
+    assert comp is not None
+    costs = cost_summary(comp, half_day=is_half_day)
+    est_subtotal = costs.total_vnd
+    local_mobility_mode = request.mobility
 
     meta = PILOT_CLUSTER_METADATA[cluster]
     selected_card = DestinationCard(
@@ -706,26 +477,27 @@ def compose_confirmed_itinerary(
         intent_tags=list(meta.get("intents") or ["discovery"]),
         score=95.0,
         reasons=["Điểm đến và danh sách hoạt động đã được khách hàng xác nhận từ khảo sát ADORA."],
-        transport_summary=inbound.carrier if inbound else "Nội vùng",
-        min_fare_vnd=inbound.illustrative_fare_vnd if inbound else 0,
-        min_minutes=inbound.estimated_door_to_door_minutes if inbound else 20,
+        transport_summary=inbound.carrier if inbound else "Chưa có tuyến phù hợp",
+        min_fare_vnd=inbound.illustrative_fare_vnd if inbound else None,
+        min_minutes=inbound.estimated_door_to_door_minutes if inbound else None,
         story=meta["story"],
     )
 
     prefs = TravelPreferences(
-        origin=origin_for_smart,
+        origin=request.origin,
         destination_cluster=cast(Literal["hanoi", "dalat", "danang-hoian"], cluster),
         destination_name=meta["name"],
         days=effective_days,
         duration_kind=effective_duration_kind,
         half_day_time_budget_minutes=HALF_DAY_TIME_BUDGET_MINUTES if is_half_day else None,
-        start_date=trip_start,
-        interests=cast(Any, allowed_smart_intents),
-        budget=budget_tier,
-        pace=pace,
+        start_date=request.start_date,
+        interests=list(request.intents),
+        budget=budget_tier(profile),
+        pace=request.pace,
         travelers=profile.travelers,
         avoid_flight=profile.avoid_flight,
-        preferred_transport_mode=inbound.mode if inbound else None,
+        preferred_transport_mode=inbound.mode if inbound else preferred_transport_mode,
+        transport_id=inbound.id if inbound else None,
         mobility=local_mobility_mode,
     )
 
@@ -738,9 +510,9 @@ def compose_confirmed_itinerary(
         items=[
             BudgetEstimateItem(
                 label=f"Vận chuyển liên tỉnh khứ hồi ({profile.travelers} khách)",
-                amount_vnd=intercity_vnd,
-                basis="Mô phỏng tuyến vận chuyển ADORA",
-                status="simulated",
+                amount_vnd=costs.intercity_vnd if inbound else None,
+                basis="Mô phỏng tuyến vận chuyển ADORA" if inbound else "Chưa có tuyến phù hợp",
+                status="simulated" if inbound else "unknown",
             ),
             BudgetEstimateItem(
                 label=(
@@ -750,7 +522,7 @@ def compose_confirmed_itinerary(
                     else "Di chuyển nội vùng "
                     f"({'xe 4 chỗ' if local_mobility_mode == 'car' else 'xe nhóm'})"
                 ),
-                amount_vnd=local_vnd,
+                amount_vnd=costs.local_vnd,
                 basis=(
                     "Ước tính nội vùng theo khung nửa ngày (tối đa 4 giờ)"
                     if is_half_day
@@ -802,6 +574,7 @@ def compose_confirmed_itinerary(
         planning_coverage_note=(
             f"Đã giữ nguyên {len(confirmed_places)} hoạt động bạn xác nhận tại {meta['name']} "
             f"({duration_title_suffix}). Mọi đề xuất thay đổi từ trợ lý đều cần bạn duyệt trước."
+            + (f" {gap_note}" if gap_note else "")
         ),
         can_save_journey=True,
         save_preview=SaveJourneyPreview(

@@ -7,24 +7,13 @@ import { useConcierge } from "@/components/concierge/concierge-provider";
 import { INITIAL_REFERENCE_DRAFT } from "@/lib/reference-session";
 import { parseJourney, sessionSchema, type Customer, type Journey, type SaveJourney } from "@/lib/customer-contract";
 import { buildAuthHref } from "@/lib/account-client";
+import { customerFetch, readCustomerSession } from "@/lib/customer-session";
 import { ServiceCheckout } from "./service-checkout";
 
-// Deduplicate Strict Mode / Activity restoration; no cached account, tokens or results.
-let restoring: Promise<Customer | null> | null = null;
-async function session() {
-  const response = await fetch("/api/customer", { cache: "no-store" });
-  if (!response.ok) throw new Error("Dịch vụ tài khoản tạm thời chưa sẵn sàng.");
-  const state = sessionSchema.parse(await response.json());
-  if (!state.user && state.can_restore) {
-    const refreshed = await fetch("/api/customer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "restore" }) });
-    if (!refreshed.ok) return null;
-    return sessionSchema.parse(await refreshed.json()).user;
-  }
-  return state.user;
-}
-function restore() {
-  if (!restoring) restoring = session().finally(() => { restoring = null; });
-  return restoring;
+async function restore(): Promise<Customer | null> {
+  const session = await readCustomerSession();
+  if (session.state === "unavailable") throw new Error("Dịch vụ tài khoản tạm thời chưa sẵn sàng.");
+  return session.state === "member" ? session.user : null;
 }
 
 export function CustomerJourneys() {
@@ -58,7 +47,7 @@ export function CustomerJourneys() {
       if (draftOwner.current && draftOwner.current !== user?.id) setReferenceDraft(INITIAL_REFERENCE_DRAFT);
       setCustomer(user); setReady(true);
       if (user) {
-        const response = await fetch("/api/customer?resource=journeys", { cache: "no-store", headers: { "X-Adora-Expected-Customer": user.id } });
+        const response = await customerFetch("/api/customer?resource=journeys", {}, user.id);
         if (active && epoch === accountEpoch.current && response.ok) {
           const items = await response.json();
           if (active && epoch === accountEpoch.current) setRows(items.map(parseJourney));
@@ -88,7 +77,7 @@ export function CustomerJourneys() {
 
   async function list(owner = customer?.id) {
     const epoch = accountEpoch.current;
-    const response = await fetch("/api/customer?resource=journeys", { cache: "no-store", headers: { "X-Adora-Expected-Customer": owner ?? "" } });
+    const response = await customerFetch("/api/customer?resource=journeys", {}, owner);
     if (epoch !== accountEpoch.current || !mounted.current) return;
     if (response.status === 401) { expire(); return; }
     if (!response.ok) throw new Error("Chưa tải được hành trình đã lưu.");
@@ -148,8 +137,8 @@ export function CustomerJourneys() {
       confirm_attach: true, revision: opened?.revision ?? 0, composition: result.composition?.request ?? null };
     setBusy(true); setMessage("");
     try {
-      const response = await fetch(`/api/customer?resource=journeys${opened ? `&id=${opened.id}` : ""}`, {
-        method: opened ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Adora-Expected-Customer": customer.id }, body: JSON.stringify(body) });
+      const response = await customerFetch(`/api/customer?resource=journeys${opened ? `&id=${opened.id}` : ""}`, {
+        method: opened ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, customer.id);
       if (epoch !== accountEpoch.current || !mounted.current) return;
       if (response.status === 401) { expire(); return; }
       if (!response.ok) throw new Error(response.status === 409 ? "Hành trình đã thay đổi. Mở lại bản mới trước khi lưu." : "Chưa lưu được. Hãy phác thảo lại rồi thử lưu.");
@@ -164,7 +153,7 @@ export function CustomerJourneys() {
     const epoch = accountEpoch.current;
     setBusy(true); setConfirmed(false);
     try {
-      const response = await fetch(`/api/customer?resource=journeys&id=${identifier}`, { cache: "no-store", headers: { "X-Adora-Expected-Customer": customer?.id ?? "" } });
+      const response = await customerFetch(`/api/customer?resource=journeys&id=${identifier}`, {}, customer?.id);
       if (epoch !== accountEpoch.current || !mounted.current) return;
       if (response.status === 401) { expire(); return; }
       if (!response.ok) throw new Error("Chưa mở được hành trình này.");
@@ -179,7 +168,7 @@ export function CustomerJourneys() {
     const epoch = accountEpoch.current;
     setBusy(true);
     try {
-      const response = await fetch(`/api/customer?resource=journeys&id=${identifier}`, { method: "DELETE", headers: { "X-Adora-Expected-Customer": customer?.id ?? "" } });
+      const response = await customerFetch(`/api/customer?resource=journeys&id=${identifier}`, { method: "DELETE" }, customer?.id);
       if (epoch !== accountEpoch.current || !mounted.current) return;
       if (response.status === 401) { expire(); return; }
       if (!response.ok) throw new Error("Chưa xóa được hành trình.");

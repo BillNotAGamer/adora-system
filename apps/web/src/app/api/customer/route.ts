@@ -307,7 +307,7 @@ async function handle(request: Request) {
           ...options,
           headers: hdr({ Authorization: `Bearer ${access}` }),
         });
-        if (!identity.ok) return fail(401);
+        if (!identity.ok) return fail(identity.status);
         const actual = (await identity.json()) as { id?: string };
         if (actual.id !== expectedCustomer) return fail(401);
       }
@@ -378,7 +378,7 @@ async function handle(request: Request) {
           ...options,
           headers: hdr({ Authorization: `Bearer ${access}` }),
         });
-        if (!identity.ok) return fail(401);
+        if (!identity.ok) return fail(identity.status);
         const actual = (await identity.json()) as { id?: string };
         if (actual.id !== expectedCustomer) return fail(401);
       }
@@ -469,9 +469,16 @@ async function handle(request: Request) {
       return response;
     }
     if (!upstream.ok) {
-      return action === "register" && upstream.status === 503
-        ? fail(503, "ADORA chưa thể gửi mã xác minh nên chưa tạo tài khoản. Vui lòng thử lại sau ít phút.")
-        : fail(upstream.status);
+      const failure =
+        action === "register" && upstream.status === 503
+          ? fail(503, "ADORA chưa thể gửi mã xác minh nên chưa tạo tài khoản. Vui lòng thử lại sau ít phút.")
+          : fail(upstream.status);
+      if (action === "refresh" && upstream.status === 401) {
+        // This credential can never work again; keeping it would block the browser as a guest too.
+        failure.cookies.set(ACCESS, "", { ...cookieOptions, maxAge: 0 });
+        failure.cookies.set(REFRESH, "", { ...cookieOptions, maxAge: 0 });
+      }
+      return failure;
     }
 
     const auth = action === "logout" ? null : await upstream.json();

@@ -7,7 +7,7 @@ export type TransportOption = ApiComponents["schemas"]["TransportOption"];
 export type ConciergeMode = "live-ai" | "fallback";
 
 export interface TravelPreferences {
-  origin: "SGN" | "HAN" | "DAD" | null;
+  origin: "SGN" | "HAN" | "DAD" | "DLI" | null;
   destination_id: string | null;
   destination_cluster: "hanoi" | "dalat" | "danang-hoian" | null;
   destination_name: string | null;
@@ -198,6 +198,7 @@ export interface ConciergeConversationSummary {
   owner_scope: "anonymous" | "authenticated";
   destination_name: string | null;
   days: number | null;
+  saved_journey_id?: string | null;
   updated_at: string;
   expires_at: string;
 }
@@ -327,6 +328,7 @@ export const ORIGIN_VI: Record<string, string> = {
   SGN: "TP. Hồ Chí Minh (SGN)",
   HAN: "Hà Nội (HAN)",
   DAD: "Đà Nẵng (DAD)",
+  DLI: "Đà Lạt (DLI)",
 };
 
 export const PACE_VI: Record<string, string> = {
@@ -448,3 +450,8 @@ export function createClientRequestKey(): string {
 }
 
 export const ACTIVE_CONVERSATION_STORAGE_KEY = "adora_v2_concierge_active_id";
+
+/** True for the refusals (save 409, edit 422) that updating to the current catalogue resolves. */
+export function isCatalogueChange(message: string): boolean {
+  return /^Danh mục (điểm tham quan đã được cập nhật|hiện tại không còn)/.test(message);
+}

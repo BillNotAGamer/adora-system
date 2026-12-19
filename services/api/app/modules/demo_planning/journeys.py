@@ -73,6 +73,8 @@ class JourneyView(DemoDTO):
     manifest_sha256: str
     contract: Literal["demo02-reference-journey-v1"] = "demo02-reference-journey-v1"
     result: ReferenceResult | None
+    # The editable draft this was saved from, while that draft still exists.
+    source_conversation_id: UUID | None = None
 
 
 def proposal_from(result: ReferenceResult) -> ReferenceProposal:
@@ -165,6 +167,40 @@ def document(body: SaveJourney, revision: int) -> dict[str, object]:
     }
 
 
+def snapshot_document(
+    result: ReferenceResult, title: str, revision: int, knowledge: Knowledge
+) -> dict[str, object]:
+    """Document for an itinerary ADORA itself holds, exactly as the traveler saw it.
+
+    The receipt only proves that a browser sent back an untouched preview. This composition never
+    left the server, so an expired receipt does not matter; the catalogue it was built from does.
+    """
+    if result.manifest_sha256 != knowledge.manifest_sha256:
+        raise HTTPException(
+            409,
+            "Danh mục điểm tham quan đã được cập nhật sau khi bạn tạo lịch trình này. "
+            "Hãy cập nhật lịch trình theo danh mục mới rồi lưu lại.",
+        )
+    proposal = proposal_from(result)
+    try:
+        validate_proposal(proposal, candidates(knowledge, result.request), result.request)
+    except (ValueError, PreviewError):
+        raise HTTPException(
+            422,
+            "Lịch trình này không còn khớp dữ liệu ADORA. Hãy chỉnh lại lịch trình rồi lưu.",
+        ) from None
+    return {
+        "contract": CONTRACT,
+        "title": title.strip(),
+        "revision": revision,
+        "request": result.request.model_dump(),
+        "proposal": proposal.model_dump(),
+        "mode": result.mode,
+        "manifest_sha256": result.manifest_sha256,
+        "composition_snapshot": result.model_dump(mode="json", exclude={"generation_receipt"}),
+    }
+
+
 async def full_document(
     body: SaveJourney, revision: int, knowledge: Knowledge
 ) -> dict[str, object]:
@@ -197,28 +233,36 @@ async def owned(session: AsyncSession, identifier: UUID, owner: UUID) -> Atelier
 async def view(row: AtelierSession, knowledge: Knowledge | None) -> JourneyView:
     data = row.preferences
     request = ReferenceRequest.model_validate(data["request"])
-    result = None
+    snapshot = (
+        ReferenceResult.model_validate(data["composition_snapshot"])
+        if data.get("composition_snapshot")
+        else None
+    )
+    if snapshot is not None:
+        snapshot.generation_receipt = None
+    # What the traveler saved stays readable after the catalogue moves on; it only stops being
+    # something new orders or edits can start from, so it carries no receipt.
+    result = snapshot
+    current = False
     if knowledge is not None and data["manifest_sha256"] == knowledge.manifest_sha256:
-        if data.get("composition_snapshot"):
-            result = ReferenceResult.model_validate(data["composition_snapshot"])
-            validate_proposal(proposal_from(result), candidates(knowledge, request), request)
-            result.generation_receipt = receipt(result)
-        else:
-            result = None
-        proposal = ReferenceProposal.model_validate(data["proposal"])
         try:
-            # Rehydrate pinned source; stored records contain IDs, never bulk place objects.
-            if result is None:
+            if snapshot is not None:
+                validate_proposal(proposal_from(snapshot), candidates(knowledge, request), request)
+            else:
+                # Rehydrate pinned source; these records contain IDs, never bulk place objects.
+                proposal = ReferenceProposal.model_validate(data["proposal"])
                 result = await plan(knowledge, request, authored_proposal=proposal)
-            result.mode = data["mode"]
-            result.provider_status = "saved-generation-no-new-inference"
-            if result.mode == "live-ai":
-                result.warnings[0] = result.warnings[0].replace(
-                    "deterministic preview, not live AI", "previous AI reference proposal"
-                )
-            result.generation_receipt = receipt(result)
-        except PreviewError:
-            result = None
+            current = True
+        except (ValueError, PreviewError):
+            result = snapshot
+    if result is not None and current:
+        result.mode = data["mode"]
+        result.provider_status = "saved-generation-no-new-inference"
+        if result.mode == "live-ai" and result.warnings:
+            result.warnings[0] = result.warnings[0].replace(
+                "deterministic preview, not live AI", "previous AI reference proposal"
+            )
+        result.generation_receipt = receipt(result)
     return JourneyView(
         id=row.id,
         title=data["title"],
@@ -226,7 +270,7 @@ async def view(row: AtelierSession, knowledge: Knowledge | None) -> JourneyView:
         created_at=row.created_at,
         updated_at=row.updated_at,
         retention_until=row.expires_at,
-        source_status="available" if result else "stale_or_unavailable",
+        source_status="available" if current else "stale_or_unavailable",
         request=request,
         mode=data["mode"],
         manifest_sha256=data["manifest_sha256"],
@@ -293,7 +337,18 @@ async def read(
 ) -> JourneyView:
     async with session.begin():
         row = await owned(session, identifier, principal.user.id)
-    return await view(row, knowledge)
+        source = row.preferences.get("source_conversation_id")
+        if source is not None:
+            source = await session.scalar(
+                select(AtelierSession.id).where(
+                    AtelierSession.id == UUID(source),
+                    AtelierSession.user_id == principal.user.id,
+                    AtelierSession.expires_at > datetime.now(UTC),
+                )
+            )
+    result = await view(row, knowledge)
+    result.source_conversation_id = source
+    return result
 
 
 @router.put("/{identifier}", response_model=JourneyView)

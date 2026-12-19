@@ -280,7 +280,8 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         f"/api/v1/discovery-surveys/{sv_d['id']}/activities", headers=hdr_d
     )
     assert r_acts_d.status_code == 200
-    acts_d = [a["entity_id"] for a in r_acts_d.json()["activities"][:2]]
+    short = [a for a in r_acts_d.json()["activities"] if a["estimated_visit_minutes"] <= 60]
+    acts_d = [a["entity_id"] for a in short[:2]]
     assert len(acts_d) == 2
     r_pick_d = await api_client.put(
         f"/api/v1/discovery-surveys/{sv_d['id']}/select-activities",
@@ -585,9 +586,10 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         f"{survey_path}/select-activities", headers=auth_hdr, json=selection
     )
     assert repeated.status_code == 200, repeated.text
-    assert repeated.json()["confirmed_selections_at"] == composed.json()["survey"][
-        "confirmed_selections_at"
-    ]
+    assert (
+        repeated.json()["confirmed_selections_at"]
+        == composed.json()["survey"]["confirmed_selections_at"]
+    )
     confirmed_id = composed.json()["conversation_id"]
     direct_save = await api_client.post(
         f"/api/v1/concierge/conversations/{confirmed_id}/save-journey",

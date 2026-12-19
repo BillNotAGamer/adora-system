@@ -125,6 +125,7 @@ async def test_three_grounded_time_compositions(
     assert result.composition is not None
     assert result.model_dump() == (await smart.compose(body, knowledge)).model_dump()
     assert sum(len(d.visits) for d in result.days) == expected
+    # Eight, not nine: the last day ends early for the way home, and the journey says so.
     assert result.status == ("partial" if expected == 8 else "complete")
     assert len({v.place.id for d in result.days for v in d.visits}) == expected
     for day in result.composition.days:

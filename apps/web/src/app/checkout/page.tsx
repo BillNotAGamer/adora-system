@@ -13,7 +13,8 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
-import { sessionSchema, type Customer } from "@/lib/customer-contract";
+import type { Customer } from "@/lib/customer-contract";
+import { customerFetch, readCustomerSession } from "@/lib/customer-session";
 
 interface SavedJourneySummary {
   id: string;
@@ -48,23 +49,22 @@ function CheckoutStartInner() {
     setQuote(null);
     setConfirmOrder(false);
     try {
-      const resp = await fetch("/api/customer?resource=commerce&action=quotes", {
+      const resp = await customerFetch("/api/customer?resource=commerce&action=quotes", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": cust.id,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           journey_id: jId, sku: "ADORA-PLANNING-DEMO",
           payment_mode: "sepay_commercial",
         }),
-      });
+      }, cust.id);
       if (!resp.ok) {
         throw new Error(
           resp.status === 404
             ? "Không tìm thấy hành trình này trong tài khoản của bạn."
             : resp.status === 422
               ? "Hành trình này chưa có lịch trình đầy đủ. Hãy mở Không gian hành trình, hoàn tất và lưu lại trước khi lấy báo giá."
+              : resp.status === 409
+                ? "Hành trình này được lưu từ dữ liệu địa điểm cũ nên chưa thể báo giá. Bạn vẫn xem lại được. Hãy tạo hành trình mới để lấy báo giá."
               : resp.status === 403
                 ? "Hãy xác minh email của tài khoản để lấy báo giá."
                 : "Chưa tạo được báo giá. Vui lòng thử lại.",
@@ -86,29 +86,13 @@ function CheckoutStartInner() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const authResp = await fetch("/api/customer", { cache: "no-store" });
-      if (!authResp.ok) {
-        if (authResp.status === 401) { setCustomer(null); return; }
-        throw new Error("Checkout unavailable");
-      }
-      const parsed = sessionSchema.parse(await authResp.json());
-      let user = parsed.user;
-      if (!user && parsed.can_restore) {
-        const ref = await fetch("/api/customer", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "restore" }),
-        });
-        if (ref.ok) user = sessionSchema.parse(await ref.json()).user;
-      }
+      const session = await readCustomerSession();
+      if (session.state === "unavailable") throw new Error("Checkout unavailable");
+      const user = session.state === "member" ? session.user : null;
       setCustomer(user);
       if (!user) return;
 
-      const options = {
-        cache: "no-store" as const,
-        headers: { "X-Adora-Expected-Customer": user.id },
-      };
-      const jResp = await fetch("/api/customer?resource=journeys", options);
+      const jResp = await customerFetch("/api/customer?resource=journeys", {}, user.id);
       if (!jResp.ok) throw new Error("Checkout unavailable");
       const list = (await jResp.json()) as SavedJourneySummary[];
       setSavedJourneys(list);
@@ -144,19 +128,16 @@ function CheckoutStartInner() {
     setErrorMsg("");
     try {
       const idempotencyKey = `v2order_${quote.claims.quote_id.replace(/-/g, "")}`;
-      const resp = await fetch("/api/customer?resource=commerce&action=orders", {
+      const resp = await customerFetch("/api/customer?resource=commerce&action=orders", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           quote: quote.quote,
           idempotency_key: idempotencyKey,
           confirm_order: true,
           confirm_real_transfer: true,
         }),
-      });
+      }, customer.id);
       if ([409, 503].includes(resp.status)) {
         // The refusal reason comes back with a fresh quotation, so ask for one.
         await fetchQuoteFor(customer, quote.claims.journey_id);

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { customerFetch } from "@/lib/customer-session";
 import type { Journey } from "@/lib/customer-contract";
 import { orderSchema, formatDemoVnd, orderLabel, type Order } from "@/lib/commerce-contract";
 
@@ -13,9 +14,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/customer?resource=commerce&action=orders", {
-          cache: "no-store", headers: { "X-Adora-Expected-Customer": owner }, signal: controller.signal,
-        });
+        const response = await customerFetch("/api/customer?resource=commerce&action=orders", { signal: controller.signal }, owner);
         if (controller.signal.aborted) return;
         if (response.status === 401) { onExpired(); return; }
         if (!response.ok) throw new Error();

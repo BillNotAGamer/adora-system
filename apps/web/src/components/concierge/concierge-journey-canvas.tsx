@@ -462,7 +462,7 @@ export function ConciergeJourneyCanvas({
         {!customer ? (
           <>
             <p className="v2-canvas-note" style={{ marginTop: 0 }}>
-              Bản nháp được giữ trên trình duyệt này tối đa 7 ngày. Đăng nhập để lưu lâu dài.
+              Bản nháp được giữ trên trình duyệt này 7 ngày kể từ khi tạo. Đăng nhập để lưu lâu dài.
             </p>
             <div className="v2-action-row" style={{ marginTop: "0.75rem" }}>
               <Link

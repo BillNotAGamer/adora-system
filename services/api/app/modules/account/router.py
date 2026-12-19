@@ -189,6 +189,12 @@ async def _load_owner_journey_items(
     for order in orders:
         orders_by_journey.setdefault(order.journey_id, []).append(order)
 
+    saved_ids = {
+        str(row.id)
+        for row in rows
+        if isinstance(row.preferences, dict)
+        and row.preferences.get("contract") == SAVED_JOURNEY_CONTRACT
+    }
     items: list[AccountJourneyItem] = []
     for row in rows:
         doc = row.preferences if isinstance(row.preferences, dict) else {}
@@ -196,6 +202,8 @@ async def _load_owner_journey_items(
         if contract == CONCIERGE_CONTRACT:
             if row.expires_at <= now:
                 continue
+            if doc.get("saved_journey_id") in saved_ids:
+                continue  # already listed as the journey it was saved as
             label, cluster, days, stop_count = _destination_label_for_draft(doc)
             if stop_count == 0 and cluster is None and label == "Đang khám phá":
                 # Keep empty untouched chats in Conversations rather than cluttering Journeys.

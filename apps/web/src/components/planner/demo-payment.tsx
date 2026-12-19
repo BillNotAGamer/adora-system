@@ -1,5 +1,6 @@
 "use client";
 
+import { customerFetch } from "@/lib/customer-session";
 import { travelTimestamp } from "@/lib/travel-presentation";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,10 +23,10 @@ export function DemoPayment({ owner, order, onExpired, onChanged }: { owner: str
   const expire = useRef(onExpired);
   useEffect(() => { expire.current = onExpired; }, [onExpired]);
   const api = useCallback(async (action: string, id: string, body?: unknown) => {
-    const response = await fetch(`/api/customer?resource=commerce&action=${action}&id=${id}`, {
-      method: body ? "POST" : "GET", cache: "no-store", headers: { "Content-Type": "application/json", "X-Adora-Expected-Customer": owner },
+    const response = await customerFetch(`/api/customer?resource=commerce&action=${action}&id=${id}`, {
+      method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    }, owner);
     if (response.status === 401) expire.current();
     if (!response.ok) throw new Error(response.status === 409 ? "Trạng thái đã thay đổi. Hãy mở lại lịch sử rồi thử tiếp." : "Chưa mô phỏng được hoặc phiên đã hết hạn. Không có tiền thật được thu.");
     return response;
