@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 from uuid import uuid4
@@ -87,31 +88,39 @@ _TAG_TO_INTENTS: dict[str, tuple[str, ...]] = {
     "transparent_budget": ("discovery",),
 }
 
+def _whole_words(alternatives: str) -> re.Pattern[str]:
+    return re.compile(rf"\b(?:{alternatives})\b", re.I)
+
+
+# Matched as whole words on NFC text: "hồ" is not "hồi" or "Hồ Chí Minh", nor "thông" "thông tin".
 _VN_KEYWORD_INTENTS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (
-        re.compile(r"thư\s*giãn|nghỉ\s*ngơi|yên\s*tĩnh|chậm|xả\s*stress|bình\s*yên", re.I),
+        _whole_words(r"thư\s*giãn|nghỉ\s*ngơi|yên\s*tĩnh|chậm|xả\s*stress|bình\s*yên"),
         ("relaxation", "wellness"),
     ),
     (
-        re.compile(r"thiên\s*nhiên|rừng|thông|núi|cao\s*nguyên|biển|đảo|hồ|cảnh\s*đẹp", re.I),
+        _whole_words(
+            r"thiên\s*nhiên|rừng|thông(?!\s+(?:tin|báo|thường|qua|minh))|núi|cao\s*nguyên"
+            r"|biển|đảo(?!\s+(?:lộn|ngược))|hồ(?!\s+chí)|cảnh\s*đẹp"
+        ),
         ("nature",),
     ),
     (
-        re.compile(
-            r"văn\s*hóa|văn\s*hoá|lịch\s*sử|bảo\s*tàng|di\s*sản|kiến\s*trúc|phố\s*cổ|chùa", re.I
+        _whole_words(
+            r"văn\s*hóa|văn\s*hoá|lịch\s*sử|bảo\s*tàng|di\s*sản|kiến\s*trúc|phố\s*cổ|chùa"
         ),
         ("culture", "discovery"),
     ),
     (
-        re.compile(r"gia\s*đình|trẻ\s*em|vui\s*chơi|giải\s*trí|công\s*viên|sôi\s*động", re.I),
+        _whole_words(r"gia\s*đình|trẻ\s*em|vui\s*chơi|giải\s*trí|công\s*viên|sôi\s*động"),
         ("family", "entertainment"),
     ),
     (
-        re.compile(r"cặp\s*đôi|lãng\s*mạn|kỷ\s*niệm|hai\s*người|người\s*yêu", re.I),
+        _whole_words(r"cặp\s*đôi|lãng\s*mạn|kỷ\s*niệm|hai\s*người|người\s*yêu"),
         ("romantic", "relaxation"),
     ),
-    (re.compile(r"ẩm\s*thực|ăn\s*uống|đặc\s*sản|cà\s*phê", re.I), ("food", "culture")),
-    (re.compile(r"khám\s*phá|trải\s*nghiệm\s*mới|một\s*mình|tự\s*do", re.I), ("discovery",)),
+    (_whole_words(r"ẩm\s*thực|ăn\s*uống|đặc\s*sản|cà\s*phê"), ("food", "culture")),
+    (_whole_words(r"khám\s*phá|trải\s*nghiệm\s*mới|một\s*mình|tự\s*do"), ("discovery",)),
 )
 
 
@@ -147,7 +156,7 @@ def _deterministic_normalize(
     )
     sanitized_text, redactions = sanitize_for_external_ai(combined_text)
     for pattern, mapped in _VN_KEYWORD_INTENTS:
-        if pattern.search(sanitized_text):
+        if pattern.search(unicodedata.normalize("NFC", sanitized_text)):
             _add(*mapped)
 
     for code in prefs.category_codes:

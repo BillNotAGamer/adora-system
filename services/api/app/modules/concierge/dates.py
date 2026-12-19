@@ -151,8 +151,8 @@ def resolve_vietnamese_date(
                 status="conflict",
                 conflicting_dates=isos,
                 clarification_vi=(
-                    f"Mình thấy bạn nhắc tới nhiều ngày khác nhau ({labels}). "
-                    "Bạn muốn khởi hành chính xác vào ngày nào để mình khớp lịch trình?"
+                    f"ADORA thấy bạn nhắc tới nhiều ngày khác nhau ({labels}). "
+                    "Bạn muốn khởi hành chính xác vào ngày nào để ADORA khớp lịch trình?"
                 ),
             )
         # Valid "từ X đến Y" uses the earlier date as explicit start_date

@@ -175,6 +175,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         <div className="mt-4">
           <p>ADORA đã ghi nhận {formatDemoVnd(payment.received_amount)}.</p>
           <div className="mt-4 flex flex-wrap gap-3">
+            <Link className="v2j-btn-gold" href={`/checkout/${orderId}/complete`}>Mở hồ sơ hành trình →</Link>
             <button className="v2j-btn-primary" onClick={() => void download("payment-receipt")}>Tải biên nhận</button>
             <Link className="v2j-btn-secondary" href="/account/documents">Tài liệu & biên nhận</Link>
           </div>

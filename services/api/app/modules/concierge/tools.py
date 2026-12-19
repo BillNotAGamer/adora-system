@@ -30,6 +30,7 @@ from app.modules.concierge.schemas import (
     ToolExecutionRecord,
     TravelPreferences,
 )
+from app.modules.concierge.vietnamese_signals import mentions
 from app.modules.demo_planning.journeys import receipt as build_receipt
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.schemas import ReferenceResult
@@ -97,11 +98,11 @@ def default_start_date() -> str:
 
 def _cluster_from_text(text: str) -> Literal["hanoi", "dalat", "danang-hoian"] | None:
     norm = _normalize(text)
-    if any(k in norm for k in ("da lat", "dalat", "lam dong")):
+    if mentions(norm, "da lat", "dalat", "lam dong"):
         return "dalat"
-    if any(k in norm for k in ("ha noi", "hanoi")):
+    if mentions(norm, "ha noi", "hanoi"):
         return "hanoi"
-    if any(k in norm for k in ("da nang", "danang", "hoi an", "hoian")):
+    if mentions(norm, "da nang", "danang", "hoi an", "hoian"):
         return "danang-hoian"
     return None
 

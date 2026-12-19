@@ -141,6 +141,20 @@ test("CXP-04B free-text honesty: rejects negated, multi-intent, and out-of-scope
   }
 });
 
+test("free-text refinements match whole Vietnamese words only", () => {
+  let state = atelierReducer(initialAtelierState, { type: "start" });
+  state = atelierReducer(state, { type: "reveal_journey" });
+  const provenance = (text: string) =>
+    atelierReducer(state, { type: "submit_text", text }).messages.at(-1)?.provenance;
+
+  for (const prompt of ["Đoàn 14 người", "Ở lại 12 ngày", "Thăm tháp Chăm", "Cần người chăm sóc"]) {
+    assert.equal(provenance(prompt), "unsupported-notice", prompt);
+  }
+  for (const prompt of ["Đi chậm hơn", "Nhóm 4 người", "Đổi thành 2 ngày"]) {
+    assert.notEqual(provenance(prompt), "unsupported-notice", prompt);
+  }
+});
+
 test("CXP-04B cost breakdown arithmetic invariants hold across all tiers, durations, and group sizes", () => {
   for (const days of [2, 3]) {
     for (const tier of ["lean", "balanced", "curated"] as const) {

@@ -52,6 +52,14 @@ from app.modules.concierge.tools import (
     ConciergeToolRegistry,
     ToolNotAllowedError,
 )
+from app.modules.concierge.vietnamese_signals import (
+    ORIGIN_PHRASE,
+    as_typed,
+    detect_origin,
+    mentions,
+    mentions_place,
+    transport_signals,
+)
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.smart import discovery as smart_discovery
 from app.modules.demo_planning.smart_schemas import Intent
@@ -63,35 +71,6 @@ def _norm(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", text.lower().strip())
     stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
     return stripped.replace("đ", "d")
-
-
-# Flight negation, matched against `_norm` output (no diacritics). A negator only counts when
-# it governs the flight phrase through filler verbs, so "không gian yên tĩnh, đi máy bay"
-# stays positive.
-_FLIGHT_DOUBLE_NEGATION = re.compile(
-    r"\b(?:khong|ko|chang)\s+(?:he\s+)?(?:ngai|so|tranh|han che)\b"  # "không ngại đi máy bay"
-)
-_FLIGHT_NEGATOR = (
-    r"(?:(?<!hang )khong|ko|tranh|ngai|so(?! chuyen bay)|han che|thay vi|thay cho"
-    r"|chang(?=\s+(?:muon|thich|di)\b)"  # not "chặng bay"
-    r"|dung(?:\s+co)?(?=\s+(?:chon|di|bay|dat|cho)\b))"  # "đừng", not "dùng máy bay"
-)
-_FLIGHT_FILLER = (
-    r"(?:(?:muon|thich|can|phai|di chuyen|su dung|di|chon|dat|mua|bang|ve|duong"
-    r"|cho(?: toi| minh)?)\s+)*"
-)
-_FLIGHT_TARGET = (
-    r"(?:(?:may bay|chuyen bay|hang khong)"
-    # "không đi máy bay đêm" rejects a time slot, not flying.
-    r"(?!\s+(?:qua som|som|dem|khuya|sang som|noi chuyen|qua canh)\b)"
-    r"|(?:(?<=muon )|(?<=thich ))bay"
-    r"(?!\s+(?:thang|gio|ngay|nguoi|dem|ban|khach|trieu)\b))"
-)
-_FLIGHT_NEGATED = re.compile(
-    rf"\b(?:{_FLIGHT_NEGATOR}\s+{_FLIGHT_FILLER}{_FLIGHT_TARGET}"
-    r"|bo\s+(?:may bay|chuyen bay)"
-    r"|may bay thi\s+(?:(?:minh|toi|em)\s+)?(?:khong|thoi)(?=\s*(?:$|[.,;!?])))"
-)
 
 
 @dataclass
@@ -162,57 +141,36 @@ def _extract_vietnamese_signals(
     text: str, knowledge: Knowledge, current: TravelPreferences
 ) -> dict[str, Any]:
     """Deterministic Vietnamese signal parser used strictly by the honest local fallback mode."""
-    norm = _norm(text)
+    spoken = as_typed(text)
+    norm = _norm(spoken)
     signals: dict[str, Any] = {}
 
-    # Origin detection
-    if any(
-        k in norm
-        for k in (
-            "tu tp.hcm",
-            "tu tphcm",
-            "tu hcm",
-            "tu sai gon",
-            "tu saigon",
-            "xuat phat tu tp",
-            "o sai gon",
-            "o tp.hcm",
-            "sgn",
-        )
-    ):
-        signals["origin"] = "SGN"
-    elif any(
-        k in norm for k in ("tu ha noi", "tu hanoi", "xuat phat tu ha noi", "o ha noi", "han")
-    ):
-        signals["origin"] = "HAN"
-    elif any(k in norm for k in ("tu da nang", "tu danang", "xuat phat tu da nang", "dad")):
-        signals["origin"] = "DAD"
+    origin = detect_origin(spoken, norm)
+    if origin:
+        signals["origin"] = origin
 
     # Duration detection (e.g. "3 ngày", "4 ngay", "tăng lên 4 ngày", "đổi thành 5 ngày")
     day_match = re.search(r"\b([2-7])\s*ngay\b", norm)
     if day_match:
         signals["days"] = int(day_match.group(1))
-    elif "them 1 ngay" in norm or "them mot ngay" in norm:
+    elif mentions(norm, "them 1 ngay", "them mot ngay"):
         signals["days"] = min(7, (current.days or 3) + 1)
-    elif "bot 1 ngay" in norm or "giam 1 ngay" in norm:
+    elif mentions(norm, "bot 1 ngay", "giam 1 ngay"):
         signals["days"] = max(2, (current.days or 3) - 1)
 
     # Travelers
     people_match = re.search(r"\b([1-9]|1[0-2])\s*(?:nguoi|khach|ban)\b", norm)
     if people_match:
         signals["travelers"] = int(people_match.group(1))
-    elif any(k in norm for k in ("hai vo chong", "cap doi", "couple", "2 vo chong")):
+    elif mentions(norm, "hai vo chong", "cap doi", "couple", "2 vo chong"):
         signals["travelers"] = 2
-    elif "gia dinh" in norm:
+    elif mentions(norm, "gia dinh"):
         signals["travelers"] = max(current.travelers or 4, 4)
 
     # Interests
     interests: list[Intent] = []
     interest_map: list[tuple[Intent, tuple[str, ...]]] = [
-        (
-            "nature",
-            ("thien nhien", "rung", "nui", "bien", "canh quan", "vuon", "ho", "cao nguyen", "xanh"),
-        ),
+        ("nature", ("thien nhien", "canh quan", "cao nguyen", "xanh")),
         (
             "relaxation",
             (
@@ -220,7 +178,6 @@ def _extract_vietnamese_signals(
                 "nghi duong",
                 "yen tinh",
                 "thong tha",
-                "khong dong",
                 "it nguoi",
                 "tranh dong duc",
                 "nhe nhang",
@@ -234,96 +191,90 @@ def _extract_vietnamese_signals(
         ("wellness", ("chua lanh", "suoi khoang", "wellness", "phuc hoi")),
         ("adventure", ("mao hiem", "trekking", "leo nui")),
     ]
+    # "phổ biến", "họ" and "hỗ trợ" are not the sea or a lake.
+    landscape = re.search(
+        r"\b(?:rừng|rung|núi|nui|biển|bien|vườn|vuon|hồ(?!\s+chí)|ho(?!\s+(?:tro|chi)\b))\b",
+        spoken.lower(),
+    )
+    not_crowded = re.search(r"\bkhong dong\b(?!\s+y\b)", norm)  # not "không đồng ý"
     for intent_key, keywords in interest_map:
-        if any(k in norm for k in keywords):
+        if (
+            mentions(norm, *keywords)
+            or (intent_key == "nature" and landscape)
+            or (intent_key == "relaxation" and not_crowded)
+        ):
             interests.append(intent_key)
     if interests:
         signals["interests"] = interests[:5]
 
     # Crowd preference
-    if any(
-        k in norm
-        for k in ("khong thich noi dong duc", "khong dong", "tranh dong", "yen tinh", "it dong")
+    if not_crowded or mentions(
+        norm, "khong thich noi dong duc", "tranh dong", "yen tinh", "it dong"
     ):
         signals["crowd_preference"] = "quiet"
 
     # Pace
-    if any(
-        k in norm
-        for k in (
-            "giam nhip",
-            "cham hon",
-            "cham lai",
-            "thong tha",
-            "nhe nhang hon",
-            "it di chuyen",
-            "it hoat dong hon",
-        )
+    if mentions(
+        norm,
+        "giam nhip",
+        "cham hon",
+        "cham lai",
+        "thong tha",
+        "nhe nhang hon",
+        "it di chuyen",
+        "it hoat dong hon",
     ):
         signals["pace"] = "slow"
-    elif any(k in norm for k in ("nang dong", "di nhieu", "day dac", "nhanh hon", "tang nhip")):
+    elif mentions(norm, "nang dong", "di nhieu", "day dac", "nhanh hon", "tang nhip"):
         signals["pace"] = "active"
-    elif "can bang" in norm:
+    elif mentions(norm, "can bang"):
         signals["pace"] = "balanced"
 
     # Budget
-    if any(k in norm for k in ("ngan sach thap", "tiet kiem", "re hon", "chi phi thap", "gia mem")):
+    if mentions(norm, "ngan sach thap", "tiet kiem", "re hon", "chi phi thap", "gia mem"):
         signals["budget"] = "low"
-    elif any(k in norm for k in ("thoai mai", "cao cap", "ngan sach cao", "sang trong")):
+    elif mentions(norm, "thoai mai", "cao cap", "ngan sach cao", "sang trong"):
         signals["budget"] = "comfortable"
-    elif "ngan sach vua phai" in norm or "ngan sach can bang" in norm:
+    elif mentions(norm, "ngan sach vua phai", "ngan sach can bang"):
         signals["budget"] = "balanced"
 
-    # Transport mode / avoid flight. A negated flight phrase wins over the positive keywords.
-    if _FLIGHT_NEGATED.search(_FLIGHT_DOUBLE_NEGATION.sub(" ", norm)):
-        signals["avoid_flight"] = True
-        signals["preferred_transport_mode"] = "coach"
-    elif any(k in norm for k in ("xe khach", "di xe", "duong bo", "limousine", "xe giuong nam")):
-        signals["preferred_transport_mode"] = "coach"
-    elif any(k in norm for k in ("may bay", "bay thang", "hang khong", "chuyen bay")):
-        signals["avoid_flight"] = False
-        signals["preferred_transport_mode"] = "flight"
+    # Transport mode / avoid flight
+    signals.update(transport_signals(spoken, norm, avoid_flight=current.avoid_flight))
 
     # Local mobility
-    if any(k in norm for k in ("xe 8 cho", "minibus", "xe lon")):
+    if mentions(norm, "xe 8 cho", "minibus", "xe lon"):
         signals["mobility"] = "minibus"
-    elif any(k in norm for k in ("xe 4 cho", "xe rieng")):
+    elif mentions(norm, "xe 4 cho", "xe rieng"):
         signals["mobility"] = "car"
 
     # Activity removal
-    if any(
-        k in norm
-        for k in (
-            "bo hoat dong",
-            "bo mot hoat dong",
-            "bo 1 hoat dong",
-            "xoa hoat dong",
-            "bot mot hoat dong",
-            "bot 1 hoat dong",
-            "bo diem",
-        )
+    if mentions(
+        norm,
+        "bo hoat dong",
+        "bo mot hoat dong",
+        "bo 1 hoat dong",
+        "xoa hoat dong",
+        "bot mot hoat dong",
+        "bot 1 hoat dong",
+        "bo diem",
     ):
         signals["remove_activity"] = True
-        if any(k in norm for k in ("ngay thu hai", "ngay 2", "ngay hai")):
+        if mentions(norm, "ngay thu hai", "ngay 2", "ngay hai"):
             signals["remove_activity_on_day"] = 2
-        elif any(k in norm for k in ("ngay thu ba", "ngay 3", "ngay ba")):
+        elif mentions(norm, "ngay thu ba", "ngay 3", "ngay ba"):
             signals["remove_activity_on_day"] = 3
-        elif any(k in norm for k in ("ngay thu nhat", "ngay 1", "ngay dau")):
+        elif mentions(norm, "ngay thu nhat", "ngay 1", "ngay dau"):
             signals["remove_activity_on_day"] = 1
-        elif any(k in norm for k in ("ngay thu tu", "ngay 4", "ngay bon")):
+        elif mentions(norm, "ngay thu tu", "ngay 4", "ngay bon"):
             signals["remove_activity_on_day"] = 4
 
     # Destination / Cluster detection (avoid misreading "từ Hà Nội" or "từ Đà Nẵng" as destination)
-    origin_pattern = (
-        r"(?:xuat phat\s+)?tu\s+"
-        r"(?:tp\.?\s*hcm|tphcm|hcm|sai gon|saigon|ha noi|hanoi|da nang|danang)"
-    )
-    dest_norm = re.sub(origin_pattern, " ", norm)
-    if any(k in dest_norm for k in ("da lat", "dalat")):
+    dest_norm = re.sub(ORIGIN_PHRASE, " ", norm)
+    if mentions(dest_norm, "da lat", "dalat"):
         signals["cluster"] = "dalat"
-    elif any(k in dest_norm for k in ("da nang", "danang", "hoi an", "hoian")):
+    elif mentions(dest_norm, "da nang", "danang", "hoi an", "hoian"):
         signals["cluster"] = "danang-hoian"
-    elif any(k in dest_norm for k in ("ha noi", "hanoi")):
+    elif mentions(dest_norm, "ha noi", "hanoi"):
         signals["cluster"] = "hanoi"
     else:
         # Check non-pilot provinces across the 34 administrative units
@@ -346,7 +297,7 @@ def _extract_vietnamese_signals(
         }
         matched_unsupported: str | None = None
         for alias, (display_name, prov_query) in known_non_pilot_aliases.items():
-            if alias in dest_norm:
+            if mentions_place(spoken, dest_norm, alias):
                 matched_unsupported = display_name
                 signals["unsupported_query"] = prov_query
                 break
@@ -355,7 +306,7 @@ def _extract_vietnamese_signals(
                 p_name = str(prov["name"])
                 if prov["code"] in {"VN01", "VN48", "VN68"}:
                     continue
-                if _norm(p_name) in dest_norm:
+                if mentions_place(spoken, dest_norm, _norm(p_name)):
                     matched_unsupported = p_name
                     signals["unsupported_query"] = p_name
                     break
@@ -363,11 +314,11 @@ def _extract_vietnamese_signals(
             signals["unsupported_label"] = matched_unsupported
 
     # Explicit actions
-    if any(k in norm for k in ("so sanh", "compare", "khac nhau")):
+    if mentions(norm, "so sanh", "compare", "khac nhau"):
         signals["intent_action"] = "compare"
-    elif any(k in norm for k in ("chi phi", "ngan sach bao nhieu", "het bao nhieu", "tam tinh")):
+    elif mentions(norm, "chi phi", "ngan sach bao nhieu", "het bao nhieu", "tam tinh"):
         signals["intent_action"] = "budget"
-    elif any(k in norm for k in ("luu hanh trinh", "chuan bi luu", "tiep tuc luu")):
+    elif mentions(norm, "luu hanh trinh", "chuan bi luu", "tiep tuc luu"):
         signals["intent_action"] = "prepare"
 
     return signals
@@ -1284,7 +1235,7 @@ class ConciergeOrchestrator:
                     "Bản nháp hành trình đã sẵn sàng trong bảng Hành "
                     "trình bên cạnh. "
                     "Hãy đăng nhập (nếu bạn đang dùng phiên ẩn danh) và tích xác nhận lưu để "
-                    "lưu vào tài khoản của mình.\n\n"
+                    "lưu vào tài khoản của bạn.\n\n"
                     f"({status_notice})"
                 )
                 return TurnOutcome(

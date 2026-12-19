@@ -616,20 +616,25 @@ function detectRefinementFromText(text: string): RefinementKind | null {
     n.includes("dung ");
   if (hasNegation) return null;
 
+  // Whole words only: "14 người" is not "4 người", nor "12 ngày" "2 ngày".
+  const has = (...phrases: string[]) => new RegExp(`\\b(?:${phrases.join("|")})\\b`).test(n);
+  // Stripping diacritics would turn "Chăm" and "chăm sóc" into "chậm", so read the typed word.
+  const slow = /(?<!\p{L})(?:chậm|cham)(?!\p{L})/u.test(text.normalize("NFC").toLowerCase());
+
   const matches: RefinementKind[] = [];
-  if (n.includes("cham") || n.includes("thu tha") || n.includes("it di") || n.includes("relax")) {
+  if (slow || has("thu tha", "it di", "relax")) {
     matches.push("slower-pace");
   }
-  if (n.includes("ngan sach") || n.includes("tiet kiem") || n.includes("re hon") || n.includes("budget")) {
+  if (has("ngan sach", "tiet kiem", "re hon", "budget")) {
     matches.push("lower-budget");
   }
-  if (n.includes("2 ngay") || n.includes("3 ngay") || n.includes("them 1 ngay") || n.includes("them ngay")) {
+  if (has("2 ngay", "3 ngay", "them 1 ngay", "them ngay")) {
     matches.push("toggle-duration");
   }
-  if (n.includes("ca phe") || n.includes("van hoa") || n.includes("coffee")) {
+  if (has("ca phe", "van hoa", "coffee")) {
     matches.push("coffee-culture");
   }
-  if (n.includes("4 nguoi") || n.includes("nhom")) {
+  if (has("4 nguoi", "nhom")) {
     matches.push("group-four");
   }
   // Ambiguous / multi-intent requests are preserved verbatim instead of guessing one partial change
