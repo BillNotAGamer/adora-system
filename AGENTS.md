@@ -45,6 +45,7 @@
 - Partner-owned resources require both the database `partner` role and the matching membership row. Offer mutations require owner/manager membership unless an administrator explicitly overrides scope.
 - Store catalog money as integer VND. Service offers do not imply dated availability; inventory and booking mutations belong to later phases.
 - Construct WGS84 points in longitude/latitude order and run radius filtering in PostGIS with bounded radius and result limits. Spatial distance is not driving distance.
+- Trips use only `data/verified-attractions/attractions-v1.json`. Never edit it by hand: change the reviewed sources in the external data workspace and rebuild with `services/api/scripts/build_verified_attractions.py`, which enforces the quality gates. Publish photos with `import_attraction_photos.py`.
 - Demo seeding must stay explicit, additive, deterministic, and limited to development/test. Never seed credentials or represent demo prices as live offers.
 - Trợ lý ADORA (`/ai-planner`) is live: Gemini with consent, plus a grounded local fallback. Model calls, tools, privacy filtering and budgets stay in `services/api/app/modules/concierge`; never add fake responses to the client.
 - Production checkout collects the real ADORA service fee by VietQR (`sepay_commercial`). Prices, payment references and paid status come only from the backend; `simulated`/`paid_demo` orders are historical and stay labelled as simulated.

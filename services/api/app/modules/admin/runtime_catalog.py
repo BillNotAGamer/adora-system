@@ -27,7 +27,7 @@ LICENSE_URLS = {
     **{
         f"CC-{kind.upper()}-{version}": f"https://creativecommons.org/licenses/{kind}/{version}/"
         for kind in ("by", "by-sa")
-        for version in ("2.0", "2.5", "3.0", "4.0")
+        for version in ("1.0", "2.0", "2.5", "3.0", "4.0")
     },
 }
 
