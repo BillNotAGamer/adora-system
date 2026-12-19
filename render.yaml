@@ -20,11 +20,11 @@ services:
       - key: ADORA_CLOUD_RUNTIME_ENABLED
         value: "true"
       - key: ADORA_CLOUD_CATALOG_PROFILE
-        value: public_unrestricted
+        value: verified_attractions
       - key: ADORA_DEMO_REFERENCE_ENABLED
         value: "true"
       - key: ADORA_DEMO_PAYMENT_ENABLED
-        value: "true"
+        value: "false"
       - key: ADORA_DISABLE_API_DOCS
         value: "true"
       - key: ADORA_ORIGIN_AUTH_REQUIRED
@@ -48,13 +48,13 @@ services:
       - key: ADORA_GEMINI_MAX_CONCURRENT_REQUESTS
         value: "3"
       - key: ADORA_GEMINI_CUSTOMER_RPM_LIMIT
-        value: "6"
+        value: "10"
       - key: ADORA_GEMINI_APP_RPM_LIMIT
-        value: "12"
+        value: "0"
       - key: EMAIL_PROVIDER
         value: brevo
       - key: EMAIL_DELIVERY_MODE
-        value: local_sink
+        value: brevo
       - key: EMAIL_INPROCESS_WORKER_ENABLED
         value: "true"
       - key: EMAIL_INPROCESS_WORKER_POLL_SECONDS
@@ -71,7 +71,55 @@ services:
         value: adora-system
       - key: R2_REGION
         value: auto
+      # Operator switches and account details. Names only: the Render Dashboard holds the values.
+      # Payments: both *_ENABLED switches must be on and the customer id set for a real charge.
+      - key: ADORA_COMMERCIAL_PAYMENT_ENABLED
+        sync: false
+      - key: ADORA_SEPAY_WEBHOOK_ENABLED
+        sync: false
+      - key: ADORA_CONTROLLED_PAYMENT_CUSTOMER_ID
+        sync: false
+      - key: QUOTE_TTL_MINUTES
+        sync: false
+      - key: SEPAY_BANK_CODE
+        sync: false
+      - key: SEPAY_GATEWAY
+        sync: false
+      - key: SEPAY_ACCOUNT_NUMBER
+        sync: false
+      - key: SEPAY_ACCOUNT_NAME
+        sync: false
+      - key: SEPAY_PAYMENT_PREFIX
+        sync: false
+      # Retired fixed-amount demonstration; keep off.
+      - key: ADORA_SEPAY_DEMO_ENABLED
+        sync: false
+      - key: ADORA_SEPAY_DEMO_CUSTOMER_IDS
+        sync: false
+      - key: PAYMENT_DEMO_FIXED_AMOUNT
+        sync: false
+      # Email
+      - key: EMAIL_OPERATIONAL_ENABLED
+        sync: false
+      - key: EMAIL_OPERATIONAL_SINCE
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false
+      # Deletes expired guest planning data when true; unset means off. See the recovery runbook.
+      - key: ADORA_GUEST_RETENTION_ENABLED
+        sync: false
+      # Database pool
+      - key: ADORA_DB_POOL_SIZE
+        sync: false
+      - key: ADORA_DB_MAX_OVERFLOW
+        sync: false
+      - key: ADORA_DB_POOL_RECYCLE_SECONDS
+        sync: false
       # Secrets (enter exclusively in Render Dashboard -> Environment; never commit)
+      - key: QUOTE_SIGNING_SECRET
+        sync: false
+      - key: SEPAY_WEBHOOK_API_KEY
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
