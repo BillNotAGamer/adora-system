@@ -55,6 +55,18 @@ class Evidence(DemoDTO):
     lineage: list[FieldLineage]
 
 
+class PlaceImage(DemoDTO):
+    """A licensed photograph of this exact place, with the credit its licence requires."""
+
+    url: str
+    thumbnail_url: str
+    alt: str
+    author: str
+    license: str
+    license_url: str | None = None
+    source_url: str
+
+
 class ReferencePlace(DemoDTO):
     id: str
     name: str
@@ -76,6 +88,13 @@ class ReferencePlace(DemoDTO):
     availability: None = None
     entrance_verified: Literal[False] = False
     operationally_eligible: Literal[False] = False
+    # Present only on verified attractions; pilot records and saved snapshots omit them.
+    category_label: str | None = None
+    summary: str | None = None
+    suggested_visit_minutes: int | None = Field(default=None, ge=15, le=480)
+    aliases: list[str] = Field(default_factory=list)
+    verified_on: str | None = None
+    image: PlaceImage | None = None
 
 
 class Eligibility(DemoDTO):
@@ -115,7 +134,9 @@ class ReferenceResult(DemoDTO):
     generation_receipt: str | None = None
     status: Literal["complete", "partial", "unsupported"]
     request: ReferenceRequest
-    batch: Literal["coverage-20261126-final-v2"] = "coverage-20261126-final-v2"
+    batch: Literal["coverage-20261126-final-v2", "adora-verified-attractions-v1"] = (
+        "coverage-20261126-final-v2"
+    )
     manifest_sha256: str
     eligibility_version: Literal["demo01-reference-v1"] = "demo01-reference-v1"
     considered: int

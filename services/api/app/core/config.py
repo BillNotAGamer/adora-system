@@ -27,9 +27,9 @@ class Settings(BaseSettings):
 
     app_name: str = "ADORA API"
     cloud_runtime_enabled: bool = False
-    cloud_catalog_profile: Literal["public_unrestricted", "academic_preview"] = (
-        "public_unrestricted"
-    )
+    cloud_catalog_profile: Literal[
+        "verified_attractions", "public_unrestricted", "academic_preview"
+    ] = "verified_attractions"
     demo_reference_enabled: bool = False
     demo_payment_enabled: bool = False
     commercial_payment_enabled: bool = False
@@ -427,9 +427,7 @@ class Settings(BaseSettings):
     @property
     def commerce_mode(self) -> str:
         """The payment contract new customer orders use."""
-        return (
-            "sepay_commercial" if self.commercial_payment_enabled else "isolated-demo-payment-v1"
-        )
+        return "sepay_commercial" if self.commercial_payment_enabled else "isolated-demo-payment-v1"
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
