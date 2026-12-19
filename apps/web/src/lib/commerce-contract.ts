@@ -65,7 +65,7 @@ export const paymentSchema = z.strictObject({
 export const formatDemoVnd = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value);
 export const orderStatusLabel = (status: Order["status"]) => ({
   pending_payment: "Chờ thanh toán",
-  cancelled: "Đã huỷ",
+  cancelled: "Đã hủy",
   paid_demo: "Đã thanh toán DEMO — không thu tiền thật",
   paid: "Đã nhận chuyển khoản VietQR",
   manual_review: "Đang đối soát chuyển khoản",

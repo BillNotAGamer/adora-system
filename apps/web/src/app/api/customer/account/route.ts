@@ -24,8 +24,8 @@ function fail(status: number, message?: string) {
         (status === 401
           ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
           : status === 404
-            ? "Không tìm thấy dữ liệu thuộc tài khoản của bạn."
-            : "Không thể tải hoặc cập nhật dữ liệu tài khoản ADORA."),
+            ? "Không tìm thấy dữ liệu trong tài khoản của bạn."
+            : "Không thể tải hoặc cập nhật tài khoản. Vui lòng thử lại."),
     },
     { status, headers: NO_STORE },
   );
@@ -44,7 +44,7 @@ async function handle(request: Request) {
     const jar = await cookies();
     const { config, target, origin } = await resolveBackend(request);
     if (request.method !== "GET" && request.headers.get("origin") !== origin) {
-      return fail(403, "Origin không hợp lệ.");
+      return fail(403, "Yêu cầu không hợp lệ.");
     }
 
     const access = jar.get(ACCESS)?.value;
@@ -65,7 +65,7 @@ async function handle(request: Request) {
     const query = new URL(request.url).searchParams;
     const section = query.get("section") ?? "overview";
     const id = query.get("id");
-    if (id && !UUID_RE.test(id)) return fail(422, "Mã định danh không hợp lệ.");
+    if (id && !UUID_RE.test(id)) return fail(422, "Yêu cầu không hợp lệ.");
 
     const refresh = jar.get(REFRESH)?.value;
     const currentSessionHash = refresh
@@ -109,13 +109,13 @@ async function handle(request: Request) {
     } else if (section === "documents" && request.method === "GET") {
       upstreamPath = `/api/v1/account/documents${qs}`;
     } else {
-      return fail(405, "Thao tác tài khoản không được hỗ trợ.");
+      return fail(405, "Thao tác này không được hỗ trợ.");
     }
 
     let bodyText: string | undefined;
     if (request.method === "PATCH" || request.method === "POST") {
       bodyText = await request.text();
-      if (bodyText.length > 8000) return fail(413, "Dữ liệu vượt quá giới hạn.");
+      if (bodyText.length > 8000) return fail(413, "Nội dung gửi lên quá lớn.");
       upstreamHeaders["Content-Type"] = "application/json";
     }
 

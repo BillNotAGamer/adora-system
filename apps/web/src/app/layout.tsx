@@ -8,15 +8,15 @@ import "@/app/globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(productionWebOrigin),
   title: {
-    default: "ADORA — Hành trình được thiết kế sâu hơn",
+    default: "ADORA — Lên kế hoạch du lịch Việt Nam",
     template: "%s · ADORA",
   },
   description:
-    "Khám phá Việt Nam qua những hành trình chọn lọc và trải nghiệm lập kế hoạch thông minh cùng ADORA.",
+    "Khám phá điểm đến Việt Nam, chọn trải nghiệm phù hợp và lập lịch trình theo ngày cùng ADORA.",
   openGraph: {
-    title: "ADORA — Hành trình được thiết kế sâu hơn",
+    title: "ADORA — Lên kế hoạch du lịch Việt Nam",
     description:
-      "Cảm hứng du lịch, điểm đến chọn lọc và lập kế hoạch thông minh trong một trải nghiệm tinh tế.",
+      "Gợi ý điểm đến Việt Nam và lịch trình theo ngày, gọn rõ và dễ chỉnh sửa.",
     siteName: "ADORA",
     locale: "vi_VN",
     type: "website",

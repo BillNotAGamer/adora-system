@@ -1182,10 +1182,10 @@ async function main() {
   await goto("/destinations", 1100);
   await recorder.start("rec09", 1440, 900);
   await sleep(500);
-  await clickByText("Đọc hồ sơ điểm đến", "a");
+  await clickByText("Xem điểm đến", "a");
   await waitFor(() => evalJs("window.location.pathname.includes('/destinations/')"), 12000);
   await sleep(800);
-  await clickByText("Mở Không gian Hành trình", "a, button");
+  await clickByText("Mở lịch trình", "a, button");
   await waitFor(() => evalJs("window.location.pathname.startsWith('/journey')"), 12000);
   await sleep(1200);
   // Register new customer from /register, verify via sink, sign in, confirm full persistence across logout & re-login

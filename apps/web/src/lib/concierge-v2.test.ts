@@ -39,7 +39,7 @@ test("modeBadgeCopy distinguishes live AI from honest customer-friendly fallback
 
   const ready = modeBadgeCopy("fallback", "awaiting-message", true, true);
   assert.equal(ready.tone, "live");
-  assert.equal(ready.label, "AI Concierge sẵn sàng");
+  assert.equal(ready.label, "Trợ lý ADORA sẵn sàng");
 
   const refMode = modeBadgeCopy("fallback", "provider-authorization-required", false, false);
   assert.equal(refMode.tone, "fallback");
@@ -59,7 +59,7 @@ test("modeBadgeCopy distinguishes live AI from honest customer-friendly fallback
 
   const awaitingConsent = modeBadgeCopy("fallback", "free_operational_authorized", true, false);
   assert.equal(awaitingConsent.tone, "fallback");
-  assert.equal(awaitingConsent.label, "AI Concierge sẵn sàng · Chờ đồng ý");
+  assert.equal(awaitingConsent.label, "Trợ lý ADORA sẵn sàng · Chờ đồng ý");
 
   assert.equal(modeBadgeCopy("fallback", "security-guard-blocked", false, false).tone, "guard");
 });

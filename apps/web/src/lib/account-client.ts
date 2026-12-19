@@ -254,24 +254,24 @@ export function evaluatePasswordPolicy(password: string): PasswordChecks {
 }
 
 export const TRAVEL_INTEREST_OPTIONS: Array<{ id: string; label: string }> = [
-  { id: "culture", label: "Văn hoá bản địa" },
+  { id: "culture", label: "Văn hóa địa phương" },
   { id: "nature", label: "Thiên nhiên & cao nguyên" },
-  { id: "food", label: "Ẩm thực chọn lọc" },
-  { id: "quiet", label: "Yên tĩnh & chậm rãi" },
-  { id: "scenic", label: "Cảnh quan & ngắm nhìn" },
+  { id: "food", label: "Ẩm thực" },
+  { id: "quiet", label: "Yên tĩnh" },
+  { id: "scenic", label: "Ngắm cảnh" },
   { id: "heritage", label: "Di sản & lịch sử" },
   { id: "craft", label: "Làng nghề thủ công" },
-  { id: "coastal", label: "Duyên hải & biển" },
-  { id: "coffee", label: "Cà phê & không gian" },
+  { id: "coastal", label: "Biển" },
+  { id: "coffee", label: "Cà phê" },
   { id: "architecture", label: "Kiến trúc" },
 ];
 
 export const ORDER_STATUS_VI: Record<string, string> = {
-  pending_payment: "Chờ thanh toán demo",
-  paid_demo: "Đã hoàn tất (Demo)",
+  pending_payment: "Chờ thanh toán",
+  paid_demo: "Hoàn tất (mô phỏng)",
   paid: "Đã nhận chuyển khoản VietQR",
   manual_review: "Đang đối soát",
-  cancelled: "Đã huỷ",
+  cancelled: "Đã hủy",
 };
 
 export function formatViDateTime(iso: string | null | undefined): string {
@@ -299,7 +299,7 @@ export function formatViDate(iso: string | null | undefined): string {
 }
 
 export function formatVndAmount(amount: number): string {
-  return `${new Intl.NumberFormat("vi-VN").format(Math.round(amount))} đ`;
+  return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(Math.round(amount));
 }
 
 export function broadcastCustomerAuthChange(): void {

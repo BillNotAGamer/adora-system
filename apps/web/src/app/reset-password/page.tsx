@@ -34,11 +34,11 @@ function ResetPasswordInner() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!tokenRef.current) {
-      setErrorMsg("Thiếu mã khôi phục hợp lệ. Vui lòng yêu cầu liên kết đặt lại mới.");
+      setErrorMsg("Liên kết thiếu mã khôi phục. Vui lòng yêu cầu liên kết mới.");
       return;
     }
     if (!pw.allPassed) {
-      setErrorMsg("Mật khẩu mới chưa đạt đủ tiêu chuẩn bảo mật.");
+      setErrorMsg("Mật khẩu mới chưa đủ điều kiện.");
       return;
     }
     if (!passwordsMatch) {
@@ -82,10 +82,10 @@ function ResetPasswordInner() {
   return (
     <AuthStage
       eyebrow="Thiết lập mật khẩu mới"
-      headline="Cập nhật mật khẩu và thu hồi toàn bộ phiên cũ."
-      subtitle="Sau khi hoàn tất, mọi phiên đăng nhập và token trước đó đều bị vô hiệu hoá ngay lập tức. Bạn sẽ đăng nhập lại chủ động bằng mật khẩu mới."
+      headline="Đặt mật khẩu mới."
+      subtitle="Sau khi đổi, mọi thiết bị đang đăng nhập sẽ được đăng xuất."
       imageSrc="/images/home/dalat-pine-trail.webp"
-      imageCaption="Ảnh tư liệu rừng thông Đà Lạt · Bảo mật tài khoản ADORA"
+      imageCaption="Rừng thông Đà Lạt · ADORA"
     >
       <div data-v2a-reset-page>
         <p className="v2a-eyebrow">Đặt lại mật khẩu</p>
@@ -105,21 +105,21 @@ function ResetPasswordInner() {
             <div className="v2a-banner v2a-banner--success flex items-start gap-2.5" role="status">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
-                Mật khẩu mới đã được lưu an toàn và toàn bộ phiên đăng nhập trước đây đã bị thu hồi. Vui lòng đăng nhập lại bằng mật khẩu mới.
+                Đã đổi mật khẩu và đăng xuất các phiên cũ. Vui lòng đăng nhập lại.
               </span>
             </div>
             <Link href="/login?reset=1" className="v2a-btn-primary w-full" data-v2a-reset-to-login>
-              Đăng nhập bằng mật khẩu mới
+              Đăng nhập lại
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
         ) : !hasToken ? (
           <div className="mt-5 grid gap-4" data-v2a-reset-missing>
             <div className="v2a-banner v2a-banner--warn" role="status">
-              Không tìm thấy mã khôi phục hợp lệ trong liên kết này, hoặc mã đã được sử dụng. Hãy yêu cầu một liên kết đặt lại mới.
+              Liên kết không hợp lệ hoặc đã được sử dụng. Vui lòng yêu cầu liên kết mới.
             </div>
             <Link href="/forgot-password" className="v2a-btn-primary w-full">
-              Yêu cầu liên kết khôi phục mới
+              Yêu cầu liên kết mới
             </Link>
           </div>
         ) : (
@@ -156,10 +156,10 @@ function ResetPasswordInner() {
               </div>
               <div className="v2a-pw-grid" aria-label="Tiêu chuẩn mật khẩu mới">
                 <span className="v2a-pw-item" data-ok={pw.length}>
-                  <Check className="size-3.5" aria-hidden="true" /> Từ 12 ký tự
+                  <Check className="size-3.5" aria-hidden="true" /> 12+ ký tự
                 </span>
                 <span className="v2a-pw-item" data-ok={pw.upper}>
-                  <Check className="size-3.5" aria-hidden="true" /> Chữ in hoa
+                  <Check className="size-3.5" aria-hidden="true" /> Chữ hoa
                 </span>
                 <span className="v2a-pw-item" data-ok={pw.lower}>
                   <Check className="size-3.5" aria-hidden="true" /> Chữ thường
@@ -198,7 +198,7 @@ function ResetPasswordInner() {
               data-v2a-reset-submit
             >
               <KeyRound className="size-4" aria-hidden="true" />
-              {busy ? "Đang cập nhật mật khẩu…" : "Cập nhật mật khẩu mới"}
+              {busy ? "Đang cập nhật mật khẩu…" : "Lưu mật khẩu mới"}
             </button>
           </form>
         )}

@@ -94,37 +94,37 @@ const MOOD_COLLECTIONS: Array<{
   label: string;
   subtitle: string;
 }> = [
-  { id: "all", label: "Mọi cảm hứng", subtitle: "Toàn bộ bộ sưu tập điểm đến ADORA" },
+  { id: "all", label: "Mọi cảm hứng", subtitle: "Tất cả điểm đến trên ADORA" },
   {
     id: "nature",
-    label: "Thiên nhiên & tĩnh lặng",
-    subtitle: "Cao nguyên thông xanh, mặt nước và khoảng thở yên tĩnh",
+    label: "Thiên nhiên & yên tĩnh",
+    subtitle: "Rừng thông, mặt hồ và nơi yên tĩnh",
   },
   {
     id: "culture",
-    label: "Văn hoá & di sản",
-    subtitle: "Phố cổ, bảo tàng và lớp trầm tích kiến trúc địa phương",
+    label: "Văn hóa & di sản",
+    subtitle: "Phố cổ, bảo tàng và kiến trúc địa phương",
   },
   {
     id: "relaxation",
     label: "Nghỉ dưỡng chậm",
-    subtitle: "Nhịp đi thong thả, ít điểm mỗi ngày và khoảng nghỉ dài",
+    subtitle: "Ít điểm mỗi ngày, nhiều thời gian nghỉ",
   },
   {
     id: "food",
     label: "Nhịp sống & ẩm thực",
-    subtitle: "Không gian phố thị và khu vực thuận tiện tản bộ",
+    subtitle: "Phố xá và khu vực dễ đi bộ",
   },
   {
     id: "discovery",
     label: "Khám phá vùng đất mới",
-    subtitle: "Tham chiếu địa lý trải dài trên 34 đơn vị hành chính",
+    subtitle: "Gợi ý điểm đến khắp Việt Nam",
   },
 ];
 
 const INTENT_VI: Record<string, string> = {
   nature: "Thiên nhiên",
-  culture: "Văn hoá",
+  culture: "Văn hóa",
   food: "Ẩm thực",
   relaxation: "Thư giãn",
   discovery: "Khám phá",
@@ -173,7 +173,7 @@ export function NationalDestinationDiscovery() {
       } catch {
         if (active) {
           setErrorMsg(
-            "Chưa kết nối được kho điểm đến ADORA. Vui lòng thử tải lại hoặc hỏi AI Concierge.",
+            "Không tải được danh sách điểm đến. Vui lòng tải lại trang hoặc hỏi Trợ lý ADORA.",
           );
         }
       } finally {
@@ -224,16 +224,15 @@ export function NationalDestinationDiscovery() {
       <section className="v2j-container pt-10 pb-10 sm:pt-14 sm:pb-14">
         <div className="v2j-editorial-enter grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)] lg:items-end lg:gap-16">
           <div>
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Bộ sưu tập điểm đến · ADORA</p>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Điểm đến · ADORA</p>
             <h1 className="v2j-serif mt-4 max-w-[14ch] text-[clamp(2.5rem,6.5vw,5.4rem)] leading-[0.95] text-[var(--v2j-ink)]">
-              Những miền đất để <em className="text-[#466057]">đi chậm</em> và nhớ lâu.
+              Chọn điểm đến cho <em className="text-[#466057]">chuyến đi</em> của bạn.
             </h1>
           </div>
           <div className="lg:pb-2">
             <p className="text-sm leading-7 text-[var(--v2j-ink-muted)] sm:text-base">
-              Mỗi điểm đến tại ADORA bắt đầu từ câu chuyện không gian và dữ liệu địa lý có đối chiếu
-              — phân tách rõ ba hành trình đã hỗ trợ ghép lịch trình chi tiết và bản đồ cảm hứng
-              quốc gia.
+              Tìm theo sở thích của bạn. Đà Lạt, Hà Nội và Đà Nẵng – Hội An đã có sẵn lịch trình
+              theo ngày.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button
@@ -242,18 +241,18 @@ export function NationalDestinationDiscovery() {
                 onClick={(e) =>
                   openWithContext(e.currentTarget, {
                     prompt:
-                      "Gợi ý giúp mình điểm đến phù hợp tại Việt Nam cho chuyến đi 3–4 ngày nhịp chậm nhé.",
+                      "Gợi ý điểm đến Việt Nam cho chuyến đi 3–4 ngày nhẹ nhàng.",
                   })
                 }
               >
                 <Sparkles className="size-3.5" aria-hidden="true" />
-                Nhờ AI gợi ý điểm đến
+                Hỏi Trợ lý ADORA
               </button>
               <a
                 href="#national-atlas"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.1em] uppercase text-[var(--v2j-forest)] hover:underline"
               >
-                Xem bản đồ 34 tỉnh thành
+                Xem tất cả điểm đến
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </a>
             </div>
@@ -299,14 +298,14 @@ export function NationalDestinationDiscovery() {
         <div className="v2j-container">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="v2j-eyebrow">01 · Ba hành trình sẵn sàng cá nhân hoá</p>
+              <p className="v2j-eyebrow">01 · Có sẵn lịch trình</p>
               <h2 className="v2j-serif mt-2 text-[clamp(1.9rem,3.6vw,3rem)] leading-[1.06]">
                 Từ cảm hứng đến lịch trình từng ngày.
               </h2>
             </div>
             <p className="max-w-md text-sm leading-6 text-[var(--v2j-ink-muted)]">
-              Ba cụm điểm đến dưới đây đã hoàn thiện kho điểm dừng đủ điều kiện, phương tiện mô
-              phỏng và định hướng khu vực nghỉ chân để mở ngay trong Không gian Hành trình.
+              Ba điểm đến đã có gợi ý hoạt động, phương tiện mô phỏng và khu vực lưu trú để bạn
+              lên lịch trình ngay.
             </p>
           </div>
 
@@ -344,7 +343,7 @@ export function NationalDestinationDiscovery() {
                           title={primaryCluster.name}
                           regionLabel={primaryCluster.region_label}
                           motif={CLUSTER_MOTIF[primaryCluster.cluster] ?? "highland"}
-                          caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
+                          caption="Ảnh minh họa"
                         />
                       }
                     />
@@ -355,7 +354,7 @@ export function NationalDestinationDiscovery() {
                       <div className="flex flex-wrap items-center gap-2 text-xs text-[#d6ceb9]">
                         <span className="v2j-eyebrow">{primaryCluster.region_label}</span>
                         <span>·</span>
-                        <span>{primaryCluster.eligible_activity_count} điểm tham chiếu nguồn</span>
+                        <span>{primaryCluster.eligible_activity_count} điểm dừng gợi ý</span>
                       </div>
                       <h3 className="v2j-serif mt-3 text-[clamp(2.2rem,4vw,3.3rem)] leading-[1] text-[#faf6ee]">
                         {primaryCluster.name}
@@ -371,7 +370,7 @@ export function NationalDestinationDiscovery() {
 
                     <div>
                       <p className="mb-4 text-xs text-[#bcb4a5]">
-                        Kết nối mô phỏng từ{" "}
+                        Chi phí mô phỏng từ{" "}
                         <strong className="text-[#f3eadb]">
                           {primaryCluster.min_fare_vnd
                             ? formatVnd(primaryCluster.min_fare_vnd)
@@ -388,7 +387,7 @@ export function NationalDestinationDiscovery() {
                           className="v2j-btn-gold v2j-btn-sm"
                           data-v2j-start-workspace={primaryCluster.cluster}
                         >
-                          Mở Không gian Hành trình
+                          Mở lịch trình
                           <ArrowUpRight className="size-3.5" aria-hidden="true" />
                         </Link>
                         <Link
@@ -396,7 +395,7 @@ export function NationalDestinationDiscovery() {
                           className="v2j-btn-ghost v2j-btn-sm"
                           data-v2j-view-detail={primaryCluster.slug}
                         >
-                          Đọc hồ sơ điểm đến
+                          Xem điểm đến
                         </Link>
                         <button
                           type="button"
@@ -404,12 +403,12 @@ export function NationalDestinationDiscovery() {
                           data-v2j-ask-concierge={primaryCluster.slug}
                           onClick={(e) =>
                             openWithContext(e.currentTarget, {
-                              prompt: `Tư vấn giúp mình chuyến đi ${primaryCluster.name} 3–4 ngày theo nhịp chậm nhé.`,
+                              prompt: `Tư vấn chuyến đi ${primaryCluster.name} 3–4 ngày, đi thong thả.`,
                             })
                           }
                         >
                           <Sparkles className="size-3.5" aria-hidden="true" />
-                          Hỏi AI
+                          Hỏi Trợ lý
                         </button>
                       </div>
                     </div>
@@ -443,7 +442,7 @@ export function NationalDestinationDiscovery() {
                             title={item.name}
                             regionLabel={item.region_label}
                             motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
-                            caption="Minh hoạ biên tập · Không dùng ảnh địa phương khác"
+                            caption="Ảnh minh họa"
                           />
                         }
                       />
@@ -455,7 +454,7 @@ export function NationalDestinationDiscovery() {
                           <span className="font-semibold tracking-[0.14em] uppercase text-[#466057]">
                             {item.region_label}
                           </span>
-                          <span>{item.eligible_activity_count} điểm tham chiếu nguồn</span>
+                          <span>{item.eligible_activity_count} điểm dừng gợi ý</span>
                         </div>
                         <h3 className="v2j-serif mt-2.5 text-3xl text-[var(--v2j-ink)]">
                           {item.name}
@@ -470,11 +469,11 @@ export function NationalDestinationDiscovery() {
 
                       <div className="mt-6 border-t border-[var(--v2j-hairline)] pt-4">
                         <p className="mb-3.5 text-xs text-[var(--v2j-ink-muted)]">
-                          Mô phỏng từ{" "}
+                          Chi phí mô phỏng từ{" "}
                           <strong className="text-[var(--v2j-ink)]">
                             {item.min_fare_vnd ? formatVnd(item.min_fare_vnd) : "—"}
                           </strong>{" "}
-                          / chiều · cửa-tới-cửa ~
+                          / chiều · tổng thời gian ~
                           {item.min_minutes ? formatMinutes(item.min_minutes) : "—"}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
@@ -483,7 +482,7 @@ export function NationalDestinationDiscovery() {
                             className="v2j-btn-primary v2j-btn-sm"
                             data-v2j-start-workspace={item.cluster}
                           >
-                            Mở Không gian Hành trình
+                            Mở lịch trình
                             <ArrowUpRight className="size-3.5" aria-hidden="true" />
                           </Link>
                           <Link
@@ -491,7 +490,7 @@ export function NationalDestinationDiscovery() {
                             className="v2j-btn-secondary v2j-btn-sm"
                             data-v2j-view-detail={item.slug}
                           >
-                            Hồ sơ điểm đến
+                            Xem điểm đến
                           </Link>
                           <button
                             type="button"
@@ -499,12 +498,12 @@ export function NationalDestinationDiscovery() {
                             data-v2j-ask-concierge={item.slug}
                             onClick={(e) =>
                               openWithContext(e.currentTarget, {
-                                prompt: `Tư vấn giúp mình chuyến đi ${item.name} 3 ngày cân bằng nhé.`,
+                                prompt: `Tư vấn chuyến đi ${item.name} 3 ngày, lịch trình cân bằng.`,
                               })
                             }
                           >
                             <Sparkles className="size-3.5" aria-hidden="true" />
-                            Hỏi AI
+                            Hỏi Trợ lý
                           </button>
                         </div>
                       </div>
@@ -517,15 +516,15 @@ export function NationalDestinationDiscovery() {
         </div>
       </section>
 
-      {/* Chapter 2: Progressive-Disclosure National Editorial Atlas (170 / 34) */}
+      {/* Chapter 2: Progressive-Disclosure National Editorial Atlas */}
       <section id="national-atlas" className="v2j-container py-12 sm:py-16">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="v2j-eyebrow v2j-eyebrow--sage">
-              02 · Bản đồ cảm hứng quốc gia · 34 đơn vị hành chính
+              02 · Toàn quốc
             </p>
             <h2 className="v2j-serif mt-2 text-[clamp(1.85rem,3.4vw,2.75rem)] leading-[1.08]">
-              Khám phá rộng khắp Việt Nam, trung thực phạm vi dữ liệu.
+              Điểm đến khắp Việt Nam.
             </h2>
           </div>
 
@@ -534,11 +533,10 @@ export function NationalDestinationDiscovery() {
               className="text-xs leading-6 text-[var(--v2j-ink-muted)]"
               data-v2j-coverage-summary
             >
-              <strong className="text-[var(--v2j-ink)]">{catalog.total_entries}</strong> tham chiếu
-              địa lý trên{" "}
+              <strong className="text-[var(--v2j-ink)]">{catalog.total_entries}</strong> điểm đến trên{" "}
               <strong className="text-[var(--v2j-ink)]">{catalog.province_count}</strong> tỉnh/thành
-              · {catalog.attraction_reference_count} điểm tham chiếu &amp;{" "}
-              {catalog.settlement_anchor_count} vùng khám phá địa lý.
+              · {catalog.attraction_reference_count} điểm tham quan ·{" "}
+              {catalog.settlement_anchor_count} thành phố &amp; khu vực
             </p>
           ) : null}
         </div>
@@ -577,8 +575,8 @@ export function NationalDestinationDiscovery() {
             </button>
 
             <span className="text-xs text-[var(--v2j-ink-muted)]" data-v2j-result-count>
-              Hiển thị <strong>{filteredEntries.length}</strong> / {catalog?.total_entries ?? 170}{" "}
-              tham chiếu
+              Hiển thị <strong>{filteredEntries.length}</strong>
+              {catalog ? ` / ${catalog.total_entries}` : ""} điểm đến
             </span>
           </div>
 
@@ -589,7 +587,7 @@ export function NationalDestinationDiscovery() {
             }`}
           >
             <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
-              Tỉnh / Thành phố (34 đơn vị)
+              Tỉnh / Thành phố
               <select
                 value={province}
                 onChange={(e) => {
@@ -599,7 +597,7 @@ export function NationalDestinationDiscovery() {
                 className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-province-filter
               >
-                <option value="all">Tất cả 34 tỉnh/thành</option>
+                <option value="all">Tất cả tỉnh/thành</option>
                 {catalog?.provinces.map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.name} ({p.count})
@@ -609,7 +607,7 @@ export function NationalDestinationDiscovery() {
             </label>
 
             <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
-              Cảm hứng trải nghiệm
+              Sở thích
               <select
                 value={intent}
                 onChange={(e) => {
@@ -629,7 +627,7 @@ export function NationalDestinationDiscovery() {
             </label>
 
             <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
-              Độ sâu hỗ trợ
+              Lịch trình
               <select
                 value={coverage}
                 onChange={(e) => {
@@ -639,14 +637,14 @@ export function NationalDestinationDiscovery() {
                 className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-coverage-filter
               >
-                <option value="all">Tất cả phạm vi</option>
-                <option value="pilot">Hỗ trợ ghép lịch trình (3 cụm)</option>
-                <option value="discovery">Khám phá địa lý (chưa ghép lịch)</option>
+                <option value="all">Tất cả</option>
+                <option value="pilot">Có lịch trình theo ngày</option>
+                <option value="discovery">Chỉ gợi ý khám phá</option>
               </select>
             </label>
 
             <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
-              Phân loại địa lý
+              Loại điểm đến
               <select
                 value={kind}
                 onChange={(e) => {
@@ -656,9 +654,9 @@ export function NationalDestinationDiscovery() {
                 className="min-h-10 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-2.5 text-sm text-[var(--v2j-ink)]"
                 data-v2j-kind-filter
               >
-                <option value="all">Tất cả (170 tham chiếu)</option>
-                <option value="attraction">Điểm tham chiếu cảnh quan / văn hoá (126)</option>
-                <option value="settlement">Vùng khám phá địa lý / điểm neo (44)</option>
+                <option value="all">Tất cả</option>
+                <option value="attraction">Điểm tham quan</option>
+                <option value="settlement">Thành phố & khu vực</option>
               </select>
             </label>
           </div>
@@ -687,7 +685,7 @@ export function NationalDestinationDiscovery() {
                           regionLabel={entry.province_name}
                           motif="discovery"
                           hideTitle
-                          caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
+                          caption="Ảnh minh họa, không phải ảnh chụp địa điểm"
                         />
                       }
                     />
@@ -701,10 +699,10 @@ export function NationalDestinationDiscovery() {
                     </span>
                     <span className="text-[11px]">
                       {entry.planning_eligible
-                        ? "Có lịch trình chi tiết"
+                        ? "Có lịch trình theo ngày"
                         : entry.reference_kind === "settlement"
-                          ? "Vùng khám phá địa lý"
-                          : "Tham chiếu khám phá"}
+                          ? "Thành phố & khu vực"
+                          : "Gợi ý khám phá"}
                     </span>
                   </div>
 
@@ -737,7 +735,7 @@ export function NationalDestinationDiscovery() {
                     href={`/destinations/${entry.slug}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold tracking-[0.06em] uppercase text-[var(--v2j-forest)] hover:underline"
                   >
-                    Đọc hồ sơ
+                    Xem chi tiết
                     <ArrowUpRight className="size-3.5" aria-hidden="true" />
                   </Link>
                 </div>
@@ -746,8 +744,7 @@ export function NationalDestinationDiscovery() {
           </div>
         ) : !loading ? (
           <div className="v2j-alert mt-6">
-            Không tìm thấy tham chiếu phù hợp với bộ lọc hiện tại. Bạn có thể xoá bớt điều kiện lọc
-            hoặc hỏi AI Concierge để tìm vùng đất thay thế.
+            Không tìm thấy điểm đến phù hợp. Thử bỏ bớt bộ lọc hoặc hỏi Trợ lý ADORA.
           </div>
         ) : null}
 
@@ -758,7 +755,7 @@ export function NationalDestinationDiscovery() {
             data-v2j-pagination
           >
             <p className="text-xs text-[var(--v2j-ink-muted)]">
-              Trang <strong>{safePage}</strong> / {totalPages} · {filteredEntries.length} tham chiếu
+              Trang <strong>{safePage}</strong> / {totalPages} · {filteredEntries.length} điểm đến
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -775,18 +772,16 @@ export function NationalDestinationDiscovery() {
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               >
-                Trang tiếp
+                Trang sau
               </button>
             </div>
           </div>
         ) : null}
 
-        {/* Subtle Honesty Disclosure Footer */}
+        {/* Coverage disclosure */}
         <p className="mt-8 text-xs leading-6 text-[var(--v2j-ink-muted)]">
-          Minh bạch nguồn dữ liệu: Danh mục quốc gia giữ nguyên 170 bản ghi đối chiếu nguồn trên 34
-          đơn vị hành chính (trong đó có 44 điểm neo vùng/đô thị dùng để định hướng khám phá địa
-          lý). Các điểm ngoài 3 cụm Đà Lạt, Hà Nội và Đà Nẵng – Hội An chỉ ở mức tham chiếu khám phá
-          và không tự bịa lịch trình theo ngày.
+          Ngoài Đà Lạt, Hà Nội và Đà Nẵng – Hội An, các điểm còn lại chỉ là gợi ý khám phá, chưa
+          có lịch trình theo ngày.
         </p>
       </section>
     </div>

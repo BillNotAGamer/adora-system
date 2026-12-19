@@ -143,7 +143,7 @@ function VerifyEmailInner() {
       .catch(() => {
         tokenRef.current = "";
         setStatus("invalid");
-        setMessage("Chưa thể kết nối máy chủ xác minh. Vui lòng thử nhập mã OTP hoặc gửi lại mã.");
+        setMessage("Chưa thể kết nối. Vui lòng nhập mã OTP hoặc gửi lại mã.");
       });
   }, []);
 
@@ -231,7 +231,7 @@ function VerifyEmailInner() {
     const targetEmail = email.trim();
     if (!targetEmail || otpCode.length !== OTP_LENGTH) {
       setStatus("invalid");
-      setMessage("Vui lòng nhập đầy đủ địa chỉ email và đủ 6 chữ số mã OTP.");
+      setMessage("Vui lòng nhập email và đủ 6 chữ số mã OTP.");
       return;
     }
     setOtpBusy(true);
@@ -252,7 +252,7 @@ function VerifyEmailInner() {
         setStatus("invalid");
         setMessage(
           data.message ??
-            "Mã OTP 6 chữ số không chính xác, đã hết hạn hoặc đã vượt quá số lần thử cho phép.",
+            "Mã OTP không đúng, đã hết hạn hoặc đã hết số lần thử.",
         );
         setDigits(Array.from({ length: OTP_LENGTH }, () => ""));
         focusDigit(0);
@@ -261,12 +261,12 @@ function VerifyEmailInner() {
       setStatus("verified");
       setMessage(
         data.message ??
-          "Địa chỉ email của bạn đã được xác minh thành công bằng mã OTP 6 chữ số.",
+          "Email của bạn đã được xác minh.",
       );
       setSessionUser((prev) => (prev ? { ...prev, email_verified: true } : prev));
     } catch {
       setStatus("invalid");
-      setMessage("Chưa thể kết nối máy chủ xác minh ADORA. Vui lòng thử lại sau giây lát.");
+      setMessage("Chưa thể kết nối tới ADORA. Vui lòng thử lại sau giây lát.");
     } finally {
       setOtpBusy(false);
     }
@@ -297,7 +297,7 @@ function VerifyEmailInner() {
       setDigits(Array.from({ length: OTP_LENGTH }, () => ""));
       setResendMessage(
         data.message ??
-          "Nếu email này thuộc tài khoản chưa xác minh và đã qua thời gian chờ, chúng tôi đã gửi mã OTP 6 chữ số mới (mã cũ tự động hết hiệu lực).",
+          "Nếu email này thuộc tài khoản chưa xác minh và đã hết thời gian chờ, ADORA đã gửi mã OTP mới; mã cũ hết hiệu lực.",
       );
       focusDigit(0);
     } catch {
@@ -348,12 +348,12 @@ function VerifyEmailInner() {
       setCooldown(RESEND_COOLDOWN_SECONDS);
       setFixNotice(
         data.message ??
-          "Đã cập nhật email chưa xác minh và gửi mã OTP 6 chữ số mới tới hộp thư mới.",
+          "Đã đổi email.",
       );
       setShowFixEmail(false);
       focusDigit(0);
     } catch {
-      setFixError("Chưa thể kết nối máy chủ cập nhật email. Vui lòng thử lại.");
+      setFixError("Chưa thể đổi email lúc này. Vui lòng thử lại.");
     } finally {
       setFixBusy(false);
     }
@@ -361,11 +361,11 @@ function VerifyEmailInner() {
 
   return (
     <AuthStage
-      eyebrow="Xác minh thành viên · OTP 6 chữ số"
-      headline="Bảo vệ địa chỉ email và lịch sử hành trình của bạn."
-      subtitle="Nhập mã xác minh 6 chữ số có hiệu lực 10 phút từ hộp thư ADORA. Mã được băm bảo mật một chiều, chỉ dùng một lần và tự hủy ngay khi bạn yêu cầu mã mới."
+      eyebrow="Xác minh email"
+      headline="Xác minh email của bạn."
+      subtitle="Mã OTP 6 chữ số có hiệu lực 10 phút và chỉ dùng một lần."
       imageSrc="/images/home/highland-coffee-ritual.webp"
-      imageCaption="Ảnh tư liệu buổi sáng cao nguyên Đà Lạt · ADORA"
+      imageCaption="Buổi sáng cao nguyên Đà Lạt · ADORA"
     >
       <div data-v2a-verify-page>
         <p className="v2a-eyebrow">Xác minh địa chỉ email</p>
@@ -379,14 +379,14 @@ function VerifyEmailInner() {
             role="status"
             data-v2a-verify-local-sink-banner
           >
-            <strong>Lưu ý vận hành:</strong> Dịch vụ gửi email giao dịch ra bên ngoài (Brevo) hiện chưa được kích hoạt trên máy chủ (đang chạy chế độ lưu nội bộ). Mã OTP sẽ chưa được gửi tới hộp thư thật cho tới khi quản trị viên bật gửi email trực tuyến.
+            Email xác minh tạm chưa bật, nên mã OTP chưa được gửi tới hộp thư thật của bạn.
           </div>
         ) : null}
 
         {status === "verifying" ? (
           <div className="v2a-banner v2a-banner--info mt-5 flex items-center gap-2.5" role="status">
             <MailCheck className="size-4 shrink-0" aria-hidden="true" />
-            <span>Đang kiểm tra mã xác minh một lần của bạn…</span>
+            <span>Đang kiểm tra mã xác minh…</span>
           </div>
         ) : null}
 
@@ -397,11 +397,11 @@ function VerifyEmailInner() {
               <span>{message}</span>
             </div>
             <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-              Thư chào mừng thành viên ADORA đã được xếp hàng gửi tới hộp thư đã xác minh của bạn.
+              Tài khoản ADORA của bạn đã sẵn sàng.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link href="/account" className="v2a-btn-primary flex-1" data-v2a-verify-to-account>
-                Mở Tài khoản cá nhân
+                Mở tài khoản
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
               <Link href="/login?verified=1" className="v2a-btn-outline">
@@ -480,7 +480,7 @@ function VerifyEmailInner() {
                 ))}
               </div>
               <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-                Bạn có thể dán trực tiếp cả 6 chữ số vào bất kỳ ô nào hoặc dùng phím mũi tên để điều chỉnh.
+                Bạn có thể dán cả 6 chữ số vào ô bất kỳ.
               </p>
             </fieldset>
 
@@ -539,7 +539,7 @@ function VerifyEmailInner() {
               data-v2a-toggle-fix-email
             >
               <Mail className="size-3.5" aria-hidden="true" />
-              {showFixEmail ? "Đóng biểu mẫu đổi email chưa xác minh" : "Nhập nhầm email lúc đăng ký? Đổi email"}
+              {showFixEmail ? "Đóng phần đổi email" : "Nhập nhầm email? Đổi email"}
             </button>
 
             {showFixEmail ? (
@@ -549,7 +549,7 @@ function VerifyEmailInner() {
                 data-v2a-fix-email-form
               >
                 <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-                  Chỉ áp dụng khi tài khoản chưa xác minh email. Mọi mã OTP gửi tới email cũ sẽ tự động bị hủy.
+                  Chỉ dùng khi email chưa xác minh; mã OTP gửi tới email cũ sẽ bị hủy.
                 </p>
                 {fixError ? (
                   <div className="v2a-banner v2a-banner--error text-xs" role="alert">
@@ -573,7 +573,7 @@ function VerifyEmailInner() {
                 </div>
                 <div className="v2a-field">
                   <label htmlFor="fix-current-pw" className="v2a-label">
-                    Xác nhận mật khẩu hiện tại
+                    Mật khẩu hiện tại
                   </label>
                   <input
                     id="fix-current-pw"
@@ -589,7 +589,7 @@ function VerifyEmailInner() {
                   disabled={fixBusy || !newEmail.trim() || !currentPassword}
                   className="v2a-btn-primary text-xs"
                 >
-                  {fixBusy ? "Đang cập nhật…" : "Cập nhật email & gửi mã OTP mới"}
+                  {fixBusy ? "Đang cập nhật…" : "Đổi email & gửi lại mã"}
                 </button>
               </form>
             ) : null}
@@ -601,7 +601,7 @@ function VerifyEmailInner() {
             href="/login"
             className="font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
           >
-            Quay lại trang Đăng nhập
+            Quay lại đăng nhập
           </Link>
         </div>
       </div>

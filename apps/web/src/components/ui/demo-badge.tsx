@@ -1,8 +1,8 @@
 import type { DemoProvenance } from "@/lib/demo";
 
 const COPY: Record<DemoProvenance, string> = {
-  editorial: "Nội dung biên tập",
-  "demo-fixture": "Dữ liệu demo cục bộ",
+  editorial: "Gợi ý biên tập",
+  "demo-fixture": "Dữ liệu mẫu",
 };
 
 type DemoBadgeProps = {

@@ -548,7 +548,7 @@ try {
   );
   const accTextLower = accText.toLowerCase();
   assert.ok(
-    accTextLower.includes("không gợi ý tên khách sạn giả") && accTextLower.includes("chưa gồm khách sạn"),
+    accTextLower.includes("chỉ gợi ý khu vực lưu trú") && accTextLower.includes("chưa gồm khách sạn"),
     `Accommodation tab honestly states no unverified hotel bookings (got: ${accText.slice(0, 200)})`,
   );
   await screenshot("06-workspace-accommodation-desktop.png");

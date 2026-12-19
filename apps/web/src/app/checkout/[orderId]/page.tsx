@@ -27,6 +27,22 @@ interface SimulationHistory {
   reconciled: boolean;
 }
 
+const OUTCOME_LABELS: Record<string, string> = {
+  success: "Thành công",
+  declined: "Bị từ chối",
+  cancelled: "Hủy",
+  timeout: "Hết thời gian chờ",
+};
+
+const ATTEMPT_STATUS_LABELS: Record<string, string> = {
+  pending: "Đang chờ",
+  succeeded_demo: "Thành công (mô phỏng)",
+  declined: "Bị từ chối",
+  cancelled: "Đã hủy",
+  timeout: "Hết thời gian chờ",
+  expired: "Đã hết hạn",
+};
+
 function CheckoutOrderContent() {
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
@@ -75,7 +91,7 @@ function CheckoutOrderContent() {
       });
 
       if (!oResp.ok) {
-        setErrorMsg("Không tìm thấy đơn hàng hoặc đơn thuộc tài khoản khác.");
+        setErrorMsg("Không tìm thấy đơn hàng này trong tài khoản của bạn.");
         setOrder(null);
         return;
       }
@@ -92,7 +108,7 @@ function CheckoutOrderContent() {
         router.replace(`/checkout/${orderId}/complete`);
       }
     } catch {
-      setErrorMsg("Không thể tải trạng thái đơn hàng.");
+      setErrorMsg("Chưa tải được trạng thái đơn hàng.");
     } finally {
       setLoading(false);
     }
@@ -113,7 +129,7 @@ function CheckoutOrderContent() {
     if (!customer || !order || !confirmSim || processing) return;
     setProcessing(true);
     setErrorMsg("");
-    setStatusMsg("Đang khởi tạo phiên thanh toán mô phỏng nội bộ…");
+    setStatusMsg("Đang tạo giao dịch mô phỏng…");
     try {
       const key = `v2sim_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       const initResp = await fetch(
@@ -132,14 +148,14 @@ function CheckoutOrderContent() {
         },
       );
       if (!initResp.ok) {
-        throw new Error("Không khởi tạo được phiên thanh toán mô phỏng.");
+        throw new Error("Chưa tạo được giao dịch mô phỏng. Vui lòng thử lại.");
       }
       const attempt = (await initResp.json()) as SimulationAttempt;
       if (!attempt.event_token) {
-        throw new Error("Thiếu mã xác thực sự kiện mô phỏng.");
+        throw new Error("Giao dịch mô phỏng chưa hợp lệ. Vui lòng thử lại.");
       }
 
-      setStatusMsg("Đang đối chiếu kết quả thanh toán mô phỏng với máy chủ…");
+      setStatusMsg("Đang xác nhận kết quả mô phỏng…");
       const completeResp = await fetch(
         `/api/customer?resource=commerce&action=complete-simulation&id=${attempt.id}`,
         {
@@ -152,23 +168,23 @@ function CheckoutOrderContent() {
         },
       );
       if (!completeResp.ok) {
-        throw new Error("Hoàn tất đối chiếu mô phỏng thất bại.");
+        throw new Error("Chưa xác nhận được kết quả mô phỏng. Vui lòng thử lại.");
       }
       const completed = (await completeResp.json()) as SimulationAttempt;
       if (completed.status === "succeeded_demo") {
-        setStatusMsg("Thanh toán mô phỏng thành công! Đang mở Hồ sơ Travel Dossier…");
+        setStatusMsg("Thanh toán mô phỏng thành công. Đang mở hồ sơ hành trình…");
         router.push(`/checkout/${order.id}/complete`);
       } else {
         setConfirmSim(false);
         setStatusMsg("");
         setErrorMsg(
-          `Giao dịch mô phỏng bị từ chối (trạng thái “${completed.status}”). Bạn có thể chọn “Thanh toán thành công (Demo)” để thử lại ngay trên đơn này.`,
+          `Giao dịch mô phỏng bị từ chối (trạng thái “${ATTEMPT_STATUS_LABELS[completed.status] ?? "Chưa rõ"}”). Chọn “Thanh toán mô phỏng thành công” để thử lại.`,
         );
         await loadOrder(true);
       }
     } catch (err) {
       setStatusMsg("");
-      setErrorMsg(err instanceof Error ? err.message : "Thanh toán mô phỏng gặp lỗi.");
+      setErrorMsg(err instanceof Error ? err.message : "Thanh toán mô phỏng chưa thành công. Vui lòng thử lại.");
     } finally {
       setProcessing(false);
     }
@@ -187,10 +203,10 @@ function CheckoutOrderContent() {
         },
         body: "{}",
       });
-      if (!resp.ok) throw new Error("Không thể huỷ đơn hàng ở trạng thái hiện tại.");
+      if (!resp.ok) throw new Error("Đơn hàng không còn hủy được.");
       await loadOrder();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Huỷ đơn thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Chưa hủy được đơn.");
     } finally {
       setProcessing(false);
     }
@@ -224,23 +240,23 @@ function CheckoutOrderContent() {
           </div>
           <div className="v2j-step-item" data-state="active">
             <span className="v2j-step-num">3</span>
-            <span>Thanh toán Demo</span>
+            <span>Thanh toán mô phỏng</span>
           </div>
           <div className="v2j-step-item" data-state="pending">
             <span className="v2j-step-num">4</span>
-            <span>Travel Dossier</span>
+            <span>Hồ sơ hành trình</span>
           </div>
         </div>
 
         <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Thanh toán Mô phỏng Nội bộ</p>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Thanh toán mô phỏng</p>
             <h1 className="v2j-serif mt-2 text-[clamp(2.2rem,4.8vw,3.6rem)] leading-[1.0]">
-              Hoàn tất đơn dịch vụ ADORA.
+              Hoàn tất đơn hàng.
             </h1>
           </div>
           <span className="v2j-pill v2j-pill--discovery">
-            DEMO / TEST TRANSACTION — NO REAL PAYMENT
+            Không thu tiền thật
           </span>
         </div>
 
@@ -262,23 +278,23 @@ function CheckoutOrderContent() {
         ) : !order ? (
           <div className="v2j-dossier-card mt-8">
             <p className="text-sm text-[var(--v2j-ink-muted)]">
-              {errorMsg || "Đơn hàng không tồn tại hoặc bạn cần đăng nhập bằng tài khoản sở hữu đơn."}
+              {errorMsg || "Không tìm thấy đơn hàng. Hãy đăng nhập đúng tài khoản đã tạo đơn."}
             </p>
             <Link href="/journey" className="v2j-btn-primary mt-4">
-              Quay lại Hành trình
+              Quay lại hành trình
             </Link>
           </div>
         ) : (
           <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(19rem,0.85fr)]">
             <section className="v2j-dossier-card v2j-panel-enter">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="v2j-eyebrow v2j-eyebrow--sage">Mã đơn tham chiếu</span>
+                <span className="v2j-eyebrow v2j-eyebrow--sage">Mã đơn</span>
                 <span className="v2j-pill" data-v2j-order-status={order.status}>
                   {order.status === "pending_payment"
                     ? "Chờ thanh toán mô phỏng"
                     : order.status === "paid_demo"
-                      ? "Đã thanh toán (DEMO)"
-                      : "Đã huỷ"}
+                      ? "Đã thanh toán mô phỏng"
+                      : "Đã hủy"}
                 </span>
               </div>
               <p className="mt-2 font-mono text-xs text-[var(--v2j-ink-muted)]" data-v2j-order-id>
@@ -302,7 +318,7 @@ function CheckoutOrderContent() {
                 <div className="mt-6 grid gap-4">
                   <fieldset className="grid gap-2.5">
                     <legend className="text-xs font-bold tracking-[0.14em] uppercase text-[#466057]">
-                      Chọn kịch bản mô phỏng thanh toán
+                      Chọn kết quả để thử
                     </legend>
                     <label className="flex cursor-pointer items-center gap-3 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] p-3.5 text-sm">
                       <input
@@ -315,7 +331,7 @@ function CheckoutOrderContent() {
                       />
                       <CheckCircle2 className="size-4 text-[#245a46]" aria-hidden="true" />
                       <span>
-                        <strong>Thanh toán thành công (Demo)</strong> — xác nhận đơn và mở khoá Hồ sơ Travel Dossier PDF
+                        <strong>Thanh toán mô phỏng thành công</strong> — xác nhận đơn và mở hồ sơ PDF
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-center gap-3 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] p-3.5 text-sm">
@@ -329,7 +345,7 @@ function CheckoutOrderContent() {
                       />
                       <AlertTriangle className="size-4 text-[#9e3128]" aria-hidden="true" />
                       <span>
-                        <strong>Mô phỏng giao dịch bị từ chối</strong> — kiểm tra trạng thái lỗi và thử lại an toàn
+                        <strong>Giao dịch bị từ chối</strong> — đơn vẫn chờ, bạn thử lại được
                       </span>
                     </label>
                   </fieldset>
@@ -343,7 +359,7 @@ function CheckoutOrderContent() {
                       className="mt-1 size-4 accent-[var(--v2j-forest)]"
                     />
                     <span>
-                      Tôi xác nhận chạy giao dịch mô phỏng nội bộ cho đơn <strong>{formatVnd(order.amount_vnd)}</strong> (không có thẻ thật hay cổng thanh toán bên ngoài).
+                      Tôi xác nhận chạy thanh toán mô phỏng cho đơn <strong>{formatVnd(order.amount_vnd)}</strong> (không thu tiền thật, không dùng thẻ hay cổng thanh toán).
                     </span>
                   </label>
 
@@ -357,10 +373,10 @@ function CheckoutOrderContent() {
                     >
                       <CreditCard className="size-4" aria-hidden="true" />
                       {processing
-                        ? "Đang xử lý mô phỏng…"
+                        ? "Đang xử lý…"
                         : selectedOutcome === "success"
-                          ? "Xác nhận thanh toán Demo"
-                          : "Chạy mô phỏng bị từ chối"}
+                          ? "Thanh toán mô phỏng"
+                          : "Thử bị từ chối"}
                     </button>
                     <button
                       type="button"
@@ -370,24 +386,24 @@ function CheckoutOrderContent() {
                       data-v2j-cancel-order
                     >
                       <XCircle className="size-4" aria-hidden="true" />
-                      Huỷ đơn
+                      Hủy đơn
                     </button>
                   </div>
                 </div>
               ) : order.status === "paid_demo" ? (
                 <div className="mt-6">
                   <Link href={`/checkout/${order.id}/complete`} className="v2j-btn-gold">
-                    Mở Hồ sơ Travel Dossier →
+                    Mở hồ sơ hành trình →
                   </Link>
                 </div>
               ) : (
                 <div className="mt-6">
                   <p className="text-sm text-[var(--v2j-ink-muted)]">
-                    Đơn hàng này đã bị huỷ. Bạn có thể tạo đơn mới từ trang Checkout.
+                    Đơn hàng đã hủy. Bạn có thể lấy báo giá mới để đặt lại.
                   </p>
                   <Link href={`/checkout?journey=${order.journey_id}`} className="v2j-btn-primary mt-4">
                     <RefreshCw className="size-4" aria-hidden="true" />
-                    Tạo lại báo giá
+                    Lấy báo giá mới
                   </Link>
                 </div>
               )}
@@ -396,7 +412,7 @@ function CheckoutOrderContent() {
             {/* Right Sidebar: Attempt Audit History */}
             <aside className="v2j-sidebar">
               <div className="v2j-dossier-card v2j-dossier-card--ivory">
-                <p className="v2j-eyebrow v2j-eyebrow--sage">Lịch sử đối chiếu</p>
+                <p className="v2j-eyebrow v2j-eyebrow--sage">Lịch sử thanh toán</p>
                 {history && history.attempts.length > 0 ? (
                   <ul className="mt-3 grid gap-2 text-xs">
                     {history.attempts.map((a) => (
@@ -404,8 +420,8 @@ function CheckoutOrderContent() {
                         key={a.id}
                         className="flex items-center justify-between border-b border-[var(--v2j-hairline)] pb-2"
                       >
-                        <span>Kịch bản: {a.outcome}</span>
-                        <span className="v2j-pill">{a.status}</span>
+                        <span>Kết quả đã chọn: {OUTCOME_LABELS[a.outcome] ?? "Chưa rõ"}</span>
+                        <span className="v2j-pill">{ATTEMPT_STATUS_LABELS[a.status] ?? "Chưa rõ"}</span>
                       </li>
                     ))}
                   </ul>
@@ -433,7 +449,7 @@ export default function CheckoutOrderPage() {
           <main className="v2j-shell" style={{ paddingTop: "3rem" }}>
             <div className="v2j-card">
               <p style={{ margin: 0, color: "var(--v2j-ink-soft)" }}>
-                Đang tải trạng thái đơn hàng ADORA…
+                Đang tải đơn hàng…
               </p>
             </div>
           </main>

@@ -54,11 +54,11 @@ export default function ForgotPasswordPage() {
       const data = (await resp.json()) as { message?: string };
       setNotice(
         data.message ??
-          "Nếu email này gắn với tài khoản ADORA đang hoạt động, chúng tôi đã gửi hướng dẫn khôi phục mật khẩu.",
+          "Nếu email này thuộc một tài khoản đang hoạt động, ADORA đã gửi hướng dẫn đặt lại mật khẩu.",
       );
       setEmail("");
     } catch {
-      setErrorMsg("Chưa thể kết nối máy chủ ADORA. Vui lòng thử lại.");
+      setErrorMsg("Chưa thể kết nối tới ADORA. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -67,10 +67,10 @@ export default function ForgotPasswordPage() {
   return (
     <AuthStage
       eyebrow="Khôi phục tài khoản"
-      headline="Lấy lại quyền truy cập an toàn và riêng tư."
-      subtitle="Chúng tôi không bao giờ tiết lộ một địa chỉ email có tồn tại trong hệ thống hay không. Liên kết đặt lại chỉ dùng một lần và thu hồi toàn bộ phiên cũ."
+      headline="Khôi phục mật khẩu của bạn."
+      subtitle="ADORA không tiết lộ một email đã đăng ký hay chưa. Liên kết đặt lại chỉ dùng một lần và sẽ đăng xuất các phiên cũ."
       imageSrc="/images/home/dalat-pine-trail.webp"
-      imageCaption="Ảnh tư liệu rừng thông Đà Lạt · Bảo mật tài khoản ADORA"
+      imageCaption="Rừng thông Đà Lạt · ADORA"
     >
       <div data-v2a-forgot-page>
         <p className="v2a-eyebrow">Quên mật khẩu</p>
@@ -78,7 +78,7 @@ export default function ForgotPasswordPage() {
           Gửi hướng dẫn đặt lại mật khẩu
         </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--v2a-ink-muted)]">
-          Nhập địa chỉ email bạn dùng cho tài khoản ADORA. Liên kết đặt lại có thời hạn ngắn và chỉ sử dụng một lần.
+          Nhập email tài khoản ADORA của bạn. Liên kết đặt lại có thời hạn ngắn.
         </p>
 
         {externalEmailEnabled === false ? (
@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
             role="status"
             data-v2a-forgot-local-sink-banner
           >
-            <strong>Lưu ý vận hành:</strong> Hệ thống gửi email ra bên ngoài hiện chưa kích hoạt (chế độ lưu nội bộ), nên email đặt lại mật khẩu chưa thể gửi tới hộp thư thật.
+            Dịch vụ email tạm chưa bật, nên email đặt lại mật khẩu chưa được gửi tới hộp thư thật.
           </div>
         ) : null}
 
@@ -141,7 +141,7 @@ export default function ForgotPasswordPage() {
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
           >
             <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Quay lại trang Đăng nhập
+            Quay lại đăng nhập
           </Link>
         </div>
       </div>

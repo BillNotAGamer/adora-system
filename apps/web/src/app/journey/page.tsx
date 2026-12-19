@@ -26,17 +26,17 @@ const PILOT_QUICK_STARTS = [
   {
     cluster: "dalat",
     name: "Đà Lạt",
-    subtitle: "Cao nguyên thông xanh · 3 ngày · Nhịp chậm",
+    subtitle: "Rừng thông và hồ · 3 ngày · Nhịp chậm",
   },
   {
     cluster: "hanoi",
     name: "Hà Nội",
-    subtitle: "Phố cổ & bảo tàng di sản · 3 ngày · Cân bằng",
+    subtitle: "Phố cổ & bảo tàng · 3 ngày · Cân bằng",
   },
   {
     cluster: "danang-hoian",
     name: "Đà Nẵng – Hội An",
-    subtitle: "Duyên hải & phố cổ tách biệt · 3 ngày · Cân bằng",
+    subtitle: "Biển & phố cổ · 3 ngày · Cân bằng",
   },
 ] as const;
 
@@ -61,7 +61,7 @@ function JourneyHubInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ai_consent: false }),
       });
-      if (!createResp.ok) throw new Error("Không khởi tạo được không gian hành trình.");
+      if (!createResp.ok) throw new Error("Chưa mở được Không gian hành trình. Vui lòng thử lại.");
       const created = (await createResp.json()) as { id: string; revision: number };
 
       const initResp = await fetch(`/api/customer/concierge?action=workspace&id=${created.id}`, {
@@ -76,7 +76,7 @@ function JourneyHubInner() {
           travelers: 2,
         }),
       });
-      if (!initResp.ok) throw new Error("Không ghép được lịch trình khởi đầu.");
+      if (!initResp.ok) throw new Error("Chưa dựng được lịch trình đầu tiên. Vui lòng thử lại.");
       try {
         window.sessionStorage.setItem("adora.v2.activeConversationId", created.id);
       } catch {
@@ -84,7 +84,7 @@ function JourneyHubInner() {
       }
       router.replace(`/journey/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Khởi tạo Workspace thất bại.");
+      setError(err instanceof Error ? err.message : "Chưa tạo được lịch trình.");
       setCreating(null);
     }
   };
@@ -122,7 +122,7 @@ function JourneyHubInner() {
           }
         }
       } catch {
-        if (active) setError("Chưa thể tải danh sách hành trình hiện có.");
+        if (active) setError("Chưa tải được danh sách hành trình.");
       } finally {
         if (active) setLoading(false);
       }
@@ -143,7 +143,7 @@ function JourneyHubInner() {
       <div className="v2j-page">
         <SiteHeader tone="solid" current="journey" />
         <main id="main-content" className="min-h-[100dvh] overflow-x-clip" data-v2j-journey-hub>
-          <JourneyWorkspaceSkeleton label="Đang khởi tạo Không gian Hành trình Cá nhân" />
+          <JourneyWorkspaceSkeleton label="Đang mở Không gian hành trình" />
         </main>
         <SiteFooter />
       </div>
@@ -156,9 +156,9 @@ function JourneyHubInner() {
       <main id="main-content" className="v2j-container min-h-[100dvh] py-14 sm:py-20" data-v2j-journey-hub>
         <div className="flex flex-wrap items-end justify-between gap-6 border-b border-[var(--v2j-hairline)] pb-8">
           <div>
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Không gian Hành trình Cá nhân</p>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Không gian hành trình</p>
             <h1 className="v2j-serif mt-3 text-[clamp(2.4rem,5vw,4.2rem)] leading-[0.98]">
-              Tiếp tục hồ sơ chuyến đi của bạn.
+              Tiếp tục chuyến đi của bạn.
             </h1>
           </div>
           <button
@@ -167,7 +167,7 @@ function JourneyHubInner() {
             onClick={(e) => open(e.currentTarget)}
           >
             <Sparkles className="size-4" aria-hidden="true" />
-            Tạo mới bằng AI Concierge
+            Tạo cùng Trợ lý ADORA
           </button>
         </div>
 
@@ -179,14 +179,14 @@ function JourneyHubInner() {
 
         {creating ? (
           <div className="v2j-dossier-card v2j-dossier-card--ivory mt-8">
-            <p className="v2j-eyebrow">Đang khởi tạo Hồ sơ Hành trình</p>
+            <p className="v2j-eyebrow">Đang tạo lịch trình</p>
             <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
-              Đang đối chiếu phương tiện mô phỏng và ghép khung ngày có nguồn từ máy chủ ADORA…
+              ADORA đang xếp các ngày và phương tiện mô phỏng…
             </p>
           </div>
         ) : loading ? (
           <div className="v2j-dossier-card v2j-dossier-card--ivory mt-8">
-            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang đồng bộ danh sách hành trình…</p>
+            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang tải hành trình của bạn…</p>
           </div>
         ) : (
           <div className="mt-10 grid gap-12">
@@ -194,7 +194,7 @@ function JourneyHubInner() {
             {conversations.length > 0 ? (
               <section aria-labelledby="active-ws-heading">
                 <h2 id="active-ws-heading" className="v2j-serif text-3xl">
-                  Hành trình đang thiết kế ({conversations.length})
+                  Đang lên kế hoạch ({conversations.length})
                 </h2>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {conversations.map((item) => (
@@ -210,7 +210,7 @@ function JourneyHubInner() {
                             Phiên bản #{item.revision}
                           </span>
                           <span className="v2j-pill">
-                            {item.owner_scope === "authenticated" ? "Tài khoản" : "Ẩn danh"}
+                            {item.owner_scope === "authenticated" ? "Tài khoản" : "Chưa đăng nhập"}
                           </span>
                         </div>
                         <h3 className="v2j-serif mt-3 text-2xl">{item.title}</h3>
@@ -220,7 +220,7 @@ function JourneyHubInner() {
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.1em] uppercase text-[var(--v2j-forest)]">
-                        Mở Workspace
+                        Mở lịch trình
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
                       </span>
                     </Link>
@@ -256,7 +256,7 @@ function JourneyHubInner() {
                         href={`/checkout?journey=${sj.id}`}
                         className="v2j-btn-primary v2j-btn-sm w-full"
                       >
-                        Checkout · Travel Dossier →
+                        Xem báo giá →
                       </Link>
                     </div>
                   ))}
@@ -266,15 +266,15 @@ function JourneyHubInner() {
 
             {/* Quick-start a supported Pilot Cluster Workspace */}
             <section aria-labelledby="quickstart-heading">
-              <p className="v2j-eyebrow v2j-eyebrow--sage">Khởi tạo nhanh</p>
+              <p className="v2j-eyebrow v2j-eyebrow--sage">Bắt đầu nhanh</p>
               <h2 id="quickstart-heading" className="v2j-serif mt-2 text-3xl">
-                Bắt đầu trực tiếp từ 3 cụm hỗ trợ lập kế hoạch
+                {PILOT_QUICK_STARTS.length} khu vực có sẵn lịch trình
               </h2>
               <div className="mt-5 grid gap-4 sm:grid-cols-3">
                 {PILOT_QUICK_STARTS.map((item) => (
                   <div key={item.cluster} className="v2j-catalog-row">
                     <div>
-                      <span className="v2j-pill v2j-pill--pilot">Hỗ trợ đầy đủ</span>
+                      <span className="v2j-pill v2j-pill--pilot">Có sẵn lịch trình</span>
                       <h3 className="v2j-serif mt-3 text-2xl">{item.name}</h3>
                       <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">{item.subtitle}</p>
                     </div>
@@ -285,7 +285,7 @@ function JourneyHubInner() {
                       onClick={() => void startClusterWorkspace(item.cluster)}
                     >
                       <Compass className="size-3.5" aria-hidden="true" />
-                      Mở Workspace {item.name}
+                      Mở lịch trình {item.name}
                     </button>
                   </div>
                 ))}

@@ -99,7 +99,7 @@ try {
  const order=await evaluate(`document.querySelector('[data-service-order]').dataset.serviceOrder`);report.scenarios.order_id=order;
  await click('[data-payment-entry]');await until(`!!document.querySelector('[data-reconciled]')`);await click('[data-confirm-simulation]');await click('[data-start-simulation]');await until(`!!document.querySelector('[data-download-pack]') && document.querySelector('[data-order-status]')?.textContent.includes('DEMO')`);
  check(await evaluate(`document.querySelector('[data-order-status]').textContent.includes('DEMO')`),'Owned composed order reaches paid_demo through authenticated simulation');
- await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:output});await click('[data-download-pack]');await until(`document.querySelector('[data-payment-status]').textContent.includes('Đã tải Travel Pack')`);
+ await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:output});await click('[data-download-pack]');await until(`document.querySelector('[data-payment-status]').textContent.includes('Đã tải Hồ sơ hành trình')`);
  for(let i=0;i<50&&!fs.readdirSync(output).some(f=>f.startsWith('ADORA-Travel-Pack')&&f.endsWith('.pdf'));i++)await sleep(100);
  const packFile=fs.readdirSync(output).find(f=>f.startsWith('ADORA-Travel-Pack')&&f.endsWith('.pdf'));check(Boolean(packFile),'Actual customer Travel Pack PDF download');
  const firstBytes=fs.readFileSync(path.join(output,packFile));report.scenarios.pack_sha256=crypto.createHash('sha256').update(firstBytes).digest('hex');

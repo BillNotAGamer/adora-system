@@ -374,7 +374,7 @@ async function runDesktop() {
       `document.querySelector('[data-category-code="waterfalls"]')?.textContent || ""`,
     );
     assert.ok(
-      waterfallDisclosure.includes("Chưa có dữ liệu xác thực"),
+      waterfallDisclosure.includes("Chưa có dữ liệu"),
       "Waterfalls must show honest unavailable badge",
     );
     await clickSelector(session.cdp, '[data-category-code="mountains_highlands"]');

@@ -27,13 +27,13 @@ export const ATELIER_QUESTIONS: readonly DiscoveryQuestion[] = [
   {
     key: "intention",
     eyebrow: "01 · Cảm hứng khởi đầu",
-    title: "Chuyến đi này bạn muốn giữ lại cảm giác nào nhất?",
-    hint: "Chọn tối đa 2 cảm hứng — câu hỏi tiếp theo sẽ tự thích ứng theo lựa chọn của bạn.",
+    title: "Bạn muốn chuyến đi có cảm giác gì?",
+    hint: "Chọn tối đa 2 cảm hứng.",
     multi: true,
     choices: [
-      { id: "calm-nature", label: "Bình yên & thiên nhiên", detail: "Rừng thông, sương sớm, khoảng lặng" },
-      { id: "romantic-escape", label: "Lãng mạn hai người", detail: "Nhịp chậm, hoàng hôn, không gian riêng" },
-      { id: "coffee-culture", label: "Cà phê & văn hoá bản địa", detail: "Pha thủ công, nhà kính hoa, phố đêm" },
+      { id: "calm-nature", label: "Bình yên & thiên nhiên", detail: "Rừng thông, sương sớm, yên tĩnh" },
+      { id: "romantic-escape", label: "Lãng mạn hai người", detail: "Đi chậm, ngắm hoàng hôn, riêng tư" },
+      { id: "coffee-culture", label: "Cà phê & văn hóa bản địa", detail: "Pha thủ công, nhà kính hoa, phố đêm" },
       { id: "friends-explore", label: "Nhóm bạn khám phá", detail: "Chia sẻ món ngon, đi bộ nhẹ, trò chuyện" },
     ],
   },
@@ -41,56 +41,56 @@ export const ATELIER_QUESTIONS: readonly DiscoveryQuestion[] = [
     key: "companions",
     eyebrow: "02 · Người đồng hành",
     title: "Bạn dự định đi cùng ai?",
-    hint: "Giúp ước tính chi phí theo đầu người và nhịp di chuyển phù hợp. Không yêu cầu tuổi hay giới tính.",
+    hint: "Để ước tính chi phí mỗi người. Không cần tuổi hay giới tính.",
     choices: [
-      { id: "solo", label: "Một mình", detail: "1 người · linh hoạt tối đa" },
-      { id: "couple", label: "Hai người", detail: "2 người · ưu tiên không gian ấm cúng" },
-      { id: "small-group", label: "Nhóm bạn nhỏ (4 người)", detail: "4 người · tối ưu chi phí chia sẻ" },
-      { id: "family", label: "Gia đình nhỏ (3 người)", detail: "3 người · nhịp êm, ít đi bộ dốc" },
+      { id: "solo", label: "Một mình", detail: "1 người · linh hoạt" },
+      { id: "couple", label: "Hai người", detail: "2 người · không gian ấm cúng" },
+      { id: "small-group", label: "Nhóm bạn nhỏ (4 người)", detail: "4 người · chia sẻ chi phí" },
+      { id: "family", label: "Gia đình nhỏ (3 người)", detail: "3 người · ít đi bộ dốc" },
     ],
   },
   {
     key: "destination",
-    eyebrow: "03 · Miền đất",
-    title: "Bạn đã nghĩ đến miền đất nào chưa?",
-    hint: "Bản mẫu tương tác hiện hỗ trợ kịch bản chi tiết cho Đà Lạt; điểm đến khác sẽ được giữ làm ghi chú.",
+    eyebrow: "03 · Điểm đến",
+    title: "Bạn muốn đi đâu?",
+    hint: "Lịch trình mẫu hiện dành cho Đà Lạt; nơi khác được ghi chú lại.",
     choices: [
-      { id: "da-lat", label: "Đà Lạt — Cao nguyên sương sớm", detail: "Sẵn sàng phác thảo chi tiết" },
-      { id: "suggest-highland", label: "Gợi ý cho tôi một vùng cao nguyên yên tĩnh", detail: "Đề xuất Đà Lạt trong bản mẫu" },
-      { id: "other-note", label: "Nơi khác (giữ vào ghi chú)", detail: "Chưa có lịch trình dựng sẵn" },
+      { id: "da-lat", label: "Đà Lạt — Cao nguyên sương sớm", detail: "Có lịch trình mẫu" },
+      { id: "suggest-highland", label: "Gợi ý vùng cao nguyên yên tĩnh", detail: "Gợi ý Đà Lạt" },
+      { id: "other-note", label: "Nơi khác (ghi chú lại)", detail: "Chưa có lịch trình mẫu" },
     ],
   },
   {
     key: "duration",
     eyebrow: "04 · Thời lượng & nhịp đi",
-    title: "Bạn có bao nhiêu thời gian cho hành trình này?",
-    hint: "Chọn khung thời gian gần nhất để Atelier sắp xếp mật độ trải nghiệm hợp lý.",
+    title: "Bạn có mấy ngày?",
+    hint: "Chọn khung gần nhất.",
     choices: [
-      { id: "2", label: "2 ngày cuối tuần", detail: "Gọn, giữ lại những khoảnh khắc tinh túy nhất" },
-      { id: "3", label: "3 ngày đi chậm", detail: "Đủ sâu để không phải vội giữa các buổi" },
+      { id: "2", label: "2 ngày cuối tuần", detail: "Gọn, tập trung điểm nổi bật" },
+      { id: "3", label: "3 ngày đi chậm", detail: "Thong thả giữa các buổi" },
     ],
   },
   {
     key: "budget",
-    eyebrow: "05 · Khung ngân sách minh hoạ",
-    title: "Bạn mong muốn mức chi tiêu khoảng nào?",
-    hint: "Chỉ dùng để xây dựng cấu trúc chi phí minh hoạ bằng VND — không phải báo giá trực tiếp.",
+    eyebrow: "05 · Ngân sách dự kiến",
+    title: "Bạn định chi khoảng bao nhiêu?",
+    hint: "Chi phí tham khảo, không phải báo giá.",
     choices: [
-      { id: "lean", label: "Tinh gọn · ~3–4 triệu / chuyến", detail: "Homestay ấm, ẩm thực địa phương" },
-      { id: "balanced", label: "Cân bằng · ~5–7 triệu / chuyến", detail: "Boutique stay yên tĩnh, trải nghiệm chọn lọc" },
-      { id: "curated", label: "Tuyển chọn · ~9–12 triệu / chuyến", detail: "Không gian riêng tư cao, xe riêng nội vùng" },
+      { id: "lean", label: "Tinh gọn · ~3–4 triệu / chuyến", detail: "Homestay, món địa phương" },
+      { id: "balanced", label: "Cân bằng · ~5–7 triệu / chuyến", detail: "Chỗ ở yên tĩnh, trải nghiệm chọn lọc" },
+      { id: "curated", label: "Tuyển chọn · ~9–12 triệu / chuyến", detail: "Chỗ ở riêng tư, xe riêng" },
     ],
   },
   {
     key: "accessibility",
-    eyebrow: "06 · Lưu ý thoải mái (Tuỳ chọn)",
-    title: "Có lưu ý nào về di chuyển hoặc nhịp nghỉ không?",
-    hint: "Hoàn toàn tuỳ chọn — bạn có thể bỏ qua. Không cần chia sẻ thông tin y tế cá nhân.",
+    eyebrow: "06 · Lưu ý di chuyển (tùy chọn)",
+    title: "Bạn cần lưu ý gì khi di chuyển?",
+    hint: "Có thể bỏ qua. Không cần chia sẻ thông tin y tế.",
     optional: true,
     choices: [
       { id: "no-extra", label: "Không cần lưu ý thêm" },
       { id: "gentle-walk", label: "Ưu tiên đường bằng, hạn chế leo dốc" },
-      { id: "late-morning", label: "Bắt đầu ngày thong thả sau 8:30" },
+      { id: "late-morning", label: "Bắt đầu sau 8:30" },
     ],
   },
 ];
@@ -102,33 +102,33 @@ export const REFINEMENT_OPTIONS: readonly {
 }[] = [
   {
     id: "slower-pace",
-    label: "Làm nhịp đi chậm hơn",
-    prompt: "Làm lịch trình thư thả hơn, giảm bớt điểm dừng.",
+    label: "Đi thong thả hơn",
+    prompt: "Làm lịch trình thư thả hơn, bớt điểm dừng.",
   },
   {
     id: "lower-budget",
     label: "Giảm ngân sách ước tính",
-    prompt: "Tối ưu ngân sách ước tính xuống mức tinh gọn hơn.",
+    prompt: "Giảm ngân sách xuống mức tiết kiệm hơn.",
   },
   {
     id: "toggle-duration",
     label: "Đổi thời lượng (2 ↔ 3 ngày)",
-    prompt: "Điều chỉnh thời lượng hành trình giữa 2 ngày và 3 ngày.",
+    prompt: "Đổi số ngày giữa 2 ngày và 3 ngày.",
   },
   {
     id: "coffee-culture",
-    label: "Ưu tiên cà phê & văn hoá",
-    prompt: "Ưu tiên trải nghiệm cà phê thủ công và văn hoá bản địa.",
+    label: "Ưu tiên cà phê & văn hóa",
+    prompt: "Ưu tiên trải nghiệm cà phê thủ công và văn hóa bản địa.",
   },
   {
     id: "group-four",
     label: "Chỉnh cho nhóm 4 người",
-    prompt: "Điều chỉnh kế hoạch và chi phí chia sẻ cho nhóm 4 người.",
+    prompt: "Điều chỉnh kế hoạch và chi phí cho nhóm 4 người.",
   },
 ];
 
 const DAY_IMAGES = [
-  { src: "/images/home/highland-coffee-ritual.webp", alt: "Nghi thức cà phê thủ công bên rừng thông cao nguyên" },
+  { src: "/images/home/highland-coffee-ritual.webp", alt: "Cà phê pha phin bên rừng thông" },
   { src: "/images/discover/dalat-flower-greenhouse.webp", alt: "Những luống hoa dưới mái nhà kính ở Đà Lạt" },
   { src: "/images/home/dalat-pine-trail.webp", alt: "Lối mòn xuyên rừng thông nhìn về mặt hồ phủ sương" },
 ];
@@ -151,8 +151,8 @@ export const initialAtelierState: AtelierState = {
     {
       id: 1,
       role: "assistant",
-      eyebrow: "ADORA Atelier · Bản mẫu kịch bản",
-      text: "Chào bạn. Đây là không gian phác thảo hành trình cá nhân hoá của ADORA. Chúng ta sẽ trò chuyện từng bước ngắn gọn — bạn luôn có thể bỏ qua, chỉnh sửa, hoặc ghi chú tự do theo cách của mình.",
+      eyebrow: "Trợ lý ADORA",
+      text: "Chào bạn. Cùng phác thảo chuyến đi Đà Lạt trong vài bước ngắn. Bạn có thể bỏ qua, sửa hoặc ghi chú thêm bất cứ lúc nào.",
       provenance: "scripted-atelier",
     },
   ],
@@ -200,14 +200,14 @@ function getInferredCompanionFromIntention(intention: string[]): {
     return {
       count: 2,
       label: "Hai người (2 khách)",
-      rationale: "Suy luận từ cảm hứng “Lãng mạn hai người”",
+      rationale: "Gợi ý theo cảm hứng “Lãng mạn hai người”",
     };
   }
   if (isFriends) {
     return {
       count: 4,
       label: "Nhóm bạn nhỏ (4 khách)",
-      rationale: "Suy luận từ cảm hứng “Nhóm bạn khám phá”",
+      rationale: "Gợi ý theo cảm hứng “Nhóm bạn khám phá”",
     };
   }
   return null;
@@ -281,16 +281,16 @@ export function deriveInterpretation(state: AtelierState): PreferenceFact[] {
     destValue = "Đà Lạt — Cao nguyên sương sớm";
     destProv = "confirmed";
   } else if (answers.destination === "suggest-highland") {
-    destValue = "Đà Lạt (đề xuất cao nguyên yên tĩnh)";
+    destValue = "Đà Lạt (gợi ý cao nguyên yên tĩnh)";
     destProv = confirmedInferences.destination ? "confirmed" : "inferred";
-    destNote = "Đề xuất dựa trên mong muốn mở về vùng cao nguyên";
+    destNote = "Dựa trên mong muốn đi cao nguyên";
   } else if (answers.destination === "other-note") {
-    destValue = "Điểm đến khác (giữ làm ghi chú — bản mẫu dùng Đà Lạt)";
+    destValue = "Nơi khác (đã ghi chú — lịch mẫu dùng Đà Lạt)";
     destProv = "confirmed";
   } else {
-    destValue = "Đà Lạt (mặc định của bản mẫu)";
+    destValue = "Đà Lạt (mặc định)";
     destProv = confirmedInferences.destination ? "confirmed" : "inferred";
-    destNote = "Chưa chọn rõ điểm đến; bản mẫu minh hoạ cho Đà Lạt";
+    destNote = "Chưa chọn điểm đến; tạm dùng Đà Lạt";
   }
 
   const durationValue =
@@ -298,7 +298,7 @@ export function deriveInterpretation(state: AtelierState): PreferenceFact[] {
       ? "2 ngày cuối tuần"
       : answers.duration === "3"
         ? "3 ngày đi chậm"
-        : "3 ngày đi chậm (giả định)";
+        : "3 ngày đi chậm (tạm tính)";
   const durationProv: PreferenceFact["provenance"] = answers.duration
     ? "confirmed"
     : confirmedInferences.duration
@@ -338,18 +338,18 @@ export function deriveInterpretation(state: AtelierState): PreferenceFact[] {
       label: "Thời lượng",
       value: durationValue,
       provenance: durationProv,
-      rationale: answers.duration ? undefined : "Giả định nhịp 3 ngày để đủ khoảng thở",
+      rationale: answers.duration ? undefined : "Tạm chọn 3 ngày cho thong thả",
     },
     {
       key: "budget",
       label: "Khung ngân sách",
       value: budgetLabel,
       provenance: effectiveBudget ? "confirmed" : "missing",
-      rationale: effectiveBudget ? undefined : "Chưa chọn — dùng mức Cân bằng làm giả định minh hoạ",
+      rationale: effectiveBudget ? undefined : "Chưa chọn, tạm dùng mức Cân bằng",
     },
     {
       key: "accessibility",
-      label: "Lưu ý di chuyển (Tuỳ chọn)",
+      label: "Lưu ý di chuyển (tùy chọn)",
       value: accessLabel,
       provenance: accessLabel ? "confirmed" : "missing",
     },
@@ -393,19 +393,19 @@ export function computeJourneyCost(
 
   const transportAssumption =
     budgetTier === "curated"
-      ? "Xe riêng có tài xế theo lịch trình"
+      ? "Xe riêng có tài xế"
       : budgetTier === "lean"
-        ? "Xe máy / đi bộ & taxi chặng ngắn"
+        ? "Xe máy, đi bộ, taxi chặng ngắn"
         : travelerCount >= 4
-          ? "Taxi 7 chỗ chia sẻ theo nhóm"
-          : "Taxi nội vùng / thuê xe chủ động";
+          ? "Taxi 7 chỗ đi chung"
+          : "Taxi hoặc thuê xe";
 
   const foodAssumption =
     budgetTier === "lean"
-      ? "Quán địa phương, bánh căn & cà phê vườn"
+      ? "Quán địa phương, bánh căn, cà phê vườn"
       : budgetTier === "curated"
-        ? "Bistro cao nguyên chọn lọc & cà phê đặc sản"
-        : "Cà phê pha chậm, bữa trưa nhẹ & bữa tối ấm";
+        ? "Nhà hàng chọn lọc, cà phê đặc sản"
+        : "Cà phê pha phin, bữa trưa nhẹ, bữa tối ấm";
 
   const items: CostLineItem[] = [
     {
@@ -414,10 +414,10 @@ export function computeJourneyCost(
       amountVnd: accommodation,
       assumption:
         budgetTier === "lean"
-          ? "Homestay/nhà gỗ yên tĩnh khu ven trung tâm"
+          ? "Homestay yên tĩnh ven trung tâm"
           : budgetTier === "curated"
-            ? "Boutique villa / resort rừng thông tuyển chọn"
-            : "Boutique stay ấm cúng, yên tĩnh",
+            ? "Villa hoặc resort trong rừng thông"
+            : "Chỗ ở nhỏ, yên tĩnh",
     },
     {
       category: "transport",
@@ -430,22 +430,22 @@ export function computeJourneyCost(
       label: "Trải nghiệm & phí tham quan",
       amountVnd: activities,
       assumption: slowerPace
-        ? "Nhịp chậm (giảm số điểm thu phí, ưu tiên không gian mở)"
+        ? "Ít điểm thu phí, ưu tiên không gian mở"
         : budgetTier === "lean"
-          ? "Ưu tiên lối đi bộ miễn phí & điểm tham quan nhẹ phí"
-          : "Đi bộ rừng thông, nhà kính hoa & trải nghiệm địa phương",
+          ? "Ưu tiên đi bộ và điểm tham quan phí thấp"
+          : "Đi bộ rừng thông, nhà kính hoa, trải nghiệm địa phương",
     },
     {
       category: "food",
-      label: "Ẩm thực & cà phê cao nguyên",
+      label: "Ẩm thực & cà phê",
       amountVnd: food,
       assumption: foodAssumption,
     },
     {
       category: "buffer",
-      label: "Khoản dự phòng (~8%)",
+      label: "Dự phòng (~8%)",
       amountVnd: buffer,
-      assumption: "Dự phòng thời tiết, đồ ấm hoặc điểm dừng phát sinh",
+      assumption: "Cho thời tiết, đồ ấm, chi phí phát sinh",
     },
   ];
 
@@ -459,11 +459,11 @@ export function computeJourneyCost(
     items,
     totalVnd,
     perPersonVnd,
-    uncertaintyRange: "±15–20% tuỳ mùa cao điểm, cuối tuần và hạng lưu trú thực tế",
+    uncertaintyRange: "±15–20% tùy mùa, cuối tuần và hạng phòng",
     exclusions: [
-      "Vé máy bay hoặc xe giường nằm liên tỉnh đến Đà Lạt",
-      "Bảo hiểm du lịch và mua sắm quà lưu niệm cá nhân",
-      "Chưa gồm đặt chỗ, thuế phụ thu lễ Tết hay báo giá từ đối tác",
+      "Vé máy bay hoặc xe liên tỉnh đến Đà Lạt",
+      "Bảo hiểm du lịch, mua sắm cá nhân",
+      "Đặt chỗ, phụ thu lễ Tết",
     ],
   };
 }
@@ -513,7 +513,7 @@ export function buildAtelierJourney(state: AtelierState): AtelierJourney {
           ? {
               ...act,
               title: `${act.title} (phương án tiết kiệm)`,
-              summary: "Ưu tiên đi bộ thong thả qua con dốc yên tĩnh và dừng tại quán địa phương gần khu lưu trú.",
+              summary: "Đi bộ thong thả qua con dốc yên tĩnh và dừng ở quán địa phương gần nơi ở.",
               locationNote: `${act.locationNote} · Chi phí nhẹ`,
             }
           : act,
@@ -530,8 +530,8 @@ export function buildAtelierJourney(state: AtelierState): AtelierJourney {
         activities[0] = {
           ...first,
           title: "Xưởng rang & cà phê thủ công buổi sớm",
-          summary: "Thử hạt Arabica Cầu Đất pha nhỏ giọt và trò chuyện cùng người rang bản địa.",
-          locationNote: "Xưởng rang nhỏ vùng đồi thông",
+          summary: "Thử Arabica Cầu Đất pha phin và trò chuyện với người rang.",
+          locationNote: "Xưởng rang nhỏ trên đồi thông",
           experienceSlug: "ca-phe-nho-giot-cao-nguyen",
         };
       }
@@ -542,9 +542,9 @@ export function buildAtelierJourney(state: AtelierState): AtelierJourney {
       if (last) {
         activities[activities.length - 1] = {
           ...last,
-          title: "Không gian gốm & trà thảo mộc cao nguyên",
-          summary: "Kết thúc hành trình bằng buổi thưởng trà atisô ấm và ghé xưởng thủ công nhỏ.",
-          locationNote: "Xưởng thủ công khu đồi",
+          title: "Xưởng gốm & trà thảo mộc",
+          summary: "Kết thúc với trà atisô ấm và ghé xưởng thủ công nhỏ.",
+          locationNote: "Xưởng thủ công trên đồi",
         };
       }
     }
@@ -557,7 +557,7 @@ export function buildAtelierJourney(state: AtelierState): AtelierJourney {
       day: d.day,
       title: d.title,
       summary: state.refinements.slowerPace
-        ? `${d.summary} (Đã giãn nhịp, chừa thêm khoảng nghỉ giữa ngày.)`
+        ? `${d.summary} (Đã giãn nhịp, thêm thời gian nghỉ giữa ngày.)`
         : d.summary,
       moodImageSrc: mood.src,
       moodImageAlt: mood.alt,
@@ -573,31 +573,31 @@ export function buildAtelierJourney(state: AtelierState): AtelierJourney {
   );
 
   const appliedRefinements: string[] = [];
-  if (state.refinements.slowerPace) appliedRefinements.push("Giãn nhịp đi chậm hơn");
-  if (state.refinements.lowerBudget) appliedRefinements.push("Tối ưu ngân sách tinh gọn");
-  if (state.refinements.coffeeCulture) appliedRefinements.push("Ưu tiên cà phê & văn hoá bản địa");
-  if (state.refinements.groupFour) appliedRefinements.push("Cấu trúc chia sẻ cho nhóm 4 người");
+  if (state.refinements.slowerPace) appliedRefinements.push("Đi chậm hơn");
+  if (state.refinements.lowerBudget) appliedRefinements.push("Ngân sách tiết kiệm");
+  if (state.refinements.coffeeCulture) appliedRefinements.push("Ưu tiên cà phê & văn hóa");
+  if (state.refinements.groupFour) appliedRefinements.push("Chia sẻ cho nhóm 4 người");
 
   const paceLabel = state.refinements.slowerPace
-    ? "Rất chậm · nhiều khoảng thở"
+    ? "Rất chậm · nhiều thời gian nghỉ"
     : state.refinements.coffeeCulture
-      ? "Chậm · đậm cà phê & bản địa"
+      ? "Chậm · nhiều cà phê & bản địa"
       : baseTrip.pace;
 
   return {
     slug: baseTrip.slug,
     title:
       durationDays === 2
-        ? "Đà Lạt — Hai ngày giữ trọn khoảng lặng"
-        : "Đà Lạt — Ba ngày thở cùng cao nguyên",
+        ? "Đà Lạt 2 ngày thong thả"
+        : "Đà Lạt 3 ngày giữa cao nguyên",
     subtitle:
-      "Bản phác thảo dựng sẵn từ các lựa chọn của bạn — dùng để hình dung nhịp đi và cấu trúc chi phí trước khi đặt chỗ thực tế.",
+      "Lịch trình mẫu theo lựa chọn của bạn, để hình dung nhịp đi và chi phí.",
     destinationName: "Đà Lạt",
     durationDays,
     paceLabel,
     coverSrc: baseTrip.cover.src,
     coverAlt: baseTrip.cover.alt,
-    accommodationAssumption: cost.items[0]?.assumption ?? "Boutique stay yên tĩnh",
+    accommodationAssumption: cost.items[0]?.assumption ?? "Chỗ ở yên tĩnh",
     transportAssumption: cost.items[1]?.assumption ?? "Di chuyển nội vùng linh hoạt",
     days,
     cost,
@@ -666,16 +666,16 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
               id: state.nextId,
               role: "user" as const,
               eyebrow: "Bạn",
-              text: `Mình muốn một chuyến đi mang cảm giác: ${presetLabel}.`,
+              text: `Muốn chuyến đi theo cảm hứng: ${presetLabel}.`,
               provenance: "user-input" as const,
             },
             {
               id: state.nextId + 1,
               role: "assistant" as const,
-              eyebrow: "ADORA Atelier · Bản mẫu kịch bản",
+              eyebrow: "Trợ lý ADORA",
               text: inferred
-                ? `Cảm hứng “${presetLabel}” giúp mình tạm suy luận quy mô ${inferred.label.toLowerCase()} (bạn có thể xác nhận hoặc chỉnh lại ở bước Tóm tắt). Tiếp theo, bạn đã nghĩ đến miền đất nào chưa?`
-                : "Rất rõ cảm hứng rồi. Cho mình thêm một vài thông tin ngắn gọn để phác thảo nhịp đi phù hợp nhất cho bạn.",
+                ? `Với cảm hứng “${presetLabel}”, ADORA tạm tính ${inferred.label.toLowerCase()}; bạn có thể sửa ở bước Tóm tắt. Bạn muốn đi đâu?`
+                : "Đã ghi nhận cảm hứng. Thêm vài thông tin nữa để phác thảo lịch trình.",
               provenance: "scripted-atelier" as const,
             },
           ]
@@ -707,7 +707,7 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
         const cur = state.answers.intention;
         const exists = cur.includes(action.value);
         if (!exists && cur.length >= 2) {
-          return { ...state, error: "Chọn tối đa 2 cảm hứng chính để giữ hành trình tập trung." };
+          return { ...state, error: "Chọn tối đa 2 cảm hứng." };
         }
         const nextIntention = exists
           ? cur.filter((v) => v !== action.value)
@@ -811,8 +811,8 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
             {
               id: nextStateForScan.nextId,
               role: "assistant",
-              eyebrow: "ADORA Atelier · Tóm tắt hiểu biết",
-              text: "Mình đã tổng hợp lại những gì bạn xác nhận và một vài giả định tạm thời ở bảng bên cạnh. Bạn kiểm tra nhanh và chỉnh sửa bất kỳ điểm nào trước khi mở lịch trình mẫu nhé.",
+              eyebrow: "Trợ lý ADORA · Tóm tắt lựa chọn",
+              text: "ADORA đã tóm tắt lựa chọn của bạn và vài mục tạm giả định ở bảng bên cạnh. Kiểm tra và sửa trước khi xem lịch trình.",
               provenance: "scripted-atelier",
             },
           ],
@@ -873,8 +873,8 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
           {
             id: state.nextId,
             role: "assistant",
-            eyebrow: "ADORA Atelier · Bản phác thảo",
-            text: "Bản phác thảo hành trình Đà Lạt cùng cấu trúc chi phí minh hoạ đã sẵn sàng. Bạn có thể xem từng ngày và tinh chỉnh nhịp đi, ngân sách hoặc thời lượng ngay bên dưới.",
+            eyebrow: "Trợ lý ADORA · Lịch trình",
+            text: "Lịch trình Đà Lạt và chi phí tham khảo đã sẵn sàng. Bạn có thể xem từng ngày và điều chỉnh ngay bên dưới.",
             provenance: "scripted-atelier",
           },
         ],
@@ -892,15 +892,15 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
       if (action.kind === "slower-pace") {
         nextRef.slowerPace = !nextRef.slowerPace;
         reply = nextRef.slowerPace
-          ? "Đã giãn nhịp hành trình: rút gọn còn tối đa 2–3 điểm dừng chọn lọc mỗi ngày, lùi khung giờ sáng muộn hơn và cập nhật chi phí trải nghiệm."
-          : "Đã khôi phục mật độ trải nghiệm tiêu chuẩn cho hành trình.";
+          ? "Đã giãn nhịp: tối đa 2–3 điểm dừng mỗi ngày, buổi sáng bắt đầu muộn hơn và chi phí trải nghiệm đã cập nhật."
+          : "Đã khôi phục số điểm dừng ban đầu.";
         lastRevision = {
           kind: action.kind,
-          title: nextRef.slowerPace ? "Đã giãn nhịp đi chậm hơn" : "Đã khôi phục nhịp tiêu chuẩn",
+          title: nextRef.slowerPace ? "Đã giãn nhịp đi" : "Đã khôi phục nhịp ban đầu",
           whatChanged: nextRef.slowerPace
-            ? "Giảm số hoạt động mỗi ngày và nới rộng khung giờ nghỉ."
-            : "Khôi phục đầy đủ các khung giờ hoạt động tiêu chuẩn.",
-          whyChanged: "Giữ đúng tinh thần đi chậm, tránh cảm giác chạy lịch.",
+            ? "Ít hoạt động hơn mỗi ngày, nghỉ lâu hơn."
+            : "Khôi phục đầy đủ các khung giờ.",
+          whyChanged: "Để bạn không phải chạy theo lịch.",
           assumptionsChanged: [
             nextRef.slowerPace ? "Khung sáng chuyển sang 08:00–10:30" : "Khung sáng trở về 06:30–09:30",
             "Chi phí trải nghiệm được tính lại theo số điểm dừng",
@@ -909,60 +909,60 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
       } else if (action.kind === "lower-budget") {
         nextRef.lowerBudget = !nextRef.lowerBudget;
         reply = nextRef.lowerBudget
-          ? "Đã chuyển sang mức Tinh gọn: đổi giả định lưu trú sang homestay, di chuyển chặng ngắn, ẩm thực địa phương và cập nhật các điểm dừng tiết kiệm trong lịch trình."
-          : "Đã trở lại mức ngân sách Cân bằng ban đầu.";
+          ? "Đã chuyển sang mức Tinh gọn: homestay, di chuyển chặng ngắn, món địa phương và điểm dừng tiết kiệm."
+          : "Đã trở lại mức Cân bằng.";
         lastRevision = {
           kind: action.kind,
-          title: nextRef.lowerBudget ? "Đã tối ưu sang mức Tinh gọn" : "Đã trở lại mức Cân bằng",
+          title: nextRef.lowerBudget ? "Đã chuyển sang mức Tinh gọn" : "Đã trở lại mức Cân bằng",
           whatChanged: nextRef.lowerBudget
-            ? "Chuyển lưu trú, ăn uống, di chuyển và điểm dừng giữa ngày sang phương án chi phí nhẹ."
-            : "Khôi phục hạng Boutique stay và giả định chi tiêu Cân bằng.",
-          whyChanged: "Giúp cấu trúc chi phí VND và lịch trình khớp với ngân sách tinh gọn.",
+            ? "Lưu trú, ăn uống, di chuyển và điểm dừng giữa ngày chuyển sang mức tiết kiệm."
+            : "Khôi phục chỗ ở và mức chi Cân bằng.",
+          whyChanged: "Để chi phí và lịch trình khớp ngân sách mới.",
           assumptionsChanged: [
-            nextRef.lowerBudget ? "Lưu trú: Homestay/nhà gỗ ven trung tâm" : "Lưu trú: Boutique stay yên tĩnh",
-            nextRef.lowerBudget ? "Di chuyển: Xe máy / đi bộ & taxi ngắn" : "Di chuyển: Taxi nội vùng chủ động",
+            nextRef.lowerBudget ? "Lưu trú: homestay ven trung tâm" : "Lưu trú: chỗ ở nhỏ, yên tĩnh",
+            nextRef.lowerBudget ? "Di chuyển: xe máy, đi bộ, taxi ngắn" : "Di chuyển: taxi hoặc thuê xe",
           ],
         };
       } else if (action.kind === "toggle-duration") {
         const nextDur = state.answers.duration === "2" ? "3" : "2";
         nextAnswers.duration = nextDur;
-        reply = `Đã chuyển lịch trình sang khung ${nextDur} ngày (${Number(nextDur) - 1} đêm) và cập nhật toàn bộ các ngày cùng bảng chi phí minh hoạ.`;
+        reply = `Đã đổi sang ${nextDur} ngày (${Number(nextDur) - 1} đêm) và cập nhật lịch trình cùng chi phí.`;
         lastRevision = {
           kind: action.kind,
-          title: `Đã đổi thời lượng sang ${nextDur} ngày`,
+          title: `Đã đổi sang ${nextDur} ngày`,
           whatChanged: `Phân bổ lại hoạt động cho ${nextDur} ngày và ${Number(nextDur) - 1} đêm lưu trú.`,
-          whyChanged: "Thay đổi số ngày tác động trực tiếp đến số đêm phòng, vận chuyển và bữa ăn.",
+          whyChanged: "Số ngày quyết định số đêm phòng, di chuyển và bữa ăn.",
           assumptionsChanged: [`Lưu trú: ${Number(nextDur) - 1} đêm`, `Di chuyển: ${nextDur} ngày`],
         };
       } else if (action.kind === "coffee-culture") {
         nextRef.coffeeCulture = !nextRef.coffeeCulture;
         reply = nextRef.coffeeCulture
-          ? "Đã ưu tiên trải nghiệm xưởng rang cà phê thủ công buổi sớm (Ngày 02) và không gian gốm & trà thảo mộc (Ngày 03)."
-          : "Đã khôi phục hoạt động đi bộ rừng thông bình minh ban đầu.";
+          ? "Đã thêm xưởng rang cà phê buổi sớm (Ngày 02) và xưởng gốm & trà thảo mộc (Ngày 03)."
+          : "Đã khôi phục các hoạt động thiên nhiên ban đầu.";
         lastRevision = {
           kind: action.kind,
-          title: nextRef.coffeeCulture ? "Đã ưu tiên cà phê & văn hoá bản địa" : "Đã khôi phục nhịp thiên nhiên mặc định",
+          title: nextRef.coffeeCulture ? "Đã ưu tiên cà phê & văn hóa" : "Đã khôi phục hoạt động thiên nhiên",
           whatChanged: nextRef.coffeeCulture
-            ? "Thay điểm dừng sáng Ngày 02 bằng xưởng rang Arabica Cầu Đất và bổ sung không gian gốm/trà."
-            : "Đưa các điểm dừng thiên nhiên ban đầu trở lại lịch trình.",
-          whyChanged: "Phù hợp hơn với gu thưởng thức cà phê chậm và thủ công địa phương.",
-          assumptionsChanged: ["Hoạt động Ngày 02–03 ưu tiên xưởng rang & thủ công bản địa"],
+            ? "Sáng Ngày 02 chuyển sang xưởng rang Arabica Cầu Đất; thêm xưởng gốm và trà."
+            : "Các điểm thiên nhiên ban đầu trở lại lịch trình.",
+          whyChanged: "Hợp hơn nếu bạn thích cà phê và thủ công địa phương.",
+          assumptionsChanged: ["Ngày 02–03 ưu tiên xưởng rang và thủ công"],
         };
       } else {
         nextRef.groupFour = !nextRef.groupFour;
         reply = nextRef.groupFour
-          ? "Đã điều chỉnh cấu trúc 2 phòng lưu trú và taxi 7 chỗ chia sẻ cho nhóm 4 người."
+          ? "Đã tính lại cho 4 người: 2 phòng và taxi 7 chỗ đi chung."
           : "Đã khôi phục số lượng khách theo lựa chọn ban đầu.";
         lastRevision = {
           kind: action.kind,
           title: nextRef.groupFour ? "Đã chỉnh cho nhóm 4 người" : "Đã khôi phục số khách ban đầu",
           whatChanged: nextRef.groupFour
-            ? "Tăng quy mô lên 4 khách (2 phòng) và áp dụng chia sẻ xe 7 chỗ."
-            : "Tính lại số phòng và chi phí đầu người theo lựa chọn gốc.",
-          whyChanged: "Chi phí phòng và di chuyển không tăng tuyến tính khi đi nhóm 4 người.",
+            ? "4 khách, 2 phòng, đi chung xe 7 chỗ."
+            : "Số phòng và chi phí mỗi người theo lựa chọn ban đầu.",
+          whyChanged: "Đi 4 người có thể chia tiền phòng và xe.",
           assumptionsChanged: [
-            nextRef.groupFour ? "Lưu trú: 2 phòng cho 4 khách" : "Số phòng theo quy mô khách gốc",
-            nextRef.groupFour ? "Di chuyển: Taxi 7 chỗ chia sẻ nhóm" : "Di chuyển nội vùng tiêu chuẩn",
+            nextRef.groupFour ? "Lưu trú: 2 phòng cho 4 khách" : "Số phòng theo số khách ban đầu",
+            nextRef.groupFour ? "Di chuyển: taxi 7 chỗ đi chung" : "Di chuyển như ban đầu",
           ],
         };
       }
@@ -979,14 +979,14 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
           {
             id: state.nextId,
             role: "user",
-            eyebrow: "Bạn · Tinh chỉnh",
+            eyebrow: "Bạn · Điều chỉnh",
             text: opt?.prompt ?? action.kind,
             provenance: "user-input",
           },
           {
             id: state.nextId + 1,
             role: "assistant",
-            eyebrow: "ADORA Atelier · Đã cập nhật bản mẫu",
+            eyebrow: "Trợ lý ADORA · Đã cập nhật",
             text: reply,
             provenance: "scripted-atelier",
           },
@@ -1000,7 +1000,7 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
       const trimmed = action.text.trim();
       if (!trimmed) return state;
       if (trimmed.length > 1000) {
-        return { ...state, error: "Vui lòng giới hạn ghi chú trong 1000 ký tự." };
+        return { ...state, error: "Ghi chú tối đa 1000 ký tự." };
       }
 
       // If in reveal/refinement and text clearly matches a deterministic refinement intent:
@@ -1026,15 +1026,15 @@ export function atelierReducer(state: AtelierState, action: AtelierAction): Atel
           {
             id: state.nextId,
             role: "user",
-            eyebrow: "Bạn · Ghi chú tự do",
+            eyebrow: "Bạn · Ghi chú",
             text: trimmed,
             provenance: "user-input",
           },
           {
             id: state.nextId + 1,
             role: "assistant",
-            eyebrow: "ADORA Atelier · Giới hạn bản mẫu",
-            text: "Mình đã giữ nguyên ghi chú này trong hồ sơ chuyến đi. Vì đây là bản mẫu kịch bản dựng sẵn cho Đà Lạt (chưa kết nối mô hình AI trực tiếp hay hệ thống đặt chỗ), yêu cầu tự do này chưa thể tự động tạo lịch trình mới — bạn có thể dùng các lựa chọn tinh chỉnh bên cạnh để thử thay đổi bản mẫu.",
+            eyebrow: "Trợ lý ADORA",
+            text: "ADORA đã lưu ghi chú này. Lịch trình mẫu Đà Lạt chưa tự đổi theo yêu cầu tự do; bạn có thể dùng các nút điều chỉnh bên cạnh.",
             provenance: "unsupported-notice",
           },
         ],

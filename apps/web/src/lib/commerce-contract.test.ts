@@ -18,7 +18,7 @@ test("order boundary cannot accept paid or fulfilled states", () => {
 
 test("order labels distinguish demo-paid from cancellation and real settlement", () => {
   assert.match(orderStatusLabel("paid_demo"), /DEMO.*không thu tiền thật/);
-  assert.equal(orderStatusLabel("cancelled"), "Đã huỷ");
+  assert.equal(orderStatusLabel("cancelled"), "Đã hủy");
   assert.match(orderStatusLabel("pending_payment"), /Chờ thanh toán/);
   assert.match(orderStatusLabel("paid"), /Đã nhận chuyển khoản VietQR/);
 });

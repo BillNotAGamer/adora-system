@@ -11,7 +11,7 @@ import { EXPERIENCES } from "@/lib/demo";
 export const metadata: Metadata = {
   title: "Trải nghiệm",
   description:
-    "Những gợi ý trải nghiệm tại Đà Lạt do ADORA biên tập: thiên nhiên, cà phê, văn hoá và thư giãn. Nội dung demo, không phải ưu đãi thương mại.",
+    "Gợi ý trải nghiệm tại Đà Lạt: thiên nhiên, cà phê, văn hóa và thư giãn. Thông tin tham khảo, chưa gồm giá.",
 };
 
 export default function ExperiencesPage() {
@@ -23,13 +23,13 @@ export default function ExperiencesPage() {
           eyebrow="Trải nghiệm"
           title={
             <>
-              Mỗi khoảnh khắc là một <em className="font-normal text-[var(--adora-sage)]">câu chuyện nhỏ.</em>
+              Gợi ý trải nghiệm tại <em className="font-normal text-[var(--adora-sage)]">Đà Lạt.</em>
             </>
           }
           aside={<DemoBadge provenance="editorial" />}
         >
           <p>
-            Những ý tưởng trải nghiệm tại Đà Lạt, được viết như gợi ý biên tập. Đây không phải ưu đãi thương mại: không có giá, giờ mở cửa hay tồn kho.
+            Gợi ý tham khảo, chưa gồm giá hay giờ mở cửa.
           </p>
         </PageIntro>
 
@@ -43,8 +43,8 @@ export default function ExperiencesPage() {
         </section>
 
         <PlannerCta
-          heading="Ghép các khoảnh khắc thành một hành trình."
-          body="Xem một kịch bản AI Planner dựng sẵn biến những trải nghiệm này thành lịch trình theo ngày. Đây là bản minh hoạ, chưa dùng AI thật."
+          heading="Xếp trải nghiệm thành lịch trình."
+          body="Mở Trợ lý ADORA để xếp các trải nghiệm này thành lịch trình theo ngày."
         />
       </main>
       <SiteFooter showCta={false} />

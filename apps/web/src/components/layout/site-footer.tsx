@@ -24,11 +24,11 @@ export function SiteFooter({ showCta = true, tone = "light" }: Readonly<SiteFoot
             <div>
               <p className="adora-eyebrow text-[var(--adora-sage)]">Hành trình tiếp theo</p>
               <h2 className="font-editorial mt-7 max-w-[13ch] text-[clamp(2.8rem,5.6vw,5.8rem)] leading-[0.96] tracking-[-0.045em]">
-                Bắt đầu bằng một câu hỏi thật hay.
+                Bạn đang muốn đi đâu?
               </h2>
             </div>
             <ConciergeTrigger href="/ai-planner" className="editorial-link lg:ml-auto">
-              Travel Atelier
+              Mở Trợ lý ADORA
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </ConciergeTrigger>
           </Reveal>
@@ -55,13 +55,13 @@ export function SiteFooter({ showCta = true, tone = "light" }: Readonly<SiteFoot
               Trải nghiệm
             </Link>
             <ConciergeTrigger href="/ai-planner" className={`inline-flex min-h-11 items-center ${isDark ? "hover:text-[#e4c68c]" : "hover:text-[var(--adora-ink)]"}`}>
-              AI Planner
+              Trợ lý ADORA
             </ConciergeTrigger>
             <Link href="/trips" className={`inline-flex min-h-11 items-center ${isDark ? "hover:text-[#e4c68c]" : "hover:text-[var(--adora-ink)]"}`}>
               Chuyến đi mẫu
             </Link>
           </nav>
-          <p>© 2026 ADORA · Graduation Project</p>
+          <p>© 2026 ADORA</p>
         </div>
       </div>
     </footer>

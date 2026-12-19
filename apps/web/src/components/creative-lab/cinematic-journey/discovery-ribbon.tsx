@@ -39,8 +39,8 @@ export function DiscoveryRibbon({
 }: DiscoveryRibbonProps) {
   const { destinationName, catalogAvailable } = homepageEditorialPresentation(catalogSource);
   const disclosureCopy = catalogAvailable
-    ? `Gợi ý biên tập minh hoạ cho ${destinationName} · Danh mục trực tiếp đang kết nối (chưa gồm giá bán hay đặt chỗ).`
-    : `Gợi ý biên tập minh hoạ cho ${destinationName} · API tạm ngoại tuyến, không phải tồn kho hay giá bán trực tiếp.`;
+    ? `Gợi ý tham khảo cho ${destinationName} · chưa gồm giá bán hay đặt chỗ.`
+    : `Gợi ý tham khảo cho ${destinationName} · dữ liệu trực tiếp tạm gián đoạn.`;
 
   return (
     <>
@@ -54,7 +54,7 @@ export function DiscoveryRibbon({
         ref={layerRef}
         className="cxp02-discovery-layer"
         style={{ opacity: 0, pointerEvents: "none" }}
-        aria-label="Movement 04 — Discovery"
+        aria-label="Khám phá Đà Lạt"
         aria-hidden={!interactive}
       >
         <div className="cxp02-discovery-grid">
@@ -69,7 +69,7 @@ export function DiscoveryRibbon({
               <div>
                 <span className="cxp02-eyebrow">Khám phá theo nhịp ngày</span>
                 <h2 className="cxp02-discovery-headline">
-                  Ngoài khung cửa này là cả một vùng cao nguyên đang thở.
+                  Một ngày chậm rãi ở cao nguyên.
                 </h2>
               </div>
               <Link
@@ -131,14 +131,14 @@ export function ReducedMotionDiscoverySection({
 }: Readonly<{ catalogSource?: HomepageCatalog["source"]; catalogDisclosure?: ReactNode }>) {
   const { destinationName, catalogAvailable } = homepageEditorialPresentation(catalogSource);
   const disclosureCopy = catalogAvailable
-    ? `Gợi ý biên tập minh hoạ cho ${destinationName} · Danh mục trực tiếp đang kết nối (chưa gồm giá bán hay đặt chỗ).`
-    : `Gợi ý biên tập minh hoạ cho ${destinationName} · API tạm ngoại tuyến, không phải tồn kho hay giá bán trực tiếp.`;
+    ? `Gợi ý tham khảo cho ${destinationName} · chưa gồm giá bán hay đặt chỗ.`
+    : `Gợi ý tham khảo cho ${destinationName} · dữ liệu trực tiếp tạm gián đoạn.`;
 
   return (
-    <section className="cxp02-reduced-discovery" aria-label="Movement 04 — Discovery">
-      <span className="cxp02-eyebrow">Movement 04 · Khám phá {destinationName}</span>
+    <section className="cxp02-reduced-discovery" aria-label="Khám phá Đà Lạt">
+      <span className="cxp02-eyebrow">Khám phá {destinationName}</span>
       <h2 className="cxp02-discovery-headline">
-        Ngoài khung cửa này là cả một vùng cao nguyên đang thở.
+        Một ngày chậm rãi ở cao nguyên.
       </h2>
       <div className="cxp02-reduced-cards">
         {DIURNAL_EXPERIENCES.map((exp, idx) => (

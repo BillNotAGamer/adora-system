@@ -229,7 +229,7 @@ export function TypographyWorldExperience() {
             <span className="cxp01-brand-tagline">AN INVITATION TO FEEL</span>
           </Link>
           <Link href="/ai-planner" className="cxp01-skip-link">
-            AI Planner
+            Trợ lý ADORA
           </Link>
         </header>
 
@@ -393,7 +393,7 @@ export function TypographyWorldExperience() {
                   MOVEMENT {movement}
                 </span>
                 <Link href="/ai-planner" className="cxp01-skip-link">
-                  AI Planner
+                  Trợ lý ADORA
                 </Link>
               </div>
             </div>

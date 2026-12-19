@@ -9,9 +9,9 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
-  title: "Hồ sơ Điểm đến · ADORA",
+  title: "Thông tin điểm đến",
   description:
-    "Hồ sơ điểm đến biên tập có nguồn đối chiếu từ danh mục 170 tham chiếu địa lý quốc gia ADORA.",
+    "Thông tin điểm đến, trải nghiệm gợi ý và cách di chuyển tham khảo từ ADORA.",
 };
 
 type PageProps = { params: Promise<{ slug: string }> };

@@ -59,7 +59,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
   if (loading) {
     return (
       <section className="v2a-surface" aria-busy="true">
-        <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tổng hợp hành trình và hồ sơ của bạn…</p>
+        <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải tổng quan…</p>
       </section>
     );
   }
@@ -96,17 +96,17 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
 
         <div className="v2a-stat-card">
           <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--v2a-ink-muted)]">
-            Hội thoại Concierge
+            Cuộc trò chuyện
           </span>
           <span className="v2a-serif text-3xl text-[var(--v2a-ink)]" data-v2a-count-conversations>
             {overview.counts.conversations}
           </span>
-          <span className="text-xs text-[var(--v2a-ink-muted)]">Lưu trữ 30 ngày</span>
+          <span className="text-xs text-[var(--v2a-ink-muted)]">Lưu tối đa 30 ngày</span>
         </div>
 
         <div className="v2a-stat-card">
           <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--v2a-ink-muted)]">
-            Đơn dịch vụ Demo
+            Đơn hàng
           </span>
           <span className="v2a-serif text-3xl text-[var(--v2a-ink)]" data-v2a-count-orders>
             {overview.counts.orders}
@@ -118,24 +118,24 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
 
         <div className="v2a-stat-card">
           <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--v2a-ink-muted)]">
-            Hồ sơ & Chứng từ
+            Tài liệu & biên nhận
           </span>
           <span className="v2a-serif text-3xl text-[var(--v2a-ink)]" data-v2a-count-documents>
             {overview.counts.documents}
           </span>
-          <span className="text-xs text-[var(--v2a-ink-muted)]">Travel Dossier & biên nhận</span>
+          <span className="text-xs text-[var(--v2a-ink-muted)]">Hồ sơ hành trình, biên nhận</span>
         </div>
       </section>
 
       {/* Intentional New Member Welcome OR Featured Active Journey */}
       {isFreshMember ? (
         <section className="v2a-surface v2a-surface--obsidian" data-v2a-empty-welcome>
-          <p className="v2a-eyebrow">Chào mừng thành viên mới · {overview.profile.display_name}</p>
+          <p className="v2a-eyebrow">Chào mừng, {overview.profile.display_name}</p>
           <h2 className="v2a-serif mt-2 text-[clamp(1.6rem,3vw,2.35rem)] leading-[1.12] text-[#f6f2ea]">
             Không gian hành trình của bạn đã sẵn sàng.
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[#d8d0c2]">
-            Bạn chưa có hành trình hay cuộc trò chuyện nào được lưu. Hãy bắt đầu bằng một cuộc trao đổi tự nhiên với ADORA Travel Concierge hoặc duyệt 170 điểm đến có nguồn trên khắp Việt Nam.
+            Bạn chưa lưu hành trình hay cuộc trò chuyện nào. Hãy hỏi Trợ lý ADORA hoặc xem các điểm đến khắp Việt Nam.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <button
@@ -144,7 +144,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
               onClick={(e) => openWithContext(e.currentTarget)}
             >
               <Sparkles className="size-4" aria-hidden="true" />
-              Bắt đầu trò chuyện cùng AI Concierge
+              Bắt đầu trò chuyện
             </button>
             <Link
               href="/destinations"
@@ -170,7 +170,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
             {overview.featured_journey.destination_label}
             {overview.featured_journey.days ? ` · ${overview.featured_journey.days} ngày` : ""}
             {overview.featured_journey.stop_count > 0
-              ? ` · ${overview.featured_journey.stop_count} điểm tham chiếu`
+              ? ` · ${overview.featured_journey.stop_count} điểm dừng`
               : ""}{" "}
             · Cập nhật {formatViDateTime(overview.featured_journey.updated_at)}
           </p>
@@ -180,7 +180,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
                 href={`/journey/${overview.featured_journey.id}`}
                 className="v2a-btn-gold"
               >
-                Tiếp tục Không gian Hành trình
+                Mở lịch trình
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             ) : (
@@ -188,7 +188,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
                 href={`/checkout?journey=${overview.featured_journey.id}`}
                 className="v2a-btn-gold"
               >
-                Mở Checkout Travel Dossier
+                Xem báo giá
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
             )}
@@ -196,7 +196,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
               href="/account/journeys"
               className="inline-flex min-h-11 items-center gap-2 border border-white/30 px-4 text-xs font-semibold uppercase tracking-[0.08em] text-[#f4efe6] hover:bg-white hover:text-[#0d1411]"
             >
-              Xem toàn bộ bộ sưu tập
+              Xem tất cả hành trình
             </Link>
           </div>
         </section>
@@ -208,7 +208,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           <div className="flex items-center justify-between gap-2 border-b border-[var(--v2a-hairline)] pb-3">
             <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.08em]">
               <Map className="size-4 text-[var(--v2a-gold)]" aria-hidden="true" />
-              Bộ sưu tập Hành trình
+              Hành trình
             </h3>
             <Link href="/account/journeys" className="text-xs font-semibold text-[var(--v2a-forest)] underline underline-offset-4">
               Xem tất cả
@@ -216,7 +216,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           </div>
           {overview.recent_journeys.length === 0 ? (
             <p className="mt-4 text-sm text-[var(--v2a-ink-muted)]">
-              Chưa có hành trình đã lưu. Bạn có thể lưu bất kỳ lịch trình có nguồn nào từ Không gian Hành trình.
+              Chưa có hành trình đã lưu. Bạn có thể lưu lịch trình từ Không gian hành trình.
             </p>
           ) : (
             <ul className="mt-3 grid gap-3">
@@ -248,7 +248,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           <div className="flex items-center justify-between gap-2 border-b border-[var(--v2a-hairline)] pb-3">
             <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.08em]">
               <MessageSquare className="size-4 text-[var(--v2a-gold)]" aria-hidden="true" />
-              Hội thoại AI gần đây
+              Trò chuyện gần đây
             </h3>
             <Link href="/account/conversations" className="text-xs font-semibold text-[var(--v2a-forest)] underline underline-offset-4">
               Xem tất cả
@@ -256,7 +256,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           </div>
           {overview.recent_conversations.length === 0 ? (
             <p className="mt-4 text-sm text-[var(--v2a-ink-muted)]">
-              Chưa có hội thoại nào gắn với tài khoản. Hãy trò chuyện với AI Concierge để lên kế hoạch.
+              Chưa có cuộc trò chuyện nào. Hãy hỏi Trợ lý ADORA để lên kế hoạch.
             </p>
           ) : (
             <ul className="mt-3 grid gap-3">
@@ -291,7 +291,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           <div className="flex items-center justify-between gap-2 border-b border-[var(--v2a-hairline)] pb-3">
             <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.08em]">
               <Receipt className="size-4 text-[var(--v2a-gold)]" aria-hidden="true" />
-              Đơn dịch vụ Demo gần đây
+              Đơn hàng gần đây
             </h3>
             <Link href="/account/orders" className="text-xs font-semibold text-[var(--v2a-forest)] underline underline-offset-4">
               Quản lý đơn
@@ -299,7 +299,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           </div>
           {overview.recent_orders.length === 0 ? (
             <p className="mt-4 text-sm text-[var(--v2a-ink-muted)]">
-              Chưa có đơn dịch vụ mô phỏng nào. Đơn chỉ được tạo khi bạn xác nhận trong trang Checkout.
+              Chưa có đơn hàng. Đơn chỉ được tạo khi bạn xác nhận báo giá.
             </p>
           ) : (
             <ul className="mt-3 grid gap-3">
@@ -330,15 +330,15 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
           <div className="flex items-center justify-between gap-2 border-b border-[var(--v2a-hairline)] pb-3">
             <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.08em]">
               <FileText className="size-4 text-[var(--v2a-gold)]" aria-hidden="true" />
-              Hồ sơ Travel Dossier & Chứng từ
+              Tài liệu & biên nhận
             </h3>
             <Link href="/account/documents" className="text-xs font-semibold text-[var(--v2a-forest)] underline underline-offset-4">
-              Mở thư viện
+              Xem tài liệu
             </Link>
           </div>
           {overview.recent_documents.length === 0 ? (
             <p className="mt-4 text-sm text-[var(--v2a-ink-muted)]">
-              Các Hồ sơ Travel Dossier và biên nhận demo đã phát hành sẽ xuất hiện tại đây để tải lại bất cứ lúc nào.
+              Hồ sơ hành trình và biên nhận đã phát hành sẽ xuất hiện tại đây.
             </p>
           ) : (
             <ul className="mt-3 grid gap-3">
@@ -349,8 +349,8 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">
-                      {doc.document_type === "travel_dossier" ? "Travel Dossier"
-                        : doc.document_type === "sepay_receipt" ? "Biên nhận VietQR" : "Biên nhận Demo"} ·{" "}
+                      {doc.document_type === "travel_dossier" ? "Hồ sơ hành trình"
+                        : doc.document_type === "sepay_receipt" ? "Biên nhận VietQR" : "Biên nhận mô phỏng"} ·{" "}
                       {doc.journey_title}
                     </p>
                     <p className="text-xs text-[var(--v2a-ink-muted)]">
@@ -374,8 +374,8 @@ export default function AccountOverviewPage() {
   return (
     <AccountShell
       section="overview"
-      title="Tổng quan Tài khoản"
-      subtitle="Nơi hội tụ các hành trình có nguồn, hội thoại Travel Concierge, đơn dịch vụ mô phỏng và Hồ sơ Travel Dossier của riêng bạn."
+      title="Tổng quan"
+      subtitle="Quản lý hành trình, cuộc trò chuyện, đơn hàng và tài liệu của bạn."
     >
       {(customer) => <AccountOverviewContent customer={customer} />}
     </AccountShell>

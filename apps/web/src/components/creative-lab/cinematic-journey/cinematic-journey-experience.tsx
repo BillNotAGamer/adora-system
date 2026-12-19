@@ -139,7 +139,7 @@ export function CinematicJourneyExperience({
   });
   const [movement, setMovement] = useState<JourneyMovementId>("01");
   const [movementCaption, setMovementCaption] = useState(
-    "01  /  IDENTITY — TYPOGRAPHY BECOMES LANDSCAPE",
+    "01  /  ADORA",
   );
   const [discoveryInteractive, setDiscoveryInteractive] = useState(false);
   const [journeyInteractive, setJourneyInteractive] = useState(false);
@@ -458,12 +458,12 @@ export function CinematicJourneyExperience({
               <span className="cxp01-brand-tagline">AN INVITATION TO FEEL</span>
             </Link>
             <Link href="/ai-planner" className="cxp01-skip-link">
-              AI Planner
+              Trợ lý ADORA
             </Link>
           </header>
         )}
 
-        <section className="cxp01-reduced-identity-stage" aria-label="Movement 01 — Identity">
+        <section className="cxp01-reduced-identity-stage" aria-label="ADORA">
           <div className="cxp01-reduced-bg">
             <img
               src={HIGHLAND_PLATE}
@@ -558,7 +558,7 @@ export function CinematicJourneyExperience({
           </div>
         </section>
 
-        <section className="cxp01-reduced-section" aria-label="Movement 02 — The World">
+        <section className="cxp01-reduced-section" aria-label="Cao nguyên">
           <div className="cxp01-reduced-bg">
             <img
               src={HIGHLAND_PLATE}
@@ -577,7 +577,7 @@ export function CinematicJourneyExperience({
           </div>
         </section>
 
-        <section className="cxp01-reduced-section" aria-label="Movement 03 — The Human Moment">
+        <section className="cxp01-reduced-section" aria-label="Đi chậm">
           <div className="cxp01-reduced-bg">
             <img
               src={HUMAN_PLATE}
@@ -653,7 +653,7 @@ export function CinematicJourneyExperience({
                     MOVEMENT {movement}
                   </span>
                   <Link href="/ai-planner" className="cxp01-skip-link">
-                    AI Planner
+                    Trợ lý ADORA
                   </Link>
                 </div>
               </div>
@@ -895,7 +895,7 @@ export function CinematicJourneyExperience({
           <div ref={outerFrameRef} className="cxp01-outer-frame" aria-hidden="true" />
 
           {/* Movement 01 — Identity */}
-          <section ref={openingOverlayRef} className="cxp01-opening-overlay" aria-label="Identity">
+          <section ref={openingOverlayRef} className="cxp01-opening-overlay" aria-label="ADORA">
             <h1 className="sr-only">
               {isProduction
                 ? "ADORA — Đi xa hơn. Hiểu sâu hơn."
@@ -924,7 +924,7 @@ export function CinematicJourneyExperience({
             ref={worldOverlayRef}
             className="cxp01-world-overlay"
             style={{ opacity: 0 }}
-            aria-label="The World"
+            aria-label="Cao nguyên"
           >
             <div className="cxp01-world-copy">
               <h2 className="cxp01-world-headline">
@@ -942,7 +942,7 @@ export function CinematicJourneyExperience({
             ref={humanOverlayRef}
             className="cxp01-human-overlay"
             style={{ opacity: 0, pointerEvents: "none" }}
-            aria-label="The Human Moment"
+            aria-label="Đi chậm"
           >
             <div className="cxp01-human-copy">
               <h2 className="cxp01-human-headline">

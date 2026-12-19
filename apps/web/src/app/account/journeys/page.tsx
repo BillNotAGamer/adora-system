@@ -29,10 +29,10 @@ import {
 const PAGE_SIZE = 10;
 
 const KIND_FILTERS: Array<{ id: "all" | "saved" | "draft" | "ordered" | "archived"; label: string }> = [
-  { id: "all", label: "Tất cả đang hoạt động" },
+  { id: "all", label: "Đang hoạt động" },
   { id: "saved", label: "Đã lưu" },
   { id: "draft", label: "Bản nháp" },
-  { id: "ordered", label: "Đã có đơn demo" },
+  { id: "ordered", label: "Đã có đơn" },
   { id: "archived", label: "Đã lưu trữ" },
 ];
 
@@ -65,7 +65,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
         cache: "no-store",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể tải bộ sưu tập hành trình.");
+      if (!resp.ok) throw new Error("Không thể tải hành trình.");
       setPage((await resp.json()) as AccountJourneysPageDto);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
@@ -98,7 +98,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
       if (!resp.ok) throw new Error("Không thể đổi tên hành trình.");
       setEditingId(null);
       setStatusMsg(
-        "Đã cập nhật tên hành trình. Mọi snapshot đơn hàng và Travel Dossier đã phát hành vẫn được giữ nguyên bất biến.",
+        "Đã đổi tên. Đơn hàng và hồ sơ hành trình đã phát hành không thay đổi.",
       );
       await fetchList();
     } catch (err) {
@@ -126,7 +126,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
         const result = (await resp.json()) as { action: string; message: string };
         setStatusMsg(result.message);
       } else {
-        setStatusMsg("Đã xoá bản nháp hành trình khỏi tài khoản.");
+        setStatusMsg("Đã xóa bản nháp.");
       }
       setConfirmDeleteId(null);
       await fetchList();
@@ -165,7 +165,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
             onClick={(e) => openWithContext(e.currentTarget)}
           >
             <Sparkles className="size-4" aria-hidden="true" />
-            Thiết kế hành trình mới
+            Tạo hành trình mới
           </button>
         </div>
 
@@ -201,14 +201,14 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
 
       {loading ? (
         <section className="v2a-surface" aria-busy="true">
-          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải bộ sưu tập hành trình…</p>
+          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải hành trình…</p>
         </section>
       ) : !page || page.items.length === 0 ? (
         <section className="v2a-surface v2a-surface--white py-10 text-center" data-v2a-journeys-empty>
           <Map className="mx-auto size-8 text-[var(--v2a-gold)]" aria-hidden="true" />
           <h2 className="v2a-serif mt-3 text-2xl">Chưa có hành trình nào trong mục này</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--v2a-ink-muted)]">
-            Mọi hành trình đã lưu hoặc bản nháp đang chỉnh sửa trong Không gian Hành trình sẽ hiện tại đây.
+            Hành trình đã lưu và bản nháp từ Không gian hành trình sẽ hiện tại đây.
           </p>
         </section>
       ) : (
@@ -237,7 +237,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                       </span>
                       {item.has_orders && item.latest_order_status ? (
                         <span className="v2a-pill v2a-pill--obsidian">
-                          Đơn demo: {ORDER_STATUS_VI[item.latest_order_status] ?? item.latest_order_status}
+                          Đơn hàng: {ORDER_STATUS_VI[item.latest_order_status] ?? item.latest_order_status}
                         </span>
                       ) : null}
                     </div>
@@ -269,7 +269,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                           className="v2a-btn-outline v2a-btn-sm"
                         >
                           <X className="size-3.5" aria-hidden="true" />
-                          Huỷ
+                          Hủy
                         </button>
                       </div>
                     ) : (
@@ -281,7 +281,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                     <p className="mt-1 text-xs text-[var(--v2a-ink-muted)]">
                       {item.destination_label}
                       {item.days ? ` · ${item.days} ngày` : ""}
-                      {item.stop_count > 0 ? ` · ${item.stop_count} điểm có nguồn` : ""} · Phiên bản #
+                      {item.stop_count > 0 ? ` · ${item.stop_count} điểm dừng` : ""} · Phiên bản #
                       {item.revision} · Cập nhật {formatViDateTime(item.updated_at)} · Lưu tới{" "}
                       {formatViDate(item.retention_until)}
                     </p>
@@ -294,7 +294,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                         className="v2a-btn-primary v2a-btn-sm"
                         data-v2a-journey-open-workspace
                       >
-                        Mở Workspace
+                        Mở lịch trình
                         <ArrowRight className="size-3.5" aria-hidden="true" />
                       </Link>
                     ) : null}
@@ -304,7 +304,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                         className="v2a-btn-gold v2a-btn-sm"
                         data-v2a-journey-checkout
                       >
-                        Checkout · Travel Dossier
+                        Xem báo giá
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
                       </Link>
                     ) : null}
@@ -336,7 +336,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                         </button>
                         <button
                           type="button"
-                          aria-label={item.has_orders ? "Lưu trữ hành trình" : "Xoá hành trình"}
+                          aria-label={item.has_orders ? "Lưu trữ hành trình" : "Xóa hành trình"}
                           className="v2a-btn-danger v2a-btn-sm"
                           onClick={() => setConfirmDeleteId(isConfirming ? null : item.id)}
                           data-v2a-journey-delete-btn
@@ -356,8 +356,8 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                   <div className="v2a-banner v2a-banner--warn flex flex-wrap items-center justify-between gap-3">
                     <span>
                       {item.has_orders
-                        ? "Hành trình này đã có đơn dịch vụ demo nên sẽ được chuyển sang Lưu trữ để bảo toàn snapshot và Travel Dossier bất biến."
-                        : "Xác nhận gỡ hành trình này khỏi bộ sưu tập cá nhân?"}
+                        ? "Hành trình đã có đơn hàng nên sẽ chuyển sang Lưu trữ để giữ nguyên biên nhận."
+                        : "Gỡ hành trình này khỏi tài khoản?"}
                     </span>
                     <div className="flex gap-2">
                       <button
@@ -367,7 +367,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                         className="v2a-btn-danger v2a-btn-sm"
                         data-v2a-journey-delete-confirm
                       >
-                        {item.has_orders ? "Xác nhận lưu trữ" : "Xác nhận xoá"}
+                        {item.has_orders ? "Xác nhận lưu trữ" : "Xác nhận xóa"}
                       </button>
                       <button
                         type="button"
@@ -418,8 +418,8 @@ export default function AccountJourneysPage() {
   return (
     <AccountShell
       section="journeys"
-      title="Bộ sưu tập Hành trình"
-      subtitle="Quản lý các bản nháp đang chỉnh sửa và hành trình đã lưu có nguồn — đổi tên, mở Workspace hoặc tiếp tục sang Checkout."
+      title="Hành trình"
+      subtitle="Đổi tên, mở lịch trình hoặc xem báo giá cho hành trình của bạn."
     >
       {(customer) => <JourneysContent customer={customer} />}
     </AccountShell>

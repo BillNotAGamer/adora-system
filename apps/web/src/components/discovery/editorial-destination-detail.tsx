@@ -132,23 +132,19 @@ interface DestinationDetailPayload {
 }
 
 const INTENT_VI: Record<string, string> = {
-  nature: "Thiên nhiên & tĩnh lặng",
-  culture: "Văn hoá & di sản",
+  nature: "Thiên nhiên & yên tĩnh",
+  culture: "Văn hóa & di sản",
   food: "Nhịp sống & ẩm thực",
   relaxation: "Nghỉ dưỡng chậm",
-  discovery: "Khám phá vùng đất",
+  discovery: "Khám phá vùng đất mới",
 };
 
 const INTENT_APPEAL_VI: Record<string, string> = {
-  nature:
-    "Phù hợp với những du khách muốn rời xa nhịp gấp gáp để ưu tiên không gian mở, cảnh quan tự nhiên và khoảng thở sâu.",
-  culture:
-    "Lý tưởng cho hành trình tìm hiểu kiến trúc, bảo tàng, ký ức địa phương và chiều sâu bản sắc từng vùng.",
-  relaxation:
-    "Dễ sắp xếp lịch trình thưa thoáng, chừa nhiều khoảng nghỉ giữa ngày thay vì chạy theo danh sách điểm đến dày đặc.",
-  food: "Thuận tiện kết hợp tản bộ giữa các khu dân cư trung tâm và tự trải nghiệm nhịp sống bản địa theo sở thích riêng.",
-  discovery:
-    "Mang giá trị mở rộng góc nhìn địa lý tại địa phương, gợi ý điểm neo rõ ràng để bạn tiếp tục tìm hiểu sâu hơn trước khi quyết định.",
+  nature: "Hợp khi bạn muốn không gian mở, cảnh quan tự nhiên và thời gian nghỉ ngơi.",
+  culture: "Hợp để tìm hiểu kiến trúc, bảo tàng và đời sống địa phương.",
+  relaxation: "Dễ xếp lịch thưa, có nhiều thời gian nghỉ giữa ngày.",
+  food: "Thuận tiện đi bộ quanh khu trung tâm và thử ẩm thực địa phương.",
+  discovery: "Một gợi ý mới để bạn tìm hiểu thêm trước khi quyết định.",
 };
 
 const COACH_ORIGIN_CITY_VI: Record<string, string> = {
@@ -187,7 +183,7 @@ function inferMotif(detail: DestinationDetailPayload): EditorialMotif {
 
 export function DestinationDetailSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải hồ sơ điểm đến">
+    <div aria-busy="true" aria-label="Đang tải điểm đến">
       <section className="v2j-ws-hero">
         <div className="v2j-container v2j-ws-hero-inner">
           <div className="grid gap-3">
@@ -259,16 +255,15 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
     return (
       <div className="v2j-container py-16">
         <div className="v2j-journal-cover">
-          <p className="v2j-eyebrow v2j-eyebrow--sage">Không tìm thấy hồ sơ điểm đến</p>
-          <h1 className="v2j-serif mt-3 text-4xl">Điểm đến này chưa có trong danh mục ADORA.</h1>
+          <p className="v2j-eyebrow v2j-eyebrow--sage">Không tìm thấy điểm đến</p>
+          <h1 className="v2j-serif mt-3 text-4xl">Điểm đến này chưa có trên ADORA.</h1>
           <p className="mt-3 max-w-xl text-sm leading-7 text-[var(--v2j-ink-muted)]">
-            Hãy quay lại bộ sưu tập 170 tham chiếu trên 34 tỉnh/thành hoặc trao đổi trực tiếp với AI
-            Concierge để tìm điểm đến gần gu trải nghiệm của bạn.
+            Xem các điểm đến khác hoặc hỏi Trợ lý ADORA để tìm nơi hợp với bạn.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/destinations" className="v2j-btn-primary v2j-btn-sm">
               <ArrowLeft className="size-3.5" aria-hidden="true" />
-              Về danh mục Điểm đến
+              Về trang Điểm đến
             </Link>
           </div>
         </div>
@@ -328,7 +323,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                   latitude={detail.latitude}
                   longitude={detail.longitude}
                   hideTitle
-                  caption="Minh hoạ biên tập · Không phải ảnh chụp địa điểm"
+                  caption="Ảnh minh họa, không phải ảnh chụp địa điểm"
                 />
               </div>
             }
@@ -347,7 +342,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
         <div className="v2j-container v2j-ws-hero-inner v2j-editorial-enter">
           <div>
             <nav
-              aria-label="Breadcrumb"
+              aria-label="Đường dẫn"
               className="mb-5 flex items-center gap-2 text-xs text-[#cfc8ba]"
             >
               <Link href="/" className="hover:text-white">
@@ -366,10 +361,10 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
               <span className="text-xs text-[#cfc8ba]">·</span>
               <span className="text-xs font-medium text-[#e7decb]">
                 {detail.planning_eligible
-                  ? `Hỗ trợ ghép lịch trình (${detail.eligible_activity_count ?? 0} điểm nguồn)`
+                  ? "Có sẵn lịch trình theo ngày"
                   : detail.reference_kind === "settlement"
-                    ? "Vùng khám phá địa lý"
-                    : "Tham chiếu khám phá"}
+                    ? "Thành phố & khu vực"
+                    : "Gợi ý khám phá"}
               </span>
             </div>
 
@@ -388,7 +383,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 className="v2j-btn-gold"
                 data-v2j-detail-start-workspace
               >
-                Mở Không gian Hành trình
+                Mở lịch trình
                 <ArrowUpRight className="size-4" aria-hidden="true" />
               </Link>
             ) : (
@@ -397,7 +392,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 data-v2j-discovery-only-notice
               >
                 <Info className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
-                Phạm vi khám phá · Chưa ghép lịch trình theo ngày
+                Chưa có lịch trình theo ngày
               </span>
             )}
 
@@ -408,13 +403,13 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
               onClick={(e) =>
                 openWithContext(e.currentTarget, {
                   prompt: detail.planning_eligible
-                    ? `Gợi ý giúp mình hành trình ${detail.name} 3–4 ngày theo phong cách nhẹ nhàng.`
-                    : `Cho mình biết thêm về ${detail.name} (${detail.province_name}) và gợi ý cụm điểm đến lân cận đang hỗ trợ ghép lịch trình chi tiết.`,
+                    ? `Gợi ý lịch trình ${detail.name} 3–4 ngày nhẹ nhàng.`
+                    : `Giới thiệu về ${detail.name} (${detail.province_name}) và gợi ý điểm đến gần đó đã có lịch trình theo ngày.`,
                 })
               }
             >
               <Sparkles className="size-4" aria-hidden="true" />
-              Trò chuyện cùng AI Concierge
+              Hỏi Trợ lý ADORA
             </button>
           </div>
         </div>
@@ -425,13 +420,13 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
         <div className="grid gap-10">
           {/* 1. Destination Story & Travel-Intent Alignment */}
           <article className="v2j-journal-cover v2j-editorial-enter">
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Bản sắc & câu chuyện điểm đến</p>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Giới thiệu</p>
             <h2 className="v2j-serif mt-2.5 text-[clamp(1.85rem,3vw,2.6rem)] leading-[1.08]">
-              Cảm nhận {detail.name} theo nhịp riêng.
+              Khám phá {detail.name}.
             </h2>
             <p className="mt-4 text-base leading-8 text-[var(--v2j-ink)]">{detail.story}</p>
             <p className="mt-4 border-l-2 border-[var(--v2j-gold)] pl-4 text-sm leading-7 text-[var(--v2j-ink-muted)]">
-              <strong className="text-[var(--v2j-ink)]">Gợi ý phong cách khám phá: </strong>
+              <strong className="text-[var(--v2j-ink)]">Cách khám phá: </strong>
               {detail.exploration_style}
             </p>
 
@@ -452,7 +447,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                             regionLabel={detail.region_label}
                             motif={motif}
                             hideTitle
-                            caption="Ảnh đã thu hồi hoặc đang cập nhật"
+                            caption="Ảnh đang cập nhật"
                           />
                         }
                       />
@@ -488,7 +483,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             {/* Why this destination appeals to travel intents */}
             <div className="mt-8 border-t border-[var(--v2j-hairline)] pt-6">
               <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#466057]">
-                Vì sao {detail.name} gợi mở cảm hứng
+                {detail.name} hợp với chuyến đi nào
               </p>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {intentInsights.map((item) => (
@@ -506,20 +501,20 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             </div>
           </article>
 
-          {/* 2. Representative Grounded Stops (Pilot Clusters) */}
+          {/* 2. Representative stops (Pilot Clusters) */}
           {detail.representative_activities?.length ? (
             <section className="v2j-editorial-enter v2j-stagger-1">
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <div>
                   <p className="v2j-eyebrow v2j-eyebrow--sage">
-                    Những điểm dừng tiêu biểu có nguồn
+                    Điểm dừng gợi ý
                   </p>
                   <h2 className="v2j-serif mt-1.5 text-3xl">
-                    Dấu ấn không gian tại {detail.name}
+                    Nên ghé ở {detail.name}
                   </h2>
                 </div>
                 <span className="text-xs text-[var(--v2j-ink-muted)]">
-                  Trích từ {detail.eligible_activity_count} điểm tham chiếu đủ điều kiện
+                  Chọn từ {detail.eligible_activity_count} điểm dừng
                 </span>
               </div>
 
@@ -551,7 +546,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     <div>
                       <p className="text-sm font-semibold text-[var(--v2j-ink)]">{act.name}</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        {act.taxonomy} · Giờ mở cửa &amp; giá vé cần xác nhận trực tiếp
+                        {act.taxonomy} · Kiểm tra giờ mở cửa và giá vé trước khi đi
                       </p>
                       {act.media?.attribution_text ? (
                         <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
@@ -568,7 +563,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
           {/* 3. Accommodation Area Guidance (Pilot Clusters) */}
           {detail.accommodation_area_note ? (
             <section className="v2j-editorial-enter v2j-stagger-2 border-t border-[var(--v2j-hairline)] pt-7">
-              <p className="v2j-eyebrow v2j-eyebrow--sage">Định hướng khu vực nghỉ chân</p>
+              <p className="v2j-eyebrow v2j-eyebrow--sage">Gợi ý khu vực lưu trú</p>
               <h2 className="v2j-serif mt-2 text-3xl flex items-center gap-2.5">
                 <BedDouble className="size-5 text-[var(--v2j-gold)]" aria-hidden="true" />
                 {detail.accommodation_area_note}
@@ -606,7 +601,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                         />
                       </div>
                       <figcaption className="px-2.5 py-2 text-[11px] text-[#d6cebe]">
-                        {photo.caption || "Ảnh minh hoạ khu vực lưu trú"}
+                        {photo.caption || "Ảnh minh họa khu vực lưu trú"}
                         {photo.attribution_text ? ` · ${photo.attribution_text}` : ""}
                       </figcaption>
                     </figure>
@@ -614,18 +609,17 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 </div>
               ) : null}
               <p className="mt-4 text-xs text-[var(--v2j-ink-muted)]">
-                Chỉ mang tính định hướng vị trí địa lý biên tập — ADORA không bịa tên khách sạn,
-                hạng sao hay giá phòng.
+                Chỉ gợi ý khu vực lưu trú, chưa gồm khách sạn hay giá phòng.
               </p>
             </section>
           ) : null}
 
-          {/* 4. Modeled Transport Preview (Pilot Clusters — honest city hubs for coach!) */}
+          {/* 4. Modeled Transport Preview (Pilot Clusters — city hubs for coach) */}
           {detail.transport_previews?.length ? (
             <section className="v2j-editorial-enter v2j-stagger-2 border-t border-[var(--v2j-hairline)] pt-7">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p className="v2j-eyebrow v2j-eyebrow--sage">Kết nối mô phỏng</p>
+                  <p className="v2j-eyebrow v2j-eyebrow--sage">Di chuyển mô phỏng</p>
                   <h2 className="v2j-serif mt-1.5 text-3xl flex items-center gap-2.5">
                     <Plane className="size-5 text-[var(--v2j-gold)]" aria-hidden="true" />
                     Ước tính di chuyển tới {detail.name}
@@ -660,12 +654,12 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                         <div className="relative h-14 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
                           <GovernedMediaFrame
                             src={opt.illustrative_media.thumbnail_url}
-                            alt={opt.illustrative_media.alt_text || `Ảnh minh hoạ ${opt.carrier}`}
+                            alt={opt.illustrative_media.alt_text || `Ảnh minh họa ${opt.carrier}`}
                             sizes="96px"
                             testId={`transport-${opt.id}`}
                             fallback={
                               <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
-                                Minh hoạ
+                                Minh họa
                               </div>
                             }
                           />
@@ -684,13 +678,13 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                           {opt.mode === "coach"
                             ? `Điểm đón: ${COACH_ORIGIN_CITY_VI[selectedOrigin]} · `
                             : ""}
-                          Tổng thời gian cửa-tới-cửa ước tính:{" "}
+                          Tổng thời gian ước tính:{" "}
                           {formatMinutes(opt.estimated_door_to_door_minutes)}
                         </p>
                         {opt.illustrative_media ? (
                           <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
                             {opt.illustrative_media.illustrative_notice ??
-                              "Ảnh minh hoạ cho dịch vụ di chuyển mô phỏng"}
+                              "Ảnh minh họa cho dịch vụ di chuyển mô phỏng"}
                           </p>
                         ) : null}
                       </div>
@@ -700,7 +694,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                         {formatVnd(opt.illustrative_fare_vnd)}
                       </p>
                       <p className="text-[11px] text-[var(--v2j-ink-muted)]">
-                        / khách / chiều · Mô phỏng
+                        / người / chiều · Mô phỏng
                       </p>
                     </div>
                   </div>
@@ -716,13 +710,13 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                       src={detail.local_transfer_media.thumbnail_url}
                       alt={
                         detail.local_transfer_media.alt_text ||
-                        `Ảnh minh hoạ di chuyển nội vùng tại ${detail.name}`
+                        `Ảnh minh họa di chuyển nội vùng tại ${detail.name}`
                       }
                       sizes="96px"
                       testId="transport-local"
                       fallback={
                         <div className="flex h-full w-full items-center justify-center text-[10px] text-[#cfc6b6]">
-                          Minh hoạ
+                          Minh họa
                         </div>
                       }
                     />
@@ -733,7 +727,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     </p>
                     <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
                       {detail.local_transfer_media.illustrative_notice ??
-                        "Ảnh minh hoạ cho dịch vụ di chuyển nội vùng mô phỏng"}
+                        "Ảnh minh họa cho dịch vụ di chuyển nội vùng mô phỏng"}
                     </p>
                   </div>
                 </div>
@@ -741,13 +735,13 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             </section>
           ) : null}
 
-          {/* 5. Related Verified References in Same Province (Discovery Entries) */}
+          {/* 5. Related references in the same province (Discovery Entries) */}
           {detail.sibling_references?.length ? (
             <section className="v2j-editorial-enter v2j-stagger-2 border-t border-[var(--v2j-hairline)] pt-7">
               <p className="v2j-eyebrow v2j-eyebrow--sage">
-                Cùng địa bàn {detail.province_name}
+                Cùng ở {detail.province_name}
               </p>
-              <h2 className="v2j-serif mt-1.5 text-3xl">Các điểm tham chiếu lân cận có nguồn</h2>
+              <h2 className="v2j-serif mt-1.5 text-3xl">Điểm đến gần đó</h2>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {detail.sibling_references.map((sib) => (
                   <Link
@@ -778,13 +772,13 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             <SchematicRouteMap points={schematicPoints} areaLabel={detail.name} />
           ) : (
             <div className="v2j-dossier-card v2j-dossier-card--obsidian">
-              <p className="v2j-eyebrow">Hồ sơ địa lý &amp; phạm vi hỗ trợ</p>
+              <p className="v2j-eyebrow">Thông tin nhanh</p>
               <h3 className="v2j-serif mt-2.5 text-2xl text-[#f8f3ea]">{detail.name}</h3>
               <dl className="mt-4 grid gap-3 border-t border-white/15 pt-4 text-xs text-[#d6cec0]">
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-[#a89f90]">Đơn vị hành chính</dt>
+                  <dt className="text-[#a89f90]">Tỉnh/thành</dt>
                   <dd className="font-medium text-white">
-                    {detail.province_name} ({detail.province_code})
+                    {detail.province_name}
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -793,24 +787,23 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 </div>
                 {typeof detail.latitude === "number" && typeof detail.longitude === "number" ? (
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#a89f90]">Toạ độ tham chiếu</dt>
+                    <dt className="text-[#a89f90]">Tọa độ</dt>
                     <dd className="font-mono text-[#e9decb]">
                       {detail.latitude.toFixed(4)}°N, {detail.longitude.toFixed(4)}°E
                     </dd>
                   </div>
                 ) : null}
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-[#a89f90]">Ghép lịch trình ngày</dt>
+                  <dt className="text-[#a89f90]">Lịch trình theo ngày</dt>
                   <dd className="font-medium text-[var(--v2j-gold-bright)]">
-                    Chưa hỗ trợ (Khám phá)
+                    Chưa có
                   </dd>
                 </div>
               </dl>
 
               <p className="mt-4 text-xs leading-6 text-[#c4bcad]">
-                ADORA chỉ ghép lịch trình theo ngày khi có đủ điểm dừng đã đối chiếu nguồn. Bạn có
-                thể trao đổi cùng AI Concierge để tìm cụm thay thế có lịch trình chi tiết ngay hôm
-                nay.
+                Điểm này chưa có lịch trình theo ngày. Trợ lý ADORA có thể gợi ý nơi tương tự đã có
+                lịch trình.
               </p>
 
               <div className="mt-5 grid gap-2">
@@ -819,12 +812,12 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                   className="v2j-btn-gold v2j-btn-sm w-full"
                   onClick={(e) =>
                     openWithContext(e.currentTarget, {
-                      prompt: `Mình thích phong cách của ${detail.name} (${detail.province_name}). Gợi ý cho mình một cụm đã hỗ trợ lịch trình chi tiết phù hợp nhất nhé.`,
+                      prompt: `Gợi ý điểm đến giống ${detail.name} (${detail.province_name}) và đã có lịch trình theo ngày.`,
                     })
                   }
                 >
                   <Sparkles className="size-3.5" aria-hidden="true" />
-                  Gợi ý cụm thay thế cùng AI
+                  Gợi ý nơi tương tự
                 </button>
                 <Link href="/destinations" className="v2j-btn-ghost v2j-btn-sm w-full">
                   <Compass className="size-3.5" aria-hidden="true" />
@@ -834,9 +827,9 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             </div>
           )}
 
-          {/* Contextual Concierge & Disclosures */}
+          {/* Assistant and disclosures */}
           <div className="v2j-dossier-card">
-            <p className="v2j-eyebrow v2j-eyebrow--sage">Minh bạch nguồn dữ liệu</p>
+            <p className="v2j-eyebrow v2j-eyebrow--sage">Thông tin cần biết</p>
             <ul className="mt-3 grid gap-2.5 text-xs leading-6 text-[var(--v2j-ink-muted)]">
               {detail.disclosures.map((line) => (
                 <li key={line} className="flex gap-2">
@@ -847,8 +840,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             </ul>
             {detail.label_refined ? (
               <p className="mt-3 border-t border-[var(--v2j-hairline)] pt-3 text-[11px] text-[var(--v2j-ink-muted)]">
-                Tên hiển thị biên tập: <strong>{detail.name}</strong> (nguồn gốc:{" "}
-                <code>{detail.source_name}</code>).
+                Tên gốc của <strong>{detail.name}</strong>: <code>{detail.source_name}</code>
               </p>
             ) : null}
           </div>

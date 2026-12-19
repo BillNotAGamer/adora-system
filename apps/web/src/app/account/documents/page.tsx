@@ -37,7 +37,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
         cache: "no-store",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể tải thư viện tài liệu.");
+      if (!resp.ok) throw new Error("Không thể tải tài liệu.");
       setPage((await resp.json()) as AccountDocumentsPageDto);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Đã có lỗi xảy ra.");
@@ -67,7 +67,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
         cache: "no-store",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể tải PDF từ máy chủ (kiểm tra quyền sở hữu phiên).");
+      if (!resp.ok) throw new Error("Không thể tải PDF. Vui lòng đăng nhập lại rồi thử.");
       const blob = await resp.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -80,7 +80,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setStatusMsg("Đã tải xuống tài liệu PDF.");
+      setStatusMsg("Đã tải PDF.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Tải tài liệu thất bại.");
     } finally {
@@ -93,16 +93,16 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
       <div className="v2a-banner v2a-banner--info flex items-start gap-2.5">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
-          Mọi Hồ sơ Travel Dossier và biên nhận demo chỉ được tải qua phiên đã xác thực của chính chủ tài khoản, không lưu bộ nhớ đệm trung gian và không dùng liên kết công khai.
+          Biên nhận mô phỏng không thu tiền thật; biên nhận VietQR ghi nhận chuyển khoản thử nghiệm bằng tiền thật. Tài liệu ở đây không phải hóa đơn thuế.
         </span>
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc loại tài liệu">
         {[
-          { id: "all" as const, label: "Tất cả tài liệu" },
-          { id: "travel_dossier" as const, label: "Travel Dossier PDF" },
-          { id: "demo_receipt" as const, label: "Biên nhận Demo PDF" },
-          { id: "sepay_receipt" as const, label: "Biên nhận VietQR PDF" },
+          { id: "all" as const, label: "Tất cả" },
+          { id: "travel_dossier" as const, label: "Hồ sơ hành trình" },
+          { id: "demo_receipt" as const, label: "Biên nhận mô phỏng" },
+          { id: "sepay_receipt" as const, label: "Biên nhận VietQR" },
         ].map((item) => (
           <button
             key={item.id}
@@ -132,14 +132,14 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
 
       {loading ? (
         <section className="v2a-surface" aria-busy="true">
-          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải thư viện chứng từ…</p>
+          <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải tài liệu…</p>
         </section>
       ) : !page || page.items.length === 0 ? (
         <section className="v2a-surface v2a-surface--white py-10 text-center" data-v2a-docs-empty>
           <FileText className="mx-auto size-8 text-[var(--v2a-gold)]" aria-hidden="true" />
-          <h2 className="v2a-serif mt-3 text-2xl">Chưa có Hồ sơ Travel Dossier nào được phát hành</h2>
+          <h2 className="v2a-serif mt-3 text-2xl">Chưa có tài liệu nào</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--v2a-ink-muted)]">
-            Hoàn tất quy trình Checkout mô phỏng cho một Hành trình đã lưu để phát hành Hồ sơ Travel Dossier PDF bất biến.
+            Hoàn tất đơn hàng cho một hành trình đã lưu để nhận hồ sơ PDF.
           </p>
         </section>
       ) : (
@@ -157,11 +157,11 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={`v2a-pill ${isDossier ? "v2a-pill--obsidian" : "v2a-pill--verified"}`}>
                       <FileCheck2 className="size-3.5" aria-hidden="true" />
-                      {isDossier ? "Travel Dossier PDF" : doc.document_type === "sepay_receipt" ? "Biên nhận VietQR PDF" : "Biên nhận Demo PDF"}
+                      {isDossier ? "Hồ sơ hành trình (PDF)" : doc.document_type === "sepay_receipt" ? "Biên nhận VietQR" : "Biên nhận mô phỏng"}
                     </span>
                     {doc.sha256_prefix ? (
                       <span className="text-[0.7rem] text-[var(--v2a-ink-muted)]">
-                        SHA-256: <code>{doc.sha256_prefix}…</code>
+                        Mã kiểm tra tệp: <code>{doc.sha256_prefix}…</code>
                       </span>
                     ) : null}
                   </div>
@@ -182,7 +182,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
                   data-v2a-doc-download={doc.document_type}
                 >
                   <Download className="size-3.5" aria-hidden="true" />
-                  {downloadingKey === key ? "Đang tải…" : "Tải PDF bất biến"}
+                  {downloadingKey === key ? "Đang tải…" : "Tải PDF"}
                 </button>
               </article>
             );
@@ -197,8 +197,8 @@ export default function AccountDocumentsPage() {
   return (
     <AccountShell
       section="documents"
-      title="Hồ sơ & Chứng từ Cá nhân"
-      subtitle="Tải lại bất kỳ Hồ sơ Travel Dossier hoặc biên nhận mô phỏng nào đã phát hành cho tài khoản của bạn."
+      title="Tài liệu & biên nhận"
+      subtitle="Tải lại hồ sơ hành trình và biên nhận đã phát hành. Chỉ bạn tải được."
     >
       {(customer) => <DocumentsContent customer={customer} />}
     </AccountShell>

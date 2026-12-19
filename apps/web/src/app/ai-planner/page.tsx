@@ -6,9 +6,9 @@ import { AtelierRouteWorkspace } from "@/components/planner/atelier-route-worksp
 import { ReferencePlanningWorkspace } from "@/components/planner/reference-planning-workspace";
 
 export const metadata: Metadata = {
-  title: "ADORA Travel Concierge",
+  title: "Trợ lý ADORA",
   description:
-    "Trò chuyện tiếng Việt tự nhiên cùng ADORA Travel Concierge để khám phá điểm đến có nguồn và ghép hành trình sống theo thời gian thực.",
+    "Trò chuyện bằng tiếng Việt để tìm điểm đến và lập lịch trình theo ngày cùng ADORA.",
 };
 
 async function PlannerMode({
@@ -30,7 +30,7 @@ export default function AiPlannerPage(props: {
     <Suspense
       fallback={
         <main id="main-content" aria-busy="true">
-          <p role="status">Đang mở ADORA Travel Concierge…</p>
+          <p role="status">Đang mở Trợ lý ADORA…</p>
         </main>
       }
     >

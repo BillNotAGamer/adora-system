@@ -79,7 +79,7 @@ function CheckoutCompleteContent() {
           if (okAttempt) setReceiptSimId(okAttempt.id);
         }
       } catch {
-        if (active) setErrorMsg("Chưa thể tải Hồ sơ Travel Dossier.");
+        if (active) setErrorMsg("Chưa tải được hồ sơ hành trình.");
       } finally {
         if (active) setLoading(false);
       }
@@ -100,7 +100,7 @@ function CheckoutCompleteContent() {
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
       if (!resp.ok) {
-        throw new Error("Không thể tải tài liệu PDF từ máy chủ ADORA.");
+        throw new Error("Chưa tải được tệp PDF. Vui lòng thử lại.");
       }
       const bytes = await resp.arrayBuffer();
       const digestBuf = await crypto.subtle.digest("SHA-256", bytes);
@@ -121,12 +121,12 @@ function CheckoutCompleteContent() {
       if (action === "travel-pack") {
         setDossierHash(hex);
         setDossierBytes(bytes.byteLength);
-        setStatusMsg("Đã tải Hồ sơ Travel Dossier (PDF bất biến). Mọi lần tải lại đều trùng khớp từng byte.");
+        setStatusMsg("Đã tải hồ sơ hành trình (PDF).");
       } else {
-        setStatusMsg("Đã tải biên nhận giao dịch mô phỏng (PDF).");
+        setStatusMsg("Đã tải biên nhận thanh toán mô phỏng (PDF).");
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Tải PDF thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Chưa tải được tệp PDF.");
     } finally {
       setDownloading(false);
     }
@@ -147,54 +147,54 @@ function CheckoutCompleteContent() {
           </div>
           <div className="v2j-step-item" data-state="done">
             <span className="v2j-step-num">3</span>
-            <span>Thanh toán Demo</span>
+            <span>Thanh toán mô phỏng</span>
           </div>
           <div className="v2j-step-item" data-state="active">
             <span className="v2j-step-num">4</span>
-            <span>Travel Dossier</span>
+            <span>Hồ sơ hành trình</span>
           </div>
         </div>
 
         {loading ? (
           <div className="v2j-dossier-card v2j-dossier-card--ivory mt-8">
-            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang mở Hồ sơ Travel Dossier…</p>
+            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang mở hồ sơ hành trình…</p>
           </div>
         ) : !order || order.status !== "paid_demo" ? (
           <div className="v2j-dossier-card mt-8">
             <p className="v2j-eyebrow">Chưa hoàn tất thanh toán mô phỏng</p>
             <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
-              Đơn hàng này chưa đạt trạng thái <code>paid_demo</code> hoặc thuộc tài khoản khác.
+              Đơn hàng chưa hoàn tất hoặc không thuộc tài khoản này.
             </p>
             <Link href={`/checkout/${orderId}`} className="v2j-btn-primary mt-4">
-              Quay lại trang Thanh toán
+              Quay lại thanh toán
             </Link>
           </div>
         ) : (
           <div className="v2j-panel-enter mt-8 grid gap-8">
-            {/* Luxury Travel Dossier Reveal Hero Card */}
+            {/* Travel Dossier hero card */}
             <section className="v2j-dossier-card v2j-dossier-card--obsidian p-8 sm:p-12">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2 text-xs font-bold tracking-[0.18em] uppercase text-[var(--v2j-gold-bright)]">
                   <CheckCircle2 className="size-4" aria-hidden="true" />
-                  Đơn hàng mô phỏng đã hoàn tất · paid_demo
+                  Đơn mô phỏng đã hoàn tất
                 </span>
                 <span className="v2j-pill v2j-pill--dark">
-                  DEMO — NOT A TAX INVOICE · NOT VALID FOR TRAVEL
+                  Mô phỏng — không phải vé hay hóa đơn thuế
                 </span>
               </div>
 
               <h1 className="v2j-serif mt-4 text-[clamp(2.4rem,5.5vw,4.4rem)] leading-[0.98] text-[#f9f6f0]">
-                Hồ sơ Travel Dossier của bạn đã sẵn sàng.
+                Hồ sơ hành trình đã sẵn sàng.
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-[#cfc8ba]">
-                Tài liệu PDF được đóng băng từ bản chụp bất biến của đơn dịch vụ{" "}
-                <strong>{order.service_snapshot.name}</strong> ({formatVnd(order.amount_vnd)} · mô phỏng) và phiên bản hành trình #{order.journey_revision}.
+                Tệp PDF giữ nguyên nội dung tại thời điểm đặt:{" "}
+                <strong>{order.service_snapshot.name}</strong> ({formatVnd(order.amount_vnd)} · mô phỏng, không thu tiền thật), hành trình phiên bản #{order.journey_revision}.
               </p>
 
               <div className="mt-6 grid gap-3 border-y border-white/15 py-5 text-xs text-[#dfd7c8] sm:grid-cols-3">
                 <div>
                   <span className="block text-[0.65rem] tracking-[0.16em] uppercase text-[#a8a092]">
-                    Mã đơn tham chiếu
+                    Mã đơn
                   </span>
                   <code className="mt-1 block" data-v2j-complete-order-id>
                     {order.id}
@@ -208,9 +208,9 @@ function CheckoutCompleteContent() {
                 </div>
                 <div>
                   <span className="block text-[0.65rem] tracking-[0.16em] uppercase text-[#a8a092]">
-                    Trạng thái lưu trữ
+                    Quyền tải
                   </span>
-                  <strong className="mt-1 block">Bất biến · Chỉ chủ tài khoản tải được</strong>
+                  <strong className="mt-1 block">Chỉ chủ tài khoản</strong>
                 </div>
               </div>
 
@@ -229,7 +229,7 @@ function CheckoutCompleteContent() {
                   }
                 >
                   <Download className="size-4" aria-hidden="true" />
-                  {downloading ? "Đang tải PDF…" : "Tải Travel Dossier (PDF)"}
+                  {downloading ? "Đang tải PDF…" : "Tải hồ sơ (PDF)"}
                 </button>
                 {receiptSimId ? (
                   <button
@@ -242,12 +242,12 @@ function CheckoutCompleteContent() {
                     }
                   >
                     <FileCheck2 className="size-4" aria-hidden="true" />
-                    Tải biên nhận Demo (PDF)
+                    Tải biên nhận mô phỏng
                   </button>
                 ) : null}
                 <Link href="/journey" className="v2j-btn-ghost">
                   <Sparkles className="size-4" aria-hidden="true" />
-                  Quay lại Hành trình của tôi
+                  Mở Không gian hành trình
                 </Link>
               </div>
 
@@ -265,7 +265,7 @@ function CheckoutCompleteContent() {
                   className="mt-2 font-mono text-[0.72rem] text-[#cfc8ba]"
                   data-v2j-dossier-sha256={dossierHash}
                 >
-                  SHA-256: {dossierHash} ({dossierBytes?.toLocaleString("vi-VN")} bytes · Cache-Control: no-store)
+                  Mã kiểm tra tệp: {dossierHash} ({dossierBytes?.toLocaleString("vi-VN")} byte)
                 </p>
               ) : null}
               {errorMsg ? (
@@ -291,7 +291,7 @@ export default function CheckoutCompletePage() {
           <main className="v2j-shell" style={{ paddingTop: "3rem" }}>
             <div className="v2j-card">
               <p style={{ margin: 0, color: "var(--v2j-ink-soft)" }}>
-                Đang mở Hồ sơ Hành trình hoàn tất…
+                Đang mở hồ sơ hành trình…
               </p>
             </div>
           </main>

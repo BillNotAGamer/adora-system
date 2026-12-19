@@ -164,7 +164,7 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
             </Link>
           )}
           <ConciergeTrigger href="/ai-planner" className={ctaClass}>
-            Trợ lý AI
+            Trợ lý ADORA
           </ConciergeTrigger>
         </nav>
 
@@ -240,7 +240,7 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
           className={`${isDark ? "light-cta" : "dark-cta"} mt-6 inline-flex min-h-12 items-center justify-center px-5 text-xs font-bold tracking-[0.1em]`}
           onClick={() => updateMenu(false)}
         >
-          Trợ lý AI
+          Trợ lý ADORA
         </ConciergeTrigger>
       </nav>
     </header>

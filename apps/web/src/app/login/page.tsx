@@ -76,7 +76,7 @@ function LoginFormInner() {
       setPassword("");
       router.replace(safeReturnTo);
     } catch {
-      setErrorMsg("Chưa thể kết nối máy chủ xác thực ADORA. Vui lòng thử lại.");
+      setErrorMsg("Chưa thể kết nối tới ADORA. Vui lòng thử lại.");
     } finally {
       setBusy(false);
     }
@@ -84,11 +84,11 @@ function LoginFormInner() {
 
   return (
     <AuthStage
-      eyebrow="Thành viên ADORA"
-      headline="Trở lại không gian hành trình riêng của bạn."
-      subtitle="Mọi cuộc trò chuyện với Travel Concierge, hành trình đã lưu và Hồ sơ Travel Dossier đang chờ bạn tiếp nối liền mạch."
+      eyebrow="Tài khoản ADORA"
+      headline="Tiếp tục hành trình của bạn."
+      subtitle="Xem lại cuộc trò chuyện, hành trình đã lưu và biên nhận của bạn."
       imageSrc="/images/home/adora-highlands-hero.webp"
-      imageCaption="Ảnh tư liệu cao nguyên Đà Lạt · Không gian thành viên ADORA"
+      imageCaption="Cao nguyên Đà Lạt · ADORA"
     >
       <div data-v2a-login-page>
         <p className="v2a-eyebrow">Đăng nhập tài khoản</p>
@@ -96,12 +96,12 @@ function LoginFormInner() {
           Chào mừng trở lại
         </h2>
         <p className="mt-2 text-sm leading-6 text-[var(--v2a-ink-muted)]">
-          Đăng nhập bằng email thành viên ADORA để mở không gian cá nhân và tiếp tục hành trình.
+          Dùng email bạn đã đăng ký với ADORA.
         </p>
 
         {handoff === "attach" ? (
           <div className="v2a-banner v2a-banner--info mt-5" role="status" data-v2a-handoff-banner>
-            <strong className="font-semibold">Bản nháp ẩn danh đang được giữ nguyên.</strong> Sau khi đăng nhập, bạn sẽ trở lại đúng hành trình và chủ động xác nhận trước khi gắn vào tài khoản.
+            <strong className="font-semibold">Bản nháp của bạn vẫn được giữ.</strong> Sau khi đăng nhập, bạn sẽ trở lại đúng hành trình và tự xác nhận trước khi lưu vào tài khoản.
           </div>
         ) : null}
 
@@ -109,7 +109,7 @@ function LoginFormInner() {
           <div className="v2a-banner v2a-banner--success mt-4 flex items-start gap-2.5" role="status">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
-              Tài khoản đã sẵn sàng. Bạn có thể đăng nhập ngay bây giờ và xác minh email qua liên kết đã gửi.
+              Tài khoản đã sẵn sàng. Bạn có thể đăng nhập ngay và xác minh email sau.
             </span>
           </div>
         ) : null}
@@ -117,7 +117,7 @@ function LoginFormInner() {
         {verifiedFlag ? (
           <div className="v2a-banner v2a-banner--success mt-4 flex items-start gap-2.5" role="status">
             <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>Email đã được xác minh thành công. Mời bạn đăng nhập vào tài khoản ADORA.</span>
+            <span>Email đã được xác minh. Mời bạn đăng nhập.</span>
           </div>
         ) : null}
 
@@ -125,14 +125,14 @@ function LoginFormInner() {
           <div className="v2a-banner v2a-banner--success mt-4 flex items-start gap-2.5" role="status">
             <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span>
-              Mật khẩu mới đã được thiết lập và toàn bộ phiên cũ đã thu hồi. Vui lòng đăng nhập lại bằng mật khẩu mới.
+              Đã đổi mật khẩu và đăng xuất các phiên cũ. Vui lòng đăng nhập lại.
             </span>
           </div>
         ) : null}
 
         {expiredFlag ? (
           <div className="v2a-banner v2a-banner--warn mt-4" role="status">
-            Phiên đăng nhập trước đã hết hạn hoặc bị thu hồi. Đăng nhập lại để tiếp tục an toàn.
+            Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.
           </div>
         ) : null}
 
@@ -213,7 +213,7 @@ function LoginFormInner() {
               data-v2a-login-submit
             >
               <Lock className="size-3.5" aria-hidden="true" />
-              {busy ? "Đang xác thực…" : "Đăng nhập"}
+              {busy ? "Đang đăng nhập…" : "Đăng nhập"}
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </button>
           </form>
@@ -221,7 +221,7 @@ function LoginFormInner() {
 
         <div className="mt-6 border-t border-[var(--v2a-hairline)] pt-5 text-sm text-[var(--v2a-ink-muted)]">
           <p>
-            Chưa có tài khoản thành viên?{" "}
+            Chưa có tài khoản?{" "}
             <Link
               href={buildAuthHref("/register", { returnTo: rawReturnTo, handoff })}
               className="font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
@@ -241,7 +241,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="min-h-dvh bg-[#f6f2ea] p-8 text-sm text-[#565d58]">
-          Đang tải trang đăng nhập ADORA…
+          Đang tải trang đăng nhập…
         </div>
       }
     >

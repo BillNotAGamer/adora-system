@@ -189,7 +189,7 @@ async function verifyViewport(viewport) {
       h1Count: document.querySelectorAll('h1').length,
       mainCount: document.querySelectorAll('main').length,
       aiPlannerLinks: document.querySelectorAll('a[href="/ai-planner"]').length,
-      fallbackVisible: document.body.innerText.toLocaleLowerCase('vi').includes('api tạm ngoại tuyến'),
+      fallbackVisible: document.body.innerText.toLocaleLowerCase('vi').includes('dữ liệu trực tiếp tạm gián đoạn'),
       commercialClaims: Array.from(document.querySelectorAll('main')).flatMap((main) => {
         const text = main.innerText.toLocaleLowerCase('vi');
         return ['available now', 'đặt ngay', 'còn chỗ', 'vnd', '₫'].filter((claim) => text.includes(claim));
@@ -442,7 +442,7 @@ try {
             result.keyboardNavigation?.closedMenu.display !== "none" ||
             result.keyboardNavigation?.closedMenu.pathname !== "/destinations" ||
             result.keyboardNavigation?.closedMenu.visibleH1Count !== 1 ||
-            result.keyboardNavigation?.closedMenu.h1Text !== "Những miền đất để đi chậm." ||
+            result.keyboardNavigation?.closedMenu.h1Text !== "Chọn điểm đến cho chuyến đi của bạn." ||
             !result.keyboardNavigation?.closedMenu.destinationResultsVisible ||
             !result.reducedMotion?.matches ||
             result.reducedMotion?.scrollBehavior !== "auto" ||

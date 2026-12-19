@@ -52,7 +52,7 @@ function ProfileContent({
       })
         .then(async (resp) => {
           if (!active) return;
-          if (!resp.ok) throw new Error("Không thể tải hồ sơ thành viên.");
+          if (!resp.ok) throw new Error("Không thể tải thông tin cá nhân.");
           applyProfile((await resp.json()) as AccountProfileDto);
         })
         .catch((err: unknown) => {
@@ -98,13 +98,13 @@ function ProfileContent({
           },
         }),
       });
-      if (!resp.ok) throw new Error("Không thể lưu thay đổi hồ sơ. Kiểm tra lại thông tin đã nhập.");
+      if (!resp.ok) throw new Error("Không thể lưu. Vui lòng kiểm tra lại thông tin.");
       applyProfile((await resp.json()) as AccountProfileDto);
       broadcastCustomerAuthChange();
       await refreshMember();
-      setStatusMsg("Đã lưu hồ sơ thành viên và sở thích du lịch cá nhân.");
+      setStatusMsg("Đã lưu thông tin và sở thích của bạn.");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Lưu hồ sơ thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Lưu thay đổi thất bại.");
     } finally {
       setSaving(false);
     }
@@ -123,9 +123,9 @@ function ProfileContent({
         },
         body: JSON.stringify({ clear_travel_preferences: true }),
       });
-      if (!resp.ok) throw new Error("Không thể xoá sở thích du lịch.");
+      if (!resp.ok) throw new Error("Không thể xóa sở thích du lịch.");
       applyProfile((await resp.json()) as AccountProfileDto);
-      setStatusMsg("Đã xoá toàn bộ sở thích du lịch tuỳ chọn khỏi hồ sơ.");
+      setStatusMsg("Đã xóa sở thích đã lưu.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Thao tác thất bại.");
     } finally {
@@ -144,7 +144,7 @@ function ProfileContent({
         body: JSON.stringify({ action: "resend-verification" }),
       });
       const data = (await resp.json()) as { message?: string };
-      setStatusMsg(data.message ?? "Đã gửi lại liên kết xác minh email.");
+      setStatusMsg(data.message ?? "Đã nhận yêu cầu gửi lại liên kết xác minh.");
     } catch {
       setErrorMsg("Không thể gửi lại email xác minh lúc này.");
     } finally {
@@ -155,7 +155,7 @@ function ProfileContent({
   if (loading || !profile) {
     return (
       <section className="v2a-surface" aria-busy="true">
-        <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải hồ sơ cá nhân…</p>
+        <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải thông tin…</p>
       </section>
     );
   }
@@ -177,7 +177,7 @@ function ProfileContent({
       <section className="v2a-surface v2a-surface--white grid gap-5">
         <div>
           <p className="v2a-eyebrow">Thông tin cơ bản</p>
-          <h2 className="v2a-serif mt-1 text-2xl">Danh tính thành viên</h2>
+          <h2 className="v2a-serif mt-1 text-2xl">Thông tin tài khoản</h2>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -216,7 +216,7 @@ function ProfileContent({
 
         <div className="v2a-field">
           <label htmlFor="prof-email" className="v2a-label">
-            Địa chỉ email (chỉ đọc)
+            Email
           </label>
           <div className="flex flex-wrap items-center gap-3">
             <input
@@ -245,8 +245,7 @@ function ProfileContent({
             )}
           </div>
           <p className="text-xs text-[var(--v2a-ink-muted)]">
-            Tham gia từ {formatViDateTime(profile.created_at)} · Quyền tài khoản:{" "}
-            {profile.roles.join(", ")}.
+            Tham gia từ {formatViDateTime(profile.created_at)}.
           </p>
         </div>
       </section>
@@ -254,10 +253,10 @@ function ProfileContent({
       <section className="v2a-surface v2a-surface--white grid gap-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="v2a-eyebrow">Sở thích du lịch tuỳ chọn</p>
-            <h2 className="v2a-serif mt-1 text-2xl">Nhịp đi & Gu trải nghiệm</h2>
+            <p className="v2a-eyebrow">Không bắt buộc</p>
+            <h2 className="v2a-serif mt-1 text-2xl">Sở thích du lịch</h2>
             <p className="mt-1 text-xs leading-5 text-[var(--v2a-ink-muted)]">
-              Hoàn toàn tuỳ chọn. Hồ sơ cá nhân và sở thích không bao giờ được tự động gửi ra dịch vụ AI bên ngoài nếu bạn chưa chủ động đồng ý.
+              ADORA không gửi thông tin hay sở thích của bạn cho AI bên ngoài khi bạn chưa đồng ý.
             </p>
           </div>
           <button
@@ -268,14 +267,14 @@ function ProfileContent({
             data-v2a-clear-prefs-btn
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
-            Xoá sở thích đã lưu
+            Xóa sở thích
           </button>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="v2a-field">
             <label htmlFor="prof-pace" className="v2a-label">
-              Nhịp hành trình ưa thích
+              Tốc độ chuyến đi
             </label>
             <select
               id="prof-pace"
@@ -287,7 +286,7 @@ function ProfileContent({
               data-v2a-profile-pace
             >
               <option value="">Không cố định</option>
-              <option value="slow">Thong thả, nhiều khoảng nghỉ</option>
+              <option value="slow">Thong thả, nghỉ nhiều</option>
               <option value="balanced">Cân bằng</option>
               <option value="active">Năng động, nhiều điểm dừng</option>
             </select>
@@ -295,7 +294,7 @@ function ProfileContent({
 
           <div className="v2a-field">
             <label htmlFor="prof-budget" className="v2a-label">
-              Mức ngân sách tham chiếu
+              Mức ngân sách
             </label>
             <select
               id="prof-budget"
@@ -307,9 +306,9 @@ function ProfileContent({
               data-v2a-profile-budget
             >
               <option value="">Không cố định</option>
-              <option value="low">Tối giản / tiết kiệm</option>
+              <option value="low">Tiết kiệm</option>
               <option value="balanced">Cân bằng</option>
-              <option value="comfortable">Thoải mái / chọn lọc</option>
+              <option value="comfortable">Thoải mái</option>
             </select>
           </div>
         </div>
@@ -343,7 +342,7 @@ function ProfileContent({
               onChange={(e) => setAvoidFlight(e.target.checked)}
               className="mt-1 size-4 accent-[var(--v2a-forest)]"
             />
-            <span>Ưu tiên đường bộ, hạn chế di chuyển bằng máy bay khi có lựa chọn phù hợp.</span>
+            <span>Ưu tiên đường bộ, hạn chế đi máy bay khi có lựa chọn khác.</span>
           </label>
 
           <label className="flex items-start gap-2.5 text-sm text-[var(--v2a-ink)]">
@@ -354,7 +353,7 @@ function ProfileContent({
               className="mt-1 size-4 accent-[var(--v2a-forest)]"
             />
             <span>
-              Cho phép gợi ý dùng sở thích trên làm điểm khởi đầu khi tôi mở phiên lập kế hoạch mới (chỉ áp dụng cục bộ, không tự động truyền tên hay email sang AI).
+              Tôi đồng ý dùng sở thích trên làm gợi ý khi lập kế hoạch mới (không tự gửi tên hay email cho AI).
             </span>
           </label>
         </div>
@@ -367,7 +366,7 @@ function ProfileContent({
             data-v2a-profile-save
           >
             <Save className="size-4" aria-hidden="true" />
-            {saving ? "Đang lưu…" : "Lưu thay đổi hồ sơ"}
+            {saving ? "Đang lưu…" : "Lưu thay đổi"}
           </button>
         </div>
       </section>
@@ -379,8 +378,8 @@ export default function AccountProfilePage() {
   return (
     <AccountShell
       section="profile"
-      title="Hồ sơ & Sở thích"
-      subtitle="Quản lý tên hiển thị, ngôn ngữ ưu tiên và sở thích du lịch tuỳ chọn với quyền riêng tư rõ ràng."
+      title="Thông tin cá nhân"
+      subtitle="Tên hiển thị, ngôn ngữ và sở thích du lịch của bạn."
     >
       {(customer, refreshMember) => (
         <ProfileContent customer={customer} refreshMember={refreshMember} />

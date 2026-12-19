@@ -120,7 +120,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch {
-      setNotice("Tài liệu chưa tải được. Bạn có thể thử lại trong mục Tài liệu.");
+      setNotice("Chưa tải được tài liệu. Bạn có thể tải lại trong “Tài liệu & biên nhận”.");
     }
   }
 
@@ -138,14 +138,14 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
 
   return (
     <section className="v2j-dossier-card mt-8" data-vietqr-payment>
-      <p className="v2j-eyebrow v2j-eyebrow--sage">Trình diễn VietQR · Tiền thật</p>
+      <p className="v2j-eyebrow v2j-eyebrow--sage">Chuyển khoản thử nghiệm VietQR · Tiền thật</p>
       <h1 className="v2j-serif mt-2 text-3xl" aria-live="polite">
         {state ? messages[state] : "Đang tải trạng thái thanh toán"}
       </h1>
-      <p className="mt-3">Khoản chuyển khoản trình diễn là <strong>{formatDemoVnd(2000)}</strong>.</p>
+      {payment ? <p className="mt-3">Số tiền thử nghiệm (tiền thật): <strong>{formatDemoVnd(payment.charge_amount)}</strong>. Đơn không gồm đặt phòng, vé máy bay hay hóa đơn thuế.</p> : null}
       {payment && state === "pending" && payment.qr_url && description ? (
         <div className="mt-5 grid gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]">
-          <Image unoptimized src={payment.qr_url} alt="Mã VietQR chuyển khoản trình diễn" width={224} height={224} referrerPolicy="no-referrer" className="rounded-lg bg-white" />
+          <Image unoptimized src={payment.qr_url} alt="Mã VietQR chuyển khoản thử nghiệm" width={224} height={224} referrerPolicy="no-referrer" className="rounded-lg bg-white" />
           <div className="min-w-0">
             <p>Thời gian còn lại <strong>{clock}</strong></p>
             <dl className="mt-3 grid gap-2 break-words">
@@ -176,12 +176,12 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
           <p>ADORA đã ghi nhận {formatDemoVnd(payment.received_amount)}.</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <button className="v2j-btn-primary" onClick={() => void download("payment-receipt")}>Tải biên nhận</button>
-            <Link className="v2j-btn-secondary" href="/account/documents">Tài liệu của tôi</Link>
+            <Link className="v2j-btn-secondary" href="/account/documents">Tài liệu & biên nhận</Link>
           </div>
         </div>
       ) : null}
       {notice ? <p className="v2j-alert mt-4" role="status">{notice}</p> : null}
-      <Link className="v2j-btn-secondary mt-5" href="/account/orders">Lịch sử đơn</Link>
+      <Link className="v2j-btn-secondary mt-5" href="/account/orders">Đơn hàng</Link>
     </section>
   );
 }

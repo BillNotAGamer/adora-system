@@ -355,7 +355,7 @@ export function computeBudgetBreakdown(
 
 export function formatBudgetVnd(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "Chưa xác định";
-  return `${Math.round(value).toLocaleString("vi-VN")} VND`;
+  return `${Math.round(value).toLocaleString("vi-VN")} ₫`;
 }
 
 export function coverageBadgeVi(
@@ -365,10 +365,10 @@ export function coverageBadgeVi(
     case "itinerary_ready":
       return { label: "Có lịch trình chi tiết", tone: "ready" };
     case "limited_editorial":
-      return { label: "Phạm vi biên tập giới hạn", tone: "limited" };
+      return { label: "Thông tin còn giới hạn", tone: "limited" };
     case "discovery_only":
-      return { label: "Chỉ tham chiếu khám phá", tone: "discovery" };
+      return { label: "Chỉ để khám phá", tone: "discovery" };
     case "unavailable_in_current_dataset":
-      return { label: "Chưa có dữ liệu xác thực", tone: "empty" };
+      return { label: "Chưa có dữ liệu", tone: "empty" };
   }
 }

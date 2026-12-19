@@ -91,11 +91,11 @@ export function ExperienceBrowser({ experiences }: Readonly<{ experiences: Exper
           >
             <p className="font-editorial text-3xl tracking-[-0.03em]">Chưa có trải nghiệm phù hợp.</p>
             <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[var(--adora-text-secondary)]">
-              Bộ gợi ý biên tập hiện còn nhỏ. Hãy thử một từ khoá khác hoặc xoá bộ lọc.
+              Thử từ khóa khác hoặc xóa bộ lọc.
             </p>
             {isFiltered ? (
               <button type="button" className="editorial-link mt-6" onClick={resetFilters}>
-                Xoá bộ lọc
+                Xóa bộ lọc
               </button>
             ) : null}
           </div>

@@ -109,7 +109,7 @@ function SecurityContent({
       setNewPassword("");
       setConfirmPassword("");
       setStatusMsg(
-        data.message ?? "Đã đổi mật khẩu và thu hồi toàn bộ phiên đăng nhập trên các thiết bị khác.",
+        data.message ?? "Đã đổi mật khẩu và đăng xuất các thiết bị khác.",
       );
       await fetchSecurityData();
     } catch (err) {
@@ -138,11 +138,11 @@ function SecurityContent({
         method: "DELETE",
         headers: { "X-Adora-Expected-Customer": customer.id },
       });
-      if (!resp.ok) throw new Error("Không thể thu hồi phiên này.");
-      setStatusMsg("Đã thu hồi phiên đăng nhập được chọn.");
+      if (!resp.ok) throw new Error("Không thể đăng xuất phiên này.");
+      setStatusMsg("Đã đăng xuất phiên đã chọn.");
       await fetchSecurityData();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Thu hồi phiên thất bại.");
+      setErrorMsg(err instanceof Error ? err.message : "Đăng xuất phiên thất bại.");
     } finally {
       setSessionBusyId(null);
     }
@@ -161,7 +161,7 @@ function SecurityContent({
         },
         body: "{}",
       });
-      if (!resp.ok) throw new Error("Không thể thu hồi các phiên khác.");
+      if (!resp.ok) throw new Error("Không thể đăng xuất các thiết bị khác.");
       const data = (await resp.json()) as { message?: string };
       setStatusMsg(data.message ?? "Đã đăng xuất mọi thiết bị khác.");
       await fetchSecurityData();
@@ -183,7 +183,7 @@ function SecurityContent({
         body: JSON.stringify({ action: "resend-verification" }),
       });
       const data = (await resp.json()) as { message?: string };
-      setStatusMsg(data.message ?? "Đã gửi lại liên kết xác minh email.");
+      setStatusMsg(data.message ?? "Đã nhận yêu cầu gửi lại liên kết xác minh.");
     } catch {
       setErrorMsg("Không thể gửi liên kết xác minh lúc này.");
     } finally {
@@ -204,13 +204,13 @@ function SecurityContent({
         },
         body: JSON.stringify({ ai_consent_default: next }),
       });
-      if (!resp.ok) throw new Error("Không thể cập nhật tuỳ chọn quyền riêng tư AI.");
+      if (!resp.ok) throw new Error("Không thể cập nhật tùy chọn AI.");
       setAiConsentDefault(next);
       await refreshMember();
       setStatusMsg(
         next
-          ? "Đã bật ghi nhớ tuỳ chọn AI mặc định cho các hội thoại mới (bạn vẫn có thể tắt bất cứ lúc nào trong Concierge)."
-          : "Đã tắt tuỳ chọn AI mặc định — ADORA luôn hỏi lại trước khi kết nối AI trực tiếp.",
+          ? "Đã bật AI cho các cuộc trò chuyện mới. Bạn có thể tắt bất cứ lúc nào."
+          : "Đã tắt. ADORA sẽ hỏi bạn trước khi dùng AI.",
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Cập nhật thất bại.");
@@ -236,13 +236,13 @@ function SecurityContent({
       {/* Email Verification Status */}
       <section className="v2a-surface v2a-surface--white flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="v2a-eyebrow">Xác minh danh tính</p>
-          <h2 className="v2a-serif mt-1 text-2xl">Trạng thái Email</h2>
+          <p className="v2a-eyebrow">Xác minh email</p>
+          <h2 className="v2a-serif mt-1 text-2xl">Trạng thái email</h2>
           <p className="mt-1 text-sm text-[var(--v2a-ink-muted)]">
             {customer.email} ·{" "}
             {customer.email_verified
               ? `Đã xác minh${customer.email_verified_at ? ` vào ${formatViDateTime(customer.email_verified_at)}` : ""}`
-              : "Chưa xác minh địa chỉ email"}
+              : "Chưa xác minh"}
           </p>
         </div>
         {customer.email_verified ? (
@@ -266,10 +266,10 @@ function SecurityContent({
 
       {/* Change Password */}
       <section className="v2a-surface v2a-surface--white">
-        <p className="v2a-eyebrow">Mật khẩu tài khoản</p>
+        <p className="v2a-eyebrow">Mật khẩu</p>
         <h2 className="v2a-serif mt-1 text-2xl">Đổi mật khẩu</h2>
         <p className="mt-1 text-xs leading-5 text-[var(--v2a-ink-muted)]">
-          Đổi mật khẩu yêu cầu xác thực mật khẩu hiện tại, xoay vòng token phiên hiện tại và thu hồi ngay toàn bộ phiên trên các thiết bị khác.
+          Sau khi đổi, các thiết bị khác sẽ bị đăng xuất.
         </p>
 
         <form onSubmit={handleChangePassword} className="mt-5 grid max-w-xl gap-4" data-v2a-change-pw-form>
@@ -291,7 +291,7 @@ function SecurityContent({
 
           <div className="v2a-field">
             <label htmlFor="sec-new-pw" className="v2a-label">
-              Mật khẩu mới (tối thiểu 12 ký tự)
+              Mật khẩu mới
             </label>
             <input
               id="sec-new-pw"
@@ -360,12 +360,12 @@ function SecurityContent({
       <section className="v2a-surface v2a-surface--white grid gap-4" data-v2a-sessions-section>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="v2a-eyebrow">Quản lý phiên thực tế</p>
+            <p className="v2a-eyebrow">Thiết bị đăng nhập</p>
             <h2 className="v2a-serif mt-1 text-2xl">
-              Các phiên đang hoạt động ({sessionsData?.total_active ?? 0})
+              Phiên đang hoạt động ({sessionsData?.total_active ?? 0})
             </h2>
             <p className="mt-1 text-xs leading-5 text-[var(--v2a-ink-muted)]">
-              Dữ liệu phản ánh trực tiếp bảng phiên xoay vòng trong PostgreSQL (chỉ hiển thị thông tin trình duyệt thực tế, không ước đoán vị trí giả).
+              Các thiết bị đang đăng nhập vào tài khoản của bạn.
             </p>
           </div>
           <button
@@ -376,14 +376,14 @@ function SecurityContent({
             data-v2a-revoke-others-btn
           >
             <LogOut className="size-3.5" aria-hidden="true" />
-            {revokeOthersBusy ? "Đang thu hồi…" : "Đăng xuất mọi thiết bị khác"}
+            {revokeOthersBusy ? "Đang đăng xuất…" : "Đăng xuất thiết bị khác"}
           </button>
         </div>
 
         {loadingSessions ? (
           <p className="text-sm text-[var(--v2a-ink-muted)]">Đang tải danh sách phiên…</p>
         ) : !sessionsData || sessionsData.sessions.length === 0 ? (
-          <p className="text-sm text-[var(--v2a-ink-muted)]">Không ghi nhận phiên đang hoạt động nào.</p>
+          <p className="text-sm text-[var(--v2a-ink-muted)]">Không có phiên nào đang hoạt động.</p>
         ) : (
           <ul className="grid gap-3">
             {sessionsData.sessions.map((sess) => (
@@ -420,7 +420,7 @@ function SecurityContent({
                   data-v2a-revoke-session-btn
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
-                  {sess.is_current ? "Đăng xuất phiên này" : "Thu hồi phiên"}
+                  {sess.is_current ? "Đăng xuất phiên này" : "Đăng xuất"}
                 </button>
               </li>
             ))}
@@ -432,7 +432,7 @@ function SecurityContent({
       <section className="v2a-surface v2a-surface--white grid gap-4">
         <div>
           <p className="v2a-eyebrow">Quyền riêng tư & Lưu trữ</p>
-          <h2 className="v2a-serif mt-1 text-2xl">Tuỳ chọn AI & Ranh giới dữ liệu</h2>
+          <h2 className="v2a-serif mt-1 text-2xl">AI và dữ liệu của bạn</h2>
         </div>
 
         <label className="flex items-start gap-2.5 text-sm text-[var(--v2a-ink)]">
@@ -445,14 +445,14 @@ function SecurityContent({
             data-v2a-ai-consent-default
           />
           <span>
-            Ghi nhớ sẵn tuỳ chọn cho phép AI trực tiếp khi mở phiên Concierge mới (tắt theo mặc định; ADORA không bao giờ gửi email, mật khẩu hay dữ liệu thanh toán sang nhà cung cấp AI).
+            Tôi cho phép dùng AI khi mở cuộc trò chuyện mới với Trợ lý ADORA (mặc định tắt; ADORA không gửi email, mật khẩu hay dữ liệu thanh toán cho nhà cung cấp AI).
           </span>
         </label>
 
         <div className="v2a-banner v2a-banner--warn flex items-start gap-2.5 text-xs">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div>
-            <strong>Chính sách lưu giữ & xoá tài khoản:</strong> Bạn có thể tự xoá lịch sử hội thoại AI (lưu tối đa 30 ngày) và xoá hoặc lưu trữ hành trình bất cứ lúc nào. Do yêu cầu bảo toàn toàn vẹn kế toán và snapshot bất biến đối với Đơn dịch vụ & Hồ sơ Travel Dossier đã phát hành, tính năng tự xoá vĩnh viễn toàn bộ tài khoản chưa được mở tự động trong phiên bản này.
+            <strong>Lưu giữ và xóa dữ liệu:</strong> Bạn có thể xóa lịch sử trò chuyện (lưu tối đa 30 ngày) và xóa hoặc lưu trữ hành trình bất cứ lúc nào. Chưa hỗ trợ tự xóa toàn bộ tài khoản vì cần giữ nguyên đơn hàng, hồ sơ và biên nhận đã phát hành.
           </div>
         </div>
       </section>
@@ -464,8 +464,8 @@ export default function AccountSecurityPage() {
   return (
     <AccountShell
       section="security"
-      title="Bảo mật & Phiên đăng nhập"
-      subtitle="Đổi mật khẩu, kiểm tra trạng thái xác minh email, quản lý các phiên hoạt động thực tế và kiểm soát quyền riêng tư AI."
+      title="Bảo mật"
+      subtitle="Đổi mật khẩu, quản lý thiết bị đăng nhập và tùy chọn AI."
     >
       {(customer, refreshMember) => (
         <SecurityContent customer={customer} refreshMember={refreshMember} />

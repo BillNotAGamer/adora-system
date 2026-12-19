@@ -79,7 +79,7 @@ export default function AtelierOverlayHost() {
       }}
     >
       <p id={descId} className="sr-only">
-        Không gian phác thảo hành trình cá nhân hoá ADORA theo kịch bản minh hoạ Đà Lạt. Nhấn Escape hoặc nút Đóng để trở về đúng vị trí trước đó.
+        Phác thảo hành trình Đà Lạt theo lịch trình mẫu của ADORA. Nhấn Escape hoặc nút Đóng để quay lại.
       </p>
       <ConciergeAtelierExperience
         variant="overlay"

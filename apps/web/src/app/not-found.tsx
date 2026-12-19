@@ -13,7 +13,7 @@ export default function NotFound() {
           Trang này không <em className="font-normal text-[var(--adora-sage)]">tồn tại.</em>
         </h1>
         <p className="mt-7 max-w-lg text-base leading-8 text-[var(--adora-text-secondary)]">
-          Liên kết có thể đã cũ hoặc nội dung chưa có trong bản demo. Hãy quay lại một trong các mục chính bên dưới.
+          Liên kết có thể đã cũ hoặc trang đã được chuyển đi. Chọn một mục bên dưới để tiếp tục.
         </p>
         <nav aria-label="Gợi ý điều hướng" className="mt-10 flex flex-wrap gap-x-8 gap-y-2">
           <Link href="/" className="editorial-link">
