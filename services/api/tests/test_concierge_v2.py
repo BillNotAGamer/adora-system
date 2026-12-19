@@ -48,6 +48,7 @@ from app.modules.concierge.schemas import (
 )
 from app.modules.concierge.tools import ConciergeToolRegistry, ToolNotAllowedError
 from app.modules.demo_planning.knowledge import Knowledge, load
+from tests.verified_accounts import mark_email_verified
 
 WORKSPACE = Path(__file__).resolve().parents[4] / "adora-data-workspace"
 
@@ -798,6 +799,7 @@ async def test_concierge_persistence_ownership_attach_save_and_stream(
                 },
             )
             assert reg.status_code == 201
+            await mark_email_verified(email)
             login = await api_client.post(
                 "/api/v1/auth/login",
                 json={

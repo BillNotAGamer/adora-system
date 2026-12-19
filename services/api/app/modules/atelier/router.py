@@ -10,10 +10,10 @@ from app.infrastructure.database import AsyncSessionFactory
 from app.modules.atelier.ai_provider import GeminiProvider
 from app.modules.atelier.schemas import SessionView, Turn
 from app.modules.atelier.service import AtelierService
-from app.modules.identity.dependencies import CurrentPrincipal, get_current_principal
+from app.modules.identity.dependencies import CurrentPrincipal, get_verified_principal
 
 router = APIRouter(prefix="/atelier/sessions", tags=["atelier"])
-Principal = Annotated[CurrentPrincipal, Depends(get_current_principal)]
+Principal = Annotated[CurrentPrincipal, Depends(get_verified_principal)]
 
 
 def get_service() -> AtelierService:

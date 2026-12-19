@@ -211,10 +211,11 @@ export function sanitizeAuthReturnPath(
 }
 
 export function buildAuthHref(
-  route: "/login" | "/register" | "/forgot-password",
-  options?: { returnTo?: string | null; handoff?: "attach" | null },
+  route: "/login" | "/register" | "/forgot-password" | "/verify-email",
+  options?: { returnTo?: string | null; handoff?: "attach" | null; email?: string },
 ): string {
   const params = new URLSearchParams();
+  if (options?.email) params.set("email", options.email.trim());
   if (options?.returnTo) {
     const safe = sanitizeAuthReturnPath(options.returnTo, "/account");
     if (safe && safe !== "/account") {

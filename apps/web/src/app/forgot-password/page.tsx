@@ -2,7 +2,7 @@
 
 import { ArrowLeft, CheckCircle2, Mail } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { AuthStage } from "@/components/account/auth-stage";
 
@@ -11,23 +11,6 @@ export default function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-  const [externalEmailEnabled, setExternalEmailEnabled] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void fetch("/api/customer?action=email-status", { cache: "no-store", credentials: "same-origin" })
-      .then(async (resp) => {
-        if (!resp.ok || !active) return;
-        const data = (await resp.json()) as { external_delivery_enabled?: boolean };
-        if (active) setExternalEmailEnabled(Boolean(data.external_delivery_enabled));
-      })
-      .catch(() => {
-        if (active) setExternalEmailEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -80,16 +63,6 @@ export default function ForgotPasswordPage() {
         <p className="mt-2 text-sm leading-6 text-[var(--v2a-ink-muted)]">
           Nhập email tài khoản ADORA của bạn. Liên kết đặt lại có thời hạn ngắn.
         </p>
-
-        {externalEmailEnabled === false ? (
-          <div
-            className="v2a-banner v2a-banner--info mt-4 text-xs leading-5"
-            role="status"
-            data-v2a-forgot-local-sink-banner
-          >
-            Dịch vụ email tạm chưa bật, nên email đặt lại mật khẩu chưa được gửi tới hộp thư thật.
-          </div>
-        ) : null}
 
         {errorMsg ? (
           <div className="v2a-banner v2a-banner--error mt-4" role="alert">

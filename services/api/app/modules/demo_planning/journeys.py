@@ -31,7 +31,7 @@ from app.modules.demo_planning.schemas import (
 )
 from app.modules.demo_planning.service import PreviewError, candidates, plan, validate_proposal
 from app.modules.demo_planning.smart_schemas import SmartRequest
-from app.modules.identity.dependencies import CurrentPrincipal, get_current_principal
+from app.modules.identity.dependencies import CurrentPrincipal, get_verified_principal
 
 CONTRACT = "demo02-reference-journey-v1"
 router = APIRouter(
@@ -241,7 +241,7 @@ def available_knowledge() -> Knowledge | None:
         return None
 
 
-Principal = Annotated[CurrentPrincipal, Depends(get_current_principal)]
+Principal = Annotated[CurrentPrincipal, Depends(get_verified_principal)]
 Session = Annotated[AsyncSession, Depends(get_session)]
 OptionalKnowledge = Annotated[Knowledge | None, Depends(available_knowledge)]
 

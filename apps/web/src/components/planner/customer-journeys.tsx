@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useConcierge } from "@/components/concierge/concierge-provider";
 import { INITIAL_REFERENCE_DRAFT } from "@/lib/reference-session";
 import { parseJourney, sessionSchema, type Customer, type Journey, type SaveJourney } from "@/lib/customer-contract";
+import { buildAuthHref } from "@/lib/account-client";
 import { ServiceCheckout } from "./service-checkout";
 
 // Deduplicate Strict Mode / Activity restoration; no cached account, tokens or results.
@@ -114,9 +115,12 @@ export function CustomerJourneys() {
       if (epoch !== accountEpoch.current || !mounted.current) return;
       if (!response.ok) throw new Error(response.status === 429 ? "Quá nhiều lần thử. Vui lòng đợi trước khi tiếp tục." : "Không thể đăng nhập. Kiểm tra thông tin hoặc thử lại sau.");
       credentialsForm.current?.reset();
-      if (registering) { setRegistering(false); setMessage("Yêu cầu đã được tiếp nhận. Hãy đăng nhập để tiếp tục."); }
-      else {
-        const user = sessionSchema.parse(await response.json()).user;
+      const result: unknown = await response.json();
+      if ((result as { requires_verification?: boolean }).requires_verification) {
+        setMessage("Đang mở bước xác minh email…");
+        window.location.assign(buildAuthHref("/verify-email", { email: String(values.get("email") ?? ""), returnTo: window.location.pathname }));
+      } else {
+        const user = sessionSchema.parse(result).user;
         if (epoch !== accountEpoch.current || !mounted.current) return;
         if (draftOwner.current && draftOwner.current !== user?.id) setReferenceDraft(INITIAL_REFERENCE_DRAFT);
         setCustomer(user); setOpened(null); setRows([]); setCommerce(undefined); accountChannel.current?.postMessage("changed"); await list(user?.id);

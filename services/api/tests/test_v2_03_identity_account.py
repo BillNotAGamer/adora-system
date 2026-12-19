@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.core.config import get_settings
 from app.domain.models.identity import AuthActionToken
 from app.modules.identity.security import hash_action_token, hash_refresh_token
+from tests.verified_accounts import mark_email_verified
 
 
 def _unique_email(tag: str) -> str:
@@ -260,6 +261,7 @@ async def test_profile_sessions_change_password_and_cross_account_isolation(
             json={"email": em, "password": "StrongAccount9!", "display_name": name},
         )
         assert r.status_code == 201
+    await mark_email_verified(email_a, email_b)
 
     login_a1 = await api_client.post(
         "/api/v1/auth/login",
@@ -405,6 +407,7 @@ async def test_account_conversations_journeys_rename_and_delete_isolation(
             "/api/v1/auth/register",
             json={"email": em, "password": "StrongJourney9!", "display_name": name},
         )
+    await mark_email_verified(email_a, email_b)
     tok_a = (
         await api_client.post(
             "/api/v1/auth/login",

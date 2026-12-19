@@ -30,6 +30,7 @@ from app.modules.demo_planning.orchestration import (
 )
 from app.modules.demo_planning.schemas import ReferenceProposal, ReferenceRequest
 from app.modules.demo_planning.service import candidates, plan, propose
+from tests.verified_accounts import mark_email_verified
 
 WORKSPACE = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
 
@@ -46,6 +47,7 @@ async def user(client: httpx.AsyncClient) -> tuple[str, dict[str, str]]:
         "/api/v1/auth/register", json={**credentials, "display_name": "Synthetic Customer"}
     )
     assert registered.status_code == 201
+    await mark_email_verified(credentials["email"])
     signed = await client.post("/api/v1/auth/login", json=credentials)
     assert signed.status_code == 200
     return signed.json()["access_token"], credentials

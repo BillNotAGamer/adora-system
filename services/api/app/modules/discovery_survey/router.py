@@ -51,7 +51,7 @@ from app.modules.discovery_survey.schemas import (
     UpdateSurveyStagesRequest,
 )
 from app.modules.discovery_survey.taxonomy import audit_taxonomy
-from app.modules.identity.dependencies import CurrentPrincipal, get_current_principal
+from app.modules.identity.dependencies import CurrentPrincipal, get_verified_principal
 from app.modules.service_commerce.selection_contract import CommercialSelectionContract
 
 ANONYMOUS_SURVEY_RETENTION_DAYS = 7
@@ -66,7 +66,7 @@ router = APIRouter(
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 KnowledgeDep = Annotated[Knowledge, Depends(get_cached_knowledge)]
 OptionalPrincipalDep = Annotated[CurrentPrincipal | None, Depends(optional_principal)]
-RequiredPrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
+RequiredPrincipalDep = Annotated[CurrentPrincipal, Depends(get_verified_principal)]
 SurveyGuestHeader = Annotated[str | None, Header(alias="X-Adora-Survey-Guest")]
 
 

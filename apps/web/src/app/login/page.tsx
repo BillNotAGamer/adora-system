@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
@@ -19,7 +19,6 @@ function LoginFormInner() {
   const rawReturnTo = params.get("returnTo");
   const handoff = params.get("handoff") === "attach" ? "attach" : null;
   const safeReturnTo = sanitizeAuthReturnPath(rawReturnTo, "/account");
-  const registeredFlag = params.get("registered") === "1";
   const resetFlag = params.get("reset") === "1";
   const verifiedFlag = params.get("verified") === "1";
   const expiredFlag = params.get("expired") === "1";
@@ -72,8 +71,15 @@ function LoginFormInner() {
         }
         return;
       }
-      broadcastCustomerAuthChange();
+      const data = (await resp.json()) as { requires_verification?: boolean };
       setPassword("");
+      if (data.requires_verification) {
+        router.replace(
+          buildAuthHref("/verify-email", { email, returnTo: rawReturnTo, handoff }),
+        );
+        return;
+      }
+      broadcastCustomerAuthChange();
       router.replace(safeReturnTo);
     } catch {
       setErrorMsg("Chưa thể kết nối tới ADORA. Vui lòng thử lại.");
@@ -105,19 +111,10 @@ function LoginFormInner() {
           </div>
         ) : null}
 
-        {registeredFlag ? (
-          <div className="v2a-banner v2a-banner--success mt-4 flex items-start gap-2.5" role="status">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>
-              Tài khoản đã sẵn sàng. Bạn có thể đăng nhập ngay và xác minh email sau.
-            </span>
-          </div>
-        ) : null}
-
         {verifiedFlag ? (
           <div className="v2a-banner v2a-banner--success mt-4 flex items-start gap-2.5" role="status">
             <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>Email đã được xác minh. Mời bạn đăng nhập.</span>
+            <span>Đăng ký hoàn tất, email đã được xác minh. Mời bạn đăng nhập.</span>
           </div>
         ) : null}
 

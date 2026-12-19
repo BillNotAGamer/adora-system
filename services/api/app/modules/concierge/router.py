@@ -87,6 +87,7 @@ from app.modules.identity.dependencies import (
     CurrentPrincipal,
     bearer_scheme,
     get_current_principal,
+    get_verified_principal,
 )
 
 ANONYMOUS_RETENTION_DAYS = 7
@@ -114,7 +115,9 @@ async def optional_principal(
 ) -> CurrentPrincipal | None:
     if credentials is None:
         return None
-    return await get_current_principal(credentials, session)
+    principal = await get_current_principal(credentials, session)
+    # Until the email is verified the visitor keeps the guest experience, never the account's data.
+    return principal if principal.user.email_verified_at is not None else None
 
 
 def _rate_limit_key(
@@ -551,7 +554,7 @@ def _add_turn_summary_telemetry(
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 KnowledgeDep = Annotated[Knowledge, Depends(get_cached_knowledge)]
 OptionalPrincipalDep = Annotated[CurrentPrincipal | None, Depends(optional_principal)]
-PrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
+PrincipalDep = Annotated[CurrentPrincipal, Depends(get_verified_principal)]
 LimiterDep = Annotated[AuthRateLimiter, Depends(get_concierge_rate_limiter)]
 GuestHeader = Annotated[str | None, Header(alias="X-Adora-Concierge-Guest")]
 

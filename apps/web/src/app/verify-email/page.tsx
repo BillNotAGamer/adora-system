@@ -24,15 +24,27 @@ import {
 } from "react";
 
 import { AuthStage } from "@/components/account/auth-stage";
+import {
+  broadcastCustomerAuthChange,
+  buildAuthHref,
+  loadCustomerSession,
+  sanitizeAuthReturnPath,
+} from "@/lib/account-client";
+import {
+  deliveryNotice,
+  nextPollDelayMs,
+  type VerificationNotice,
+  type VerificationProgress,
+} from "@/lib/verification-status";
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;
+const emptyCode = () => Array.from({ length: OTP_LENGTH }, () => "");
 
-interface SessionCustomer {
+/** An account that signed in with the right password but has not verified its email yet. */
+interface PendingAccount {
   id: string;
   email: string;
-  display_name: string;
-  email_verified: boolean;
 }
 
 function VerifyEmailInner() {
@@ -44,67 +56,105 @@ function VerifyEmailInner() {
   const consumedOnceRef = useRef(false);
   const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  const [sessionUser, setSessionUser] = useState<SessionCustomer | null>(null);
-  const [externalEmailEnabled, setExternalEmailEnabled] = useState<boolean | null>(null);
-  const [status, setStatus] = useState<"idle" | "verifying" | "verified" | "invalid">(
-    initialToken ? "verifying" : "idle",
+  const rawReturnTo = params.get("returnTo");
+  const handoff = params.get("handoff") === "attach" ? "attach" : null;
+
+  const [pendingAccount, setPendingAccount] = useState<PendingAccount | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [phase, setPhase] = useState<"entering" | "verifying" | "verified">(
+    initialToken ? "verifying" : "entering",
   );
-  const [message, setMessage] = useState("");
+  // Server-reported delivery state, and at most one message about the visitor's latest action.
+  const [delivery, setDelivery] = useState<VerificationProgress | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const [email, setEmail] = useState(initialEmail);
-  const [digits, setDigits] = useState<string[]>(() => Array.from({ length: OTP_LENGTH }, () => ""));
-  const [otpBusy, setOtpBusy] = useState(false);
-
+  const [digits, setDigits] = useState<string[]>(emptyCode);
   const [resendBusy, setResendBusy] = useState(false);
-  const [resendMessage, setResendMessage] = useState("");
-  const [cooldown, setCooldown] = useState<number>(initialEmail ? RESEND_COOLDOWN_SECONDS : 0);
+  const [cooldown, setCooldown] = useState(0);
 
-  // Mistyped email correction (authenticated unverified users only)
+  // Mistyped email correction (signed-in unverified accounts only)
   const [showFixEmail, setShowFixEmail] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [fixBusy, setFixBusy] = useState(false);
-  const [fixNotice, setFixNotice] = useState("");
   const [fixError, setFixError] = useState("");
 
-  // Check non-sensitive email delivery mode so public users are never misled under local_sink
-  useEffect(() => {
-    let active = true;
-    void fetch("/api/customer?action=email-status", { cache: "no-store", credentials: "same-origin" })
-      .then(async (resp) => {
-        if (!resp.ok || !active) return;
-        const data = (await resp.json()) as { external_delivery_enabled?: boolean };
-        if (active) setExternalEmailEnabled(Boolean(data.external_delivery_enabled));
-      })
-      .catch(() => {
-        if (active) setExternalEmailEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
+  const finishVerified = useCallback(async () => {
+    setPhase("verified");
+    setActionError("");
+    const user = await loadCustomerSession().catch(() => null);
+    setSignedIn(Boolean(user));
+    if (user) broadcastCustomerAuthChange();
   }, []);
 
-  // Load current customer session if signed in (for auto-filling email & mistyped-email recovery)
+  // Follow this browser's own verification email until its state can no longer change.
+  useEffect(() => {
+    let active = true;
+    let timer: number | undefined;
+    let attempts = 0;
+    const check = async () => {
+      attempts += 1;
+      let delay: number | null = 5000;
+      try {
+        const resp = await fetch("/api/customer?action=verification-status", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        if (!active) return;
+        if (resp.ok) {
+          const next = (await resp.json()) as VerificationProgress;
+          if (!active) return;
+          if (next.status === "verified") {
+            void finishVerified();
+            return;
+          }
+          setDelivery(next);
+          setCooldown(next.resend_after_seconds ?? 0);
+          delay = nextPollDelayMs(next);
+        } else {
+          setDelivery((prev) => prev ?? { status: "none" });
+        }
+      } catch {
+        // Keep the last known state; the next check or a resend recovers it.
+      }
+      if (active && delay !== null && attempts < 60) timer = window.setTimeout(check, delay);
+    };
+    void check();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [refreshKey, finishVerified]);
+
+  // Signed-in state: a verified account is done; an unverified one can correct its email.
   useEffect(() => {
     let active = true;
     void fetch("/api/customer", { cache: "no-store", credentials: "same-origin" })
       .then(async (resp) => {
         if (!resp.ok || !active) return;
-        const data = (await resp.json()) as { user?: SessionCustomer | null };
-        if (!active || !data.user) return;
-        setSessionUser(data.user);
-        setEmail((prev) => prev || data.user!.email);
-        if (data.user.email_verified && !tokenRef.current) {
-          setStatus("verified");
-          setMessage("Địa chỉ email của tài khoản này đã được xác minh.");
+        const data = (await resp.json()) as {
+          user: { email: string } | null;
+          pending_verification?: PendingAccount;
+        };
+        if (!active) return;
+        if (data.user && !tokenRef.current && !initialEmail) {
+          setSignedIn(true);
+          setPhase("verified");
+        } else if (data.pending_verification) {
+          const pending = data.pending_verification;
+          setPendingAccount(pending);
+          setEmail((prev) => prev || pending.email);
         }
       })
       .catch(() => {
-        // Optional session hydrate; unauthenticated OTP verification works seamlessly.
+        // Optional: the code can be entered without a session.
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialEmail]);
 
   // 60-second resend cooldown countdown
   useEffect(() => {
@@ -132,20 +182,20 @@ function VerifyEmailInner() {
       .then(async (resp) => {
         tokenRef.current = "";
         if (!resp.ok) {
-          setStatus("invalid");
-          setMessage("Liên kết xác minh không hợp lệ, đã được sử dụng hoặc đã hết hạn.");
+          setPhase("entering");
+          setActionError(
+            "Liên kết xác minh không hợp lệ, đã được sử dụng hoặc đã hết hạn. Hãy nhập mã 6 chữ số hoặc yêu cầu mã mới.",
+          );
           return;
         }
-        const data = (await resp.json()) as { message?: string };
-        setStatus("verified");
-        setMessage(data.message ?? "Địa chỉ email của bạn đã được xác minh thành công.");
+        await finishVerified();
       })
       .catch(() => {
         tokenRef.current = "";
-        setStatus("invalid");
-        setMessage("Chưa thể kết nối. Vui lòng nhập mã OTP hoặc gửi lại mã.");
+        setPhase("entering");
+        setActionError("Chưa thể kết nối tới ADORA. Vui lòng nhập mã 6 chữ số hoặc gửi lại mã.");
       });
-  }, []);
+  }, [finishVerified]);
 
   const otpCode = digits.join("");
 
@@ -156,6 +206,7 @@ function VerifyEmailInner() {
   }, []);
 
   const handleDigitChange = (index: number, rawValue: string) => {
+    setActionError("");
     const onlyDigits = rawValue.replace(/\D/g, "");
     if (!onlyDigits) {
       setDigits((prev) => {
@@ -221,6 +272,7 @@ function VerifyEmailInner() {
     const pasted = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, OTP_LENGTH);
     if (!pasted) return;
     event.preventDefault();
+    setActionError("");
     const chars = pasted.split("");
     setDigits(() => Array.from({ length: OTP_LENGTH }, (_, idx) => chars[idx] ?? ""));
     focusDigit(Math.min(chars.length, OTP_LENGTH - 1));
@@ -230,13 +282,11 @@ function VerifyEmailInner() {
     event.preventDefault();
     const targetEmail = email.trim();
     if (!targetEmail || otpCode.length !== OTP_LENGTH) {
-      setStatus("invalid");
-      setMessage("Vui lòng nhập email và đủ 6 chữ số mã OTP.");
+      setActionError("Vui lòng nhập email và đủ 6 chữ số của mã xác minh.");
       return;
     }
-    setOtpBusy(true);
-    setStatus("verifying");
-    setMessage("");
+    setPhase("verifying");
+    setActionError("");
     try {
       const resp = await fetch("/api/customer", {
         method: "POST",
@@ -247,28 +297,20 @@ function VerifyEmailInner() {
           otp_code: otpCode,
         }),
       });
-      const data = (await resp.json().catch(() => ({}))) as { message?: string };
       if (!resp.ok) {
-        setStatus("invalid");
-        setMessage(
-          data.message ??
-            "Mã OTP không đúng, đã hết hạn hoặc đã hết số lần thử.",
+        const data = (await resp.json().catch(() => ({}))) as { message?: string };
+        setPhase("entering");
+        setActionError(
+          data.message ?? "Mã xác minh không đúng, đã hết hạn hoặc đã hết số lần thử.",
         );
-        setDigits(Array.from({ length: OTP_LENGTH }, () => ""));
+        setDigits(emptyCode());
         focusDigit(0);
         return;
       }
-      setStatus("verified");
-      setMessage(
-        data.message ??
-          "Email của bạn đã được xác minh.",
-      );
-      setSessionUser((prev) => (prev ? { ...prev, email_verified: true } : prev));
+      await finishVerified();
     } catch {
-      setStatus("invalid");
-      setMessage("Chưa thể kết nối tới ADORA. Vui lòng thử lại sau giây lát.");
-    } finally {
-      setOtpBusy(false);
+      setPhase("entering");
+      setActionError("Chưa thể kết nối tới ADORA. Vui lòng thử lại sau giây lát.");
     }
   };
 
@@ -276,7 +318,7 @@ function VerifyEmailInner() {
     const targetEmail = email.trim();
     if (!targetEmail || cooldown > 0 || resendBusy) return;
     setResendBusy(true);
-    setResendMessage("");
+    setActionError("");
     try {
       const resp = await fetch("/api/customer", {
         method: "POST",
@@ -286,22 +328,18 @@ function VerifyEmailInner() {
           email: targetEmail,
         }),
       });
-      const data = (await resp.json().catch(() => ({}))) as { message?: string };
       if (!resp.ok) {
-        setResendMessage(
-          data.message ?? "Bạn thao tác quá nhanh. Vui lòng đợi hết thời gian chờ rồi thử lại.",
-        );
+        const data = (await resp.json().catch(() => ({}))) as { message?: string };
+        setActionError(data.message ?? "Chưa thể gửi lại mã lúc này. Vui lòng thử lại sau ít phút.");
         return;
       }
+      setDigits(emptyCode());
+      setDelivery({ status: "queued" });
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      setDigits(Array.from({ length: OTP_LENGTH }, () => ""));
-      setResendMessage(
-        data.message ??
-          "Nếu email này thuộc tài khoản chưa xác minh và đã hết thời gian chờ, ADORA đã gửi mã OTP mới; mã cũ hết hiệu lực.",
-      );
+      setRefreshKey((key) => key + 1);
       focusDigit(0);
     } catch {
-      setResendMessage("Chưa thể gửi lại mã OTP lúc này. Vui lòng thử lại sau.");
+      setActionError("Chưa thể gửi lại mã lúc này. Vui lòng thử lại sau ít phút.");
     } finally {
       setResendBusy(false);
     }
@@ -309,16 +347,15 @@ function VerifyEmailInner() {
 
   const handleUpdatePendingEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!sessionUser || sessionUser.email_verified) return;
+    if (!pendingAccount) return;
     setFixBusy(true);
     setFixError("");
-    setFixNotice("");
     try {
       const resp = await fetch("/api/customer", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-adora-expected-customer": sessionUser.id,
+          "x-adora-expected-customer": pendingAccount.id,
         },
         body: JSON.stringify({
           action: "update-pending-email",
@@ -327,7 +364,7 @@ function VerifyEmailInner() {
         }),
       });
       const data = (await resp.json().catch(() => ({}))) as {
-        user?: SessionCustomer;
+        pending_verification?: PendingAccount;
         message?: string;
       };
       if (!resp.ok) {
@@ -336,20 +373,15 @@ function VerifyEmailInner() {
         );
         return;
       }
-      if (data.user) {
-        setSessionUser(data.user);
-        setEmail(data.user.email);
-      } else {
-        setEmail(newEmail.trim());
-      }
+      if (data.pending_verification) setPendingAccount(data.pending_verification);
+      setEmail(data.pending_verification?.email ?? newEmail.trim());
       setCurrentPassword("");
       setNewEmail("");
-      setDigits(Array.from({ length: OTP_LENGTH }, () => ""));
+      setDigits(emptyCode());
+      setActionError("");
+      setDelivery({ status: "queued" });
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      setFixNotice(
-        data.message ??
-          "Đã đổi email.",
-      );
+      setRefreshKey((key) => key + 1);
       setShowFixEmail(false);
       focusDigit(0);
     } catch {
@@ -359,70 +391,71 @@ function VerifyEmailInner() {
     }
   };
 
+  // Exactly one notice is visible at any time.
+  const notice: VerificationNotice | null =
+    phase === "verified"
+      ? deliveryNotice("verified", email)
+      : phase === "verifying"
+        ? { tone: "info", text: "Đang kiểm tra mã xác minh…" }
+        : actionError
+          ? { tone: "error", text: actionError }
+          : delivery
+            ? deliveryNotice(delivery.status, email)
+            : null;
+  const NoticeIcon =
+    notice?.tone === "success" ? CheckCircle2 : notice?.tone === "error" ? ShieldAlert : MailCheck;
+  const loginHref = buildAuthHref("/login", { returnTo: rawReturnTo, handoff });
+  const verifiedLoginHref = `${loginHref}${loginHref.includes("?") ? "&" : "?"}verified=1`;
+  const continueHref = sanitizeAuthReturnPath(rawReturnTo, "/account");
+
   return (
     <AuthStage
       eyebrow="Xác minh email"
-      headline="Xác minh email của bạn."
-      subtitle="Mã OTP 6 chữ số có hiệu lực 10 phút và chỉ dùng một lần."
+      headline="Xác minh email để hoàn tất đăng ký."
+      subtitle="Mã 6 chữ số có hiệu lực 10 phút và chỉ dùng một lần."
       imageSrc="/images/home/highland-coffee-ritual.webp"
       imageCaption="Buổi sáng cao nguyên Đà Lạt · ADORA"
     >
       <div data-v2a-verify-page>
         <p className="v2a-eyebrow">Xác minh địa chỉ email</p>
         <h2 className="v2a-serif mt-2 text-[1.9rem] leading-[1.12] text-[var(--v2a-ink)]">
-          {status === "verified" ? "Email đã được xác minh" : "Nhập mã xác minh 6 chữ số"}
+          {phase === "verified" ? "Đăng ký thành công" : "Nhập mã xác minh 6 chữ số"}
         </h2>
 
-        {externalEmailEnabled === false && status !== "verified" ? (
+        {notice ? (
           <div
-            className="v2a-banner v2a-banner--info mt-4 text-xs leading-5"
-            role="status"
-            data-v2a-verify-local-sink-banner
+            className={`v2a-banner v2a-banner--${notice.tone} mt-5 flex items-start gap-2.5`}
+            role={notice.tone === "error" ? "alert" : "status"}
+            data-v2a-verify-notice={notice.tone}
+            data-v2a-verify-state={phase === "entering" ? (delivery?.status ?? "none") : phase}
           >
-            Email xác minh tạm chưa bật, nên mã OTP chưa được gửi tới hộp thư thật của bạn.
+            <NoticeIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{notice.text}</span>
           </div>
         ) : null}
 
-        {status === "verifying" ? (
-          <div className="v2a-banner v2a-banner--info mt-5 flex items-center gap-2.5" role="status">
-            <MailCheck className="size-4 shrink-0" aria-hidden="true" />
-            <span>Đang kiểm tra mã xác minh…</span>
-          </div>
-        ) : null}
-
-        {status === "verified" ? (
+        {phase === "verified" ? (
           <div className="mt-5 grid gap-4" data-v2a-verify-success>
-            <div className="v2a-banner v2a-banner--success flex items-start gap-2.5" role="status">
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{message}</span>
-            </div>
-            <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]">
-              Tài khoản ADORA của bạn đã sẵn sàng.
+            <p className="text-sm leading-6 text-[var(--v2a-ink-muted)]">
+              {signedIn
+                ? "Tài khoản ADORA của bạn đã sẵn sàng."
+                : "Đăng nhập bằng mật khẩu bạn vừa đặt để bắt đầu."}
             </p>
-            <div className="flex flex-wrap gap-3">
-              <Link href="/account" className="v2a-btn-primary flex-1" data-v2a-verify-to-account>
-                Mở tài khoản
+            {signedIn ? (
+              <Link href={continueHref} className="v2a-btn-primary w-full" data-v2a-verify-to-account>
+                {continueHref === "/account" ? "Mở tài khoản" : "Tiếp tục hành trình"}
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
-              <Link href="/login?verified=1" className="v2a-btn-outline">
+            ) : (
+              <Link href={verifiedLoginHref} className="v2a-btn-primary w-full" data-v2a-verify-to-login>
                 Đăng nhập
+                <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
-            </div>
+            )}
           </div>
         ) : null}
 
-        {status === "invalid" ? (
-          <div
-            className="v2a-banner v2a-banner--error mt-5 flex items-start gap-2.5"
-            role="alert"
-            data-v2a-verify-invalid
-          >
-            <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{message}</span>
-          </div>
-        ) : null}
-
-        {status !== "verified" ? (
+        {phase !== "verified" ? (
           <form onSubmit={handleVerifyOtp} className="mt-6 grid gap-5" data-v2a-otp-form>
             <div className="v2a-field">
               <label htmlFor="verify-otp-email" className="v2a-label">
@@ -444,7 +477,7 @@ function VerifyEmailInner() {
 
             <fieldset className="grid gap-2.5 border-0 p-0">
               <legend className="v2a-label flex items-center justify-between gap-2">
-                <span>Mã OTP 6 chữ số (hiệu lực 10 phút)</span>
+                <span>Mã xác minh 6 chữ số</span>
                 <span className="inline-flex items-center gap-1 text-[0.72rem] font-normal text-[var(--v2a-ink-muted)]">
                   <Clock className="size-3.5" aria-hidden="true" />
                   Tối đa 5 lần nhập sai
@@ -473,7 +506,7 @@ function VerifyEmailInner() {
                     onChange={(e) => handleDigitChange(index, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(index, e)}
                     onPaste={handleDigitPaste}
-                    disabled={otpBusy}
+                    disabled={phase === "verifying"}
                     data-v2a-otp-digit={index}
                     className="h-13 w-full border border-[var(--v2a-hairline)] bg-[#fcfaf5] text-center font-mono text-xl font-semibold text-[var(--v2a-obsidian)] outline-none focus:border-[#17271e] focus:ring-2 focus:ring-[#17271e]/20 disabled:opacity-60"
                   />
@@ -486,18 +519,18 @@ function VerifyEmailInner() {
 
             <button
               type="submit"
-              disabled={otpBusy || !email.trim() || otpCode.length !== OTP_LENGTH}
+              disabled={phase === "verifying" || !email.trim() || otpCode.length !== OTP_LENGTH}
               className="v2a-btn-primary w-full"
               data-v2a-otp-submit
             >
               <KeyRound className="size-4" aria-hidden="true" />
-              {otpBusy ? "Đang xác minh mã OTP…" : "Xác minh địa chỉ email"}
+              {phase === "verifying" ? "Đang xác minh…" : "Xác minh và hoàn tất đăng ký"}
             </button>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--v2a-hairline)] pt-4">
               <span className="text-xs text-[var(--v2a-ink-muted)]">
                 {cooldown > 0
-                  ? `Có thể gửi lại mã OTP sau ${cooldown} giây`
+                  ? "Bạn có thể yêu cầu mã mới khi hết thời gian chờ."
                   : "Chưa nhận được mã hoặc mã đã hết hạn?"}
               </span>
               <button
@@ -512,25 +545,13 @@ function VerifyEmailInner() {
                   ? "Đang gửi lại…"
                   : cooldown > 0
                     ? `Gửi lại sau ${cooldown}s`
-                    : "Gửi lại mã OTP mới"}
+                    : "Gửi lại mã"}
               </button>
             </div>
           </form>
         ) : null}
 
-        {resendMessage ? (
-          <div className="v2a-banner v2a-banner--info mt-4" role="status" data-v2a-resend-status>
-            {resendMessage}
-          </div>
-        ) : null}
-
-        {fixNotice ? (
-          <div className="v2a-banner v2a-banner--success mt-4" role="status" data-v2a-fix-email-ok>
-            {fixNotice}
-          </div>
-        ) : null}
-
-        {sessionUser && !sessionUser.email_verified && status !== "verified" ? (
+        {pendingAccount && phase !== "verified" ? (
           <div className="mt-5 border-t border-[var(--v2a-hairline)] pt-4">
             <button
               type="button"
@@ -596,14 +617,39 @@ function VerifyEmailInner() {
           </div>
         ) : null}
 
-        <div className="mt-6 border-t border-[var(--v2a-hairline)] pt-5 text-sm text-[var(--v2a-ink-muted)]">
-          <Link
-            href="/login"
-            className="font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
-          >
-            Quay lại đăng nhập
-          </Link>
-        </div>
+        {phase !== "verified" ? (
+          <div className="mt-6 grid gap-2 border-t border-[var(--v2a-hairline)] pt-5 text-sm leading-6 text-[var(--v2a-ink-muted)]">
+            <p>
+              Nếu email này đã có tài khoản được xác minh, ADORA sẽ không gửi mã mới. Hãy{" "}
+              <Link
+                href={loginHref}
+                className="font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
+                data-v2a-verify-login-link
+              >
+                đăng nhập
+              </Link>{" "}
+              hoặc{" "}
+              <Link
+                href="/forgot-password"
+                className="font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
+              >
+                đặt lại mật khẩu
+              </Link>
+              .
+            </p>
+            {pendingAccount ? null : (
+              <p>
+                Nhập nhầm email?{" "}
+                <Link
+                  href={buildAuthHref("/register", { returnTo: rawReturnTo, handoff })}
+                  className="font-semibold text-[var(--v2a-obsidian)] underline underline-offset-4"
+                >
+                  Đăng ký lại
+                </Link>
+              </p>
+            )}
+          </div>
+        ) : null}
       </div>
     </AuthStage>
   );

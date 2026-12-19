@@ -149,6 +149,7 @@ async def scenario(
                 email=f"test-{user_id.hex}@example.invalid",
                 display_name="Test ADORA",
                 password_hash="fixture-no-login",
+                email_verified_at=datetime.now(UTC),
             )
             user.roles.append(UserRole(role=role))
             db.add(user)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -45,6 +46,7 @@ from app.modules.identity.schemas import (
     TokenResponse,
     UpdatePendingEmailRequest,
     UserResponse,
+    VerificationStatusResponse,
     VerifyEmailOtpRequest,
     VerifyEmailRequest,
     VerifyEmailResponse,
@@ -56,6 +58,14 @@ from app.modules.identity.service import (
     privacy_preserving_login_subject,
     user_response,
 )
+from app.modules.identity.verification import (
+    TICKET_HEADER,
+    open_ticket,
+    verification_delivery_ready,
+    verification_progress,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -89,6 +99,16 @@ async def _enforce_rate_limit(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Authentication protection is temporarily unavailable",
         ) from exc
+
+
+def _require_verification_delivery(settings: Settings) -> None:
+    """Fail clearly instead of accepting a request whose email cannot reach a real inbox."""
+    if not verification_delivery_ready(settings):
+        logger.error("email delivery is not operational; refusing an identity email request")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email delivery is temporarily unavailable",
+        )
 
 
 def _set_refresh_cookie(response: Response, token: str, settings: Settings) -> None:
@@ -142,6 +162,28 @@ async def email_delivery_status() -> EmailDeliveryStatusResponse:
     )
 
 
+@router.get("/verification-status", response_model=VerificationStatusResponse)
+async def verification_status(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> VerificationStatusResponse:
+    """Report progress of the code this client asked for, identified by its sealed ticket."""
+    settings = get_settings()
+    raw_ticket = request.headers.get(TICKET_HEADER)
+    ticket = open_ticket(settings, raw_ticket)
+    if ticket is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No verification in progress"
+        )
+    await _enforce_rate_limit("verification-status", str(ticket.challenge_id), 60, settings)
+    progress = await verification_progress(session, settings, ticket)
+    return VerificationStatusResponse(
+        status=progress.state,
+        resend_after_seconds=progress.resend_after_seconds,
+        expires_in_seconds=progress.expires_in_seconds,
+    )
+
+
 @router.post(
     "/register",
     response_model=RegistrationResponse,
@@ -157,12 +199,22 @@ async def register(
     response.headers["X-Adora-Email-Delivery-Mode"] = settings.email_delivery_mode
     subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
     await _enforce_rate_limit("register", subject, settings.register_rate_limit, settings)
+    _require_verification_delivery(settings)
+    service = IdentityService(session, settings)
     try:
-        user = await IdentityService(session, settings).register(
-            payload, client_ip=_client_ip(request)
-        )
+        user = await service.register(payload, client_ip=_client_ip(request))
     except DuplicateEmailError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        # Headers set on `response` are dropped once an exception is raised, so attach them here.
+        ticket = await service.resume_pending_registration(payload, client_ip=_client_ip(request))
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+            headers={
+                "X-Adora-Email-Delivery-Mode": settings.email_delivery_mode,
+                TICKET_HEADER: ticket,
+            },
+        ) from exc
+    response.headers[TICKET_HEADER] = await service.verification_ticket(user.email)
     dispatched = settings.email_delivery_mode == "brevo" or (
         settings.email_delivery_mode == "local_sink" and settings.email_sink_dir is not None
     )
@@ -301,6 +353,7 @@ async def verify_email_otp(
             str(payload.email),
             payload.otp_code.get_secret_value(),
             expected_user_id=principal.user.id if principal is not None else None,
+            ticket=request.headers.get(TICKET_HEADER),
         )
     except OtpAttemptsExceededError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
@@ -345,14 +398,20 @@ async def resend_verification_otp(
         settings.verification_rate_limit,
         settings,
     )
+    _require_verification_delivery(settings)
+    service = IdentityService(session, settings)
     if principal is not None:
-        await IdentityService(session, settings).request_email_verification(
+        target_email = principal.user.email
+        await service.request_email_verification(
             user_id=principal.user.id, client_ip=_client_ip(request), enforce_cooldown=True
         )
     elif payload.email:
-        await IdentityService(session, settings).request_email_verification(
+        await service.request_email_verification(
             email=str(payload.email), client_ip=_client_ip(request), enforce_cooldown=True
         )
+    response.headers[TICKET_HEADER] = await service.verification_ticket(
+        target_email, request.headers.get(TICKET_HEADER)
+    )
     if settings.email_delivery_mode == "brevo":
         notice = (
             "Nếu địa chỉ email này thuộc tài khoản chưa xác minh và đã hết thời gian chờ, "
@@ -382,8 +441,10 @@ async def update_pending_email(
         settings.verification_rate_limit,
         settings,
     )
+    _require_verification_delivery(settings)
+    service = IdentityService(session, settings)
     try:
-        user = await IdentityService(session, settings).update_pending_email(
+        user = await service.update_pending_email(
             principal.user.id,
             payload.current_password.get_secret_value(),
             str(payload.new_email),
@@ -397,6 +458,9 @@ async def update_pending_email(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except InactiveAccountError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    response.headers[TICKET_HEADER] = await service.verification_ticket(
+        user.email, request.headers.get(TICKET_HEADER)
+    )
     return user_response(user)
 
 
@@ -424,6 +488,7 @@ async def resend_verification(
         settings.verification_rate_limit,
         settings,
     )
+    _require_verification_delivery(settings)
     if principal is not None:
         await IdentityService(session, settings).request_email_verification(
             user_id=principal.user.id, client_ip=_client_ip(request), enforce_cooldown=False
@@ -465,6 +530,7 @@ async def forgot_password(
         settings.password_reset_rate_limit,
         settings,
     )
+    _require_verification_delivery(settings)
     await IdentityService(session, settings).request_password_reset(
         str(payload.email), client_ip=_client_ip(request)
     )

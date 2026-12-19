@@ -44,7 +44,7 @@ from app.modules.account.schemas import (
 from app.modules.concierge.schemas import CONCIERGE_CONTRACT
 from app.modules.demo_planning.journeys import CONTRACT as SAVED_JOURNEY_CONTRACT
 from app.modules.demo_planning.local_safety import local_customer_target
-from app.modules.identity.dependencies import CurrentPrincipal, get_current_principal
+from app.modules.identity.dependencies import CurrentPrincipal, get_verified_principal
 from app.modules.identity.repository import IdentityRepository
 from app.modules.identity.security import create_access_token
 
@@ -55,7 +55,7 @@ router = APIRouter(
 )
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-PrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
+PrincipalDep = Annotated[CurrentPrincipal, Depends(get_verified_principal)]
 CurrentSessionHashHeader = Annotated[str | None, Header(alias="X-Adora-Current-Session-Hash")]
 
 CLUSTER_LABELS_VI: dict[str, str] = {

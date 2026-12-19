@@ -185,6 +185,14 @@ class VerifyEmailResponse(BaseModel):
     message: str
 
 
+class VerificationStatusResponse(BaseModel):
+    """Progress of the caller's own verification code; `accepted` is not proof of delivery."""
+
+    status: Literal["queued", "accepted", "failed", "expired", "verified"]
+    resend_after_seconds: int
+    expires_in_seconds: int
+
+
 class GenericAuthNoticeResponse(BaseModel):
     message: str
 

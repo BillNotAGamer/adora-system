@@ -31,6 +31,10 @@ describe("ADORA V2-03 account-client security helpers", () => {
       "/register?handoff=attach",
     );
     assert.equal(buildAuthHref("/login", { returnTo: "/account" }), "/login");
+    assert.equal(
+      buildAuthHref("/verify-email", { email: " a+b@example.com ", returnTo: "/checkout", handoff: "attach" }),
+      "/verify-email?email=a%2Bb%40example.com&returnTo=%2Fcheckout&handoff=attach",
+    );
   });
 
   it("enforces the strong 12+ char mixed-class password policy", () => {

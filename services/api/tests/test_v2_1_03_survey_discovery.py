@@ -31,6 +31,7 @@ from app.modules.concierge.operational_budget import (
     reconcile_operational_budget,
     reserve_operational_budget,
 )
+from tests.verified_accounts import mark_email_verified
 
 pytestmark = pytest.mark.asyncio
 
@@ -525,6 +526,7 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         json={"email": email, "password": pw, "display_name": "V2103 Traveler"},
     )
     assert r_reg.status_code == 201, r_reg.text
+    await mark_email_verified(email)
     r_login = await api_client.post("/api/v1/auth/login", json={"email": email, "password": pw})
     assert r_login.status_code == 200, r_login.text
     access_token = r_login.json()["access_token"]

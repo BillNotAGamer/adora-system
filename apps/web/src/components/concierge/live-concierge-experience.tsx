@@ -13,6 +13,7 @@ import {
 import "@/components/concierge/concierge-v2.css";
 import { ConciergeJourneyCanvas } from "@/components/concierge/concierge-journey-canvas";
 import { useConcierge } from "@/components/concierge/concierge-provider";
+import { buildAuthHref } from "@/lib/account-client";
 import { SafeMarkdown } from "@/lib/safe-markdown";
 import {
   ACTIVE_CONVERSATION_STORAGE_KEY,
@@ -541,10 +542,14 @@ export function LiveConciergeExperience({
             : "Không thể xác thực tài khoản. Vui lòng kiểm tra thông tin.",
         );
       }
-      if (action === "register") {
-        setAuthMessage("Đã tạo tài khoản. Đăng nhập để gắn hội thoại.");
+      const result: unknown = await resp.json();
+      if ((result as { requires_verification?: boolean }).requires_verification) {
+        setAuthMessage("Đang mở bước xác minh email…");
+        window.location.assign(
+          buildAuthHref("/verify-email", { email, returnTo: window.location.pathname }),
+        );
       } else {
-        const parsed = sessionSchema.parse(await resp.json());
+        const parsed = sessionSchema.parse(result);
         setCustomer(parsed.user);
         setAuthMessage(
           conversation?.owner_scope === "anonymous"

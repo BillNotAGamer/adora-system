@@ -11,6 +11,10 @@ export const maxDuration = 60;
 
 const ACCESS = "adora_customer_access";
 const REFRESH = "adora_customer_refresh";
+// Sealed by FastAPI; lets this browser follow its own OTP without disclosing whether an email exists.
+const VERIFICATION = "adora_customer_verification";
+const TICKET_HEADER = "x-adora-verification-ticket";
+const VERIFICATION_MAX_AGE = 86400;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 function fail(status: number, message?: string) {
@@ -33,6 +37,15 @@ function cookieOptionsFor(origin: string) {
   return { httpOnly: true, secure: isSecureOrigin(origin), sameSite: "strict" as const, path: "/api/customer" };
 }
 
+type SessionUser = { id: string; email: string; email_verified: boolean };
+
+/** An account counts as signed in only after its email is verified. */
+function sessionState(user: SessionUser) {
+  return user.email_verified
+    ? { user, can_restore: false }
+    : { user: null, can_restore: false, pending_verification: { id: user.id, email: user.email } };
+}
+
 async function handle(request: Request) {
   try {
     const jar = await cookies();
@@ -50,6 +63,18 @@ async function handle(request: Request) {
     };
     const access = jar.get(ACCESS)?.value;
     const clientUa = request.headers.get("user-agent") ?? "";
+    const ticket = jar.get(VERIFICATION)?.value;
+    const ticketHeader: Record<string, string> = ticket ? { [TICKET_HEADER]: ticket } : {};
+    const keepTicket = (response: NextResponse, upstream: Response) => {
+      const next = upstream.headers.get(TICKET_HEADER);
+      if (next) {
+        response.cookies.set(VERIFICATION, next, {
+          ...cookieOptionsFor(origin),
+          maxAge: VERIFICATION_MAX_AGE,
+        });
+      }
+      return response;
+    };
 
     if (resource === "journeys" || resource === "commerce") {
       if (!access) return fail(401);
@@ -132,18 +157,16 @@ async function handle(request: Request) {
 
     if (request.method === "GET") {
       const action = new URL(request.url).searchParams.get("action");
-      if (action === "email-status") {
-        const st = await fetch(`${target}/api/v1/auth/email-delivery-status`, {
+      if (action === "verification-status") {
+        if (!ticket) return NextResponse.json({ status: "none" }, { headers: NO_STORE });
+        const progress = await fetch(`${target}/api/v1/auth/verification-status`, {
           ...options,
-          headers: hdr(),
+          headers: hdr(ticketHeader),
         });
-        if (!st.ok) {
-          return NextResponse.json(
-            { email_delivery_mode: "local_sink", external_delivery_enabled: false },
-            { headers: NO_STORE },
-          );
-        }
-        return NextResponse.json(await st.json(), { headers: NO_STORE });
+        if (progress.status === 404) return NextResponse.json({ status: "none" }, { headers: NO_STORE });
+        return progress.ok
+          ? NextResponse.json(await progress.json(), { headers: NO_STORE })
+          : fail(progress.status);
       }
       if (!access) {
         return NextResponse.json(
@@ -162,7 +185,7 @@ async function handle(request: Request) {
         );
       }
       return profile.ok
-        ? NextResponse.json({ user: await profile.json(), can_restore: false }, { headers: NO_STORE })
+        ? NextResponse.json(sessionState((await profile.json()) as SessionUser), { headers: NO_STORE })
         : fail(profile.status);
     }
 
@@ -215,12 +238,11 @@ async function handle(request: Request) {
     }
 
     if (body.action === "verify-email-otp") {
-      const upstreamHeaders = hdr({ "Content-Type": "application/json" });
-      if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
+      // The emailed code is the proof; a stale or different session must not get in its way.
       const upstream = await fetch(`${target}/api/v1/auth/verify-email-otp`, {
         ...options,
         method: "POST",
-        headers: upstreamHeaders,
+        headers: hdr({ "Content-Type": "application/json", ...ticketHeader }),
         body: JSON.stringify({ email: body.email, otp_code: body.otp_code }),
       });
       if (!upstream.ok) {
@@ -238,7 +260,12 @@ async function handle(request: Request) {
         }
         return fail(upstream.status);
       }
-      return NextResponse.json(await upstream.json(), { status: 200, headers: NO_STORE });
+      const response = NextResponse.json(
+        { verified: true, message: "Đăng ký thành công. Email của bạn đã được xác minh." },
+        { status: 200, headers: NO_STORE },
+      );
+      response.cookies.set(VERIFICATION, "", { ...cookieOptions, maxAge: 0 });
+      return response;
     }
 
     if (body.action === "resend-verification") {
@@ -255,16 +282,21 @@ async function handle(request: Request) {
     }
 
     if (body.action === "resend-verification-otp") {
-      const upstreamHeaders = hdr({ "Content-Type": "application/json" });
-      if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
       const upstream = await fetch(`${target}/api/v1/auth/resend-verification-otp`, {
         ...options,
         method: "POST",
-        headers: upstreamHeaders,
-        body: JSON.stringify(body.email ? { email: body.email } : {}),
+        headers: hdr({ "Content-Type": "application/json", ...ticketHeader }),
+        body: JSON.stringify({ email: body.email }),
       });
-      if (!upstream.ok) return fail(upstream.status);
-      return NextResponse.json(await upstream.json(), { status: 202, headers: NO_STORE });
+      if (!upstream.ok) {
+        return upstream.status === 503
+          ? fail(503, "ADORA chưa gửi được mã xác minh lúc này. Vui lòng thử lại sau ít phút.")
+          : fail(upstream.status);
+      }
+      return keepTicket(
+        NextResponse.json({ status: "queued" }, { status: 202, headers: NO_STORE }),
+        upstream,
+      );
     }
 
     if (body.action === "update-pending-email") {
@@ -285,6 +317,7 @@ async function handle(request: Request) {
         headers: hdr({
           "Content-Type": "application/json",
           Authorization: `Bearer ${access}`,
+          ...ticketHeader,
         }),
         body: JSON.stringify({
           new_email: body.new_email,
@@ -303,17 +336,12 @@ async function handle(request: Request) {
         }
         return fail(upstream.status);
       }
-      const upstreamMode = upstream.headers.get("x-adora-email-delivery-mode") ?? "local_sink";
-      const externalDelivered = upstreamMode === "brevo";
-      return NextResponse.json(
-        {
-          user: await upstream.json(),
-          external_email_delivered: externalDelivered,
-          message: externalDelivered
-            ? "Đã đổi email và gửi mã OTP mới tới hộp thư mới."
-            : "Đã đổi email. Dịch vụ email tạm chưa bật nên mã OTP mới chưa được gửi tới hộp thư thật.",
-        },
-        { status: 200, headers: NO_STORE },
+      return keepTicket(
+        NextResponse.json(sessionState((await upstream.json()) as SessionUser), {
+          status: 200,
+          headers: NO_STORE,
+        }),
+        upstream,
       );
     }
 
@@ -381,8 +409,7 @@ async function handle(request: Request) {
       const auth = await upstream.json();
       const response = NextResponse.json(
         {
-          user: auth.user,
-          can_restore: false,
+          ...sessionState(auth.user),
           message: "Đã đổi mật khẩu và đăng xuất các thiết bị khác.",
         },
         { headers: NO_STORE },
@@ -432,26 +459,43 @@ async function handle(request: Request) {
 
     // Keep the established internal API contract; hide account-existence differences at the customer boundary.
     if (action === "register" && [201, 409].includes(upstream.status)) {
-      const upstreamMode = upstream.headers.get("x-adora-email-delivery-mode") ?? "local_sink";
-      const externalDelivered = upstreamMode === "brevo";
-      return NextResponse.json(
-        {
-          external_email_delivered: externalDelivered,
-          email_delivery_mode: upstreamMode,
-          message: externalDelivered
-            ? "ADORA đã nhận yêu cầu đăng ký. Nếu email hợp lệ, hướng dẫn xác minh đã được gửi; bạn có thể đăng nhập ngay."
-            : "ADORA đã nhận yêu cầu đăng ký. Dịch vụ email tạm chưa bật nên chưa có mã OTP nào được gửi tới hộp thư của bạn; bạn vẫn có thể đăng nhập để lập kế hoạch.",
-        },
-        { status: 202, headers: NO_STORE },
+      const response = keepTicket(
+        NextResponse.json({ requires_verification: true }, { status: 202, headers: NO_STORE }),
+        upstream,
       );
+      // A leftover session must not stand in for the account being registered.
+      response.cookies.set(ACCESS, "", { ...cookieOptions, maxAge: 0 });
+      response.cookies.set(REFRESH, "", { ...cookieOptions, maxAge: 0 });
+      return response;
     }
-    if (!upstream.ok) return fail(upstream.status);
+    if (!upstream.ok) {
+      return action === "register" && upstream.status === 503
+        ? fail(503, "ADORA chưa thể gửi mã xác minh nên chưa tạo tài khoản. Vui lòng thử lại sau ít phút.")
+        : fail(upstream.status);
+    }
 
     const auth = action === "logout" ? null : await upstream.json();
+    const requiresVerification = action === "login" && !auth.user.email_verified;
     const response = NextResponse.json(
-      { user: action === "logout" ? null : auth.user, can_restore: false },
+      action === "logout"
+        ? { user: null, can_restore: false }
+        : {
+            ...sessionState(auth.user),
+            ...(requiresVerification ? { requires_verification: true } : {}),
+          },
       { headers: NO_STORE },
     );
+    if (requiresVerification) {
+      // Accounts created before verification was required receive a code as soon as they sign in.
+      const sent = await fetch(`${target}/api/v1/auth/resend-verification-otp`, {
+        ...options,
+        method: "POST",
+        headers: hdr({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ email: auth.user.email }),
+      }).catch(() => null);
+      if (sent?.ok) keepTicket(response, sent);
+      else response.cookies.set(VERIFICATION, "", { ...cookieOptions, maxAge: 0 });
+    }
     if (action === "logout") {
       response.cookies.set(ACCESS, "", { ...cookieOptions, maxAge: 0 });
       response.cookies.set(REFRESH, "", { ...cookieOptions, maxAge: 0 });

@@ -72,6 +72,7 @@ from app.modules.email.templates import (
     render_synthetic_preview,
 )
 from app.modules.identity.security import create_access_token, hash_password
+from tests.verified_accounts import mark_email_verified
 
 
 @pytest.fixture(autouse=True)
@@ -969,6 +970,7 @@ async def test_commerce_bootstrap_checkout_immutable_pdf_attachments_and_dedup(
     )
     assert reg.status_code == 201
     user_id = UUID(reg.json()["user"]["id"])
+    await mark_email_verified(email)
     headers = _customer_headers(user_id)
 
     # 1. Verify fresh commerce bootstrap catalog exposes canonical ADORA-PLANNING-DEMO at 100,000 VND

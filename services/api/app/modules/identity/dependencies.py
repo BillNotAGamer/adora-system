@@ -71,6 +71,18 @@ async def get_current_principal(
     )
 
 
+async def get_verified_principal(
+    principal: Annotated[CurrentPrincipal, Depends(get_current_principal)],
+) -> CurrentPrincipal:
+    """Customer and commercial features open only once the email address is verified."""
+    if principal.user.email_verified_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email verification required",
+        )
+    return principal
+
+
 async def get_optional_principal(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     session: Annotated[AsyncSession, Depends(get_session)],

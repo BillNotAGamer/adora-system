@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
@@ -47,6 +47,12 @@ from app.modules.identity.security import (
     hash_refresh_token,
     perform_dummy_password_check,
     verify_password,
+)
+from app.modules.identity.verification import (
+    VerificationTicket,
+    next_ticket,
+    open_ticket,
+    seal_ticket,
 )
 
 
@@ -178,6 +184,58 @@ class IdentityService:
 
         await maybe_dispatch_inline_local_sink(self.session, self.settings)
         return user
+
+    async def resume_pending_registration(
+        self,
+        request: RegisterRequest,
+        *,
+        client_ip: str | None = None,
+    ) -> str:
+        """Registering an address again continues the same unverified account.
+
+        A new OTP is sent when the cooldown allows it. The newly typed password travels only in the
+        sealed ticket and replaces the old one after the mailbox owner enters the OTP, so an
+        unauthenticated request never changes an existing account.
+        """
+        email = normalize_email(str(request.email))
+        submitted = VerificationTicket(
+            challenge_id=uuid4(),
+            account_id=uuid4(),
+            issued_at=datetime.now(UTC),
+            password_hash=hash_password(request.password.get_secret_value()),
+            display_name=request.display_name,
+        )
+        await self.request_email_verification(
+            email=email, client_ip=client_ip, enforce_cooldown=True
+        )
+        challenge = await self._pending_challenge(email)
+        if challenge is not None:
+            submitted = replace(submitted, account_id=challenge.user_id)
+        return seal_ticket(self.settings, next_ticket(self.settings, challenge, submitted))
+
+    async def verification_ticket(self, email: str, previous: str | None = None) -> str:
+        """Issue the follow-up ticket for the latest code; identical in shape for any address."""
+        challenge = await self._pending_challenge(normalize_email(email))
+        return seal_ticket(
+            self.settings,
+            next_ticket(self.settings, challenge, open_ticket(self.settings, previous)),
+        )
+
+    async def _pending_challenge(self, email: str) -> EmailOtpChallenge | None:
+        async with self.session.begin():
+            challenge: EmailOtpChallenge | None = await self.session.scalar(
+                select(EmailOtpChallenge)
+                .join(User, User.id == EmailOtpChallenge.user_id)
+                .where(
+                    User.email == email,
+                    User.status == "active",
+                    User.email_verified_at.is_(None),
+                    EmailOtpChallenge.purpose == "email_verification",
+                )
+                .order_by(EmailOtpChallenge.created_at.desc())
+                .limit(1)
+            )
+        return challenge
 
     async def login(
         self,
@@ -434,6 +492,7 @@ class IdentityService:
         candidate_code: str,
         *,
         expected_user_id: UUID | None = None,
+        ticket: str | None = None,
     ) -> datetime:
         """Atomically verify and consume a single-use 6-digit email verification OTP."""
         norm_email = normalize_email(email)
@@ -532,6 +591,7 @@ class IdentityService:
                         user.email_verified_at = now
                         user.updated_at = now
                         verified_at = now
+                        await self._apply_submitted_credentials(user, ticket, now)
                         await enqueue_outbox_message(
                             self.session,
                             self.settings,
@@ -559,6 +619,34 @@ class IdentityService:
         await maybe_dispatch_inline_local_sink(self.session, self.settings)
         assert verified_at is not None
         return verified_at
+
+    async def _apply_submitted_credentials(
+        self, user: User, raw_ticket: str | None, now: datetime
+    ) -> None:
+        """Adopt the password typed when this browser registered the same pending address again."""
+        ticket = open_ticket(self.settings, raw_ticket)
+        if (
+            ticket is None
+            or ticket.account_id != user.id
+            or not ticket.password_hash
+            or ticket.password_hash == user.password_hash
+        ):
+            return
+        roles = set(
+            await self.session.scalars(select(UserRole.role).where(UserRole.user_id == user.id))
+        )
+        if roles != {"traveler"}:
+            return
+        user.password_hash = ticket.password_hash
+        user.display_name = ticket.display_name or user.display_name
+        user.tokens_valid_after = now
+        await self.repository.revoke_active_sessions(user.id, now)
+        self.repository.add_audit_event(
+            "identity.pending_registration_completed",
+            actor_user_id=user.id,
+            entity_type="user",
+            entity_id=user.id,
+        )
 
     async def update_pending_email(
         self,

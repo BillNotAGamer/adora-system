@@ -17,18 +17,21 @@ test("historical saved journey can report unresolved source without fake results
   assert.throws(() => parseJourney({ ...saved, result: { arbitraryPlaces: true } }));
 });
 
-test("public registration and recovery remain honest when external Brevo email is in local_sink mode", async () => {
+test("registration always continues to email verification and never falls back to a local sink", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
-  const webRoot = process.cwd();
-  const routeSrc = fs.readFileSync(path.resolve(webRoot, "src/app/api/customer/route.ts"), "utf8");
-  const regSrc = fs.readFileSync(path.resolve(webRoot, "src/app/register/page.tsx"), "utf8");
-
-  assert.equal(routeSrc.includes("x-adora-email-delivery-mode"), true);
-  assert.equal(routeSrc.includes("external_email_delivered"), true);
-  assert.equal(routeSrc.includes("email-delivery-status"), true);
-  assert.equal(regSrc.includes("data-v2a-local-sink-notice"), true);
-  assert.equal(regSrc.includes("externalEmailDelivered"), true);
+  const read = (file: string) => fs.readFileSync(path.resolve(process.cwd(), "src", file), "utf8");
+  const pages = ["register", "verify-email", "login", "forgot-password"].map((name) => `app/${name}/page.tsx`);
+  for (const file of ["app/api/customer/route.ts", ...pages, "components/concierge/live-concierge-experience.tsx"]) {
+    const source = read(file);
+    for (const phrase of ["local_sink", "local-sink", "tạm chưa bật", "vẫn có thể đăng nhập", "đăng nhập ngay và xác minh"]) {
+      assert.equal(source.includes(phrase), false, `${file} must not contain ${phrase}`);
+    }
+  }
+  assert.equal(read("app/register/page.tsx").includes('buildAuthHref("/verify-email"'), true);
+  assert.equal(read("app/login/page.tsx").includes("requires_verification"), true);
+  // The verification page renders one notice region, so messages cannot contradict each other.
+  assert.equal(read("app/verify-email/page.tsx").split("data-v2a-verify-notice").length - 1, 1);
 });
 
 test("web runtime contains zero references to obsolete academic access gate secrets or cookie", async () => {
