@@ -481,6 +481,30 @@
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
+.disc-act-photo {
+  width: 7rem;
+  height: 5.25rem;
+  flex: none;
+  object-fit: cover;
+  background: var(--adora-ivory, #f6f2ea);
+}
+
+@media (max-width: 40rem) {
+  .disc-act-row {
+    flex-wrap: wrap;
+  }
+
+  .disc-act-photo {
+    width: 5rem;
+    height: 5rem;
+  }
+
+  .disc-act-row > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .disc-act-row[data-selected="true"] {
   border-color: var(--adora-ink, #112219);
   background: var(--adora-ivory, #f6f2ea);

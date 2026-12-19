@@ -185,6 +185,10 @@ class EligibleActivity(SurveyDTO):
     source_url: str | None = None
     licenses: list[str] = Field(default_factory=list)
     media_url: str | None = None
+    media_alt: str | None = None
+    media_credit: str | None = None
+    media_source_url: str | None = None
+    media_license_url: str | None = None
     price_vnd: None = None
     opening_hours: None = None
 

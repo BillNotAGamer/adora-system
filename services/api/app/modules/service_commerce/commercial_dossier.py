@@ -92,6 +92,7 @@ def _styles() -> dict[str, ParagraphStyle]:
             leading=12,
             textColor=GOLD,
             spaceAfter=3,
+            keepWithNext=True,
         ),
         "cover": ParagraphStyle(
             "dossier-cover",

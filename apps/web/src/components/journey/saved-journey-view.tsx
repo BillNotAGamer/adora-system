@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { JourneyWorkspaceSkeleton } from "@/components/journey/personal-journey-workspace";
-import { buildAuthHref } from "@/lib/account-client";
+import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
 import type { Journey } from "@/lib/customer-contract";
 import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
@@ -24,6 +24,13 @@ const MODE_VI: Record<string, string> = {
   flight: "Máy bay mô phỏng",
   coach: "Xe khách mô phỏng",
   local: "Di chuyển nội vùng",
+};
+
+const AIRPORT_VI: Record<string, string> = {
+  SGN: "Sân bay Tân Sơn Nhất",
+  HAN: "Sân bay Nội Bài",
+  DAD: "Sân bay Đà Nẵng",
+  DLI: "Sân bay Liên Khương",
 };
 
 type Problem = { kind: "signed-out" } | { kind: "missing" } | { kind: "error"; message: string };
@@ -117,7 +124,10 @@ export function SavedJourneyView({ journeyId }: Readonly<{ journeyId: string }>)
     { label: "Chiều đi", option: plan?.inbound ?? null },
     { label: "Chiều về", option: plan?.outbound ?? null },
   ].filter((leg) => leg.option !== null && leg.option.mode !== "local");
-  const hubName = (id: string) => plan?.hubs.find((hub) => hub.id === id)?.name ?? id;
+  const hubName = (id: string) => {
+    const hub = plan?.hubs.find((item) => item.id === id);
+    return AIRPORT_VI[hub?.code ?? ""] ?? hub?.name ?? id;
+  };
   const localCost = plan?.local_legs.reduce((sum, leg) => sum + leg.illustrative_cost_vnd, 0) ?? 0;
 
   return (
@@ -139,7 +149,7 @@ export function SavedJourneyView({ journeyId }: Readonly<{ journeyId: string }>)
             {CLUSTER_STORIES[request.cluster]?.name ?? request.cluster} · {request.days} ngày ·{" "}
             {request.travelers} người
             {plan ? ` · Khởi hành ${travelDate(plan.request.start_date)}` : ""}
-            {` · Lưu ngày ${travelDate(journey.updated_at.slice(0, 10))}, giữ tới ${travelDate(journey.retention_until.slice(0, 10))}`}
+            {` · Lưu ngày ${formatViDate(journey.updated_at)}, giữ tới ${formatViDate(journey.retention_until)}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-3">

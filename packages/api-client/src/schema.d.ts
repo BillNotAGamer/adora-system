@@ -4896,6 +4896,14 @@ export interface components {
             licenses?: string[];
             /** Media Url */
             media_url?: string | null;
+            /** Media Alt */
+            media_alt?: string | null;
+            /** Media Credit */
+            media_credit?: string | null;
+            /** Media Source Url */
+            media_source_url?: string | null;
+            /** Media License Url */
+            media_license_url?: string | null;
             /** Price Vnd */
             price_vnd?: null;
             /** Opening Hours */

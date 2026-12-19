@@ -378,7 +378,7 @@ function CheckoutStartInner() {
             </div>
 
             {/* Right Assurance Sidebar */}
-            <aside className="v2j-sidebar">
+            <aside className="v2j-sidebar self-start">
               <div className="v2j-dossier-card v2j-dossier-card--obsidian">
                 <p className="v2j-eyebrow">Về báo giá này</p>
                 <ul className="mt-4 grid gap-3 text-xs leading-6 text-[#cfc8ba]">

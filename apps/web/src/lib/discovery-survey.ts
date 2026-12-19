@@ -168,6 +168,10 @@ export interface EligibleActivity {
   source_url: string | null;
   licenses: string[];
   media_url: string | null;
+  media_alt?: string | null;
+  media_credit?: string | null;
+  media_source_url?: string | null;
+  media_license_url?: string | null;
   price_vnd: null;
   opening_hours: null;
 }

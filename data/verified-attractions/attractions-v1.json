@@ -81,7 +81,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Ho_Xuan_Huong_-_Huy_Phuong_1.jpg/960px-Ho_Xuan_Huong_-_Huy_Phuong_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Ho_Xuan_Huong_-_Huy_Phuong_1.jpg/330px-Ho_Xuan_Huong_-_Huy_Phuong_1.jpg",
+     "alt": "Toàn cảnh hồ Xuân Hương",
+     "author": "Trần Huy Phương",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ho_Xuan_Huong_-_Huy_Phuong_1.jpg"
+    }
    },
    "editorial": "lake",
    "priority": 100
@@ -162,7 +170,15 @@
     "suggested_visit_minutes": 45,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/Da_Lat_train_station_37.jpg/960px-Da_Lat_train_station_37.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/Da_Lat_train_station_37.jpg/330px-Da_Lat_train_station_37.jpg",
+     "alt": "Mặt trước nhà ga Đà Lạt",
+     "author": "Diane Selwyn",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Da_Lat_train_station_37.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 98
@@ -246,7 +262,15 @@
      "Thiền viện Trúc Lâm Phụng Hoàng"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/ThienVienTrucLamDaLat_view_to_the_lake.JPG/960px-ThienVienTrucLamDaLat_view_to_the_lake.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/ThienVienTrucLamDaLat_view_to_the_lake.JPG/330px-ThienVienTrucLamDaLat_view_to_the_lake.JPG",
+     "alt": "Cổng Thiền viện Trúc Lâm Đà Lạt",
+     "author": "Nguyễn Thanh Quang",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+     "source_url": "https://commons.wikimedia.org/wiki/File:ThienVienTrucLamDaLat_view_to_the_lake.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 97
@@ -327,7 +351,15 @@
     "suggested_visit_minutes": 90,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Tuyen_Lam_Lake_01.jpg/960px-Tuyen_Lam_Lake_01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Tuyen_Lam_Lake_01.jpg/330px-Tuyen_Lam_Lake_01.jpg",
+     "alt": "Mặt nước phẳng lặng của hồ Tuyền Lâm buổi sáng",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Tuyen_Lam_Lake_01.jpg"
+    }
    },
    "editorial": "lake",
    "priority": 96
@@ -411,7 +443,15 @@
      "Crazy House"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/HangNgaCrazyHouse2.jpg/960px-HangNgaCrazyHouse2.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/HangNgaCrazyHouse2.jpg/330px-HangNgaCrazyHouse2.jpg",
+     "alt": "Khối nhà hình gốc cây của Biệt thự Hằng Nga",
+     "author": "Kelisi",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+     "source_url": "https://commons.wikimedia.org/wiki/File:HangNgaCrazyHouse2.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 95
@@ -494,7 +534,15 @@
      "Núi Lang Biang"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Lang_biang_au_mois_d%27ao%C3%BBt.jpg/960px-Lang_biang_au_mois_d%27ao%C3%BBt.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Lang_biang_au_mois_d%27ao%C3%BBt.jpg/330px-Lang_biang_au_mois_d%27ao%C3%BBt.jpg",
+     "alt": "Toàn cảnh nhìn từ núi Langbiang",
+     "author": "Liangu",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Lang_biang_au_mois_d%27ao%C3%BBt.jpg"
+    }
    },
    "editorial": "mountain",
    "priority": 95
@@ -577,7 +625,15 @@
      "Chùa Ve Chai"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Da_Lat_-_Linh_Phuoc_Temple_03.jpg/960px-Da_Lat_-_Linh_Phuoc_Temple_03.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Da_Lat_-_Linh_Phuoc_Temple_03.jpg/330px-Da_Lat_-_Linh_Phuoc_Temple_03.jpg",
+     "alt": "Tháp và mái khảm sành của chùa Linh Phước",
+     "author": "P. Hughes",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Da_Lat_-_Linh_Phuoc_Temple_03.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 94
@@ -660,7 +716,15 @@
      "Nhà thờ Con Gà"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/DA_LAT_CATHEDERAL_VIETNAM_JAN_2012_%286821878370%29.jpg/960px-DA_LAT_CATHEDERAL_VIETNAM_JAN_2012_%286821878370%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/DA_LAT_CATHEDERAL_VIETNAM_JAN_2012_%286821878370%29.jpg/330px-DA_LAT_CATHEDERAL_VIETNAM_JAN_2012_%286821878370%29.jpg",
+     "alt": "Tháp chuông nhà thờ chính tòa Đà Lạt lúc chiều muộn",
+     "author": "calflier001",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:DA_LAT_CATHEDERAL_VIETNAM_JAN_2012_(6821878370).jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 94
@@ -743,7 +807,15 @@
      "Thác Đatanla"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Datanla_Waterfall_1.jpg/960px-Datanla_Waterfall_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Datanla_Waterfall_1.jpg/330px-Datanla_Waterfall_1.jpg",
+     "alt": "Dòng nước thác Datanla",
+     "author": "Du Tran",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Datanla_Waterfall_1.jpg"
+    }
    },
    "editorial": "waterfall",
    "priority": 93
@@ -824,7 +896,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/L%C3%A2m_Vi%C3%AAn_%C4%90%C3%A0_L%E1%BA%A1t.JPG/960px-L%C3%A2m_Vi%C3%AAn_%C4%90%C3%A0_L%E1%BA%A1t.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/60/L%C3%A2m_Vi%C3%AAn_%C4%90%C3%A0_L%E1%BA%A1t.JPG/330px-L%C3%A2m_Vi%C3%AAn_%C4%90%C3%A0_L%E1%BA%A1t.JPG",
+     "alt": "Khối hoa dã quỳ ở Quảng trường Lâm Viên",
+     "author": "EA",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:L%C3%A2m_Vi%C3%AAn_%C4%90%C3%A0_L%E1%BA%A1t.JPG"
+    }
    },
    "editorial": "streetscape",
    "priority": 93
@@ -907,7 +987,15 @@
      "Dinh Bảo Đại"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7d/Dinh_Bao_Dai_III_%2822438266884%29.jpg/960px-Dinh_Bao_Dai_III_%2822438266884%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7d/Dinh_Bao_Dai_III_%2822438266884%29.jpg/330px-Dinh_Bao_Dai_III_%2822438266884%29.jpg",
+     "alt": "Dinh III, biệt thự nghỉ hè của vua Bảo Đại, và khu vườn phía trước",
+     "author": "Sandra Cohen-Rose and Colin Rose from Montreal, Canada",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dinh_Bao_Dai_III_(22438266884).jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 92
@@ -990,7 +1078,15 @@
      "Công viên hoa Đà Lạt"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ae/C%C3%B4ng_vi%C3%AAn_hoa_%C4%90%C3%A0_L%E1%BA%A1t.JPG/960px-C%C3%B4ng_vi%C3%AAn_hoa_%C4%90%C3%A0_L%E1%BA%A1t.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ae/C%C3%B4ng_vi%C3%AAn_hoa_%C4%90%C3%A0_L%E1%BA%A1t.JPG/330px-C%C3%B4ng_vi%C3%AAn_hoa_%C4%90%C3%A0_L%E1%BA%A1t.JPG",
+     "alt": "Cổng hoa Vườn hoa thành phố Đà Lạt",
+     "author": "Prenn",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_vi%C3%AAn_hoa_%C4%90%C3%A0_L%E1%BA%A1t.JPG"
+    }
    },
    "editorial": "garden",
    "priority": 91
@@ -1071,7 +1167,15 @@
     "suggested_visit_minutes": 120,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Thung_L%C5%A9ng_T%C3%ACnh_Y%C3%AAu.JPG/960px-Thung_L%C5%A9ng_T%C3%ACnh_Y%C3%AAu.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/Thung_L%C5%A9ng_T%C3%ACnh_Y%C3%AAu.JPG/330px-Thung_L%C5%A9ng_T%C3%ACnh_Y%C3%AAu.JPG",
+     "alt": "Lối vào Thung lũng Tình Yêu với dòng chữ trên đồi cỏ",
+     "author": "Ho Tuan KIet",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Thung_L%C5%A9ng_T%C3%ACnh_Y%C3%AAu.JPG"
+    }
    },
    "editorial": "garden",
    "priority": 90
@@ -1152,7 +1256,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/af/Ch%E1%BB%A3_%C4%90%C3%A0_L%E1%BA%A1t_to%C3%A0n_c%E1%BA%A3nh.jpg/960px-Ch%E1%BB%A3_%C4%90%C3%A0_L%E1%BA%A1t_to%C3%A0n_c%E1%BA%A3nh.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/af/Ch%E1%BB%A3_%C4%90%C3%A0_L%E1%BA%A1t_to%C3%A0n_c%E1%BA%A3nh.jpg/330px-Ch%E1%BB%A3_%C4%90%C3%A0_L%E1%BA%A1t_to%C3%A0n_c%E1%BA%A3nh.jpg",
+     "alt": "Chợ Đà Lạt và bùng binh trung tâm",
+     "author": "DHN",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_%C4%90%C3%A0_L%E1%BA%A1t_to%C3%A0n_c%E1%BA%A3nh.jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 89
@@ -1236,7 +1348,15 @@
      "Nhà thờ Vinh Sơn"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/Nha_tho_Domaine_de_Marie_-_Huy_Phuong_1.jpg/960px-Nha_tho_Domaine_de_Marie_-_Huy_Phuong_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/50/Nha_tho_Domaine_de_Marie_-_Huy_Phuong_1.jpg/330px-Nha_tho_Domaine_de_Marie_-_Huy_Phuong_1.jpg",
+     "alt": "Nhà thờ Domaine de Marie với tường hồng và mái ngói",
+     "author": "Trần Huy Phương",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Nha_tho_Domaine_de_Marie_-_Huy_Phuong_1.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 88
@@ -1319,7 +1439,15 @@
      "Dalat Clay Tunnel"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Vietnam_-_panoramio_%2881%29.jpg/960px-Vietnam_-_panoramio_%2881%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Vietnam_-_panoramio_%2881%29.jpg/330px-Vietnam_-_panoramio_%2881%29.jpg",
+     "alt": "Các tác phẩm đất sét trong Đường hầm Điêu khắc",
+     "author": "Андрей Бобровский",
+     "license": "CC BY 3.0",
+     "license_url": "https://creativecommons.org/licenses/by/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vietnam_-_panoramio_(81).jpg"
+    }
    },
    "editorial": "public-art",
    "priority": 86
@@ -1400,7 +1528,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Lam_Dong_Museum_01.JPG/960px-Lam_Dong_Museum_01.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Lam_Dong_Museum_01.JPG/330px-Lam_Dong_Museum_01.JPG",
+     "alt": "Bảo tàng Lâm Đồng nhìn từ sân trước",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Lam_Dong_Museum_01.JPG"
+    }
    },
    "editorial": "museum",
    "priority": 85
@@ -1481,7 +1617,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/Palace_I%2C_01.jpg/960px-Palace_I%2C_01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/Palace_I%2C_01.jpg/330px-Palace_I%2C_01.jpg",
+     "alt": "Dinh I giữa vườn thông",
+     "author": "Diane Selwyn",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Palace_I,_01.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 84
@@ -1564,7 +1708,15 @@
      "Thác Liêng Rơwoa"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/7/74/Elephant_Falls_Vietnam.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/Elephant_Falls_Vietnam.jpg/330px-Elephant_Falls_Vietnam.jpg",
+     "alt": "Thác Voi đổ xuống bãi đá lớn phủ rêu",
+     "author": "Ian Armstrong",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Elephant_Falls_Vietnam.jpg"
+    }
    },
    "editorial": "waterfall",
    "priority": 83
@@ -1647,7 +1799,15 @@
      "Trung tâm Lưu trữ Quốc gia IV"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Bach_Ngoc%2C_Tran_Le_Xuan_Villa_03.jpg/960px-Bach_Ngoc%2C_Tran_Le_Xuan_Villa_03.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Bach_Ngoc%2C_Tran_Le_Xuan_Villa_03.jpg/330px-Bach_Ngoc%2C_Tran_Le_Xuan_Villa_03.jpg",
+     "alt": "Biệt điện Trần Lệ Xuân và hồ bơi",
+     "author": "Diane Selwyn",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Bach_Ngoc,_Tran_Le_Xuan_Villa_03.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 82
@@ -1731,7 +1891,15 @@
      "Trường Cao đẳng Sư phạm Đà Lạt"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Truong_Cao_dang_Su_pham_Da_Lat_-_Tran_Huy_Phuong_1.jpg/960px-Truong_Cao_dang_Su_pham_Da_Lat_-_Tran_Huy_Phuong_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Truong_Cao_dang_Su_pham_Da_Lat_-_Tran_Huy_Phuong_1.jpg/330px-Truong_Cao_dang_Su_pham_Da_Lat_-_Tran_Huy_Phuong_1.jpg",
+     "alt": "Dãy nhà cong và tháp chuông Trường Cao đẳng Đà Lạt",
+     "author": "Trần Huy Phương",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Truong_Cao_dang_Su_pham_Da_Lat_-_Tran_Huy_Phuong_1.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 81
@@ -1812,7 +1980,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6f/Ch%C3%B9a_Linh_S%C6%A1n_2.jpg/960px-Ch%C3%B9a_Linh_S%C6%A1n_2.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6f/Ch%C3%B9a_Linh_S%C6%A1n_2.jpg/330px-Ch%C3%B9a_Linh_S%C6%A1n_2.jpg",
+     "alt": "Bậc thang dẫn lên chùa Linh Sơn",
+     "author": "Bùi Thụy Đào Nguyên",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Linh_S%C6%A1n_2.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 80
@@ -1893,7 +2069,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/Th%C3%A1c_prenn.jpg/960px-Th%C3%A1c_prenn.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/Th%C3%A1c_prenn.jpg/330px-Th%C3%A1c_prenn.jpg",
+     "alt": "Thác Prenn và cáp treo phía trước",
+     "author": "Bùi Thụy Đào Nguyên",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Th%C3%A1c_prenn.jpg"
+    }
    },
    "editorial": "waterfall",
    "priority": 79
@@ -1976,7 +2160,15 @@
      "Thác Bảy Tầng"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Pongour_Falls_%286226122698%29.jpg/960px-Pongour_Falls_%286226122698%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/84/Pongour_Falls_%286226122698%29.jpg/330px-Pongour_Falls_%286226122698%29.jpg",
+     "alt": "Thác Pongour nhiều tầng",
+     "author": "Arian Zwegers",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Pongour_Falls_(6226122698).jpg"
+    }
    },
    "editorial": "waterfall",
    "priority": 78
@@ -2059,7 +2251,15 @@
      "Chùa Vạn Hạnh"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Vietnam_-_panoramio_%28106%29.jpg/960px-Vietnam_-_panoramio_%28106%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Vietnam_-_panoramio_%28106%29.jpg/330px-Vietnam_-_panoramio_%28106%29.jpg",
+     "alt": "Tượng Phật vàng ở Thiền viện Vạn Hạnh",
+     "author": "Андрей Бобровский",
+     "license": "CC BY 3.0",
+     "license_url": "https://creativecommons.org/licenses/by/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vietnam_-_panoramio_(106).jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 75
@@ -2223,7 +2423,15 @@
     "suggested_visit_minutes": 50,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/H%E1%BB%93_Than_Th%E1%BB%9F%2C_%C4%90%C3%A0_L%E1%BA%A1t.jpg/960px-H%E1%BB%93_Than_Th%E1%BB%9F%2C_%C4%90%C3%A0_L%E1%BA%A1t.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/H%E1%BB%93_Than_Th%E1%BB%9F%2C_%C4%90%C3%A0_L%E1%BA%A1t.jpg/330px-H%E1%BB%93_Than_Th%E1%BB%9F%2C_%C4%90%C3%A0_L%E1%BA%A1t.jpg",
+     "alt": "Mặt hồ Than Thở và rừng thông",
+     "author": "Dongson.vmvn",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%93_Than_Th%E1%BB%9F,_%C4%90%C3%A0_L%E1%BA%A1t.jpg"
+    }
    },
    "editorial": "lake",
    "priority": 72
@@ -2304,7 +2512,15 @@
     "suggested_visit_minutes": 240,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Pine_trees_in_Bidoup-Nui_Ba_National_Park.jpg/960px-Pine_trees_in_Bidoup-Nui_Ba_National_Park.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Pine_trees_in_Bidoup-Nui_Ba_National_Park.jpg/330px-Pine_trees_in_Bidoup-Nui_Ba_National_Park.jpg",
+     "alt": "Cầu vồng và cây thông ở Vườn quốc gia Bidoup – Núi Bà",
+     "author": "Toni Wöhrl and Sang Cai",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Pine_trees_in_Bidoup-Nui_Ba_National_Park.jpg"
+    }
    },
    "editorial": "mountain",
    "priority": 70
@@ -2387,7 +2603,15 @@
      "Nhà thờ Sơn Cước"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Cam_Ly_church_02.jpg/960px-Cam_Ly_church_02.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Cam_Ly_church_02.jpg/330px-Cam_Ly_church_02.jpg",
+     "alt": "Mái nhọn của nhà thờ Cam Ly giữa rừng thông",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Cam_Ly_church_02.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 69
@@ -2471,7 +2695,15 @@
      "Chùa Phật Trầm"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/42/Chua_Thien_Vuong_Co_Sat_01.jpg/960px-Chua_Thien_Vuong_Co_Sat_01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/42/Chua_Thien_Vuong_Co_Sat_01.jpg/330px-Chua_Thien_Vuong_Co_Sat_01.jpg",
+     "alt": "Chính điện Thiên Vương Cổ Sát",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Chua_Thien_Vuong_Co_Sat_01.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 68
@@ -2552,7 +2784,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/10/Dalat_Du_Sinh_Church_1299.JPG/960px-Dalat_Du_Sinh_Church_1299.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/10/Dalat_Du_Sinh_Church_1299.JPG/330px-Dalat_Du_Sinh_Church_1299.JPG",
+     "alt": "Nhà thờ Du Sinh với các tháp mái ngói",
+     "author": "Schwede66",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dalat_Du_Sinh_Church_1299.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 67
@@ -2633,7 +2873,15 @@
     "suggested_visit_minutes": 35,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Th%C3%A1c_Cam_Ly.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/56/Th%C3%A1c_Cam_Ly.jpg/330px-Th%C3%A1c_Cam_Ly.jpg",
+     "alt": "Dòng nước chảy qua các tảng đá ở thác Cam Ly",
+     "author": "Ian Armstrong from Travelling the world at moment, Australia",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Th%C3%A1c_Cam_Ly.jpg"
+    }
    },
    "editorial": "waterfall",
    "priority": 66
@@ -2714,7 +2962,15 @@
     "suggested_visit_minutes": 35,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/Nguyen_Huu_Hoa_Mausoleum_01.jpg/960px-Nguyen_Huu_Hoa_Mausoleum_01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0b/Nguyen_Huu_Hoa_Mausoleum_01.jpg/330px-Nguyen_Huu_Hoa_Mausoleum_01.jpg",
+     "alt": "Nhà mộ trên bậc đá ở Lăng Nguyễn Hữu Hào",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Nguyen_Huu_Hoa_Mausoleum_01.jpg"
+    }
    },
    "editorial": "history",
    "priority": 65
@@ -2795,7 +3051,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/Doi_Mong_Mo_00.jpg/960px-Doi_Mong_Mo_00.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/Doi_Mong_Mo_00.jpg/330px-Doi_Mong_Mo_00.jpg",
+     "alt": "Khu vào Đồi Mộng Mơ với biển tên",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Doi_Mong_Mo_00.jpg"
+    }
    },
    "editorial": "garden",
    "priority": 64
@@ -2878,7 +3142,15 @@
      "Linh Quang tổ đình"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/76/R%E1%BB%93ng_ch%C3%B9a_Linh_Quang.jpg/960px-R%E1%BB%93ng_ch%C3%B9a_Linh_Quang.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/76/R%E1%BB%93ng_ch%C3%B9a_Linh_Quang.jpg/330px-R%E1%BB%93ng_ch%C3%B9a_Linh_Quang.jpg",
+     "alt": "Tượng rồng trước chùa Linh Quang",
+     "author": "Bùi Thụy Đào Nguyên",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:R%E1%BB%93ng_ch%C3%B9a_Linh_Quang.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 63
@@ -2961,7 +3233,15 @@
      "Thánh thất Đà Lạt"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/58/Thanh_that_Da_Phuoc_02.JPG/960px-Thanh_that_Da_Phuoc_02.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/58/Thanh_that_Da_Phuoc_02.JPG/330px-Thanh_that_Da_Phuoc_02.JPG",
+     "alt": "Dãy cột và tháp của Thánh thất Đa Phước",
+     "author": "Diane Selwyn",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Thanh_that_Da_Phuoc_02.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 61
@@ -3042,7 +3322,15 @@
     "suggested_visit_minutes": 50,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Abtei_Unserer_Lieben_Frau_Chau_Son_Don_Duong.jpg/960px-Abtei_Unserer_Lieben_Frau_Chau_Son_Don_Duong.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Abtei_Unserer_Lieben_Frau_Chau_Son_Don_Duong.jpg/330px-Abtei_Unserer_Lieben_Frau_Chau_Son_Don_Duong.jpg",
+     "alt": "Nhà thờ và vườn hoa trong đan viện Châu Sơn",
+     "author": "Congluancs",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Abtei_Unserer_Lieben_Frau_Chau_Son_Don_Duong.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 58
@@ -3123,7 +3411,15 @@
     "suggested_visit_minutes": 25,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/TRAIMAT_GA_VIETNAM_JAN_2012_%286964359121%29.jpg/960px-TRAIMAT_GA_VIETNAM_JAN_2012_%286964359121%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/TRAIMAT_GA_VIETNAM_JAN_2012_%286964359121%29.jpg/330px-TRAIMAT_GA_VIETNAM_JAN_2012_%286964359121%29.jpg",
+     "alt": "Nhà ga Trại Mát",
+     "author": "calflier001",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:TRAIMAT_GA_VIETNAM_JAN_2012_(6964359121).jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 57
@@ -3206,7 +3502,15 @@
      "Đô thị cổ Hội An"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg/960px-Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg/330px-Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg",
+     "alt": "Thuyền trên sông Hoài bên phố cổ Hội An",
+     "author": "Ryan Milani",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Boat_by_the_water_-_Hoi_An_(16922189291).jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 100
@@ -3289,7 +3593,15 @@
      "Bảo tàng Chàm"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Champa_Museum%2C_Danang%2C_Vietnam_%282594620055%29.jpg/960px-Champa_Museum%2C_Danang%2C_Vietnam_%282594620055%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Champa_Museum%2C_Danang%2C_Vietnam_%282594620055%29.jpg/330px-Champa_Museum%2C_Danang%2C_Vietnam_%282594620055%29.jpg",
+     "alt": "Tượng đá Chăm trưng bày trong bảo tàng",
+     "author": "yeowatzup",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Champa_Museum,_Danang,_Vietnam_(2594620055).jpg"
+    }
    },
    "editorial": "museum",
    "priority": 100
@@ -3373,7 +3685,15 @@
      "Lai Viễn Kiều"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/H%E1%BB%99i_An%2C_Ch%C3%B9a_C%E1%BA%A7u%2C_2020-01_CN-03.jpg/960px-H%E1%BB%99i_An%2C_Ch%C3%B9a_C%E1%BA%A7u%2C_2020-01_CN-03.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/H%E1%BB%99i_An%2C_Ch%C3%B9a_C%E1%BA%A7u%2C_2020-01_CN-03.jpg/330px-H%E1%BB%99i_An%2C_Ch%C3%B9a_C%E1%BA%A7u%2C_2020-01_CN-03.jpg",
+     "alt": "Chùa Cầu soi bóng xuống lạch nước",
+     "author": "Steffen Schmitz",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%99i_An,_Ch%C3%B9a_C%E1%BA%A7u,_2020-01_CN-03.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 99
@@ -3457,7 +3777,15 @@
      "Non Nước"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Da_Nang_Marble_Mountains_2020_IMG_4008.jpg/960px-Da_Nang_Marble_Mountains_2020_IMG_4008.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Da_Nang_Marble_Mountains_2020_IMG_4008.jpg/330px-Da_Nang_Marble_Mountains_2020_IMG_4008.jpg",
+     "alt": "Các ngọn Ngũ Hành Sơn nhìn từ trên cao",
+     "author": "Kuroczynski",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Da_Nang_Marble_Mountains_2020_IMG_4008.jpg"
+    }
    },
    "editorial": "mountain",
    "priority": 99
@@ -3538,7 +3866,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/C%E1%BA%A7u_R%E1%BB%93ng.jpg/960px-C%E1%BA%A7u_R%E1%BB%93ng.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/C%E1%BA%A7u_R%E1%BB%93ng.jpg/330px-C%E1%BA%A7u_R%E1%BB%93ng.jpg",
+     "alt": "Cầu Rồng bắc qua sông Hàn",
+     "author": "Bùi Thụy Đào Nguyên",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_R%E1%BB%93ng.jpg"
+    }
    },
    "editorial": "public-art",
    "priority": 98
@@ -3622,7 +3958,15 @@
      "Chùa Linh Ứng Sơn Trà"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fe/Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg/960px-Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fe/Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg/330px-Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg",
+     "alt": "Cổng tam quan chùa Linh Ứng ở Bãi Bụt",
+     "author": "CEphoto, Uwe Aranas",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 97
@@ -3703,7 +4047,15 @@
     "suggested_visit_minutes": 150,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/2024_-_M%E1%BB%B9_S%C6%A1n_Group_B%2C_C_and_D_-_img_23.jpg/960px-2024_-_M%E1%BB%B9_S%C6%A1n_Group_B%2C_C_and_D_-_img_23.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/2024_-_M%E1%BB%B9_S%C6%A1n_Group_B%2C_C_and_D_-_img_23.jpg/330px-2024_-_M%E1%BB%B9_S%C6%A1n_Group_B%2C_C_and_D_-_img_23.jpg",
+     "alt": "Tháp gạch Chăm trong nhóm B, C, D ở Mỹ Sơn",
+     "author": "Chainwit",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:2024_-_M%E1%BB%B9_S%C6%A1n_Group_B,_C_and_D_-_img_23.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 97
@@ -3784,7 +4136,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Fujian_Assembly_Hall_Hoi_An_3.jpg/960px-Fujian_Assembly_Hall_Hoi_An_3.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Fujian_Assembly_Hall_Hoi_An_3.jpg/330px-Fujian_Assembly_Hall_Hoi_An_3.jpg",
+     "alt": "Sân và chánh điện Hội quán Phúc Kiến",
+     "author": "Christophe95",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Fujian_Assembly_Hall_Hoi_An_3.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 96
@@ -3865,7 +4225,15 @@
     "suggested_visit_minutes": 90,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg/960px-My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg/330px-My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg",
+     "alt": "Bãi cát Mỹ Khê với hàng dừa và dù che nắng",
+     "author": "Ray in Manila",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:My_Khe_Beach,_Da_Nang,_Vietnam.jpg"
+    }
    },
    "editorial": "coastal",
    "priority": 96
@@ -3948,7 +4316,15 @@
      "Sun World Ba Na Hills"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/2/21/Panoramic_View_2.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Panoramic_View_2.jpg/330px-Panoramic_View_2.jpg",
+     "alt": "Núi non trùng điệp nhìn từ Bà Nà",
+     "author": "Thevu69",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Panoramic_View_2.jpg"
+    }
    },
    "editorial": "theme_park",
    "priority": 95
@@ -4031,7 +4407,15 @@
      "Núi Sơn Trà"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Ban_dao_Son_Tra.jpg/960px-Ban_dao_Son_Tra.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Ban_dao_Son_Tra.jpg/330px-Ban_dao_Son_Tra.jpg",
+     "alt": "Bán đảo Sơn Trà nhìn từ máy bay",
+     "author": "Phó Nháy",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ban_dao_Son_Tra.jpg"
+    }
    },
    "editorial": "mountain",
    "priority": 94
@@ -4114,7 +4498,15 @@
      "Tan Ky Old House"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Hoi_An_-_Tan_Ky_Old_House.jpg/960px-Hoi_An_-_Tan_Ky_Old_House.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Hoi_An_-_Tan_Ky_Old_House.jpg/330px-Hoi_An_-_Tan_Ky_Old_House.jpg",
+     "alt": "Mặt tiền gỗ của nhà cổ Tấn Ký",
+     "author": "P. Hughes",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hoi_An_-_Tan_Ky_Old_House.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 93
@@ -4197,7 +4589,15 @@
      "Golden Bridge"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/The_Golden_Bridge%2C_Ba_Na_Hills%2C_Vietnam.jpg/960px-The_Golden_Bridge%2C_Ba_Na_Hills%2C_Vietnam.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a5/The_Golden_Bridge%2C_Ba_Na_Hills%2C_Vietnam.jpg/330px-The_Golden_Bridge%2C_Ba_Na_Hills%2C_Vietnam.jpg",
+     "alt": "Cầu Vàng trên đôi bàn tay đá",
+     "author": "Ray in Manila",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:The_Golden_Bridge,_Ba_Na_Hills,_Vietnam.jpg"
+    }
    },
    "editorial": "viewpoint",
    "priority": 93
@@ -4280,7 +4680,15 @@
      "Nhà thờ Con Gà Đà Nẵng"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bf/Nha_Tho_Con_Ga_Da_Nang.JPG/960px-Nha_Tho_Con_Ga_Da_Nang.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bf/Nha_Tho_Con_Ga_Da_Nang.JPG/330px-Nha_Tho_Con_Ga_Da_Nang.JPG",
+     "alt": "Mặt tiền màu hồng của nhà thờ chính tòa Đà Nẵng",
+     "author": "Dragfyre",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Nha_Tho_Con_Ga_Da_Nang.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 92
@@ -4361,7 +4769,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cf/Ngh%E1%BB%87_nh%C3%A2n_l%C3%A0ng_g%E1%BB%91m_Thanh_H%C3%A02.JPG/960px-Ngh%E1%BB%87_nh%C3%A2n_l%C3%A0ng_g%E1%BB%91m_Thanh_H%C3%A02.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cf/Ngh%E1%BB%87_nh%C3%A2n_l%C3%A0ng_g%E1%BB%91m_Thanh_H%C3%A02.JPG/330px-Ngh%E1%BB%87_nh%C3%A2n_l%C3%A0ng_g%E1%BB%91m_Thanh_H%C3%A02.JPG",
+     "alt": "Nghệ nhân gốm đang làm việc ở làng Thanh Hà",
+     "author": "LÊ TẤN LỘC",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ngh%E1%BB%87_nh%C3%A2n_l%C3%A0ng_g%E1%BB%91m_Thanh_H%C3%A02.JPG"
+    }
    },
    "editorial": "craft",
    "priority": 92
@@ -4442,7 +4858,15 @@
     "suggested_visit_minutes": 90,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Playa_An_Bang%2C_Hoi_An%2C_Vietnam_%2839510560665%29.jpg/960px-Playa_An_Bang%2C_Hoi_An%2C_Vietnam_%2839510560665%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Playa_An_Bang%2C_Hoi_An%2C_Vietnam_%2839510560665%29.jpg/330px-Playa_An_Bang%2C_Hoi_An%2C_Vietnam_%2839510560665%29.jpg",
+     "alt": "Thuyền thúng trên bãi biển An Bàng lúc trời nhiều mây",
+     "author": "Edgardo W. Olivera from Montevideo, Uruguay",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Playa_An_Bang,_Hoi_An,_Vietnam_(39510560665).jpg"
+    }
    },
    "editorial": "coastal",
    "priority": 91
@@ -4526,7 +4950,15 @@
      "Hải Vân Quan"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Hai_Van_Pass_under_fog%2C_Vietnam.jpg/960px-Hai_Van_Pass_under_fog%2C_Vietnam.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/Hai_Van_Pass_under_fog%2C_Vietnam.jpg/330px-Hai_Van_Pass_under_fog%2C_Vietnam.jpg",
+     "alt": "Đèo Hải Vân trong sương",
+     "author": "Vyacheslav Argenberg",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hai_Van_Pass_under_fog,_Vietnam.jpg"
+    }
    },
    "editorial": "mountain",
    "priority": 91
@@ -4690,7 +5122,15 @@
      "Rừng dừa Cẩm Thanh"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Basket_Boat_and_the_Bamboo_forest_%28Unsplash%29.jpg/960px-Basket_Boat_and_the_Bamboo_forest_%28Unsplash%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Basket_Boat_and_the_Bamboo_forest_%28Unsplash%29.jpg/330px-Basket_Boat_and_the_Bamboo_forest_%28Unsplash%29.jpg",
+     "alt": "Thuyền thúng trong rừng dừa nước",
+     "author": "Chester Ho chesterho",
+     "license": "CC0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Basket_Boat_and_the_Bamboo_forest_(Unsplash).jpg"
+    }
    },
    "editorial": "garden",
    "priority": 90
@@ -4772,7 +5212,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/Vegetables_in_Tr%C3%A0_Qu%E1%BA%BF_1.jpg/960px-Vegetables_in_Tr%C3%A0_Qu%E1%BA%BF_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/00/Vegetables_in_Tr%C3%A0_Qu%E1%BA%BF_1.jpg/330px-Vegetables_in_Tr%C3%A0_Qu%E1%BA%BF_1.jpg",
+     "alt": "Luống rau xanh ở làng rau Trà Quế",
+     "author": "Christophe95",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vegetables_in_Tr%C3%A0_Qu%E1%BA%BF_1.jpg"
+    }
    },
    "editorial": "craft",
    "priority": 89
@@ -4855,7 +5303,15 @@
      "Hội quán Quảng Triệu"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/64/Cantonese_Assembly_Hall_1.jpg/960px-Cantonese_Assembly_Hall_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/64/Cantonese_Assembly_Hall_1.jpg/330px-Cantonese_Assembly_Hall_1.jpg",
+     "alt": "Tượng rồng trong sân Hội quán Quảng Đông",
+     "author": "Christophe95",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Cantonese_Assembly_Hall_1.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 88
@@ -4936,7 +5392,15 @@
     "suggested_visit_minutes": 45,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Ch%E1%BB%A3_H%E1%BB%99i_An_-_Hoi_An_Market_%282024%29_-_img_01.jpg/960px-Ch%E1%BB%A3_H%E1%BB%99i_An_-_Hoi_An_Market_%282024%29_-_img_01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Ch%E1%BB%A3_H%E1%BB%99i_An_-_Hoi_An_Market_%282024%29_-_img_01.jpg/330px-Ch%E1%BB%A3_H%E1%BB%99i_An_-_Hoi_An_Market_%282024%29_-_img_01.jpg",
+     "alt": "Nhà chợ Hội An tường vàng mái ngói",
+     "author": "Chainwit",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ch%E1%BB%A3_H%E1%BB%99i_An_-_Hoi_An_Market_(2024)_-_img_01.jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 87
@@ -5017,7 +5481,15 @@
     "suggested_visit_minutes": 45,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ed/Dien_Hai_Citadel_South_Gate.jpg/960px-Dien_Hai_Citadel_South_Gate.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ed/Dien_Hai_Citadel_South_Gate.jpg/330px-Dien_Hai_Citadel_South_Gate.jpg",
+     "alt": "Cổng nam và hào nước của Thành Điện Hải",
+     "author": "Botminh24",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dien_Hai_Citadel_South_Gate.jpg"
+    }
    },
    "editorial": "history",
    "priority": 86
@@ -5098,7 +5570,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/Cho_Han_Da_Nang.JPG/960px-Cho_Han_Da_Nang.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/Cho_Han_Da_Nang.JPG/330px-Cho_Han_Da_Nang.JPG",
+     "alt": "Cổng vào chợ Hàn",
+     "author": "Dragfyre",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Cho_Han_Da_Nang.JPG"
+    }
    },
    "editorial": "streetscape",
    "priority": 85
@@ -5179,7 +5659,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Han_River%2C_Da_Nang%2C_Vietnam_%2815428173695%29.jpg/960px-Han_River%2C_Da_Nang%2C_Vietnam_%2815428173695%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Han_River%2C_Da_Nang%2C_Vietnam_%2815428173695%29.jpg/330px-Han_River%2C_Da_Nang%2C_Vietnam_%2815428173695%29.jpg",
+     "alt": "Cầu Sông Hàn và núi Sơn Trà phía sau",
+     "author": "Gary Todd from Xinzheng, China",
+     "license": "CC0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Han_River,_Da_Nang,_Vietnam_(15428173695).jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 84
@@ -5260,7 +5748,15 @@
     "suggested_visit_minutes": 45,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/H%E1%BB%99i_An%2C_Museum_of_Trade_Ceramics%2C_2020-01_CN-02.jpg/960px-H%E1%BB%99i_An%2C_Museum_of_Trade_Ceramics%2C_2020-01_CN-02.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/H%E1%BB%99i_An%2C_Museum_of_Trade_Ceramics%2C_2020-01_CN-02.jpg/330px-H%E1%BB%99i_An%2C_Museum_of_Trade_Ceramics%2C_2020-01_CN-02.jpg",
+     "alt": "Mặt tiền Bảo tàng Gốm sứ Mậu dịch",
+     "author": "Steffen Schmitz",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%99i_An,_Museum_of_Trade_Ceramics,_2020-01_CN-02.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 84
@@ -5343,7 +5839,15 @@
      "Bảo tàng Lịch sử – Văn hóa Hội An"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7c/Hoi_An_Museum_main_building.jpg/960px-Hoi_An_Museum_main_building.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7c/Hoi_An_Museum_main_building.jpg/330px-Hoi_An_Museum_main_building.jpg",
+     "alt": "Lối vào tòa nhà Bảo tàng Hội An",
+     "author": "Mztourist",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hoi_An_Museum_main_building.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 83
@@ -5424,7 +5928,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Non_nuoc_Basket_boats.jpg/960px-Non_nuoc_Basket_boats.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Non_nuoc_Basket_boats.jpg/330px-Non_nuoc_Basket_boats.jpg",
+     "alt": "Thuyền thúng trên bãi biển Non Nước",
+     "author": "Vyacheslav Argenberg",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Non_nuoc_Basket_boats.jpg"
+    }
    },
    "editorial": "coastal",
    "priority": 82
@@ -5507,7 +6019,15 @@
      "Precious Heritage"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Precious-Heritage-Museum-Vietnam-Hoian-Rehahn.jpg/960px-Precious-Heritage-Museum-Vietnam-Hoian-Rehahn.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Precious-Heritage-Museum-Vietnam-Hoian-Rehahn.jpg/330px-Precious-Heritage-Museum-Vietnam-Hoian-Rehahn.jpg",
+     "alt": "Không gian trưng bày trang phục và chân dung trong Bảo tàng Nghệ thuật Di sản Vô giá",
+     "author": "Fiorellaoliva20",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Precious-Heritage-Museum-Vietnam-Hoian-Rehahn.jpg"
+    }
    },
    "editorial": "art",
    "priority": 82
@@ -5588,7 +6108,15 @@
     "suggested_visit_minutes": 45,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Sa_Huynh_Museum%2C_Hoi_An.jpg/960px-Sa_Huynh_Museum%2C_Hoi_An.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Sa_Huynh_Museum%2C_Hoi_An.jpg/330px-Sa_Huynh_Museum%2C_Hoi_An.jpg",
+     "alt": "Lối vào Bảo tàng Văn hóa Sa Huỳnh",
+     "author": "librarianidol",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Sa_Huynh_Museum,_Hoi_An.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 81
@@ -5669,7 +6197,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/H%E1%BB%99i_An%2C_Trieu_Chau_Assembly_Hall%2C_2020-01_CN-02.jpg/960px-H%E1%BB%99i_An%2C_Trieu_Chau_Assembly_Hall%2C_2020-01_CN-02.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/H%E1%BB%99i_An%2C_Trieu_Chau_Assembly_Hall%2C_2020-01_CN-02.jpg/330px-H%E1%BB%99i_An%2C_Trieu_Chau_Assembly_Hall%2C_2020-01_CN-02.jpg",
+     "alt": "Mặt trước Hội quán Triều Châu",
+     "author": "Steffen Schmitz",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:H%E1%BB%99i_An,_Trieu_Chau_Assembly_Hall,_2020-01_CN-02.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 80
@@ -5752,7 +6288,15 @@
      "Chùa Ông"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Hoi_An_-_Quan_Cong_Temple_2.jpg/960px-Hoi_An_-_Quan_Cong_Temple_2.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Hoi_An_-_Quan_Cong_Temple_2.jpg/330px-Hoi_An_-_Quan_Cong_Temple_2.jpg",
+     "alt": "Mặt trước miếu Quan Công",
+     "author": "P. Hughes",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hoi_An_-_Quan_Cong_Temple_2.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 79
@@ -5836,7 +6380,15 @@
      "Hội quán Dương Thương"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ad/Hoi_quan_Trung_Hoa.jpg/960px-Hoi_quan_Trung_Hoa.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ad/Hoi_quan_Trung_Hoa.jpg/330px-Hoi_quan_Trung_Hoa.jpg",
+     "alt": "Chính điện Hội quán Trung Hoa",
+     "author": "User dalbera on Flickr",
+     "license": "CC BY 1.0",
+     "license_url": "https://creativecommons.org/licenses/by/1.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hoi_quan_Trung_Hoa.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 78
@@ -5917,7 +6469,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Kim_Bong_village_gate.JPG/960px-Kim_Bong_village_gate.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/Kim_Bong_village_gate.JPG/330px-Kim_Bong_village_gate.JPG",
+     "alt": "Cổng làng mộc Kim Bồng bên bến sông",
+     "author": "Dragfyre",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Kim_Bong_village_gate.JPG"
+    }
    },
    "editorial": "craft",
    "priority": 77
@@ -5998,7 +6558,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Con_Market_1.jpg/960px-Con_Market_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/08/Con_Market_1.jpg/330px-Con_Market_1.jpg",
+     "alt": "Hàng rau củ trong chợ Cồn",
+     "author": "Christophe95",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Con_Market_1.jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 76
@@ -6079,7 +6647,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/B%E1%BA%A3o_T%C3%A0ng_Khu_5%2C_Zone_5_Military_Museum%2C_Da_Nang%2C_2016.jpg/960px-B%E1%BA%A3o_T%C3%A0ng_Khu_5%2C_Zone_5_Military_Museum%2C_Da_Nang%2C_2016.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/B%E1%BA%A3o_T%C3%A0ng_Khu_5%2C_Zone_5_Military_Museum%2C_Da_Nang%2C_2016.jpg/330px-B%E1%BA%A3o_T%C3%A0ng_Khu_5%2C_Zone_5_Military_Museum%2C_Da_Nang%2C_2016.jpg",
+     "alt": "Mặt trước Bảo tàng Quân khu 5",
+     "author": "Mosbatho",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:B%E1%BA%A3o_T%C3%A0ng_Khu_5,_Zone_5_Military_Museum,_Da_Nang,_2016.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 74
@@ -6162,7 +6738,15 @@
      "Hội quán Quỳnh Phủ"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Hainan_Assembly_Hall.jpg/960px-Hainan_Assembly_Hall.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Hainan_Assembly_Hall.jpg/330px-Hainan_Assembly_Hall.jpg",
+     "alt": "Cổng Hội quán Hải Nam với đèn lồng đỏ",
+     "author": "Christophe95",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hainan_Assembly_Hall.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 72
@@ -6243,7 +6827,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e9/C%E1%BA%A7u_Tr%E1%BA%A7n_Th%E1%BB%8B_L%C3%BD_v%C3%A0_c%E1%BA%A7u_Nguy%E1%BB%85n_V%C4%83n_Tr%E1%BB%97i.jpeg/960px-C%E1%BA%A7u_Tr%E1%BA%A7n_Th%E1%BB%8B_L%C3%BD_v%C3%A0_c%E1%BA%A7u_Nguy%E1%BB%85n_V%C4%83n_Tr%E1%BB%97i.jpeg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e9/C%E1%BA%A7u_Tr%E1%BA%A7n_Th%E1%BB%8B_L%C3%BD_v%C3%A0_c%E1%BA%A7u_Nguy%E1%BB%85n_V%C4%83n_Tr%E1%BB%97i.jpeg/330px-C%E1%BA%A7u_Tr%E1%BA%A7n_Th%E1%BB%8B_L%C3%BD_v%C3%A0_c%E1%BA%A7u_Nguy%E1%BB%85n_V%C4%83n_Tr%E1%BB%97i.jpeg",
+     "alt": "Cầu Nguyễn Văn Trỗi (phải) cạnh cầu Trần Thị Lý",
+     "author": "Linhcandng",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_Tr%E1%BA%A7n_Th%E1%BB%8B_L%C3%BD_v%C3%A0_c%E1%BA%A7u_Nguy%E1%BB%85n_V%C4%83n_Tr%E1%BB%97i.jpeg"
+    }
    },
    "editorial": "streetscape",
    "priority": 70
@@ -6324,7 +6916,15 @@
     "suggested_visit_minutes": 50,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/C%C3%B4ng_vi%C3%AAn_29_th%C3%A1ng_3%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpeg/960px-C%C3%B4ng_vi%C3%AAn_29_th%C3%A1ng_3%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpeg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/C%C3%B4ng_vi%C3%AAn_29_th%C3%A1ng_3%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpeg/330px-C%C3%B4ng_vi%C3%AAn_29_th%C3%A1ng_3%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpeg",
+     "alt": "Lối đi và vườn hoa trong công viên 29 tháng 3",
+     "author": "Linhcandng",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_vi%C3%AAn_29_th%C3%A1ng_3,_%C4%90%C3%A0_N%E1%BA%B5ng.jpeg"
+    }
    },
    "editorial": "park",
    "priority": 68
@@ -6405,7 +7005,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/Nam_%C3%94%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpg/960px-Nam_%C3%94%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f7/Nam_%C3%94%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpg/330px-Nam_%C3%94%2C_%C4%90%C3%A0_N%E1%BA%B5ng.jpg",
+     "alt": "Thuyền thúng neo ở bãi biển Nam Ô",
+     "author": "Bánhmỳchảo",
+     "license": "CC0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Nam_%C3%94,_%C4%90%C3%A0_N%E1%BA%B5ng.jpg"
+    }
    },
    "editorial": "coastal",
    "priority": 66
@@ -6486,7 +7094,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Th%C3%A1p_B%E1%BA%B1ng_An%2C_%C4%90i%E1%BB%87n_B%C3%A0n%2C_Qu%E1%BA%A3ng_Nam.JPG/960px-Th%C3%A1p_B%E1%BA%B1ng_An%2C_%C4%90i%E1%BB%87n_B%C3%A0n%2C_Qu%E1%BA%A3ng_Nam.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Th%C3%A1p_B%E1%BA%B1ng_An%2C_%C4%90i%E1%BB%87n_B%C3%A0n%2C_Qu%E1%BA%A3ng_Nam.JPG/330px-Th%C3%A1p_B%E1%BA%B1ng_An%2C_%C4%90i%E1%BB%87n_B%C3%A0n%2C_Qu%E1%BA%A3ng_Nam.JPG",
+     "alt": "Tháp Chăm Bằng An hình bát giác",
+     "author": "Dongson.vmvn",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Th%C3%A1p_B%E1%BA%B1ng_An,_%C4%90i%E1%BB%87n_B%C3%A0n,_Qu%E1%BA%A3ng_Nam.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 64
@@ -6569,7 +7185,15 @@
      "Văn Thánh miếu Minh Hương"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e2/V%C4%83n_ch%E1%BB%89_Minh_H%C6%B0%C6%A1ng_%28H%E1%BB%99i_An%29_2024_-_img_01.jpg/960px-V%C4%83n_ch%E1%BB%89_Minh_H%C6%B0%C6%A1ng_%28H%E1%BB%99i_An%29_2024_-_img_01.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e2/V%C4%83n_ch%E1%BB%89_Minh_H%C6%B0%C6%A1ng_%28H%E1%BB%99i_An%29_2024_-_img_01.jpg/330px-V%C4%83n_ch%E1%BB%89_Minh_H%C6%B0%C6%A1ng_%28H%E1%BB%99i_An%29_2024_-_img_01.jpg",
+     "alt": "Cổng Văn Thánh Minh Hương",
+     "author": "Chainwit",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:V%C4%83n_ch%E1%BB%89_Minh_H%C6%B0%C6%A1ng_(H%E1%BB%99i_An)_2024_-_img_01.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 62
@@ -6650,7 +7274,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0e/Phap_Lam_Pagoda_statue.jpg/960px-Phap_Lam_Pagoda_statue.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0e/Phap_Lam_Pagoda_statue.jpg/330px-Phap_Lam_Pagoda_statue.jpg",
+     "alt": "Tượng Phật ở chùa Pháp Lâm về đêm",
+     "author": "Christophe95",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Phap_Lam_Pagoda_statue.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 60
@@ -6731,7 +7363,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Hoi_An_Park.jpg/960px-Hoi_An_Park.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Hoi_An_Park.jpg/330px-Hoi_An_Park.jpg",
+     "alt": "Lối đi và hồ nước trong Công viên Hội An",
+     "author": "Vano111ru",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hoi_An_Park.jpg"
+    }
    },
    "editorial": "park",
    "priority": 54
@@ -6814,7 +7454,15 @@
      "Văn Miếu Hà Nội"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Hanoi_Temple_of_Literature.jpg/960px-Hanoi_Temple_of_Literature.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Hanoi_Temple_of_Literature.jpg/330px-Hanoi_Temple_of_Literature.jpg",
+     "alt": "Khuê Văn Các trong Văn Miếu – Quốc Tử Giám",
+     "author": "Chuoibk",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hanoi_Temple_of_Literature.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 100
@@ -6897,7 +7545,15 @@
      "36 phố phường"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Old_Quarter_street_scene%2C_Hanoi_%282%29_%2838496798321%29.jpg/960px-Old_Quarter_street_scene%2C_Hanoi_%282%29_%2838496798321%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Old_Quarter_street_scene%2C_Hanoi_%282%29_%2838496798321%29.jpg/330px-Old_Quarter_street_scene%2C_Hanoi_%282%29_%2838496798321%29.jpg",
+     "alt": "Một con phố trong khu phố cổ Hà Nội",
+     "author": "Richard Mortel from Riyadh, Saudi Arabia",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Old_Quarter_street_scene,_Hanoi_(2)_(38496798321).jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 99
@@ -6981,7 +7637,15 @@
      "Hồ Gươm"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Ho_Hoan_Kiem_%2813574475044%29.jpg/960px-Ho_Hoan_Kiem_%2813574475044%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3a/Ho_Hoan_Kiem_%2813574475044%29.jpg/330px-Ho_Hoan_Kiem_%2813574475044%29.jpg",
+     "alt": "Hồ Hoàn Kiếm nhìn từ trên cao",
+     "author": "Bem photography",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ho_Hoan_Kiem_(13574475044).jpg"
+    }
    },
    "editorial": "lake",
    "priority": 98
@@ -7062,7 +7726,15 @@
     "suggested_visit_minutes": 120,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Main_Gate_-_Citadel_of_Hanoi.jpg/960px-Main_Gate_-_Citadel_of_Hanoi.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Main_Gate_-_Citadel_of_Hanoi.jpg/330px-Main_Gate_-_Citadel_of_Hanoi.jpg",
+     "alt": "Đoan Môn trong Hoàng thành Thăng Long",
+     "author": "Grenouille vert",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Main_Gate_-_Citadel_of_Hanoi.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 97
@@ -7143,7 +7815,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/West_Lake_%28Hanoi%29.jpg/960px-West_Lake_%28Hanoi%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/West_Lake_%28Hanoi%29.jpg/330px-West_Lake_%28Hanoi%29.jpg",
+     "alt": "Hồ Tây lúc hoàng hôn",
+     "author": "Rungbachduong",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:West_Lake_(Hanoi).jpg"
+    }
    },
    "editorial": "lake",
    "priority": 96
@@ -7224,7 +7904,15 @@
     "suggested_visit_minutes": 120,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f3/Dan_toc_hoc_1.jpg/960px-Dan_toc_hoc_1.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f3/Dan_toc_hoc_1.jpg/330px-Dan_toc_hoc_1.jpg",
+     "alt": "Mặt trước tòa nhà trưng bày của Bảo tàng Dân tộc học Việt Nam",
+     "author": "Rungbachduong",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dan_toc_hoc_1.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 95
@@ -7308,7 +7996,15 @@
      "Tháp Bút"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/C%E1%BB%95ng_%C4%91%E1%BB%81n_Ng%E1%BB%8Dc_S%C6%A1n.jpg/960px-C%E1%BB%95ng_%C4%91%E1%BB%81n_Ng%E1%BB%8Dc_S%C6%A1n.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/C%E1%BB%95ng_%C4%91%E1%BB%81n_Ng%E1%BB%8Dc_S%C6%A1n.jpg/330px-C%E1%BB%95ng_%C4%91%E1%BB%81n_Ng%E1%BB%8Dc_S%C6%A1n.jpg",
+     "alt": "Cổng vào đền Ngọc Sơn",
+     "author": "Bùi Thụy Đào Nguyên",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%95ng_%C4%91%E1%BB%81n_Ng%E1%BB%8Dc_S%C6%A1n.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 95
@@ -7389,7 +8085,15 @@
     "suggested_visit_minutes": 45,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e5/Ch%C3%B9a_Tr%E1%BA%A5n_Qu%E1%BB%91c%2C_H%C3%A0_N%E1%BB%99i.jpg/960px-Ch%C3%B9a_Tr%E1%BA%A5n_Qu%E1%BB%91c%2C_H%C3%A0_N%E1%BB%99i.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e5/Ch%C3%B9a_Tr%E1%BA%A5n_Qu%E1%BB%91c%2C_H%C3%A0_N%E1%BB%99i.jpg/330px-Ch%C3%B9a_Tr%E1%BA%A5n_Qu%E1%BB%91c%2C_H%C3%A0_N%E1%BB%99i.jpg",
+     "alt": "Chùa Trấn Quốc bên Hồ Tây",
+     "author": "Thang Nguyen",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ch%C3%B9a_Tr%E1%BA%A5n_Qu%E1%BB%91c,_H%C3%A0_N%E1%BB%99i.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 94
@@ -7472,7 +8176,15 @@
      "Nhà tù Hỏa Lò"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/DGJ_1799_-_Go_to_jail_and_don%27t_pass_Go_%283521011533%29.jpg/960px-DGJ_1799_-_Go_to_jail_and_don%27t_pass_Go_%283521011533%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/DGJ_1799_-_Go_to_jail_and_don%27t_pass_Go_%283521011533%29.jpg/330px-DGJ_1799_-_Go_to_jail_and_don%27t_pass_Go_%283521011533%29.jpg",
+     "alt": "Cổng vào di tích Nhà tù Hỏa Lò với dòng chữ Maison Centrale",
+     "author": "Dennis G. Jarvis",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:DGJ_1799_-_Go_to_jail_and_don%27t_pass_Go_(3521011533).jpg"
+    }
    },
    "editorial": "history",
    "priority": 93
@@ -7555,7 +8267,15 @@
      "Nhà thờ chính tòa Thánh Giuse"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0e/St._Joseph%27s_Cathedral_-_50129345872.jpg/960px-St._Joseph%27s_Cathedral_-_50129345872.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0e/St._Joseph%27s_Cathedral_-_50129345872.jpg/330px-St._Joseph%27s_Cathedral_-_50129345872.jpg",
+     "alt": "Mặt tiền hai tháp chuông của Nhà thờ Lớn Hà Nội",
+     "author": "John Ragai",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:St._Joseph%27s_Cathedral_-_50129345872.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 92
@@ -7639,7 +8359,15 @@
      "Chùa Diên Hựu"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/Hanoi%2C_Vietnam_%2812041825854%29.jpg/960px-Hanoi%2C_Vietnam_%2812041825854%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/Hanoi%2C_Vietnam_%2812041825854%29.jpg/330px-Hanoi%2C_Vietnam_%2812041825854%29.jpg",
+     "alt": "Chùa Một Cột trên hồ Linh Chiểu",
+     "author": "Clay Gilliland",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hanoi,_Vietnam_(12041825854).jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 91
@@ -7722,7 +8450,15 @@
      "Bát Tràng"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/4/49/Dinh_trang_tri_dap_noi_rong_va_nghe.png",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/Dinh_trang_tri_dap_noi_rong_va_nghe.png/330px-Dinh_trang_tri_dap_noi_rong_va_nghe.png",
+     "alt": "Lư hương gốm trang trí rồng và nghê của Bát Tràng",
+     "author": "Bình Giang",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dinh_trang_tri_dap_noi_rong_va_nghe.png"
+    }
    },
    "editorial": "craft",
    "priority": 90
@@ -7805,7 +8541,15 @@
      "Lăng Bác"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/Ho_chi_minh_mausoleum.jpg/960px-Ho_chi_minh_mausoleum.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/Ho_chi_minh_mausoleum.jpg/330px-Ho_chi_minh_mausoleum.jpg",
+     "alt": "Lăng Chủ tịch Hồ Chí Minh",
+     "author": "Gregor Dodson",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ho_chi_minh_mausoleum.jpg"
+    }
    },
    "editorial": "monument",
    "priority": 90
@@ -7888,7 +8632,15 @@
      "Bảo tàng Lịch sử Việt Nam"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/Vietnam_National_Museum_of_History%2C_Hanoi%2C_Vietnam.jpg/960px-Vietnam_National_Museum_of_History%2C_Hanoi%2C_Vietnam.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/Vietnam_National_Museum_of_History%2C_Hanoi%2C_Vietnam.jpg/330px-Vietnam_National_Museum_of_History%2C_Hanoi%2C_Vietnam.jpg",
+     "alt": "Tòa nhà Bảo tàng Lịch sử Quốc gia",
+     "author": "Alistair Morrenger",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vietnam_National_Museum_of_History,_Hanoi,_Vietnam.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 89
@@ -7971,7 +8723,15 @@
      "Nhà sàn Bác Hồ"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/be/Ho_Chi_Minh_House_1463237026_5317a7aaed.jpg/960px-Ho_Chi_Minh_House_1463237026_5317a7aaed.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/be/Ho_Chi_Minh_House_1463237026_5317a7aaed.jpg/330px-Ho_Chi_Minh_House_1463237026_5317a7aaed.jpg",
+     "alt": "Nhà sàn Bác Hồ trong Khu di tích Phủ Chủ tịch",
+     "author": "joxeankoret",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ho_Chi_Minh_House_1463237026_5317a7aaed.jpg"
+    }
    },
    "editorial": "history",
    "priority": 88
@@ -8054,7 +8814,15 @@
      "Cầu Paul Doumer"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/78/Long_bien_bridge.jpg/960px-Long_bien_bridge.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/78/Long_bien_bridge.jpg/330px-Long_bien_bridge.jpg",
+     "alt": "Cầu Long Biên bắc qua sông Hồng",
+     "author": "Pierre De Hanscutter",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Long_bien_bridge.jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 87
@@ -8135,7 +8903,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Hanoi_Opera_House%2C_24_December_2016.jpg/960px-Hanoi_Opera_House%2C_24_December_2016.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Hanoi_Opera_House%2C_24_December_2016.jpg/330px-Hanoi_Opera_House%2C_24_December_2016.jpg",
+     "alt": "Nhà hát Lớn Hà Nội nhìn từ quảng trường",
+     "author": "xiquinhosilva",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hanoi_Opera_House,_24_December_2016.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 86
@@ -8216,7 +8992,15 @@
     "suggested_visit_minutes": 90,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Vietnam_National_Museum_of_Fine_Arts%2C_Hanoi%2C_Vietnam_-_20131030-03.JPG/960px-Vietnam_National_Museum_of_Fine_Arts%2C_Hanoi%2C_Vietnam_-_20131030-03.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Vietnam_National_Museum_of_Fine_Arts%2C_Hanoi%2C_Vietnam_-_20131030-03.JPG/330px-Vietnam_National_Museum_of_Fine_Arts%2C_Hanoi%2C_Vietnam_-_20131030-03.JPG",
+     "alt": "Mặt trước Bảo tàng Mỹ thuật Việt Nam",
+     "author": "Smuconlaw",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vietnam_National_Museum_of_Fine_Arts,_Hanoi,_Vietnam_-_20131030-03.JPG"
+    }
    },
    "editorial": "art",
    "priority": 86
@@ -8297,7 +9081,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Vietnamese_Women%27s_Museum%2C_Women%27s_Fashion_section.JPG/960px-Vietnamese_Women%27s_Museum%2C_Women%27s_Fashion_section.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Vietnamese_Women%27s_Museum%2C_Women%27s_Fashion_section.JPG/330px-Vietnamese_Women%27s_Museum%2C_Women%27s_Fashion_section.JPG",
+     "alt": "Không gian trưng bày trang phục và gốm trong Bảo tàng Phụ nữ Việt Nam",
+     "author": "Aumusee",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vietnamese_Women%27s_Museum,_Women%27s_Fashion_section.JPG"
+    }
    },
    "editorial": "museum",
    "priority": 85
@@ -8378,7 +9170,15 @@
     "suggested_visit_minutes": 120,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/B%E1%BA%A3o_t%C3%A0ng_L%E1%BB%8Bch_s%E1%BB%AD_Qu%C3%A2n_s%E1%BB%B1_Vi%E1%BB%87t_Nam%2C_12-01-2025.jpg/960px-B%E1%BA%A3o_t%C3%A0ng_L%E1%BB%8Bch_s%E1%BB%AD_Qu%C3%A2n_s%E1%BB%B1_Vi%E1%BB%87t_Nam%2C_12-01-2025.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/B%E1%BA%A3o_t%C3%A0ng_L%E1%BB%8Bch_s%E1%BB%AD_Qu%C3%A2n_s%E1%BB%B1_Vi%E1%BB%87t_Nam%2C_12-01-2025.jpg/330px-B%E1%BA%A3o_t%C3%A0ng_L%E1%BB%8Bch_s%E1%BB%AD_Qu%C3%A2n_s%E1%BB%B1_Vi%E1%BB%87t_Nam%2C_12-01-2025.jpg",
+     "alt": "Toàn cảnh tòa nhà mới của Bảo tàng Lịch sử Quân sự Việt Nam nhìn từ xa",
+     "author": "The Hanoian",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:B%E1%BA%A3o_t%C3%A0ng_L%E1%BB%8Bch_s%E1%BB%AD_Qu%C3%A2n_s%E1%BB%B1_Vi%E1%BB%87t_Nam,_12-01-2025.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 84
@@ -8461,7 +9261,15 @@
      "Làng lụa Hà Đông"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/Silk_weaving%2C_2003_Ha_Dong.jpg/960px-Silk_weaving%2C_2003_Ha_Dong.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/Silk_weaving%2C_2003_Ha_Dong.jpg/330px-Silk_weaving%2C_2003_Ha_Dong.jpg",
+     "alt": "Khung dệt lụa ở làng Vạn Phúc",
+     "author": "Syced",
+     "license": "CC0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Silk_weaving,_2003_Ha_Dong.jpg"
+    }
    },
    "editorial": "craft",
    "priority": 83
@@ -8544,7 +9352,15 @@
      "Trấn Vũ Quán"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/48/%C4%90%E1%BB%81n_Qu%C3%A1n_Th%C3%A1nh.JPG/960px-%C4%90%E1%BB%81n_Qu%C3%A1n_Th%C3%A1nh.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/48/%C4%90%E1%BB%81n_Qu%C3%A1n_Th%C3%A1nh.JPG/330px-%C4%90%E1%BB%81n_Qu%C3%A1n_Th%C3%A1nh.JPG",
+     "alt": "Cổng tam quan đền Quán Thánh",
+     "author": "Nguyễn Thanh Quang",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:%C4%90%E1%BB%81n_Qu%C3%A1n_Th%C3%A1nh.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 82
@@ -8625,7 +9441,15 @@
     "suggested_visit_minutes": 120,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Citadelle_de_C%E1%BB%95_Loa.jpg/960px-Citadelle_de_C%E1%BB%95_Loa.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Citadelle_de_C%E1%BB%95_Loa.jpg/330px-Citadelle_de_C%E1%BB%95_Loa.jpg",
+     "alt": "Sân và mái ngói điện thờ trong khu thành Cổ Loa",
+     "author": "ZiYouXunLu",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Citadelle_de_C%E1%BB%95_Loa.jpg"
+    }
    },
    "editorial": "history",
    "priority": 82
@@ -8706,7 +9530,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Den_Bach_Ma.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/54/Den_Bach_Ma.jpg/330px-Den_Bach_Ma.jpg",
+     "alt": "Mặt tiền đền Bạch Mã trên phố Hàng Buồm",
+     "author": "Viethavvh",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Den_Bach_Ma.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 81
@@ -8787,7 +9619,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d1/Ho_Chi_Minh_museum%2C_Hanoi_2.jpg/960px-Ho_Chi_Minh_museum%2C_Hanoi_2.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d1/Ho_Chi_Minh_museum%2C_Hanoi_2.jpg/330px-Ho_Chi_Minh_museum%2C_Hanoi_2.jpg",
+     "alt": "Mặt trước Bảo tàng Hồ Chí Minh với cờ Tổ quốc và khách tham quan",
+     "author": "Aaron from san francisco, United States",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ho_Chi_Minh_museum,_Hanoi_2.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 80
@@ -8868,7 +9708,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/Dong_Xuan_market.jpg/960px-Dong_Xuan_market.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/Dong_Xuan_market.jpg/330px-Dong_Xuan_market.jpg",
+     "alt": "Mặt trước chợ Đồng Xuân",
+     "author": "Juliana Ng from Singapore",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dong_Xuan_market.jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 80
@@ -8949,7 +9797,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Hanoi%2C_Vietnam%2C_Ho_Chi_Minh_Mausoleum_on_Ba_Dinh_Square.jpg/960px-Hanoi%2C_Vietnam%2C_Ho_Chi_Minh_Mausoleum_on_Ba_Dinh_Square.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Hanoi%2C_Vietnam%2C_Ho_Chi_Minh_Mausoleum_on_Ba_Dinh_Square.jpg/330px-Hanoi%2C_Vietnam%2C_Ho_Chi_Minh_Mausoleum_on_Ba_Dinh_Square.jpg",
+     "alt": "Thảm cỏ và cột cờ ở Quảng trường Ba Đình",
+     "author": "Vyacheslav Argenberg",
+     "license": "CC BY 4.0",
+     "license_url": "https://creativecommons.org/licenses/by/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hanoi,_Vietnam,_Ho_Chi_Minh_Mausoleum_on_Ba_Dinh_Square.jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 79
@@ -9032,7 +9888,15 @@
      "Ô Đông Hà"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/04366-Hanoi_%2832236398371%29.jpg/960px-04366-Hanoi_%2832236398371%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/04366-Hanoi_%2832236398371%29.jpg/330px-04366-Hanoi_%2832236398371%29.jpg",
+     "alt": "Cửa Ô Quan Chưởng treo cờ Tổ quốc",
+     "author": "xiquinhosilva",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:04366-Hanoi_(32236398371).jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 78
@@ -9113,7 +9977,15 @@
     "suggested_visit_minutes": 50,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Ph%E1%BB%A7_T%C3%A2y_H%E1%BB%93.jpg/960px-Ph%E1%BB%A7_T%C3%A2y_H%E1%BB%93.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Ph%E1%BB%A7_T%C3%A2y_H%E1%BB%93.jpg/330px-Ph%E1%BB%A7_T%C3%A2y_H%E1%BB%93.jpg",
+     "alt": "Sân và điện thờ Phủ Tây Hồ",
+     "author": "Bùi Thụy Đào Nguyên",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ph%E1%BB%A7_T%C3%A2y_H%E1%BB%93.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 77
@@ -9196,7 +10068,15 @@
      "Kỳ đài Hà Nội"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Flag_tower%2C_Hanoi.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Flag_tower%2C_Hanoi.jpg/330px-Flag_tower%2C_Hanoi.jpg",
+     "alt": "Cột cờ Hà Nội",
+     "author": "Chinasaur",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Flag_tower,_Hanoi.jpg"
+    }
    },
    "editorial": "monument",
    "priority": 76
@@ -9360,7 +10240,15 @@
      "Công viên Bách Thảo"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Bachthaohn.jpg/960px-Bachthaohn.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/27/Bachthaohn.jpg/330px-Bachthaohn.jpg",
+     "alt": "Đường dạo bên hồ trong Vườn Bách Thảo Hà Nội",
+     "author": "Viethavvh",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Bachthaohn.jpg"
+    }
    },
    "editorial": "garden",
    "priority": 75
@@ -9441,7 +10329,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/Hanoi_skyline_%2822813421939%29.jpg/960px-Hanoi_skyline_%2822813421939%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/Hanoi_skyline_%2822813421939%29.jpg/330px-Hanoi_skyline_%2822813421939%29.jpg",
+     "alt": "Hồ Trúc Bạch về đêm với ánh đèn thành phố",
+     "author": "cloud.shepherd",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hanoi_skyline_(22813421939).jpg"
+    }
    },
    "editorial": "lake",
    "priority": 74
@@ -9524,7 +10420,15 @@
      "Vườn thú Hà Nội"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/C%C3%B4ng_vi%C3%AAn_Th%E1%BB%A7_L%E1%BB%87.JPG/960px-C%C3%B4ng_vi%C3%AAn_Th%E1%BB%A7_L%E1%BB%87.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/C%C3%B4ng_vi%C3%AAn_Th%E1%BB%A7_L%E1%BB%87.JPG/330px-C%C3%B4ng_vi%C3%AAn_Th%E1%BB%A7_L%E1%BB%87.JPG",
+     "alt": "Hồ nước trong Công viên Thủ Lệ",
+     "author": "Nguyễn Thanh Quang",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%C3%B4ng_vi%C3%AAn_Th%E1%BB%A7_L%E1%BB%87.JPG"
+    }
    },
    "editorial": "zoo",
    "priority": 73
@@ -9607,7 +10511,15 @@
      "Kim Liên tự"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/Chua_Kim_Lien.jpg/960px-Chua_Kim_Lien.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a3/Chua_Kim_Lien.jpg/330px-Chua_Kim_Lien.jpg",
+     "alt": "Chùa Kim Liên với mái ngói cong và tường gạch",
+     "author": "Viethavvh",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Chua_Kim_Lien.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 72
@@ -9688,7 +10600,15 @@
     "suggested_visit_minutes": 60,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/4/4d/C%E1%BA%A9m_T%C3%BA_Palace_inside_Th%E1%BB%91ng_Nh%E1%BA%A5t_Park_07-05-2007.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/C%E1%BA%A9m_T%C3%BA_Palace_inside_Th%E1%BB%91ng_Nh%E1%BA%A5t_Park_07-05-2007.jpg/330px-C%E1%BA%A9m_T%C3%BA_Palace_inside_Th%E1%BB%91ng_Nh%E1%BA%A5t_Park_07-05-2007.jpg",
+     "alt": "Công viên Thống Nhất nhìn từ trên cao, phía trước là Rạp xiếc Trung ương",
+     "author": "fr:Utilisateur:Chuoibk",
+     "license": "CC BY 1.0",
+     "license_url": "https://creativecommons.org/licenses/by/1.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BA%A9m_T%C3%BA_Palace_inside_Th%E1%BB%91ng_Nh%E1%BA%A5t_Park_07-05-2007.jpg"
+    }
    },
    "editorial": "park",
    "priority": 71
@@ -9769,7 +10689,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/C%E1%BB%95ng_ch%C3%B9a_Qu%C3%A1n_S%E1%BB%A9.jpg/960px-C%E1%BB%95ng_ch%C3%B9a_Qu%C3%A1n_S%E1%BB%A9.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/C%E1%BB%95ng_ch%C3%B9a_Qu%C3%A1n_S%E1%BB%A9.jpg/330px-C%E1%BB%95ng_ch%C3%B9a_Qu%C3%A1n_S%E1%BB%A9.jpg",
+     "alt": "Cổng chùa Quán Sứ",
+     "author": "thalling55",
+     "license": "CC BY 2.0",
+     "license_url": "https://creativecommons.org/licenses/by/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%95ng_ch%C3%B9a_Qu%C3%A1n_S%E1%BB%A9.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 70
@@ -9850,7 +10778,15 @@
     "suggested_visit_minutes": 75,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Hanoi_Museum.jpg/960px-Hanoi_Museum.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Hanoi_Museum.jpg/330px-Hanoi_Museum.jpg",
+     "alt": "Tòa nhà hình kim tự tháp ngược của Bảo tàng Hà Nội",
+     "author": "Grenouille vert",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hanoi_Museum.jpg"
+    }
    },
    "editorial": "museum",
    "priority": 69
@@ -9933,7 +10869,15 @@
      "Chiêu Thiền tự"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Octagon_house_in_L%C3%A1ng_Pagoda.jpg/960px-Octagon_house_in_L%C3%A1ng_Pagoda.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/Octagon_house_in_L%C3%A1ng_Pagoda.jpg/330px-Octagon_house_in_L%C3%A1ng_Pagoda.jpg",
+     "alt": "Nhà bát giác trong sân chùa Láng",
+     "author": "Phó Nháy",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Octagon_house_in_L%C3%A1ng_Pagoda.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 68
@@ -10014,7 +10958,15 @@
     "suggested_visit_minutes": 25,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Dong_Kinh_Nghia_Thuc_Square_%2816172112493%29.jpg/960px-Dong_Kinh_Nghia_Thuc_Square_%2816172112493%29.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Dong_Kinh_Nghia_Thuc_Square_%2816172112493%29.jpg/330px-Dong_Kinh_Nghia_Thuc_Square_%2816172112493%29.jpg",
+     "alt": "Đài phun nước ở Quảng trường Đông Kinh Nghĩa Thục",
+     "author": "Michael Tyler",
+     "license": "CC BY-SA 2.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Dong_Kinh_Nghia_Thuc_Square_(16172112493).jpg"
+    }
    },
    "editorial": "streetscape",
    "priority": 67
@@ -10097,7 +11049,15 @@
      "Tây trấn từ"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/C%E1%BB%95ng_ch%C3%ADnh_%C4%91%E1%BB%81n_Voi_Ph%E1%BB%A5c%2C_H%C3%A0_N%E1%BB%99i_004.JPG/960px-C%E1%BB%95ng_ch%C3%ADnh_%C4%91%E1%BB%81n_Voi_Ph%E1%BB%A5c%2C_H%C3%A0_N%E1%BB%99i_004.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/C%E1%BB%95ng_ch%C3%ADnh_%C4%91%E1%BB%81n_Voi_Ph%E1%BB%A5c%2C_H%C3%A0_N%E1%BB%99i_004.JPG/330px-C%E1%BB%95ng_ch%C3%ADnh_%C4%91%E1%BB%81n_Voi_Ph%E1%BB%A5c%2C_H%C3%A0_N%E1%BB%99i_004.JPG",
+     "alt": "Cổng chính đền Voi Phục",
+     "author": "Phan Minh Tuấn",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:C%E1%BB%95ng_ch%C3%ADnh_%C4%91%E1%BB%81n_Voi_Ph%E1%BB%A5c,_H%C3%A0_N%E1%BB%99i_004.JPG"
+    }
    },
    "editorial": "architecture",
    "priority": 66
@@ -10178,7 +11138,15 @@
     "suggested_visit_minutes": 40,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/Go_Dong_Da_3.JPG/960px-Go_Dong_Da_3.JPG",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/Go_Dong_Da_3.JPG/330px-Go_Dong_Da_3.JPG",
+     "alt": "Tượng đài vua Quang Trung tại Gò Đống Đa",
+     "author": "Bình Giang",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Go_Dong_Da_3.JPG"
+    }
    },
    "editorial": "history",
    "priority": 65
@@ -10261,7 +11229,15 @@
      "Nhà thờ Nữ Vương Các Thánh Tử Đạo"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/4G4A7753_HDR.jpg/960px-4G4A7753_HDR.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/4G4A7753_HDR.jpg/330px-4G4A7753_HDR.jpg",
+     "alt": "Nhà thờ Cửa Bắc màu vàng với tháp chuông",
+     "author": "Khoitran1957",
+     "license": "CC BY-SA 4.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:4G4A7753_HDR.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 64
@@ -10345,7 +11321,15 @@
      "Đền Cao Sơn"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Kim_Lien_shrine.jpg/960px-Kim_Lien_shrine.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Kim_Lien_shrine.jpg/330px-Kim_Lien_shrine.jpg",
+     "alt": "Bậc thềm dẫn lên đền Kim Liên",
+     "author": "Binh Giang",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Kim_Lien_shrine.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 62
@@ -10428,7 +11412,15 @@
      "Hồng Phúc tự"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/Hoe_Nhai_pagoda.jpg/960px-Hoe_Nhai_pagoda.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/Hoe_Nhai_pagoda.jpg/330px-Hoe_Nhai_pagoda.jpg",
+     "alt": "Sân và mái ngói chùa Hòe Nhai",
+     "author": "Viethavvh",
+     "license": "Public domain",
+     "license_url": null,
+     "source_url": "https://commons.wikimedia.org/wiki/File:Hoe_Nhai_pagoda.jpg"
+    }
    },
    "editorial": "architecture",
    "priority": 60
@@ -10509,7 +11501,15 @@
     "suggested_visit_minutes": 30,
     "aliases": [],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Ham_Long_Church.png/960px-Ham_Long_Church.png",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7b/Ham_Long_Church.png/330px-Ham_Long_Church.png",
+     "alt": "Bên trong nhà thờ Hàm Long dịp lễ Giáng sinh",
+     "author": "Newone",
+     "license": "CC BY-SA 3.0",
+     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Ham_Long_Church.png"
+    }
    },
    "editorial": "architecture",
    "priority": 59
@@ -10675,7 +11675,15 @@
      "Vườn hoa Chi Lăng"
     ],
     "verified_on": "2026-12-20",
-    "image": null
+    "image": {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Lenin_in_Hanoy.jpg",
+     "thumbnail_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Lenin_in_Hanoy.jpg/330px-Lenin_in_Hanoy.jpg",
+     "alt": "Tượng đài Lê-nin trong công viên",
+     "author": "собственная работа",
+     "license": "CC0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Lenin_in_Hanoy.jpg"
+    }
    },
    "editorial": "park",
    "priority": 55
@@ -10851,5 +11859,5 @@
    "reason_code": "no_open_coordinates"
   }
  ],
- "content_sha256": "9d7ec6a644badd4576b554133296c0065b6d001f91e486c50d636f495ba8bd84"
+ "content_sha256": "5fbd5a9afcfeb3f3bb5642b511128d45c51f47d88f444c68ad39b8f59ade7a95"
 }

@@ -8,10 +8,9 @@ from typing import Any, Literal, cast, get_args
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.models import CmsMediaAsset
+from app.modules.admin.runtime_catalog import load_published_runtime_overlay
 from app.modules.concierge.editorial_catalog import (
     EDITORIAL_LABEL_REFINEMENTS,
     PILOT_CLUSTER_METADATA,
@@ -127,22 +126,7 @@ async def list_eligible_activities_for_destination(
     meta = PILOT_CLUSTER_METADATA[cluster]
     _days, _per_day, max_slots, avail_mins = _capacity_for_profile(profile)
 
-    media_rows = (
-        await session.scalars(
-            select(CmsMediaAsset).where(
-                CmsMediaAsset.status == "published",
-                CmsMediaAsset.allowed_scope == "customer_presentation",
-                CmsMediaAsset.processing_status == "ready",
-                CmsMediaAsset.entity_type == "poi",
-            )
-        )
-    ).all()
-    poi_media: dict[str, str] = {}
-    for row in media_rows:
-        if row.entity_id and row.entity_id not in poi_media:
-            poi_media[row.entity_id] = (
-                f"/api/customer/concierge?action=media&id={row.id}&variant=card&v={row.version_no}"
-            )
+    photos = (await load_published_runtime_overlay(session)).media_by_activity
 
     pool = [p for p in knowledge.places.values() if p.cluster == cluster]
     pref_cat_set = set(preferred_categories)
@@ -160,7 +144,8 @@ async def list_eligible_activities_for_destination(
     for p in pool:
         refined = EDITORIAL_LABEL_REFINEMENTS.get(p.id)
         display_name = refined[0] if refined else p.name
-        ed_note = refined[1] if refined else None
+        ed_note = refined[1] if refined else p.summary
+        photo = next(iter(photos.get(p.id, [])), None)
         items.append(
             EligibleActivity(
                 entity_id=p.id,
@@ -180,7 +165,11 @@ async def list_eligible_activities_for_destination(
                 editorial_note=ed_note,
                 source_url=p.source_url,
                 licenses=list(p.licenses),
-                media_url=poi_media.get(p.id),
+                media_url=photo["thumbnail_url"] if photo else None,
+                media_alt=photo["alt_text"] if photo else None,
+                media_credit=photo["attribution_text"] if photo else None,
+                media_source_url=photo["source_url"] if photo else None,
+                media_license_url=photo["license_url"] if photo else None,
             )
         )
 

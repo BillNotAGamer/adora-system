@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import "@/components/discover/discover-survey.css";
+import { PhotoCredit } from "@/components/media/photo-credit";
 import { useConcierge } from "@/components/concierge/concierge-provider";
 import {
   EditorialDestinationArt,
@@ -1556,7 +1557,19 @@ export function DiscoverySurveyExperience() {
                         data-selected={isSelected ? "true" : "false"}
                         data-activity-id={act.entity_id}
                       >
-                        <div className="space-y-1.5">
+                        {act.media_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- already resized by the media service
+                          <img
+                            src={act.media_url}
+                            alt={act.media_alt || act.display_name}
+                            width={112}
+                            height={84}
+                            loading="lazy"
+                            decoding="async"
+                            className="disc-act-photo"
+                          />
+                        ) : null}
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-[var(--adora-ink)]">
                               {act.display_name}
@@ -1580,6 +1593,12 @@ export function DiscoverySurveyExperience() {
                               {act.area_label_vi || act.area}
                             </span>
                           </div>
+                          <PhotoCredit
+                            text={act.media_credit}
+                            sourceUrl={act.media_source_url}
+                            licenseUrl={act.media_license_url}
+                            className="text-[11px] text-[var(--adora-text-secondary)]"
+                          />
                         </div>
                         <button
                           type="button"
