@@ -12,7 +12,7 @@ VietQR_MODES = ("sepay_demo", "sepay_commercial")
 OrderStatus = Literal["pending_payment", "cancelled", "paid_demo", "paid", "manual_review"]
 
 
-class DemoCatalog(DemoDTO):
+class ServiceCatalog(DemoDTO):
     contract: Literal["adora-demo-service-catalog-v1"]
     sku: Literal["ADORA-PLANNING-DEMO"]
     name: str = Field(min_length=1, max_length=120)
@@ -27,7 +27,11 @@ class DemoCatalog(DemoDTO):
     tax_status: Literal["undetermined"]
 
 
-class CatalogView(DemoCatalog):
+class DemoCatalog(ServiceCatalog):
+    demo_only: Literal[True]
+
+
+class CatalogView(ServiceCatalog):
     configuration_sha256: str
     sepay_demo_available: bool = False
     commercial_payment_available: bool = False

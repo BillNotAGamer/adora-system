@@ -132,7 +132,7 @@ def test_cloud_migration_url_and_ancestry_and_backup_guards(tmp_path: Path) -> N
     chain = verify_migration_ancestry(
         REPOSITORY_ROOT, from_revision="0002_atelier", to_revision=EXPECTED_CLOUD_HEAD
     )
-    assert len(chain) == 10
+    assert len(chain) == 11
     assert chain[0] == "0003_service_commerce"
     assert chain[-2:] == ["0012_sepay_demo", "0013_commercial_payment"]
 
