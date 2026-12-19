@@ -9,6 +9,7 @@ from app.infrastructure.rate_limit import AuthRateLimiter, RateLimitExceeded, Ra
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.service_commerce import service
+from app.modules.service_commerce.controlled_payment import payment_access
 from app.modules.service_commerce.schemas import (
     CatalogView,
     CheckoutRequest,
@@ -35,18 +36,16 @@ async def limit(owner: UUID, action: str) -> None:
 
 
 @router.get("/catalog", response_model=CatalogView)
-async def catalog(principal: Principal) -> CatalogView:
+async def catalog(principal: Principal, db: Session) -> CatalogView:
     settings = get_settings()
     catalog = service.catalog()
     if settings.environment == "production" or commercial_account(settings) is not None:
         catalog = service.commercial_catalog(catalog)
+    access = await payment_access(db, principal.user, settings, None)
     return catalog.model_copy(
         update={
             "sepay_demo_available": demo_account(settings, principal.user.id) is not None,
-            "commercial_payment_available": (
-                principal.user.email_verified_at is not None
-                and commercial_account(settings) is not None
-            ),
+            "commercial_payment_available": access.mode == "payable",
         }
     )
 

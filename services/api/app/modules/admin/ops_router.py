@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
-from sqlalchemy import func, select, text, update
+from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -28,7 +29,11 @@ from app.domain.models.governance import AuditLog
 from app.domain.models.identity import RefreshSession, User, UserRole
 from app.domain.models.order_journey import ServiceOrderJourney
 from app.domain.models.service_order import ServiceOrder
-from app.domain.models.service_payment import ServicePaymentAttempt, ServicePaymentEvent
+from app.domain.models.service_payment import (
+    ServiceBankTransfer,
+    ServicePaymentAttempt,
+    ServicePaymentEvent,
+)
 from app.infrastructure.database import get_session
 from app.modules.admin.dependencies import (
     AdminPrincipal,
@@ -56,6 +61,11 @@ from app.modules.concierge.privacy import evaluate_live_authorization
 from app.modules.concierge.schemas import CONCIERGE_CONTRACT
 from app.modules.demo_planning.journeys import CONTRACT as SAVED_CONTRACT
 from app.modules.identity.security import hash_password
+from app.modules.service_commerce.order_state import (
+    payment_state,
+    transfer_resolutions,
+    transfers_by_order,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin-operations"])
 
@@ -178,6 +188,7 @@ async def get_operations_overview(
         orders_pending = 0
         orders_cancelled = 0
         demo_revenue_vnd = 0
+        commerce_real: dict[str, int] | None = None
         if "orders.read" in perms:
             orders_total = int(await session.scalar(select(func.count(ServiceOrder.id))) or 0)
             orders_paid_vietqr = int(
@@ -214,6 +225,40 @@ async def get_operations_overview(
                 )
                 or 0
             )
+
+            real_orders = (
+                await session.scalars(
+                    select(ServiceOrder).where(ServiceOrder.payment_mode != "simulated")
+                )
+            ).all()
+            evidence = await transfers_by_order(session, real_orders)
+            states = Counter(payment_state(o, evidence[o.id], now=now) for o in real_orders)
+            commerce_real = {
+                "orders_total": len(real_orders),
+                "orders_paid": sum(1 for o in real_orders if o.status == "paid"),
+                "orders_waiting": states["pending"],
+                "orders_expired": states["expired"],
+                "orders_in_review": states["manual_review"],
+                "received_vnd": sum(
+                    o.received_amount or 0 for o in real_orders if o.status == "paid"
+                ),
+                "refunded_vnd": sum(item.refunded_vnd for item in evidence.values()),
+            }
+
+        transfers_needing_review = 0
+        transfers_needing_review_vnd = 0
+        if "payments.read" in perms:
+            open_transfers = (
+                await session.scalars(
+                    select(ServiceBankTransfer).where(
+                        ServiceBankTransfer.disposition != "confirmed"
+                    )
+                )
+            ).all()
+            resolved = await transfer_resolutions(session, [t.provider_id for t in open_transfers])
+            pending_review = [t for t in open_transfers if t.provider_id not in resolved]
+            transfers_needing_review = len(pending_review)
+            transfers_needing_review_vnd = sum(t.amount_vnd for t in pending_review)
 
         saved_journeys = 0
         active_conversations = 0
@@ -296,6 +341,17 @@ async def get_operations_overview(
                 ),
             }
         )
+    if transfers_needing_review > 0:
+        warnings.append(
+            {
+                "severity": "attention",
+                "code": "bank_transfers_need_review",
+                "message": (
+                    f"{transfers_needing_review} bank transfer(s) totalling "
+                    f"{transfers_needing_review_vnd} VND need a staff decision."
+                ),
+            }
+        )
     if cms_pending_review > 0:
         warnings.append(
             {
@@ -371,6 +427,15 @@ async def get_operations_overview(
                 "simulated_paid_total_vnd": demo_revenue_vnd,
                 "travel_dossiers_generated": documents_generated,
             },
+            "commerce_real": (
+                commerce_real
+                | {
+                    "transfers_in_review": transfers_needing_review,
+                    "transfers_in_review_vnd": transfers_needing_review_vnd,
+                }
+                if commerce_real is not None
+                else None
+            ),
             "ai_telemetry": {
                 "recorded_turns": ai_events_count,
                 "fallback_turns": ai_fallback_count,
@@ -1738,7 +1803,18 @@ async def list_orders_admin(
 ) -> dict[str, Any]:
     async with session.begin():
         stmt = select(ServiceOrder)
-        if order_status in {"pending_payment", "cancelled", "paid_demo", "paid", "manual_review"}:
+        overdue = and_(
+            ServiceOrder.status == "pending_payment",
+            ServiceOrder.payment_mode != "simulated",
+            ServiceOrder.payment_expires_at <= func.now(),
+        )
+        if order_status == "expired":
+            stmt = stmt.where(overdue)
+        elif order_status == "pending_payment":
+            stmt = stmt.where(
+                ServiceOrder.status == "pending_payment", func.coalesce(overdue, False).is_(False)
+            )
+        elif order_status in {"cancelled", "paid_demo", "paid", "manual_review"}:
             stmt = stmt.where(ServiceOrder.status == order_status)
         orders = (
             await session.scalars(stmt.order_by(ServiceOrder.created_at.desc()).limit(limit))
@@ -1761,6 +1837,7 @@ async def list_orders_admin(
                 )
             ).all():
                 docs_map[d.order_id] = d
+        evidence = await transfers_by_order(session, orders)
 
     return {
         "commerce_notice": ("Đơn dịch vụ ADORA và các đơn lịch sử."),
@@ -1776,6 +1853,9 @@ async def list_orders_admin(
                 "payment_mode": o.payment_mode,
                 "charge_amount": o.charge_amount,
                 "received_amount": o.received_amount,
+                "payment_state": payment_state(o, evidence[o.id]),
+                "transferred_amount": evidence[o.id].transferred_vnd,
+                "refunded_amount": evidence[o.id].refunded_vnd,
                 "payment_expires_at": o.payment_expires_at.isoformat()
                 if o.payment_expires_at
                 else None,
@@ -1866,12 +1946,19 @@ async def list_payments_and_reconciliation(
                 select(ServiceOrder).where(ServiceOrder.payment_mode == "simulated")
             )
         ).all()
+        # Check every success, not only the latest page shown below.
+        succeeded = (
+            await session.scalars(
+                select(ServicePaymentAttempt).where(
+                    ServicePaymentAttempt.status == "succeeded_demo"
+                )
+            )
+        ).all()
 
     orders_by_id = {o.id: o for o in orders}
     succeeded_attempts_by_order: dict[UUID, list[ServicePaymentAttempt]] = {}
-    for a in attempts:
-        if a.status == "succeeded_demo":
-            succeeded_attempts_by_order.setdefault(a.order_id, []).append(a)
+    for a in succeeded:
+        succeeded_attempts_by_order.setdefault(a.order_id, []).append(a)
 
     anomalies: list[dict[str, Any]] = []
     for o in orders:
@@ -1908,9 +1995,10 @@ async def list_payments_and_reconciliation(
             "— read-only append-only ledger."
         ),
         "reconciliation": {
+            "scope": "simulated_orders_only",
             "orders_checked": len(orders),
             "paid_demo_orders": sum(1 for o in orders if o.status == "paid_demo"),
-            "succeeded_demo_attempts": sum(1 for a in attempts if a.status == "succeeded_demo"),
+            "succeeded_demo_attempts": len(succeeded),
             "anomalies_count": len(anomalies),
             "anomalies": anomalies,
             "balanced": len(anomalies) == 0,

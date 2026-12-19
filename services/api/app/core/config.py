@@ -7,7 +7,7 @@ from typing import Literal
 from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import AliasChoices, Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     demo_reference_enabled: bool = False
     demo_payment_enabled: bool = False
     commercial_payment_enabled: bool = False
+    # The one account allowed to create payable orders. Unset means nobody can.
+    controlled_payment_customer_id: UUID | None = None
     sepay_demo_enabled: bool = False
     sepay_webhook_enabled: bool = False
     sepay_demo_customer_ids: frozenset[UUID] = frozenset()
@@ -43,6 +45,8 @@ class Settings(BaseSettings):
     sepay_webhook_api_key: SecretStr = Field(
         default=SecretStr(""), validation_alias="SEPAY_WEBHOOK_API_KEY"
     )
+    # Optional, read-only: lets staff compare SePay's own history with the transfer ledger.
+    sepay_api_token: SecretStr = Field(default=SecretStr(""), validation_alias="SEPAY_API_TOKEN")
     sepay_payment_prefix: str = Field(default="ADORA", validation_alias="SEPAY_PAYMENT_PREFIX")
     quote_signing_secret: SecretStr = Field(
         default=SecretStr(""), validation_alias="QUOTE_SIGNING_SECRET"
@@ -423,6 +427,11 @@ class Settings(BaseSettings):
         if self.email_operational_enabled:
             return "operational"
         return "controlled_live_test" if self.brevo_live_test_enabled else "brevo"
+
+    @field_validator("controlled_payment_customer_id", mode="before")
+    @classmethod
+    def blank_customer_means_nobody(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @property
     def commerce_mode(self) -> str:

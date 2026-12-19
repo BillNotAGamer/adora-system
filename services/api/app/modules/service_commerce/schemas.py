@@ -5,7 +5,9 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from app.modules.demo_planning.schemas import DemoDTO
+from app.modules.service_commerce.controlled_payment import PaymentAccess
 from app.modules.service_commerce.pricing import QuotePricing
+from app.modules.service_commerce.vietqr_preview import VietQrPreview
 
 PaymentMode = Literal["simulated", "sepay_demo", "sepay_commercial"]
 VietQR_MODES = ("sepay_demo", "sepay_commercial")
@@ -73,6 +75,8 @@ class QuoteView(DemoDTO):
     claims: QuoteClaims
     service: CatalogView
     journey_title: str
+    payment_access: PaymentAccess | None = None
+    vietqr_preview: VietQrPreview | None = None
 
 
 class CheckoutRequest(DemoDTO):

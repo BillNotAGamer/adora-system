@@ -24,6 +24,7 @@ from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import ReferenceResult
 from app.modules.media.storage import MediaStorageError
+from app.modules.service_commerce.commercial_dossier import commercial_dossier_pdf
 from app.modules.service_commerce.document_pdf import searchable_pdf
 from app.modules.service_commerce.paid_documents import archive_document, paid_evidence
 from app.modules.service_commerce.simulation import receipt_pdf
@@ -251,8 +252,9 @@ def pack_html(
             else f"{effective_days} days / {effective_days - 1} nights"
         )
     )
-    commercial = receipt.get("mode") == "sepay_commercial"
-    real = commercial or receipt.get("mode") == "sepay_demo"
+    if receipt.get("mode") == "sepay_commercial":
+        raise ValueError("Commercial orders use the commercial dossier")
+    real = receipt.get("mode") == "sepay_demo"
     if real and receipt_bytes is None:
         raise ValueError("Missing immutable VietQR receipt")
     return template.substitute(
@@ -284,24 +286,14 @@ def pack_html(
         service_amount=vnd(int(str(receipt["amount_vnd"]))),
         receipt_title="BIÊN NHẬN CHUYỂN KHOẢN VIETQR" if real else "BIÊN NHẬN GIAO DỊCH DEMO",
         receipt_notice=(
-            "Chuyển khoản phí dịch vụ ADORA · Chứng từ xác nhận số tiền thực nhận"
-            if commercial
-            else "Chuyển khoản trình diễn bằng tiền thật · Chứng từ không có giá trị hóa đơn thuế"
+            "Chuyển khoản trình diễn bằng tiền thật · Chứng từ không có giá trị hóa đơn thuế"
             if real
             else "DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED"
         ),
-        receipt_mode=(
-            "VietQR"
-            if commercial
-            else "VietQR · Trình diễn"
-            if real
-            else "SIMULATED / isolated-demo-payment-v1"
-        ),
+        receipt_mode="VietQR · Trình diễn" if real else "SIMULATED / isolated-demo-payment-v1",
         amount_label="Số tiền thực nhận" if real else "Phí ADORA minh họa",
         cover_notice=(
-            "Phí dịch vụ ADORA đã được thanh toán qua VietQR."
-            if commercial
-            else "Phí dịch vụ được chuyển khoản thử nghiệm qua VietQR bằng tiền thật."
+            "Phí dịch vụ được chuyển khoản thử nghiệm qua VietQR bằng tiền thật."
             if real
             else "Không thu tiền thật."
         ),
@@ -429,10 +421,15 @@ async def ensure_dossier(
         raise ValueError("Purchased snapshot integrity unavailable")
     if snapshot.pdf_bytes is None:
         result = ReferenceResult.model_validate(snapshot.snapshot)
-        document = pack_html(result, receipt, receipt_bytes)
         async with _render_lock:
-            renderer = render_pdf_lightweight if order.payment_mode != "simulated" else render_pdf
-            pdf = await asyncio.to_thread(renderer, document, str(receipt["transaction_id"]))
+            if order.payment_mode == "sepay_commercial":
+                pdf = await asyncio.to_thread(commercial_dossier_pdf, result, receipt)
+            else:
+                document = pack_html(result, receipt, receipt_bytes)
+                renderer = (
+                    render_pdf_lightweight if order.payment_mode != "simulated" else render_pdf
+                )
+                pdf = await asyncio.to_thread(renderer, document, str(receipt["transaction_id"]))
         snapshot.pdf_bytes = pdf
         snapshot.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
         snapshot.renderer_version = (

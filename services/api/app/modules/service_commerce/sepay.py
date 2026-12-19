@@ -17,6 +17,7 @@ from app.core.config import Settings
 from app.domain.models import AuditLog, ServiceBankTransfer, ServiceOrder, ServiceOrderJourney, User
 from app.modules.demo_planning.schemas import DemoDTO
 from app.modules.email.outbox import enqueue_outbox_message
+from app.modules.service_commerce.controlled_payment import lock_customer, settlement_blocker
 from app.modules.service_commerce.sepay_config import (
     REFERENCE,
     ReceivingAccount,
@@ -69,8 +70,10 @@ class SepayTransfer(DemoDTO):
         if len(matches) > 1:
             return None, "ambiguous"
         candidate = next(iter(matches), None)
-        if self.code and candidate != self.code.upper() and (
-            candidate is not None or REFERENCE.fullmatch(self.code)
+        if (
+            self.code
+            and candidate != self.code.upper()
+            and (candidate is not None or REFERENCE.fullmatch(self.code))
         ):
             return None, "ambiguous"
         return candidate, "unmatched"
@@ -273,11 +276,23 @@ async def persist_transfer(db: AsyncSession, payload: SepayTransfer, settings: S
                 return
         if reference is None:
             return
+        # Same customer -> order lock order as checkout: two settlements cannot pass each other.
+        owner = await db.scalar(
+            select(ServiceOrder.user_id).where(ServiceOrder.payment_reference == reference)
+        )
+        if owner is None:
+            return
+        await lock_customer(db, owner)
         order = await lock_order(db, reference=reference)
         if order is None or not receiving_account_matches(order, transfer):
             return
         transfer.order_id = order.id
-        transfer.disposition = classify(order, transfer)
+        disposition = classify(order, transfer)
+        # Decide before assigning: an autoflushed "confirmed" can never be taken back.
+        if disposition == "confirmed" and await settlement_blocker(db, order):
+            # The money is real but the owner's one-payment limit is used up: staff must decide.
+            disposition = "review"
+        transfer.disposition = disposition
         if transfer.disposition == "confirmed":
             await confirm(db, order, transfer, settings)
         elif order.status == "pending_payment":

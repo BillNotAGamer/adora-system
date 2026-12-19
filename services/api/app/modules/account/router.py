@@ -47,6 +47,7 @@ from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.identity.dependencies import CurrentPrincipal, get_verified_principal
 from app.modules.identity.repository import IdentityRepository
 from app.modules.identity.security import create_access_token
+from app.modules.service_commerce.order_state import payment_state, transfers_by_order
 
 router = APIRouter(
     prefix="/account",
@@ -74,8 +75,7 @@ DOCUMENT_DISCLAIMER_VI = (
 )
 VIETQR_DISCLAIMER_VI = {
     "sepay_commercial": (
-        "Phí dịch vụ ADORA thanh toán qua VietQR. "
-        "Không phải hóa đơn thuế, vé hay xác nhận đặt chỗ."
+        "Phí dịch vụ ADORA thanh toán qua VietQR. Không phải hóa đơn thuế, vé hay xác nhận đặt chỗ."
     ),
     "sepay_demo": (
         "Đơn chuyển khoản thử nghiệm bằng tiền thật. "
@@ -380,6 +380,8 @@ async def _load_owner_orders_and_documents(
     ).all()
     bank_by_order = {transfer.order_id: transfer for transfer in confirmed_transfers}
 
+    bank_evidence = await transfers_by_order(session, orders)
+
     order_items: list[AccountOrderItem] = []
     documents: list[AccountDocumentItem] = []
 
@@ -402,10 +404,7 @@ async def _load_owner_orders_and_documents(
         cluster = req_doc.get("cluster") if isinstance(req_doc, dict) else None
         destination_label = CLUSTER_LABELS_VI.get(str(cluster or ""), "Việt Nam")
 
-        svc_name = str(
-            (order.service_snapshot or {}).get("name")
-            or "Dịch vụ lập kế hoạch ADORA"
-        )
+        svc_name = str((order.service_snapshot or {}).get("name") or "Dịch vụ lập kế hoạch ADORA")
         attempts = attempts_by_order.get(order.id, [])
         latest_attempt = attempts[0] if attempts else None
         succeeded_attempt = next((a for a in attempts if a.status == "succeeded_demo"), None)
@@ -434,6 +433,10 @@ async def _load_owner_orders_and_documents(
                 ),
                 charge_amount=order.charge_amount,
                 received_amount=order.received_amount,
+                payment_state=payment_state(order, bank_evidence[order.id]),
+                payment_expires_at=order.payment_expires_at,
+                transferred_amount=bank_evidence[order.id].transferred_vnd,
+                refunded_amount=bank_evidence[order.id].refunded_vnd,
                 latest_attempt_id=latest_attempt.id if latest_attempt else None,
                 latest_attempt_status=latest_attempt.status if latest_attempt else None,
                 receipt_available=receipt_available,
@@ -868,7 +871,7 @@ async def list_account_orders(
     principal: PrincipalDep,
     session: SessionDep,
     order_status: Literal[
-        "all", "pending_payment", "paid_demo", "paid", "manual_review", "cancelled"
+        "all", "pending_payment", "expired", "paid_demo", "paid", "manual_review", "cancelled"
     ] = Query(default="all", alias="status"),
     limit: int = Query(default=12, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
@@ -877,7 +880,13 @@ async def list_account_orders(
         orders, _ = await _load_owner_orders_and_documents(session, principal.user.id)
 
     if order_status != "all":
-        orders = [o for o in orders if o.status == order_status]
+        # An expired order is still `pending_payment` in the ledger; the two filters never overlap.
+        orders = [
+            o
+            for o in orders
+            if (o.payment_state == "expired") == (order_status == "expired")
+            and (order_status == "expired" or o.status == order_status)
+        ]
 
     total = len(orders)
     return AccountOrdersPage(

@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.modules.service_commerce.order_state import PaymentState
+
 ALLOWED_TRAVEL_INTERESTS = (
     "culture",
     "nature",
@@ -186,6 +188,10 @@ class AccountOrderItem(AccountDTO):
     payment_mode: Literal["simulated", "sepay_demo", "sepay_commercial"] = "simulated"
     charge_amount: int | None = None
     received_amount: int | None = None
+    payment_state: PaymentState = "simulated"
+    payment_expires_at: datetime | None = None
+    transferred_amount: int = 0
+    refunded_amount: int = 0
     latest_attempt_id: UUID | None = None
     latest_attempt_status: str | None = None
     receipt_available: bool = False
