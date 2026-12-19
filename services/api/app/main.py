@@ -28,6 +28,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import OriginAuthMiddleware, RequestContextMiddleware
 from app.infrastructure.cache import close_redis_clients
 from app.infrastructure.database import AsyncSessionFactory
+from app.infrastructure.guest_retention import run_retention_loop
 from app.modules.email.outbox import run_outbox_batch_once
 
 logger = logging.getLogger("adora.app.lifespan")
@@ -95,14 +96,23 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
     else:
         application.state.email_worker_task = None
 
+    retention_task = (
+        asyncio.create_task(
+            run_retention_loop(AsyncSessionFactory, stop_event), name="adora-guest-retention"
+        )
+        if settings.guest_retention_enabled
+        else None
+    )
+
     try:
         yield
     finally:
         stop_event.set()
-        if worker_task is not None and not worker_task.done():
-            worker_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await asyncio.wait_for(worker_task, timeout=5.0)
+        for task in (worker_task, retention_task):
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await asyncio.wait_for(task, timeout=5.0)
         await close_redis_clients()
 
 

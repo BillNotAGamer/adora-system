@@ -18,6 +18,12 @@ from app.infrastructure.database import engine, get_session
 from app.infrastructure.database_safety import attest_disposable, validate_local_target
 from app.main import app
 
+# The whole suite calls from one address and the counters outlive a run, so the per-address
+# ceilings must not depend on how often the suite ran today. Tests of a ceiling set their own.
+os.environ.setdefault("ADORA_AUTH_IP_RATE_LIMIT", "1000")
+os.environ.setdefault("ADORA_IDENTITY_EMAIL_DAILY_PER_IP", "5000")
+get_settings.cache_clear()
+
 
 @pytest.fixture(autouse=True)
 def protect_direct_integration_sessions(request: pytest.FixtureRequest) -> None:

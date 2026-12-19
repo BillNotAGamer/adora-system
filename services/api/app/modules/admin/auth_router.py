@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -27,17 +28,22 @@ from app.modules.identity.repository import IdentityRepository
 from app.modules.identity.security import (
     create_access_token,
     generate_refresh_token,
+    hash_client_ip,
     hash_refresh_token,
-    perform_dummy_password_check,
     summarize_client_label,
-    verify_password,
+    verify_password_async,
 )
 from app.modules.identity.service import privacy_preserving_login_subject
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/auth", tags=["admin-authentication"])
 
 ADMIN_COOKIE_NAME = "adora_admin_refresh"
 ADMIN_COOKIE_PATH = "/api/v1/admin/auth"
+# Two tabs may present the same token at once. Within this window the second one is refused and
+# recorded but not treated as theft; afterwards any reuse ends every session of the account.
+CONCURRENT_REFRESH_SECONDS = 30
 
 
 class AdminStrictDTO(BaseModel):
@@ -88,6 +94,14 @@ def _client_ip(request: Request) -> str:
 def _client_label(request: Request) -> str:
     ua = request.headers.get("x-adora-client-ua") or request.headers.get("user-agent")
     return f"Admin · {summarize_client_label(ua, 'web')}"[:80]
+
+
+def _request_context(request: Request) -> dict[str, Any]:
+    """Correlation facts for the audit trail; the address is stored only as a digest."""
+    return {
+        "request_id": getattr(request.state, "request_id", None),
+        "client_ip_hash": hash_client_ip(_client_ip(request)),
+    }
 
 
 async def _enforce_rate_limit(action: str, subject: str, limit: int, settings: Settings) -> None:
@@ -146,59 +160,72 @@ async def admin_login(
     subject = privacy_preserving_login_subject(str(payload.email), _client_ip(request))
     await _enforce_rate_limit("admin-login", subject, settings.login_rate_limit, settings)
 
+    await _enforce_rate_limit(
+        "admin-login-ip", _client_ip(request), settings.auth_ip_rate_limit, settings
+    )
+    await _enforce_rate_limit(
+        "admin-login-acct",
+        privacy_preserving_login_subject(str(payload.email), "global"),
+        settings.login_rate_limit * 4,
+        settings,
+    )
+
     password = payload.password.get_secret_value()
-    now = datetime.now(UTC)
+    context = _request_context(request)
+    repo = IdentityRepository(session)
 
     async with session.begin():
-        repo = IdentityRepository(session)
         user = await repo.get_user_by_email(str(payload.email).lower())
-        pw_ok = False
-        if user is None:
-            perform_dummy_password_check(password)
-        else:
-            pw_ok = verify_password(password, user.password_hash)
+        base_roles = {role.role for role in user.roles} if user is not None else set()
+        admin_roles, perms = (
+            await resolve_user_admin_roles_and_permissions(session, user.id)
+            if user is not None
+            else ((), frozenset())
+        )
+    pw_ok = await verify_password_async(password, user.password_hash if user else None)
 
-        if user is None or not pw_ok:
+    refusal: tuple[str, str, int, str] | None = None
+    if user is None or not pw_ok:
+        refusal = (
+            "admin.login_failed",
+            "invalid_credentials",
+            status.HTTP_401_UNAUTHORIZED,
+            "Invalid administrative credentials",
+        )
+    elif user.status != "active":
+        refusal = (
+            "admin.login_rejected",
+            "inactive_account",
+            status.HTTP_403_FORBIDDEN,
+            "Staff account is not active",
+        )
+    elif "admin" not in base_roles or not admin_roles or not perms:
+        refusal = (
+            "admin.login_rejected",
+            "not_authorized_staff",
+            status.HTTP_403_FORBIDDEN,
+            "Administrative privilege required",
+        )
+    if user is None or refusal is not None:
+        assert refusal is not None
+        action, reason, code, detail = refusal
+        # Committed in its own transaction: raising inside one would erase the record.
+        async with session.begin():
             repo.add_audit_event(
-                "admin.login_failed",
+                action,
                 actor_user_id=user.id if user else None,
                 entity_type="admin_auth",
                 entity_id=user.id if user else None,
-                metadata={"reason": "invalid_credentials"},
+                metadata={"reason": reason, "outcome": "failed", **context},
             )
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid administrative credentials",
-            )
+        logger.warning(
+            "Administrative sign-in refused",
+            extra={"reason": reason, "request_id": context["request_id"]},
+        )
+        raise HTTPException(status_code=code, detail=detail)
 
-        if user.status != "active":
-            repo.add_audit_event(
-                "admin.login_rejected",
-                actor_user_id=user.id,
-                entity_type="admin_auth",
-                entity_id=user.id,
-                metadata={"reason": "inactive_account"},
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Staff account is not active",
-            )
-
-        base_roles = {role.role for role in user.roles}
-        admin_roles, perms = await resolve_user_admin_roles_and_permissions(session, user.id)
-        if "admin" not in base_roles or not admin_roles or not perms:
-            repo.add_audit_event(
-                "admin.login_rejected",
-                actor_user_id=user.id,
-                entity_type="admin_auth",
-                entity_id=user.id,
-                metadata={"reason": "not_authorized_staff"},
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Administrative privilege required",
-            )
-
+    now = datetime.now(UTC)
+    async with session.begin():
         raw_refresh = generate_refresh_token()
         session.add(
             RefreshSession(
@@ -215,7 +242,7 @@ async def admin_login(
             actor_user_id=user.id,
             entity_type="admin_auth",
             entity_id=user.id,
-            metadata={"admin_roles": list(admin_roles)},
+            metadata={"admin_roles": list(admin_roles), **context},
         )
 
         issued_at = (
@@ -243,6 +270,34 @@ async def admin_login(
     )
 
 
+async def _refuse_spent_admin_token(
+    session: AsyncSession,
+    repo: IdentityRepository,
+    token_hash: str,
+    now: datetime,
+    context: dict[str, Any],
+) -> None:
+    """Refuse an already used token, keeping the revocation and its audit entry."""
+    async with session.begin():
+        row = await repo.get_refresh_session_for_update(token_hash)
+        if row is None or row.session_scope != "admin" or row.revoked_at is None:
+            return
+        concurrent = (now - row.revoked_at).total_seconds() <= CONCURRENT_REFRESH_SECONDS
+        if not concurrent:
+            await repo.revoke_active_sessions(row.user_id, now)
+        repo.add_audit_event(
+            "admin.refresh_concurrent" if concurrent else "admin.refresh_reuse_detected",
+            actor_user_id=row.user_id,
+            entity_type="refresh_session",
+            entity_id=row.id,
+            metadata=context,
+        )
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid administrative refresh token",
+    )
+
+
 @router.post("/refresh", response_model=AdminTokenResponse)
 async def admin_refresh(
     payload: AdminRefreshRequest,
@@ -262,8 +317,9 @@ async def admin_refresh(
 
     now = datetime.now(UTC)
     token_hash = hash_refresh_token(raw_token)
+    repo = IdentityRepository(session)
+    await _refuse_spent_admin_token(session, repo, token_hash, now, _request_context(request))
     async with session.begin():
-        repo = IdentityRepository(session)
         row = await repo.get_refresh_session_for_update(token_hash)
         if row is None or row.session_scope != "admin":
             raise HTTPException(
@@ -271,19 +327,12 @@ async def admin_refresh(
                 detail="Invalid administrative refresh token",
             )
         if row.revoked_at is not None:
-            await repo.revoke_active_sessions(row.user_id, now)
-            repo.add_audit_event(
-                "admin.refresh_reuse_detected",
-                actor_user_id=row.user_id,
-                entity_type="refresh_session",
-                entity_id=row.id,
-            )
+            # Lost a race with another tab between the check above and this row lock.
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid administrative refresh token",
             )
         if row.expires_at <= now:
-            row.revoked_at = now
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Administrative session expired",
@@ -292,7 +341,6 @@ async def admin_refresh(
         base_roles = {role.role for role in user.roles}
         admin_roles, perms = await resolve_user_admin_roles_and_permissions(session, user.id)
         if user.status != "active" or "admin" not in base_roles or not admin_roles or not perms:
-            row.revoked_at = now
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Administrative privilege revoked",

@@ -13,11 +13,12 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import get_settings
-from app.domain.models.identity import AuthActionToken
+from app.domain.models.email_ops import EmailOtpChallenge
+from app.domain.models.identity import AuthActionToken, User
 from app.modules.identity.security import hash_action_token, hash_refresh_token
 from tests.verified_accounts import mark_email_verified
 
@@ -41,9 +42,24 @@ def _extract_token_from_sink(sink_dir: Path, recipient_email: str, purpose: str)
     return token
 
 
+async def _end_cooldown(
+    connection: AsyncConnection,
+    email: str,
+    model: type[AuthActionToken] | type[EmailOtpChallenge],
+) -> None:
+    """Age earlier requests past the resend cooldown instead of waiting for it."""
+    user_id = select(User.id).where(User.email == email).scalar_subquery()
+    await connection.execute(
+        update(model)
+        .where(model.user_id == user_id)
+        .values(created_at=datetime.now(UTC) - timedelta(minutes=2))
+    )
+
+
 @pytest.mark.asyncio
 async def test_email_verification_lifecycle_and_single_use_enforcement(
     api_client: httpx.AsyncClient,
+    database_connection: AsyncConnection,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with tempfile.TemporaryDirectory(prefix="adora-v203-sink-") as tmp_dir:
@@ -67,12 +83,22 @@ async def test_email_verification_lifecycle_and_single_use_enforcement(
 
             first_token = _extract_token_from_sink(sink, email, "email_verification")
 
-            # Resending verification revokes the older token and issues a fresh one
+            # An immediate repeat gets the same answer but sends nothing new
+            early = await api_client.post(
+                "/api/v1/auth/resend-verification",
+                json={"email": email},
+            )
+            assert early.status_code == 202
+            assert _extract_token_from_sink(sink, email, "email_verification") == first_token
+
+            # After the cooldown, resending revokes the older token and issues a fresh one
+            await _end_cooldown(database_connection, email, EmailOtpChallenge)
             resend = await api_client.post(
                 "/api/v1/auth/resend-verification",
                 json={"email": email},
             )
             assert resend.status_code == 202
+            assert resend.json() == early.json()
             second_token = _extract_token_from_sink(sink, email, "email_verification")
             assert second_token != first_token
 
@@ -170,7 +196,17 @@ async def test_forgot_and_reset_password_revokes_all_sessions_and_access_tokens_
 
             reset_token = _extract_token_from_sink(sink, email, "password_reset")
 
+            # An immediate repeat gets the same answer but sends nothing new
+            early_req = await api_client.post(
+                "/api/v1/auth/forgot-password",
+                json={"email": email},
+            )
+            assert early_req.status_code == 202
+            assert early_req.json() == known_req.json()
+            assert _extract_token_from_sink(sink, email, "password_reset") == reset_token
+
             # Verify expired token rejection on a synthetic second request first
+            await _end_cooldown(database_connection, email, AuthActionToken)
             expired_req = await api_client.post(
                 "/api/v1/auth/forgot-password",
                 json={"email": email},

@@ -4,7 +4,7 @@ import {
   buildBackendHeaders,
   CLOUD_BACKEND_TIMEOUT_MS,
   isSecureOrigin,
-  resolveBackendConfig,
+  resolveRequestBackend,
   resolveRequestOrigin,
   type ResolvedBackendConfig,
 } from "@/lib/backend-origin";
@@ -24,7 +24,7 @@ function resolveOrigin(request: Request): {
   target: string;
   origin: string;
 } {
-  const config = resolveBackendConfig();
+  const config = resolveRequestBackend(request);
   return { config, target: config.origin, origin: resolveRequestOrigin(request) };
 }
 

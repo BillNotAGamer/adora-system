@@ -125,6 +125,14 @@ class Settings(BaseSettings):
     verification_rate_limit: int = Field(default=5, ge=1, le=100)
     password_reset_rate_limit: int = Field(default=5, ge=1, le=100)
     auth_rate_window_seconds: int = Field(default=60, ge=10, le=3600)
+    # Ceilings per visitor address. Generous: a classroom may share one connection.
+    auth_ip_rate_limit: int = Field(default=60, ge=5, le=1000)
+    # Removes guest planning data one day after it expires. Off until the operator enables it.
+    guest_retention_enabled: bool = False
+    anonymous_compute_rate_limit: int = Field(default=240, ge=10, le=5000)
+    # Identity emails per rolling day, so one caller cannot drain the provider allowance.
+    identity_email_daily_per_address: int = Field(default=15, ge=1, le=200)
+    identity_email_daily_per_ip: int = Field(default=150, ge=1, le=5000)
     email_provider: Literal["brevo", "local_sink"] = Field(
         default="brevo",
         validation_alias=AliasChoices("EMAIL_PROVIDER", "ADORA_EMAIL_PROVIDER"),

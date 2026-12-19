@@ -380,6 +380,23 @@ export function formatAdminDate(iso: string | null | undefined): string {
   }).format(d);
 }
 
+let adminRecovery: Promise<boolean> | null = null;
+
+/**
+ * Several panels load at once, and only the first may spend the single-use refresh token when the
+ * short access token runs out. The others wait here for that renewed session instead of failing.
+ */
+function recoverAdminSession(): Promise<boolean> {
+  adminRecovery ??= new Promise((resolve) => setTimeout(resolve, 300))
+    .then(fetchAdminSession)
+    .then((session) => session.authenticated)
+    .catch(() => false)
+    .finally(() => {
+      adminRecovery = null;
+    });
+  return adminRecovery;
+}
+
 export async function fetchAdminSession(): Promise<AdminSessionResponse> {
   const res = await fetch("/api/admin/auth", {
     method: "GET",
@@ -441,7 +458,11 @@ export async function adminFetch<T = Record<string, unknown>>(
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(options.body);
   }
-  const res = await fetch(`/api/admin?${params.toString()}`, init);
+  let res = await fetch(`/api/admin?${params.toString()}`, init);
+  if (res.status === 401 && (await recoverAdminSession())) {
+    // A 401 means nothing was executed, so repeating the request once is safe.
+    res = await fetch(`/api/admin?${params.toString()}`, init);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new AdminApiError(

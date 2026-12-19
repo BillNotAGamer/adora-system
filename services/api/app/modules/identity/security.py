@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -43,8 +45,23 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def perform_dummy_password_check(password: str) -> None:
-    verify_password(password, DUMMY_PASSWORD_HASH)
+# Argon2id costs 64 MiB and noticeable CPU per call. Two workers keep request handling responsive
+# and cap the memory a burst of sign-ins can take on a small instance; the rest wait their turn.
+_password_workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="adora-argon2")
+
+
+async def hash_password_async(password: str) -> str:
+    return await asyncio.get_running_loop().run_in_executor(
+        _password_workers, hash_password, password
+    )
+
+
+async def verify_password_async(password: str, password_hash: str | None) -> bool:
+    """Verify off the event loop; a missing account costs the same time as a real one."""
+    valid = await asyncio.get_running_loop().run_in_executor(
+        _password_workers, verify_password, password, password_hash or DUMMY_PASSWORD_HASH
+    )
+    return valid and password_hash is not None
 
 
 def create_access_token(

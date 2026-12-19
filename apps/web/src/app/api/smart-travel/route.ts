@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import {
   buildBackendHeaders,
   CLOUD_BACKEND_TIMEOUT_MS,
-  resolveBackendConfig,
+  resolveRequestBackend,
   resolveRequestOrigin,
 } from "@/lib/backend-origin";
 import { parseReferenceResult } from "@/lib/reference-planning";
@@ -39,7 +39,7 @@ async function handle(request: Request) {
           JSON.parse(raw),
         )
       : null;
-    const config = resolveBackendConfig();
+    const config = resolveRequestBackend(request);
     const target = `${config.origin}/api/v1/smart-travel/${action}`;
     const response = await fetch(target, {
       method: request.method,

@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/discover" },
-  title: "Khám phá hành trình | ADORA",
+  title: "Khám phá hành trình",
   description:
     "Trả lời vài câu hỏi để nhận gợi ý điểm đến, tự chọn hoạt động và tạo lịch trình cùng ADORA.",
 };

@@ -1,5 +1,6 @@
 "use client";
 
+import { Sparkles } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   Suspense,
@@ -454,7 +455,7 @@ export function ConciergeProvider({ children }: Readonly<{ children: ReactNode }
             onClick={restoreFromMinimize}
             data-v2-resume-btn
           >
-            <span aria-hidden="true">✧</span>
+            <Sparkles aria-hidden="true" width={14} height={14} />
             <span>Tiếp tục: {minimizedTitle}</span>
           </button>
           <button

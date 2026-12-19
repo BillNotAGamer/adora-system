@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { Sparkles } from 'lucide-react';
 import { useConcierge } from './concierge-provider';
 import { ConciergeTrigger } from './concierge-trigger';
 export function ConciergeFloatingTrigger() {
@@ -34,5 +35,5 @@ export function ConciergeFloatingTrigger() {
   } else if (!/^\/(destinations|experiences|trips)(\/|$)/.test(path)) {
     return null;
   }
-  return <ConciergeTrigger href="/ai-planner" className="concierge-floating" aria-label="Mở Trợ lý ADORA"><span aria-hidden="true">✧</span> Trợ lý ADORA</ConciergeTrigger>;
+  return <ConciergeTrigger href="/ai-planner" className="concierge-floating" aria-label="Mở Trợ lý ADORA"><Sparkles aria-hidden="true" /><span className="concierge-floating-label">Trợ lý ADORA</span></ConciergeTrigger>;
 }

@@ -200,18 +200,7 @@ export function DiscoverySurveyExperience() {
           }
         }
 
-        const createRes = await fetch("/api/customer/discovery-survey?action=create", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ai_consent: false }),
-        });
-        if (!createRes.ok) throw new Error("Không thể khởi tạo phiên khảo sát mới.");
-        const created = (await createRes.json()) as DiscoverySurveyView;
-        if (!active) return;
-        if (typeof window !== "undefined") {
-          window.sessionStorage.setItem(STORAGE_KEY, created.id);
-        }
-        syncFromSurvey(created);
+        // Nothing is stored yet: the survey is created when the visitor submits the first stage.
         setStage("emotional");
       } catch (err) {
         if (active) {
@@ -229,12 +218,25 @@ export function DiscoverySurveyExperience() {
 
   const persistStages = useCallback(
     async (nextStage: SurveyStage) => {
-      if (!survey) return;
       setBusyAction("saving");
       setErrorMsg(null);
       try {
+        let surveyId = survey?.id;
+        if (!surveyId) {
+          const createRes = await fetch("/api/customer/discovery-survey?action=create", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ai_consent: false }),
+          });
+          if (!createRes.ok) throw new Error("Không thể khởi tạo phiên khảo sát mới.");
+          const created = (await createRes.json()) as DiscoverySurveyView;
+          surveyId = created.id;
+          window.sessionStorage.setItem(STORAGE_KEY, created.id);
+          // Keep the id even if saving the answers fails, so a retry does not create another row.
+          setSurvey(created);
+        }
         const res = await fetch(
-          `/api/customer/discovery-survey?action=stages&id=${encodeURIComponent(survey.id)}`,
+          `/api/customer/discovery-survey?action=stages&id=${encodeURIComponent(surveyId)}`,
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
