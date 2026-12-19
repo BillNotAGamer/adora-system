@@ -2,7 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, formatVnd } from "@/lib/admin-client";
+import {
+  ACTION_LABELS,
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  formatAdminDate,
+  formatVnd,
+} from "@/lib/admin-client";
 
 interface ServiceCatalogPayload {
   canonical_active_service: {
@@ -29,14 +35,14 @@ interface ServiceCatalogPayload {
 
 export default function AdminServicesPage() {
   const [data, setData] = useState<ServiceCatalogPayload | null>(null);
-  const [sku, setSku] = useState("ADORA-PLANNING-DEMO");
+  const [sku, setSku] = useState("");
   const [name, setName] = useState("Hồ sơ kế hoạch hành trình ADORA (Phiên bản mô tả mới)");
   const [description, setDescription] = useState(
-    "Biên soạn hồ sơ lịch trình cá nhân hoá có dẫn nguồn địa lý, khung di chuyển mô phỏng và xuất bản PDF Travel Dossier.",
+    "Biên soạn hồ sơ lịch trình cá nhân hóa có dẫn nguồn địa lý, khung di chuyển mô phỏng và xuất bản hồ sơ hành trình PDF.",
   );
-  const [amount, setAmount] = useState(100000);
+  const [amount, setAmount] = useState<number | "">("");
   const [exclusions, setExclusions] = useState(
-    "Không bao gồm vé máy bay thật, đặt phòng khách sạn hay dịch vụ nhà cung cấp bên thứ ba (chế độ demo mô phỏng).",
+    "Không bao gồm vé máy bay thật, đặt phòng khách sạn hay dịch vụ của bên thứ ba (dịch vụ mô phỏng).",
   );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -46,6 +52,9 @@ export default function AdminServicesPage() {
     try {
       const res = await adminFetch<ServiceCatalogPayload>("services");
       setData(res);
+      // Prefill the form from the active service without overwriting what the operator typed.
+      setSku((current) => current || res.canonical_active_service.sku);
+      setAmount((current) => (current === "" ? res.canonical_active_service.amount_vnd : current));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải danh mục dịch vụ.");
     }
@@ -75,7 +84,7 @@ export default function AdminServicesPage() {
           available: true,
         },
       });
-      setNotice("Đã tạo phiên bản dịch vụ mới ở trạng thái Draft.");
+      setNotice("Đã tạo bản nháp phiên bản dịch vụ.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tạo phiên bản dịch vụ.");
@@ -89,9 +98,9 @@ export default function AdminServicesPage() {
     try {
       await adminFetch(`services/${id}/transition`, {
         method: "POST",
-        body: { action, review_notes: `Chuyển trạng thái dịch vụ: ${action}` },
+        body: { action, review_notes: `${ACTION_LABELS[action]} dịch vụ` },
       });
-      setNotice(`Đã chuyển trạng thái phiên bản dịch vụ sang ${action}.`);
+      setNotice(`Đã ${ACTION_LABELS[action]?.toLowerCase()} phiên bản dịch vụ.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể chuyển trạng thái dịch vụ.");
@@ -100,17 +109,17 @@ export default function AdminServicesPage() {
 
   return (
     <AdminShell
-      title="Danh mục dịch vụ (Phiên bản hoá)"
-      subtitle="Quản trị mô tả và phạm vi dịch vụ mô phỏng. Phí dịch vụ chuẩn 100.000 ₫ (ADORA-PLANNING-DEMO) được bảo vệ theo chấp thuận Product Owner."
+      title={ADMIN_PAGE_TITLES["/admin/services"]}
+      subtitle="Mô tả và phạm vi dịch vụ mô phỏng theo phiên bản. Phí đang áp dụng chỉ đổi khi chủ sở hữu phê duyệt."
       requiredPermissions={["services.manage"]}
     >
       {data && (
         <div className="ops-banner" data-tone="info">
           <span>
-            <strong>Dịch vụ chuẩn đang áp dụng:</strong>{" "}
+            <strong>Dịch vụ đang áp dụng:</strong>{" "}
             <span className="ops-mono">{data.canonical_active_service.sku}</span> ·{" "}
-            <strong>{formatVnd(data.canonical_active_service.amount_vnd)}</strong> ({data.canonical_active_service.mode}) —{" "}
-            {data.canonical_active_service.protected_fee_note}
+            <strong>{formatVnd(data.canonical_active_service.amount_vnd)}</strong> (thanh toán mô phỏng). Đổi phí cần chủ
+            sở hữu phê duyệt riêng.
           </span>
         </div>
       )}
@@ -126,7 +135,7 @@ export default function AdminServicesPage() {
       )}
 
       <form onSubmit={handleCreate} className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <h2 className="ops-card-title">Tạo phiên bản danh mục dịch vụ (Demo Only)</h2>
+        <h2 className="ops-card-title">Tạo phiên bản dịch vụ mô phỏng</h2>
         <div className="ops-grid-3">
           <div className="ops-field">
             <label className="ops-label" htmlFor="sv-sku">Mã SKU</label>
@@ -138,7 +147,7 @@ export default function AdminServicesPage() {
           </div>
           <div className="ops-field">
             <label className="ops-label" htmlFor="sv-amt">Mức phí mô phỏng (VND)</label>
-            <input id="sv-amt" type="number" min={1000} className="ops-input" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
+            <input id="sv-amt" type="number" min={1000} required className="ops-input" value={amount} onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))} />
           </div>
         </div>
         <div className="ops-field">
@@ -172,7 +181,7 @@ export default function AdminServicesPage() {
             <tbody>
               {!data || data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>Chưa có phiên bản dịch vụ bổ sung nào trong bảng quản trị.</td>
+                  <td colSpan={6}>Chưa có phiên bản dịch vụ bổ sung.</td>
                 </tr>
               ) : (
                 data.items.map((item) => (

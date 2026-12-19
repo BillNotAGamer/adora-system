@@ -2,7 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  auditActionLabel,
+  entityLabel,
+  formatAdminDate,
+} from "@/lib/admin-client";
 
 interface AuditRow {
   id: string;
@@ -16,7 +22,6 @@ interface AuditRow {
 
 export default function AdminAuditPage() {
   const [items, setItems] = useState<AuditRow[]>([]);
-  const [notice, setNotice] = useState("");
   const [actionFilter, setActionFilter] = useState("");
   const [entityFilter, setEntityFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,14 +29,13 @@ export default function AdminAuditPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await adminFetch<{ immutability_notice: string; items: AuditRow[] }>("audit", {
+      const res = await adminFetch<{ items: AuditRow[] }>("audit", {
         query: {
           action: actionFilter.trim() || undefined,
           entity_type: entityFilter.trim() || undefined,
           limit: 120,
         },
       });
-      setNotice(res.immutability_notice);
       setItems(res.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải nhật ký kiểm toán.");
@@ -47,12 +51,12 @@ export default function AdminAuditPage() {
 
   return (
     <AdminShell
-      title="Nhật ký kiểm toán (Append-Only)"
-      subtitle="Tra cứu toàn bộ sự kiện nhạy cảm với dữ liệu mật khẩu/token đã tự động che mờ (redacted). Không thể chỉnh sửa hay xoá."
+      title={ADMIN_PAGE_TITLES["/admin/audit"]}
+      subtitle="Các thao tác nhạy cảm đã tự động ẩn thông tin mật. Không thể sửa hoặc xóa."
       requiredPermissions={["audit.read"]}
     >
       <div className="ops-banner" data-tone="info">
-        <span>{notice || "Nhật ký kiểm toán là chỉ-đọc và tự động loại bỏ thông tin nhạy cảm."}</span>
+        <span>Nhật ký chỉ đọc. Mật khẩu và mã bí mật được ẩn trước khi hiển thị.</span>
       </div>
       {error && (
         <div className="ops-banner" data-tone="danger">
@@ -67,7 +71,7 @@ export default function AdminAuditPage() {
               type="search"
               className="ops-input"
               style={{ maxWidth: 260 }}
-              placeholder="Lọc hành động (vd: cms., admin.customer.)…"
+              placeholder="Lọc hành động theo mã (vd: cms.)…"
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
             />
@@ -75,7 +79,7 @@ export default function AdminAuditPage() {
               type="search"
               className="ops-input"
               style={{ maxWidth: 220 }}
-              placeholder="Loại đối tượng (vd: service_order)…"
+              placeholder="Mã loại đối tượng…"
               value={entityFilter}
               onChange={(e) => setEntityFilter(e.target.value)}
             />
@@ -91,10 +95,10 @@ export default function AdminAuditPage() {
             <thead>
               <tr>
                 <th>Thời điểm</th>
-                <th>Nhân sự thực hiện</th>
+                <th>Người thực hiện</th>
                 <th>Hành động</th>
                 <th>Đối tượng</th>
-                <th>Dữ liệu chi tiết (Đã che mờ)</th>
+                <th>Chi tiết (đã ẩn thông tin mật)</th>
               </tr>
             </thead>
             <tbody>
@@ -106,12 +110,12 @@ export default function AdminAuditPage() {
                 items.map((row) => (
                   <tr key={row.id}>
                     <td style={{ whiteSpace: "nowrap" }}>{formatAdminDate(row.created_at)}</td>
-                    <td className="ops-mono">{row.actor_email || "system"}</td>
-                    <td className="ops-mono" style={{ fontWeight: 600 }}>
-                      {row.action}
+                    <td className="ops-mono">{row.actor_email || "Hệ thống"}</td>
+                    <td style={{ fontWeight: 600 }} title={row.action}>
+                      {auditActionLabel(row.action)}
                     </td>
                     <td>
-                      <div>{row.entity_type}</div>
+                      <div>{entityLabel(row.entity_type)}</div>
                       {row.entity_id && (
                         <div className="ops-mono" style={{ color: "#6f7c77" }}>
                           {row.entity_id.slice(0, 12)}…

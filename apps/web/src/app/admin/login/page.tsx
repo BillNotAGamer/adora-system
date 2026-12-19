@@ -28,7 +28,7 @@ function AdminLoginForm() {
       if (err instanceof AdminApiError) {
         setError(err.message);
       } else {
-        setError("Không thể đăng nhập quản trị. Vui lòng kiểm tra thông tin.");
+        setError("Không thể đăng nhập. Kiểm tra email và mật khẩu rồi thử lại.");
       }
     } finally {
       setSubmitting(false);
@@ -40,14 +40,13 @@ function AdminLoginForm() {
       <div className="ops-login-card">
         <div>
           <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.14em", color: "#a67c46", textTransform: "uppercase" }}>
-            ADORA Administration &amp; Operations
+            Quản trị ADORA
           </div>
           <h1 style={{ margin: "6px 0 6px", fontSize: 24, fontWeight: 700, color: "#132822" }}>
-            Đăng nhập Operations Studio
+            Đăng nhập quản trị
           </h1>
           <p style={{ margin: 0, fontSize: 13.5, color: "#4c5a55", lineHeight: 1.5 }}>
-            Cổng quản trị dành riêng cho nhân sự vận hành được phân quyền RBAC. Phiên đăng nhập quản trị
-            hoàn toàn tách biệt với tài khoản khách hàng.
+            Dành cho nhân sự được phân quyền. Phiên quản trị tách biệt với tài khoản khách hàng.
           </p>
         </div>
 
@@ -98,7 +97,7 @@ function AdminLoginForm() {
             className="ops-btn ops-btn-primary"
             style={{ width: "100%", padding: "11px 16px", marginTop: 4 }}
           >
-            {submitting ? "Đang xác thực quyền…" : "Đăng nhập Operations Studio"}
+            {submitting ? "Đang đăng nhập…" : "Đăng nhập"}
           </button>
         </form>
 
@@ -115,7 +114,7 @@ function AdminLoginForm() {
             flexWrap: "wrap",
           }}
         >
-          <span>Mọi phiên quản trị đều được ghi nhận kiểm toán.</span>
+          <span>Mọi phiên quản trị đều được ghi vào nhật ký kiểm toán.</span>
           <Link href="/" style={{ color: "#18352c", fontWeight: 600, textDecoration: "none" }}>
             Về trang chủ ADORA
           </Link>

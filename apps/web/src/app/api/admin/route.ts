@@ -251,14 +251,14 @@ async function handle(request: Request) {
     const { config, target, origin } = resolveOrigin(request);
 
     if (request.method !== "GET" && request.headers.get("origin") !== origin) {
-      return fail(403, "Yêu cầu khác nguồn bị từ chối.");
+      return fail(403, "Yêu cầu không hợp lệ.");
     }
 
     const url = new URL(request.url);
     const rawPath = url.searchParams.get("path") ?? "";
     const apiPath = resolveAllowedAdminPath(rawPath);
     if (!apiPath) {
-      return fail(404, "Endpoint quản trị không nằm trong danh sách cho phép.");
+      return fail(404, "Đường dẫn quản trị không hợp lệ.");
     }
 
     let access = jar.get(ADMIN_ACCESS)?.value;
@@ -270,7 +270,7 @@ async function handle(request: Request) {
       if (rotated) access = rotated.accessToken;
     }
     if (!access) {
-      return fail(401, "Vui lòng đăng nhập vào ADORA Operations Studio.");
+      return fail(401, "Vui lòng đăng nhập trang quản trị ADORA.");
     }
 
     const forwardParams = new URLSearchParams();

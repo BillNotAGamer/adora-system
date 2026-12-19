@@ -2,7 +2,14 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, formatVnd, hasPermission } from "@/lib/admin-client";
+import {
+  ACTION_LABELS,
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  clusterLabel,
+  formatVnd,
+  hasPermission,
+} from "@/lib/admin-client";
 
 interface TransportRow {
   id: string;
@@ -20,11 +27,16 @@ interface TransportRow {
   status: string;
 }
 
+const MODE_LABELS: Record<string, string> = {
+  coach: "Xe khách",
+  flight: "Máy bay",
+  local: "Nội vùng",
+};
+
 function TransportWorkspace() {
   const { staff } = useAdminContext();
   const canPublish = hasPermission(staff, "knowledge.publish");
   const [items, setItems] = useState<TransportRow[]>([]);
-  const [disclaimer, setDisclaimer] = useState("");
   const [templateKey, setTemplateKey] = useState("sgn-dalat-limousine-vip");
   const [originCode, setOriginCode] = useState<"SGN" | "HAN" | "DAD">("SGN");
   const [cluster, setCluster] = useState<"dalat" | "hanoi" | "danang-hoian">("dalat");
@@ -41,11 +53,10 @@ function TransportWorkspace() {
 
   const load = useCallback(async () => {
     try {
-      const res = await adminFetch<{ disclaimer: string; items: TransportRow[] }>("transport/templates");
-      setDisclaimer(res.disclaimer);
+      const res = await adminFetch<{ items: TransportRow[] }>("transport/templates");
       setItems(res.items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải mẫu phương tiện mô phỏng.");
+      setError(err instanceof Error ? err.message : "Không thể tải mẫu di chuyển.");
     }
   }, []);
 
@@ -93,9 +104,9 @@ function TransportWorkspace() {
     try {
       await adminFetch(`transport/templates/${id}/transition`, {
         method: "POST",
-        body: { action, review_notes: `Chuyển trạng thái ${action} cho tuyến mô phỏng` },
+        body: { action, review_notes: `${ACTION_LABELS[action]} tuyến mô phỏng` },
       });
-      setNotice(`Đã chuyển trạng thái mẫu di chuyển sang ${action}.`);
+      setNotice(`Đã ${ACTION_LABELS[action]?.toLowerCase()} mẫu di chuyển.`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể chuyển trạng thái mẫu di chuyển.");
@@ -106,8 +117,8 @@ function TransportWorkspace() {
     <>
       <div className="ops-banner" data-tone="warn">
         <span>
-          <strong>MÔ PHỎNG MINH HOẠ (DEMO):</strong>{" "}
-          {disclaimer || "Mọi tuyến và giá vé di chuyển đều là tham chiếu mô phỏng, không phải vé thật."}
+          <strong>Tuyến mô phỏng:</strong> Mọi tuyến và giá vé chỉ để tham khảo, không phải vé hay chỗ thật của
+          hãng bay, nhà xe.
         </span>
       </div>
       {error && (
@@ -122,7 +133,7 @@ function TransportWorkspace() {
       )}
 
       <form onSubmit={handleCreate} className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <h2 className="ops-card-title">Thêm mẫu phương án di chuyển mô phỏng</h2>
+        <h2 className="ops-card-title">Thêm mẫu di chuyển</h2>
         <div className="ops-grid-4">
           <div className="ops-field">
             <label className="ops-label" htmlFor="tr-key">Mã tuyến</label>
@@ -147,9 +158,9 @@ function TransportWorkspace() {
           <div className="ops-field">
             <label className="ops-label" htmlFor="tr-mode">Loại hình</label>
             <select id="tr-mode" className="ops-select" value={mode} onChange={(e) => setMode(e.target.value as "coach" | "flight" | "local")}>
-              <option value="coach">Xe khách / Limousine</option>
-              <option value="flight">Máy bay</option>
-              <option value="local">Nội vùng</option>
+              <option value="coach">{MODE_LABELS.coach} / Limousine</option>
+              <option value="flight">{MODE_LABELS.flight}</option>
+              <option value="local">{MODE_LABELS.local}</option>
             </select>
           </div>
         </div>
@@ -173,11 +184,11 @@ function TransportWorkspace() {
             <input id="tr-est" type="number" min={15} className="ops-input" value={estMin} onChange={(e) => setEstMin(Number(e.target.value))} />
           </div>
           <div className="ops-field">
-            <label className="ops-label" htmlFor="tr-d2d">Tổng door-to-door (phút)</label>
+            <label className="ops-label" htmlFor="tr-d2d">Tổng thời gian (phút)</label>
             <input id="tr-d2d" type="number" min={15} className="ops-input" value={d2dMin} onChange={(e) => setD2dMin(Number(e.target.value))} />
           </div>
           <div className="ops-field">
-            <label className="ops-label" htmlFor="tr-fare">Giá minh hoạ (VND · mô phỏng)</label>
+            <label className="ops-label" htmlFor="tr-fare">Giá minh họa (VND · mô phỏng)</label>
             <input id="tr-fare" type="number" min={0} className="ops-input" value={fare} onChange={(e) => setFare(Number(e.target.value))} />
           </div>
         </div>
@@ -196,7 +207,7 @@ function TransportWorkspace() {
                 <th>Tuyến &amp; Phiên bản</th>
                 <th>Hành trình</th>
                 <th>Thời lượng</th>
-                <th>Giá minh hoạ</th>
+                <th>Giá minh họa</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
@@ -204,7 +215,7 @@ function TransportWorkspace() {
             <tbody>
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>Chưa có mẫu di chuyển tuỳ biến nào.</td>
+                  <td colSpan={6}>Chưa có mẫu di chuyển tùy chỉnh.</td>
                 </tr>
               ) : (
                 items.map((t) => (
@@ -212,14 +223,14 @@ function TransportWorkspace() {
                     <td>
                       <div style={{ fontWeight: 600 }}>{t.carrier_name}</div>
                       <div className="ops-mono" style={{ color: "#6f7c77" }}>
-                        {t.template_key} · r{t.revision_no} · {t.mode}
+                        {t.template_key} · bản {t.revision_no} · {MODE_LABELS[t.mode] ?? "Khác"}
                       </div>
                     </td>
                     <td>
-                      {t.origin_code} → {t.destination_cluster}
+                      {t.origin_code} → {clusterLabel(t.destination_cluster)}
                     </td>
                     <td>
-                      {t.estimated_minutes}p (D2D: {t.door_to_door_minutes}p)
+                      {t.estimated_minutes} phút · Tổng {t.door_to_door_minutes} phút
                     </td>
                     <td>{formatVnd(t.illustrative_fare_vnd)}</td>
                     <td>
@@ -234,7 +245,7 @@ function TransportWorkspace() {
                         )}
                         {canPublish && t.status === "in_review" && (
                           <button type="button" className="ops-btn ops-btn-primary ops-btn-sm" onClick={() => void transition(t.id, "publish")}>
-                            Xuất bản Live
+                            Xuất bản
                           </button>
                         )}
                       </div>
@@ -253,8 +264,8 @@ function TransportWorkspace() {
 export default function AdminTransportPage() {
   return (
     <AdminShell
-      title="Mẫu di chuyển mô phỏng"
-      subtitle="Quản trị mẫu phương tiện tham chiếu cho 3 cụm điểm đến thí điểm; mẫu đã xuất bản được Concierge và Destination Detail sử dụng ngay."
+      title={ADMIN_PAGE_TITLES["/admin/transport"]}
+      subtitle="Mẫu phương tiện tham khảo. Bản đã xuất bản được Trợ lý ADORA và trang điểm đến dùng ngay."
       requiredPermissions={["transport.manage"]}
     >
       <TransportWorkspace />

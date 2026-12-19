@@ -3,7 +3,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminShell, StatusBadge } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, formatVnd } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  adminFetch,
+  auditActionLabel,
+  entityLabel,
+  formatAdminDate,
+  formatVnd,
+} from "@/lib/admin-client";
 
 interface OverviewData {
   generated_at: string;
@@ -54,6 +61,34 @@ interface OverviewData {
   }>;
 }
 
+function warningView(
+  warning: OverviewData["warnings"][number],
+  knowledge: OverviewData["metrics"]["knowledge"],
+): { text: string; href: string; cta: string } {
+  switch (warning.code) {
+    case "ai_kill_switch_active":
+      return {
+        text: "AI đang tắt khẩn cấp. Trợ lý ADORA chỉ trả lời bằng dữ liệu nội bộ.",
+        href: "/admin/settings",
+        cta: "Mở cài đặt",
+      };
+    case "cms_review_queue":
+      return {
+        text: `${knowledge.in_review} bản biên tập đang chờ người khác duyệt.`,
+        href: "/admin/knowledge",
+        cta: "Duyệt bản nháp",
+      };
+    case "cms_publish_ready":
+      return {
+        text: `${knowledge.approved_ready} bản đã duyệt, sẵn sàng xuất bản.`,
+        href: "/admin/knowledge",
+        cta: "Mở kho tri thức",
+      };
+    default:
+      return { text: warning.message, href: "/admin/knowledge", cta: "Mở kho tri thức" };
+  }
+}
+
 export default function AdminOverviewPage() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,8 +112,8 @@ export default function AdminOverviewPage() {
 
   return (
     <AdminShell
-      title="Operations Overview"
-      subtitle="Toàn cảnh trực tiếp từ PostgreSQL: tài khoản khách hàng, hàng đợi biên tập Travel Knowledge CMS, trạng thái AI, đơn dịch vụ demo và nhật ký kiểm toán."
+      title={ADMIN_PAGE_TITLES["/admin"]}
+      subtitle="Khách hàng, hàng chờ nội dung, AI, đơn hàng và nhật ký kiểm toán."
       actions={
         <button type="button" className="ops-btn ops-btn-secondary" onClick={() => void load()}>
           Làm mới số liệu
@@ -95,16 +130,21 @@ export default function AdminOverviewPage() {
         <>
           <div className="ops-banner" data-tone="info">
             <div>
-              <strong>Trạng thái biên hệ thống:</strong> CMS Publication{" "}
+              <strong>Trạng thái hệ thống:</strong> Nội dung:{" "}
               <span className="ops-mono">
                 {data.runtime.cms_publication_version
                   ? `v${data.runtime.cms_publication_version}`
-                  : "Baseline chưa ghi đè"}
+                  : "Bản gốc"}
               </span>{" "}
-              ({data.runtime.cms_overlaid_entries} bản ghi đang hoạt động) · Email:{" "}
-              <strong>Local Email Sink</strong> · AI ngoài:{" "}
-              <strong>{data.runtime.ai_live_authorized ? "Đã cấp phép" : "Đã khoá (0 chi tiêu mới)"}</strong>{" "}
-              · Thương mại: <strong>{data.runtime.commerce_mode}</strong>
+              ({data.runtime.cms_overlaid_entries} mục đã chỉnh sửa) ·{" "}
+              <strong>
+                {data.runtime.email_mode === "local_sink" ? "Email: Lưu nội bộ" : "Email: Trực tuyến"}
+              </strong>{" "}
+              · AI ngoài: <strong>{data.runtime.ai_live_authorized ? "Đã cấp phép" : "Đang tắt"}</strong> · Thanh toán:{" "}
+              <strong>Mô phỏng và thử nghiệm VietQR</strong>
+              {data.runtime.email_mode === "local_sink" && (
+                <div className="ops-kpi-meta">Email và mã OTP chưa được gửi đến hộp thư thật.</div>
+              )}
             </div>
             <span className="ops-mono" style={{ whiteSpace: "nowrap" }}>
               {formatAdminDate(data.generated_at)}
@@ -113,31 +153,34 @@ export default function AdminOverviewPage() {
 
           {data.warnings.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {data.warnings.map((w) => (
-                <div
-                  key={w.code}
-                  className="ops-banner"
-                  data-tone={w.severity === "attention" ? "warn" : "info"}
-                >
-                  <span>{w.message}</span>
-                  <Link href="/admin/knowledge" className="ops-btn ops-btn-secondary ops-btn-sm">
-                    Kiểm tra ngay
-                  </Link>
-                </div>
-              ))}
+              {data.warnings.map((w) => {
+                const view = warningView(w, data.metrics.knowledge);
+                return (
+                  <div
+                    key={w.code}
+                    className="ops-banner"
+                    data-tone={w.severity === "attention" ? "warn" : "info"}
+                  >
+                    <span>{view.text}</span>
+                    <Link href={view.href} className="ops-btn ops-btn-secondary ops-btn-sm">
+                      {view.cta}
+                    </Link>
+                  </div>
+                );
+              })}
             </div>
           )}
 
           <div className="ops-grid-4">
             <div className="ops-card">
-              <div className="ops-kpi-label">Tài khoản khách hàng</div>
+              <div className="ops-kpi-label">Khách hàng</div>
               <div className="ops-kpi-value">{data.metrics.customers.total}</div>
               <div className="ops-kpi-meta">
-                Hoạt động: {data.metrics.customers.active} · Tạm khoá: {data.metrics.customers.suspended}
+                Hoạt động: {data.metrics.customers.active} · Tạm khóa: {data.metrics.customers.suspended}
               </div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Hàng đợi Travel CMS</div>
+              <div className="ops-kpi-label">Nội dung chờ xử lý</div>
               <div className="ops-kpi-value">
                 {data.metrics.knowledge.in_review + data.metrics.knowledge.approved_ready}
               </div>
@@ -146,10 +189,10 @@ export default function AdminOverviewPage() {
               </div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Đơn dịch vụ mô phỏng</div>
+              <div className="ops-kpi-label">Đơn hàng</div>
               <div className="ops-kpi-value">{data.metrics.commerce_simulated.orders_total}</div>
               <div className="ops-kpi-meta">
-                Đã thanh toán demo: {data.metrics.commerce_simulated.orders_paid_demo} · Tổng mô phỏng:{" "}
+                Đã thanh toán mô phỏng: {data.metrics.commerce_simulated.orders_paid_demo} · Tổng mô phỏng:{" "}
                 <strong>{formatVnd(data.metrics.commerce_simulated.simulated_paid_total_vnd)}</strong>
               </div>
             </div>
@@ -157,7 +200,7 @@ export default function AdminOverviewPage() {
               <div className="ops-kpi-label">Hành trình &amp; Hồ sơ PDF</div>
               <div className="ops-kpi-value">{data.metrics.journeys.saved_journeys}</div>
               <div className="ops-kpi-meta">
-                Hội thoại: {data.metrics.journeys.active_conversations} · Travel Dossier:{" "}
+                Hội thoại: {data.metrics.journeys.active_conversations} · Hồ sơ PDF:{" "}
                 {data.metrics.commerce_simulated.travel_dossiers_generated}
               </div>
             </div>
@@ -171,35 +214,35 @@ export default function AdminOverviewPage() {
                   status={data.runtime.ai_force_fallback_only ? "warn" : "active"}
                   label={
                     data.runtime.ai_force_fallback_only
-                      ? "AI Kill-Switch đang bật"
-                      : "Runtime ổn định"
+                      ? "AI đang tắt"
+                      : "Đang ổn định"
                   }
                 />
               </div>
               <div className="ops-grid-2" style={{ gap: 10 }}>
                 <Link href="/admin/knowledge" className="ops-btn ops-btn-primary">
-                  Quản trị Travel Knowledge CMS
+                  {ADMIN_PAGE_TITLES["/admin/knowledge"]}
                 </Link>
                 <Link href="/admin/customers" className="ops-btn ops-btn-secondary">
-                  Quản trị khách hàng &amp; Phiên
+                  {ADMIN_PAGE_TITLES["/admin/customers"]}
                 </Link>
                 <Link href="/admin/staff" className="ops-btn ops-btn-secondary">
-                  Nhân sự &amp; Vai trò RBAC
+                  {ADMIN_PAGE_TITLES["/admin/staff"]}
                 </Link>
                 <Link href="/admin/orders" className="ops-btn ops-btn-secondary">
-                  Đơn demo &amp; Travel Dossier
+                  {ADMIN_PAGE_TITLES["/admin/orders"]}
                 </Link>
                 <Link href="/admin/ai" className="ops-btn ops-btn-secondary">
-                  AI Operations &amp; Telemetry
+                  {ADMIN_PAGE_TITLES["/admin/ai"]}
                 </Link>
                 <Link href="/admin/audit" className="ops-btn ops-btn-secondary">
-                  Tra cứu Nhật ký kiểm toán
+                  {ADMIN_PAGE_TITLES["/admin/audit"]}
                 </Link>
               </div>
               <p className="ops-kpi-meta" style={{ marginTop: 14, marginBottom: 0 }}>
-                {data.metrics.commerce_simulated.label}. Nhân sự đang hoạt động:{" "}
-                {data.metrics.staff.active_assigned} · Lượt Concierge ghi nhận:{" "}
-                {data.metrics.ai_telemetry.recorded_turns} (fallback:{" "}
+                Tổng mô phỏng không phải doanh thu thật. Nhân sự đang hoạt động:{" "}
+                {data.metrics.staff.active_assigned} · Lượt Trợ lý ADORA:{" "}
+                {data.metrics.ai_telemetry.recorded_turns} (dự phòng:{" "}
                 {data.metrics.ai_telemetry.fallback_turns}).
               </p>
             </div>
@@ -212,7 +255,7 @@ export default function AdminOverviewPage() {
                 </Link>
               </div>
               {data.recent_audit.length === 0 ? (
-                <p className="ops-kpi-meta">Chưa có sự kiện kiểm toán hiển thị trong phạm vi quyền hiện tại.</p>
+                <p className="ops-kpi-meta">Chưa có sự kiện nào trong phạm vi quyền của bạn.</p>
               ) : (
                 <div className="ops-table-wrap">
                   <table className="ops-table">
@@ -226,8 +269,8 @@ export default function AdminOverviewPage() {
                     <tbody>
                       {data.recent_audit.map((ev) => (
                         <tr key={ev.id}>
-                          <td className="ops-mono">{ev.action}</td>
-                          <td>{ev.entity_type}</td>
+                          <td>{auditActionLabel(ev.action)}</td>
+                          <td>{entityLabel(ev.entity_type)}</td>
                           <td>{formatAdminDate(ev.created_at)}</td>
                         </tr>
                       ))}

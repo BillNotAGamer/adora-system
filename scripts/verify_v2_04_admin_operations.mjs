@@ -537,20 +537,20 @@ async function clickButtonByText(textSub) {
 
 async function adminLoginViaUi(email, password) {
   await goto("/admin/login", 1000);
-  await waitForText("Đăng nhập Operations Studio");
+  await waitForText("Đăng nhập quản trị");
   // Pause capture strictly while entering credentials so passwords/secrets never enter frames
   recorder?.pause();
   await fillInput("#admin-email", email);
   await fillInput("#admin-password", password);
-  await clickButtonByText("Đăng nhập Operations Studio");
-  await waitForText("Operations Overview", 12000);
+  await clickButtonByText("Đăng nhập");
+  await waitForText("Khách hàng, hàng chờ nội dung", 12000);
   await sleep(600);
   recorder?.resume();
 }
 
 async function adminLogoutViaUi() {
   await clickButtonByText("Đăng xuất");
-  await waitForText("Đăng nhập Operations Studio", 10000);
+  await waitForText("Đăng nhập quản trị", 10000);
   await sleep(400);
 }
 
@@ -617,7 +617,7 @@ try {
   // =========================================================================
   await recorder.start("01-overview");
   await goto("/admin", 1200);
-  await waitForText("Đăng nhập Operations Studio");
+  await waitForText("Đăng nhập quản trị");
   await shot("01-admin-login.png");
   await adminLoginViaUi(staffAccounts.superAdmin.email, staffPass);
   await sleep(900);
@@ -633,13 +633,13 @@ try {
   await waitForText(customerEmail);
   await clickButtonByText("Chi tiết");
   await waitForText("Hồ sơ khách hàng:");
-  await waitForText("Private customer Concierge message transcripts are excluded");
+  await waitForText("Không hiển thị nội dung trò chuyện riêng tư");
   await shot("03-admin-customers-detail.png");
-  await clickButtonByText("Tạm khoá");
+  await clickButtonByText("Tạm khóa");
   await waitForText("Lý do nghiệp vụ");
   await fillInput("#cust-action-reason", "Kiểm chứng tạm khoá tài khoản và thu hồi phiên V2-04");
   await clickButtonByText("Xác nhận thực hiện");
-  await waitForText("Đã tạm khoá tài khoản");
+  await waitForText("Đã tạm khóa tài khoản");
   await sleep(500);
 
   // Verify customer's existing JWT is IMMEDIATELY rejected!
@@ -649,7 +649,7 @@ try {
   assert.ok([401, 403].includes(meAfterSuspend.status), "Suspended customer JWT was not immediately rejected!");
 
   // Reactivate customer
-  await clickButtonByText("Mở khoá");
+  await clickButtonByText("Mở khóa");
   await waitForText("Lý do nghiệp vụ");
   await fillInput("#cust-action-reason", "Mở khoá lại sau khi hoàn tất kiểm chứng bảo mật V2-04");
   await clickButtonByText("Xác nhận thực hiện");
@@ -675,14 +675,14 @@ try {
   await waitForText("Danh bạ nhân sự vận hành");
   await shot("04-admin-staff-directory.png");
   await goto("/admin/roles", 1000);
-  await waitForText("Super Admin");
-  await waitForText("Khoá bảo vệ");
+  await waitForText("Quản trị cấp cao");
+  await waitForText("Khóa bảo vệ");
   await shot("05-admin-roles-matrix.png");
   await adminLogoutViaUi();
   await adminLoginViaUi(staffAccounts.customerSupport.email, staffPass);
   // Directly navigate to /admin/staff as customer_support -> must render 403 Forbidden cleanly!
   await goto("/admin/staff", 1100);
-  await waitForText("Không có quyền truy cập khu vực này (403 Forbidden)");
+  await waitForText("Bạn không có quyền truy cập trang này");
   await shot("06-admin-rbac-denied-403.png");
   await sleep(500);
   await recorder.stop("03-staff-rbac-and-permission-enforcement.mp4");
@@ -697,19 +697,19 @@ try {
   await recorder.start("04-knowledge-workflow");
   await adminLoginViaUi(staffAccounts.contentEditor.email, staffPass);
   await goto("/admin/knowledge", 1100);
-  await waitForText("Travel Knowledge CMS & Xuất bản");
-  await clickButtonByText("Danh mục nguồn Baseline");
+  await waitForText("Nội dung điểm đến có phiên bản và người duyệt riêng");
+  await clickButtonByText("Điểm đến (");
   await sleep(700);
   await clickButtonByText("Biên tập bản nháp cụm này");
-  await waitForText("Tạo bản nháp Travel Knowledge CMS");
+  await waitForText("Tạo bản nháp tri thức");
   await fillInput("#cms-summary", liveMarker);
   await fillInput("#cms-tagline", liveMarker);
   await fillInput("#cms-story", liveStory);
-  await clickButtonByText("Lưu bản nháp (Draft)");
+  await clickButtonByText("Lưu bản nháp");
   await waitForText(liveMarker);
   await shot("07-admin-knowledge-draft.png");
   await clickButtonByText("Gửi duyệt");
-  await waitForText("in_review");
+  await waitForText("Đã gửi bản nháp vào hàng chờ duyệt");
   await sleep(600);
   await recorder.stop("04-travel-knowledge-editorial-workflow.mp4");
   report.scenarios.D_editorial_workflow = { passed: true, marker: liveMarker };
@@ -736,8 +736,8 @@ try {
   await clickButtonByText("Xác nhận quyết định");
   await waitForText("Đã phê duyệt bản ghi");
   await sleep(500);
-  await clickButtonByText("Xuất bản 1 bản đã duyệt lên Live");
-  await waitForText("Đã xuất bản phiên bản CMS v");
+  await clickButtonByText("Xuất bản 1 bản");
+  await waitForText("Đã xuất bản phiên bản v");
   await sleep(500);
   await shot("09-admin-knowledge-published-v1.png");
 
@@ -762,10 +762,10 @@ try {
   // =========================================================================
   await recorder.start("06-content-media-sources");
   await goto("/admin/content", 1000);
-  await waitForText("Nội dung & Câu chuyện điểm đến");
+  await waitForText("Biên tập câu chuyện cho các cụm điểm đến");
   await sleep(600);
   await goto("/admin/media", 1000);
-  await waitForText("Media được kiểm duyệt & Bản quyền");
+  await waitForText("Tải ảnh lên, gắn với điểm đến và dịch vụ");
   // Attach real valid PNG file via CDP DOM.setFileInputFiles
   const docNode = await send("DOM.getDocument");
   const fileInput = await send("DOM.querySelector", {
@@ -778,19 +778,19 @@ try {
   });
   await fillInput("#media-alt", `Đồi thông sương sớm Đà Lạt ${runTag}`);
   await fillInput("#media-cap", `Ảnh kiểm duyệt Đà Lạt ${runTag}`);
-  await clickButtonByText("Tải lên kho Media kiểm duyệt");
+  await clickButtonByText("Tải ảnh lên");
   await waitForText(`Ảnh kiểm duyệt Đà Lạt ${runTag}`);
   await clickButtonByText("Gửi duyệt");
-  await waitForText("in_review");
+  await waitForText("Đã gửi duyệt ảnh");
   await clickButtonByText("Phê duyệt");
-  await waitForText("approved");
-  await clickButtonByText("Xuất bản Live");
-  await waitForText("published");
+  await waitForText("Đã phê duyệt ảnh");
+  await clickButtonByText("Xuất bản");
+  await waitForText("Đã xuất bản ảnh");
   await shot("12-admin-media-governed.png");
 
   await goto("/admin/sources", 1000);
-  await waitForText("Nguồn dữ liệu & Quyền sử dụng");
-  await waitForText("Khoá cứng");
+  await waitForText("Kiểm soát quyền sử dụng của từng nguồn dữ liệu nền");
+  await waitForText("Khóa cứng");
   await shot("13-admin-source-governance.png");
   await sleep(500);
   await recorder.stop("06-content-media-and-source-governance.mp4");
@@ -801,25 +801,25 @@ try {
   // =========================================================================
   await recorder.start("07-transport-accommodation");
   await goto("/admin/transport", 1000);
-  await waitForText("MÔ PHỎNG MINH HOẠ (DEMO)");
+  await waitForText("Tuyến mô phỏng:");
   await fillInput("#tr-key", `sgn-dalat-limo-${runTag}`);
   await clickButtonByText("Tạo bản nháp tuyến mô phỏng");
   await waitForText(`sgn-dalat-limo-${runTag}`);
   await clickButtonByText("Gửi duyệt");
-  await waitForText("in_review");
-  await clickButtonByText("Xuất bản Live");
-  await waitForText("published");
+  await waitForText("Đã gửi duyệt mẫu di chuyển");
+  await clickButtonByText("Xuất bản");
+  await waitForText("Đã xuất bản mẫu di chuyển");
   await shot("14-admin-transport-cms.png");
 
   await goto("/admin/accommodation", 1000);
-  await waitForText("Gợi ý khu vực lưu trú");
+  await waitForText("Hướng dẫn chọn khu vực ở theo địa lý và nhịp đi");
   await fillInput("#ac-key", `dalat-tuyen-lam-${runTag}`);
   await clickButtonByText("Tạo bản nháp khu vực lưu trú");
   await waitForText(`dalat-tuyen-lam-${runTag}`);
   await clickButtonByText("Gửi duyệt");
-  await waitForText("in_review");
-  await clickButtonByText("Xuất bản Live");
-  await waitForText("published");
+  await waitForText("Đã gửi duyệt khu vực lưu trú");
+  await clickButtonByText("Xuất bản");
+  await waitForText("Đã xuất bản khu vực lưu trú");
   await shot("15-admin-accommodation-cms.png");
   await sleep(500);
   await recorder.stop("07-transport-and-accommodation-management.mp4");
@@ -832,7 +832,7 @@ try {
   await recorder.start("08-ai-and-settings");
   await adminLoginViaUi(staffAccounts.superAdmin.email, staffPass);
   await goto("/admin/ai", 1100);
-  await waitForText("Vận hành AI & Giới hạn an toàn");
+  await waitForText("Theo dõi lượt gọi và ngân sách AI");
   await clickButtonByText("Lưu phiên bản cấu hình AI");
   await waitForText("Đã tạo phiên bản cấu hình AI an toàn mới");
   await sleep(300);
@@ -841,15 +841,15 @@ try {
   await shot("16-admin-ai-operations.png");
 
   await goto("/admin/settings", 1100);
-  await waitForText("ai.runtime_kill_switch");
-  await waitForText("commerce.demo_boundary");
-  await clickButtonByText("Bật AI Kill-Switch");
-  await waitForText("Đã cập nhật cài đặt ai.runtime_kill_switch");
+  await waitForText("Tắt AI khẩn cấp");
+  await waitForText("Thanh toán mô phỏng");
+  await clickButtonByText("Tắt AI khẩn cấp");
+  await waitForText("Đã cập nhật cài đặt “Tắt AI khẩn cấp”");
   const aiStatusOn = await (await fetch(`${apiBase}/api/v1/concierge/status`)).json();
   assert.equal(aiStatusOn.live_ai_authorized, false);
   assert.equal(aiStatusOn.authorization_reason, "admin_runtime_kill_switch_active");
   await shot("17-admin-system-settings.png");
-  await clickButtonByText("Tắt AI Kill-Switch");
+  await clickButtonByText("Mở lại AI");
   await sleep(500);
   await recorder.stop("08-ai-operations-and-system-controls.mp4");
   report.scenarios.H_ai_and_settings = {
@@ -867,12 +867,12 @@ try {
   await goto("/admin/services", 1000);
   await waitForText("ADORA-PLANNING-DEMO");
   await goto("/admin/orders", 1000);
-  await waitForText("pending_payment");
-  await clickButtonByText("Huỷ đơn chờ");
-  await waitForText("Lý do huỷ đơn");
+  await waitForText("Chờ thanh toán");
+  await clickButtonByText("Hủy đơn chờ");
+  await waitForText("Lý do hủy đơn");
   await fillInput("#ord-cancel-reason", "Khách hàng yêu cầu huỷ đơn chờ thanh toán mô phỏng");
-  await clickButtonByText("Xác nhận huỷ đơn");
-  await waitForText("Đã huỷ đơn chờ thanh toán");
+  await clickButtonByText("Xác nhận hủy đơn");
+  await waitForText("Đã hủy đơn chờ thanh toán");
   await shot("18-admin-orders-console.png");
 
   await goto("/admin/payments", 1000);
@@ -880,7 +880,7 @@ try {
   await shot("19-admin-payments-reconciliation.png");
 
   await goto("/admin/documents", 1000);
-  await waitForText("Tải PDF (Có kiểm toán)");
+  await waitForText("Tải PDF");
   await shot("20-admin-documents-dossiers.png");
   // Verify audited PDF download via browser fetch (uses isolated HttpOnly admin cookie!)
   const pdfCheck = await evalJs(`
@@ -902,12 +902,12 @@ try {
   // =========================================================================
   await recorder.start("10-audit-explorer");
   await goto("/admin/audit", 1100);
-  await waitForText("Nhật ký kiểm toán (Append-Only)");
-  await waitForText("admin.document.travel_pack_downloaded");
+  await waitForText("Các thao tác nhạy cảm đã tự động ẩn thông tin mật");
+  await waitForText("Tải hồ sơ PDF");
   await shot("21-admin-audit-log.png");
   await fillInput('input[placeholder*="Lọc hành động"]', "cms.");
   await clickButtonByText("Áp dụng bộ lọc");
-  await waitForText("cms.catalog_published");
+  await waitForText("Xuất bản nội dung");
   await sleep(600);
   await recorder.stop("10-audit-log-and-administrative-workflow.mp4");
   report.scenarios.J_audit_log = { passed: true };

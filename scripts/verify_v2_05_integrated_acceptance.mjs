@@ -903,10 +903,10 @@ async function main() {
     await goto(adminRoute, 900);
   }
   // Click Baseline Catalog tab & Pilot Activities (407) tab inside Knowledge CMS
-  await clickByText("Danh mục Baseline", "button");
+  await clickByText("Điểm đến (", "button");
   await sleep(800);
   await shot("06-admin-knowledge-170-baseline.png");
-  await clickByText("Hoạt động thí điểm", "button");
+  await clickByText("Hoạt động (", "button");
   await sleep(800);
   await shot("06-admin-knowledge-407-pilot.png");
 

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate } from "@/lib/admin-client";
+import { ADMIN_PAGE_TITLES, adminFetch, formatAdminDate } from "@/lib/admin-client";
 
 interface SourceRow {
   id: string;
@@ -49,7 +49,7 @@ function SourcesWorkspace() {
         method: "PATCH",
         body: {
           allow_customer_presentation: !row.allow_customer_presentation,
-          review_notes: "Cập nhật quyền hiển thị biên tập từ Operations Studio",
+          review_notes: "Cập nhật quyền hiển thị từ trang quản trị",
         },
       });
       setNotice(`Đã cập nhật trạng thái hiển thị cho nguồn ${row.source_name}.`);
@@ -63,8 +63,7 @@ function SourcesWorkspace() {
     <>
       <div className="ops-banner" data-tone="info">
         <span>
-          <strong>Chính sách bảo vệ nguồn:</strong> Quyền truyền dữ liệu thô ra AI bên ngoài (External AI Transmission)
-          và tái phân phối công khai (Public Redistribution) luôn bị khoá cứng ở mức hệ thống.
+          <strong>Bảo vệ nguồn:</strong> Dữ liệu gốc không được gửi sang AI bên ngoài hay phân phối công khai.
         </span>
       </div>
 
@@ -99,7 +98,7 @@ function SourcesWorkspace() {
                   <td>
                     <div style={{ fontWeight: 600 }}>{s.source_name}</div>
                     <div className="ops-mono" style={{ color: "#6f7c77" }}>
-                      {s.source_key} · {s.license_code} · {s.snapshot_version}
+                      {s.license_code} · {s.snapshot_version}
                     </div>
                     <div className="ops-kpi-meta">{s.attribution_text}</div>
                     {s.reviewed_at && (
@@ -116,10 +115,10 @@ function SourcesWorkspace() {
                     <StatusBadge status={s.allow_customer_presentation ? "active" : "warn"} label={s.allow_customer_presentation ? "Cho phép" : "Chặn"} />
                   </td>
                   <td>
-                    <StatusBadge status="restricted" label="Khoá cứng" />
+                    <StatusBadge status="restricted" label="Khóa cứng" />
                   </td>
                   <td>
-                    <StatusBadge status="restricted" label="Khoá cứng" />
+                    <StatusBadge status="restricted" label="Khóa cứng" />
                   </td>
                   <td>
                     <button
@@ -143,8 +142,8 @@ function SourcesWorkspace() {
 export default function AdminSourcesPage() {
   return (
     <AdminShell
-      title="Nguồn dữ liệu & Quyền sử dụng"
-      subtitle="Quản trị 4 cờ quyền độc lập cho các tập dữ liệu nền của ADORA và bảo đảm không bao giờ lộ dữ liệu thô ra AI bên ngoài."
+      title={ADMIN_PAGE_TITLES["/admin/sources"]}
+      subtitle="Kiểm soát quyền sử dụng của từng nguồn dữ liệu nền."
       requiredPermissions={["sources.manage"]}
     >
       <SourcesWorkspace />

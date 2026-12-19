@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, formatAdminDate, hasPermission } from "@/lib/admin-client";
+import { ADMIN_PAGE_TITLES, adminFetch, formatAdminDate, hasPermission } from "@/lib/admin-client";
 
 interface AiOverviewPayload {
   policy: {
@@ -51,7 +51,6 @@ interface AiOverviewPayload {
       max_cost_usd: number | null;
       expires_unix?: number | null;
     };
-    governance_note: string;
   };
   telemetry_aggregates?: {
     provider_invocations: {
@@ -108,12 +107,90 @@ interface AiOverviewPayload {
   }>;
 }
 
+const PROFILE_MODE_LABELS: Record<string, string> = {
+  free_operational: "Gói miễn phí",
+  operational: "Trả phí theo ngân sách",
+  disabled: "Đã tắt · Chế độ dự phòng",
+  bounded_verification: "Kiểm thử giới hạn",
+};
+
+const OPERATIONAL_REASON_LABELS: Record<string, string> = {
+  free_operational_authorized: "Đã cấp phép",
+  operational_authorized: "Đã cấp phép",
+  admin_calls_cap_reached: "Đã chạm trần lượt",
+  admin_runtime_kill_switch_active: "Đang tắt khẩn cấp",
+  gemini_profile_disabled: "Hồ sơ AI đang tắt",
+  gemini_runtime_disabled_or_missing_api_key: "Chưa cấu hình AI",
+  gemini_runtime_disabled_or_unconfigured: "Chưa cấu hình AI",
+  operational_profile_not_enabled: "Chưa bật vận hành",
+  owner_daily_and_monthly_budgets_required: "Chưa đặt ngân sách",
+  unverified_free_tier_model: "Mô hình chưa xác minh",
+  unverified_model_pricing: "Mô hình chưa xác minh",
+};
+
+const EVENT_KIND_LABELS: Record<string, string> = {
+  "turn:completed": "Trả lời xong",
+  "turn:fallback": "Trả lời dự phòng",
+  "turn:cancelled": "Đã dừng",
+};
+
+const INVOCATION_OUTCOME_LABELS: Record<string, string> = {
+  completed: "Hoàn tất",
+  continuation: "Xử lý tiếp",
+  cancelled_unknown: "Đã dừng",
+  failed_unknown: "Thất bại",
+};
+
+const RESPONSE_MODE_LABELS: Record<string, string> = {
+  "live-ai": "AI trực tiếp",
+  fallback: "Dự phòng",
+};
+
+const PROVIDER_STATUS_LABELS: Record<string, string> = {
+  "validated-provider-inference": "Đã xác thực",
+  "live-gemini-verified": "Đã xác thực",
+  "provider-failed-deterministic-fallback": "AI lỗi, dùng dự phòng",
+  "source-transmission-not-approved": "Nguồn chưa cho phép",
+  "insufficient-approved-candidates": "Thiếu dữ liệu đã duyệt",
+  "saved-generation-no-new-inference": "Dùng bản đã lưu",
+  "security-guard-blocked": "Bị chặn bảo mật",
+  "stream-cancelled-or-disconnected": "Đã ngắt kết nối",
+  "admin-kill-switch-active": "Đang tắt khẩn cấp",
+  "admin-calls-cap-reached": "Đã chạm trần lượt",
+  "budget-exhausted": "Đã hết ngân sách",
+  "consent-not-given": "Khách chưa đồng ý dùng AI",
+  "free-tier-pii-blocked": "Bị chặn để bảo vệ riêng tư",
+  "privacy-guard-blocked": "Bị chặn để bảo vệ riêng tư",
+  "provider-authorization-required": "Chưa được cấp phép",
+  "provider-disabled": "AI đang tắt",
+  "provider-unconfigured": "Chưa cấu hình AI",
+  "unverified-free-tier-model": "Mô hình chưa xác minh",
+  "provider-timeout": "AI phản hồi quá lâu",
+  "provider-model-unavailable": "Mô hình không khả dụng",
+  "provider-invalid-output": "Kết quả AI không hợp lệ",
+  "provider-rate-limited": "Chạm giới hạn tần suất",
+  "provider-pricing-unavailable": "Thiếu bảng giá mô hình",
+};
+
+/** Invocation rows carry "live-gemini:<outcome>:<usage basis>"; other rows carry a plain code. */
+function providerStatusLabel(status: string): string {
+  if (status.startsWith("live-gemini:")) {
+    return INVOCATION_OUTCOME_LABELS[status.split(":")[1] ?? ""] ?? "Khác";
+  }
+  return PROVIDER_STATUS_LABELS[status] ?? "Khác";
+}
+
+function eventKindLabel(kind: string): string {
+  if (kind.startsWith("provider_invocation:")) return "Gọi mô hình";
+  return EVENT_KIND_LABELS[kind] ?? "Sự kiện khác";
+}
+
 function AiOpsWorkspace() {
   const { staff } = useAdminContext();
   const canManage = hasPermission(staff, "ai.manage");
   const [data, setData] = useState<AiOverviewPayload | null>(null);
-  const [label, setLabel] = useState("V2-04 Grounded Safety Profile");
-  const [notes, setNotes] = useState("Duy trì chế độ đối chiếu dữ liệu nội bộ nghiêm ngặt, không gọi AI bên ngoài.");
+  const [label, setLabel] = useState("Cấu hình an toàn");
+  const [notes, setNotes] = useState("Chỉ đối chiếu dữ liệu nội bộ, không gọi AI bên ngoài.");
   const [forceFallback, setForceFallback] = useState(true);
   const [callsCap, setCallsCap] = useState(20);
   const [error, setError] = useState<string | null>(null);
@@ -152,7 +229,7 @@ function AiOpsWorkspace() {
           max_output_tokens_cap: 800,
         },
       });
-      setNotice("Đã tạo phiên bản cấu hình AI an toàn mới (Draft).");
+      setNotice("Đã tạo phiên bản cấu hình AI an toàn mới ở dạng bản nháp.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tạo cấu hình AI.");
@@ -167,9 +244,9 @@ function AiOpsWorkspace() {
     try {
       await adminFetch(`ai/configs/${id}/activate`, {
         method: "POST",
-        body: { reason: "Kích hoạt hồ sơ giới hạn AI từ Operations Studio" },
+        body: { reason: "Kích hoạt hồ sơ giới hạn AI từ trang quản trị" },
       });
-      setNotice("Đã kích hoạt phiên bản cấu hình AI và cập nhật ngay runtime Concierge.");
+      setNotice("Đã kích hoạt phiên bản cấu hình AI cho Trợ lý ADORA.");
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể kích hoạt cấu hình AI.");
@@ -194,27 +271,22 @@ function AiOpsWorkspace() {
       {data && (
         <>
           <div className="ops-banner" data-tone="info">
-            <span>{data.policy.governance_note}</span>
+            <span>Trang này chỉ siết giới hạn hoặc tắt AI. Không thể bật hay tăng chi tiêu AI từ đây.</span>
           </div>
 
           {data.policy.operational_profile && (
             <div className="ops-card" style={{ marginBottom: 16 }} data-admin-operational-ai-card>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div>
-                  <div className="ops-kpi-label">Hồ sơ Gemini Vận hành (Operational Profile · V2.1-05)</div>
+                  <div className="ops-kpi-label">Hồ sơ vận hành AI</div>
                   <div style={{ fontSize: 15, fontWeight: 600, marginTop: 4 }}>
                     Chế độ hoạt động:{" "}
-                    {data.policy.operational_profile.profile_mode === "free_operational"
-                      ? "Gemini Free Operational Mode (Free Tier · Không ngân sách trả phí)"
-                      : data.policy.operational_profile.profile_mode === "operational"
-                        ? "Vận hành trả phí (PostgreSQL Budget Ledger)"
-                        : data.policy.operational_profile.profile_mode === "disabled"
-                          ? "Đã tắt (Disabled · Deterministic Fallback)"
-                          : "Kiểm thử giới hạn (Bounded Verification Profile)"}
+                    {PROFILE_MODE_LABELS[data.policy.operational_profile.profile_mode] ?? "Chưa rõ"}
                   </div>
                 </div>
                 <StatusBadge
                   status={data.policy.operational_profile.active_authorized ? "published" : "draft"}
+                  label={data.policy.operational_profile.active_authorized ? "Đang chạy" : "Đang tắt"}
                 />
               </div>
               <div className="ops-grid-4" style={{ marginTop: 12 }}>
@@ -222,7 +294,7 @@ function AiOpsWorkspace() {
                   <div className="ops-kpi-label">Ngân sách ngày ({data.policy.operational_profile.operational.usage_day_vn})</div>
                   <div style={{ fontSize: 15, fontWeight: 600 }}>
                     {data.policy.operational_profile.profile_mode === "free_operational"
-                      ? "$0.00 (Free Tier)"
+                      ? "$0.00 (miễn phí)"
                       : `$${data.policy.operational_profile.operational.daily_spend_usd.toFixed(4)} / $${data.policy.operational_profile.operational.daily_budget_usd.toFixed(2)}`}
                   </div>
                 </div>
@@ -230,7 +302,7 @@ function AiOpsWorkspace() {
                   <div className="ops-kpi-label">Ngân sách tháng ({data.policy.operational_profile.operational.usage_month_vn})</div>
                   <div style={{ fontSize: 15, fontWeight: 600 }}>
                     {data.policy.operational_profile.profile_mode === "free_operational"
-                      ? "$0.00 (Free Tier)"
+                      ? "$0.00 (miễn phí)"
                       : `$${data.policy.operational_profile.operational.monthly_spend_usd.toFixed(4)} / $${data.policy.operational_profile.operational.monthly_budget_usd.toFixed(2)}`}
                   </div>
                 </div>
@@ -239,14 +311,15 @@ function AiOpsWorkspace() {
                   <div style={{ fontSize: 15, fontWeight: 600 }}>
                     {data.policy.operational_profile.operational.daily_requests_used}
                     {data.policy.operational_profile.profile_mode === "free_operational"
-                      ? " (Hạn mức Gemini Free)"
+                      ? " (gói miễn phí)"
                       : ` / ${data.policy.operational_profile.operational.max_requests_per_day}`}
                   </div>
                 </div>
                 <div>
-                  <div className="ops-kpi-label">Trạng thái cấp phép vận hành</div>
+                  <div className="ops-kpi-label">Cấp phép vận hành</div>
                   <div style={{ fontSize: 13, fontWeight: 600 }}>
-                    {data.policy.operational_profile.operational.reason}
+                    {OPERATIONAL_REASON_LABELS[data.policy.operational_profile.operational.reason] ??
+                      (data.policy.operational_profile.operational.authorized ? "Đã cấp phép" : "Chưa được cấp phép")}
                   </div>
                 </div>
               </div>
@@ -255,25 +328,25 @@ function AiOpsWorkspace() {
 
           <div className="ops-grid-4">
             <div className="ops-card">
-              <div className="ops-kpi-label">Trạng thái AI ngoài</div>
+              <div className="ops-kpi-label">AI bên ngoài</div>
               <div className="ops-kpi-value" style={{ fontSize: 20 }}>
                 {data.policy.external_ai_spend_authorized
-                  ? "Đã cấp phép live"
+                  ? "Đã cấp phép"
                   : data.policy.deployment_gemini_enabled
-                    ? "Chờ xác thực / Ngắt"
-                    : "Đã khoá (0 spend)"}
+                    ? "Chờ xác thực"
+                    : "Đang tắt"}
               </div>
-              <div className="ops-kpi-meta">Model: {data.policy.runtime_model}</div>
+              <div className="ops-kpi-meta">Mô hình: {data.policy.runtime_model}</div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Kill-Switch vận hành</div>
+              <div className="ops-kpi-label">Tắt khẩn cấp</div>
               <div className="ops-kpi-value" style={{ fontSize: 20 }}>
-                {data.policy.kill_switch_active ? "ĐANG BẬT" : "Tắt"}
+                {data.policy.kill_switch_active ? "Đang bật" : "Không"}
               </div>
-              <div className="ops-kpi-meta">Giới hạn tối đa: {data.policy.effective_max_calls_cap} lượt</div>
+              <div className="ops-kpi-meta">Trần: {data.policy.effective_max_calls_cap} lượt</div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Sổ cái ngân sách (Authoritative Ledger)</div>
+              <div className="ops-kpi-label">Sổ cái ngân sách</div>
               <div className="ops-kpi-value">
                 {data.policy.historical_ledger.calls_used}
                 {data.policy.historical_ledger.max_calls !== null
@@ -281,27 +354,27 @@ function AiOpsWorkspace() {
                   : ""}
               </div>
               <div className="ops-kpi-meta">
-                Token sổ cái: {data.policy.historical_ledger.cumulative_input_tokens.toLocaleString("en-US")} in ·{" "}
-                {data.policy.historical_ledger.cumulative_output_tokens.toLocaleString("en-US")} out · $
+                Token vào: {data.policy.historical_ledger.cumulative_input_tokens.toLocaleString("vi-VN")} · ra:{" "}
+                {data.policy.historical_ledger.cumulative_output_tokens.toLocaleString("vi-VN")} · $
                 {data.policy.historical_ledger.estimated_cost_usd.toFixed(4)}
               </div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Telemetry vận hành (Tách phạm vi)</div>
+              <div className="ops-kpi-label">Lượt gọi / lượt hội thoại</div>
               <div className="ops-kpi-value">
                 {data.telemetry_aggregates
-                  ? `${data.telemetry_aggregates.provider_invocations.total_count} gọi / ${data.telemetry_aggregates.customer_turns.completed_live_turns + data.telemetry_aggregates.customer_turns.fallback_turns + data.telemetry_aggregates.customer_turns.cancelled_turns} lượt`
+                  ? `${data.telemetry_aggregates.provider_invocations.total_count} / ${data.telemetry_aggregates.customer_turns.completed_live_turns + data.telemetry_aggregates.customer_turns.fallback_turns + data.telemetry_aggregates.customer_turns.cancelled_turns}`
                   : data.telemetry.length}
               </div>
               <div className="ops-kpi-meta">
-                Tách riêng Provider Invocations (đo thực tế vs giữ chỗ) &amp; Customer Turns · PII-free
+                Lượt gọi mô hình thực tế và lượt hội thoại của khách, không lưu nội dung
               </div>
             </div>
           </div>
 
           {canManage && (
             <form onSubmit={handleCreateConfig} className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <h2 className="ops-card-title">Tạo phiên bản kiểm soát an toàn AI (chỉ siết giới hạn, không mở chi tiêu)</h2>
+              <h2 className="ops-card-title">Tạo cấu hình an toàn AI (chỉ siết giới hạn)</h2>
               <div className="ops-grid-3">
                 <div className="ops-field">
                   <label className="ops-label" htmlFor="ai-label">Nhãn phiên bản</label>
@@ -314,7 +387,7 @@ function AiOpsWorkspace() {
                 <div className="ops-field" style={{ justifyContent: "center" }}>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, marginTop: 18 }}>
                     <input type="checkbox" checked={forceFallback} onChange={(e) => setForceFallback(e.target.checked)} />
-                    <span>Ép chế độ an toàn cục bộ (Force Fallback Only)</span>
+                    <span>Chỉ dùng chế độ dự phòng</span>
                   </label>
                 </div>
               </div>
@@ -347,7 +420,7 @@ function AiOpsWorkspace() {
                 <tbody>
                   {data.configs.length === 0 ? (
                     <tr>
-                      <td colSpan={6}>Chưa có phiên bản cấu hình AI tuỳ biến.</td>
+                      <td colSpan={6}>Chưa có phiên bản cấu hình AI.</td>
                     </tr>
                   ) : (
                     data.configs.map((c) => (
@@ -360,7 +433,7 @@ function AiOpsWorkspace() {
                         <td>
                           <StatusBadge
                             status={c.force_fallback_only ? "warn" : "info"}
-                            label={c.force_fallback_only ? "Force Fallback" : "Theo cấp phép triển khai"}
+                            label={c.force_fallback_only ? "Dự phòng" : "Theo cấp phép"}
                           />
                         </td>
                         <td>{c.max_calls_cap}</td>
@@ -383,15 +456,15 @@ function AiOpsWorkspace() {
           </div>
 
           <div className="ops-card">
-            <h2 className="ops-card-title" style={{ marginBottom: 12 }}>Nhật ký vận hành AI (Không chứa nội dung trò chuyện)</h2>
+            <h2 className="ops-card-title" style={{ marginBottom: 12 }}>Nhật ký AI (không chứa nội dung trò chuyện)</h2>
             <div className="ops-table-wrap">
               <table className="ops-table">
                 <thead>
                   <tr>
                     <th>Sự kiện</th>
                     <th>Chế độ</th>
-                    <th>Model &amp; Trạng thái</th>
-                    <th>Tokens (in / out)</th>
+                    <th>Mô hình &amp; Kết quả</th>
+                    <th>Token (vào / ra)</th>
                     <th>Chi phí (USD)</th>
                     <th>Độ trễ</th>
                     <th>Thời điểm</th>
@@ -400,21 +473,28 @@ function AiOpsWorkspace() {
                 <tbody>
                   {data.telemetry.length === 0 ? (
                     <tr>
-                      <td colSpan={7}>Chưa có lượt Concierge mới ghi nhận.</td>
+                      <td colSpan={7}>Chưa ghi nhận lượt trò chuyện nào với Trợ lý ADORA.</td>
                     </tr>
                   ) : (
                     data.telemetry.map((t) => (
                       <tr key={t.id}>
-                        <td className="ops-mono">{t.event_kind}</td>
+                        <td title={t.event_kind}>{eventKindLabel(t.event_kind)}</td>
                         <td>
-                          <StatusBadge status={t.mode === "live-ai" ? "active" : "info"} label={t.mode} />
+                          <StatusBadge
+                            status={t.mode === "live-ai" ? "active" : "info"}
+                            label={RESPONSE_MODE_LABELS[t.mode] ?? "Khác"}
+                          />
+                        </td>
+                        <td>
+                          <div className="ops-mono">
+                            {/^gemini/i.test(t.model_name) ? t.model_name : "Không gọi mô hình"}
+                          </div>
+                          <div className="ops-kpi-meta" title={t.provider_status}>
+                            {providerStatusLabel(t.provider_status)}
+                          </div>
                         </td>
                         <td className="ops-mono">
-                          <div>{t.model_name}</div>
-                          <div className="ops-kpi-meta">{t.provider_status}</div>
-                        </td>
-                        <td className="ops-mono">
-                          {(t.input_tokens ?? 0).toLocaleString("en-US")} / {(t.output_tokens ?? 0).toLocaleString("en-US")}
+                          {(t.input_tokens ?? 0).toLocaleString("vi-VN")} / {(t.output_tokens ?? 0).toLocaleString("vi-VN")}
                         </td>
                         <td className="ops-mono">
                           ${((t.estimated_cost_microusd ?? 0) / 1_000_000).toFixed(5)}
@@ -437,8 +517,8 @@ function AiOpsWorkspace() {
 export default function AdminAiPage() {
   return (
     <AdminShell
-      title="Vận hành AI & Giới hạn an toàn"
-      subtitle="Giám sát telemetry không chứa PII, sổ cái lịch sử bất biến và công tắc ngắt khẩn cấp ép chế độ cục bộ."
+      title={ADMIN_PAGE_TITLES["/admin/ai"]}
+      subtitle="Theo dõi lượt gọi và ngân sách AI mà không lưu nội dung trò chuyện, kèm công tắc tắt AI khẩn cấp."
       requiredPermissions={["ai.read"]}
     >
       <AiOpsWorkspace />

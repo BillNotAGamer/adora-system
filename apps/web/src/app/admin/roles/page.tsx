@@ -2,7 +2,14 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, hasPermission } from "@/lib/admin-client";
+import {
+  ADMIN_PAGE_TITLES,
+  ROLE_DESCRIPTIONS,
+  adminFetch,
+  hasPermission,
+  permissionLabel,
+  roleLabel,
+} from "@/lib/admin-client";
 
 interface RoleItem {
   code: string;
@@ -37,7 +44,7 @@ function RolesWorkspace() {
       const res = await adminFetch<RolesPayload>("roles");
       setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể tải danh mục vai trò RBAC.");
+      setError(err instanceof Error ? err.message : "Không thể tải danh mục vai trò.");
     }
   }, []);
 
@@ -66,11 +73,11 @@ function RolesWorkspace() {
         method: "PATCH",
         body: { permissions: draftPerms, reason: reason.trim() },
       });
-      setNotice(`Đã cập nhật danh sách quyền cho vai trò ${selectedCode}.`);
+      setNotice(`Đã cập nhật quyền cho vai trò ${roleLabel(selectedCode)}.`);
       setSelectedCode(null);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Không thể lưu ma trận quyền.");
+      setError(err instanceof Error ? err.message : "Không thể lưu quyền của vai trò.");
     } finally {
       setBusy(false);
     }
@@ -90,6 +97,12 @@ function RolesWorkspace() {
       )}
 
       {data && (
+        <p className="ops-kpi-meta" style={{ margin: 0 }}>
+          {data.all_permissions.length} quyền · {data.items.length} vai trò
+        </p>
+      )}
+
+      {data && (
         <div className="ops-grid-2">
           {data.items.map((role) => {
             const locked = role.code === "super_admin";
@@ -97,15 +110,15 @@ function RolesWorkspace() {
               <div key={role.code} className="ops-card">
                 <div className="ops-card-header">
                   <div>
-                    <h2 className="ops-card-title">{role.display_name}</h2>
+                    <h2 className="ops-card-title">{roleLabel(role.code, role.display_name)}</h2>
                     <span className="ops-mono" style={{ color: "#6f7c77" }}>
-                      {role.code} · {role.active_members} thành viên hoạt động
+                      {role.active_members} nhân sự đang hoạt động
                     </span>
                   </div>
                   <div className="ops-actions-row">
                     <StatusBadge
                       status={locked ? "info" : "active"}
-                      label={locked ? "Khoá bảo vệ" : `${role.permissions.length} quyền`}
+                      label={locked ? "Khóa bảo vệ" : `${role.permissions.length} quyền`}
                     />
                     {canManage && !locked && (
                       <button
@@ -118,11 +131,13 @@ function RolesWorkspace() {
                     )}
                   </div>
                 </div>
-                <p style={{ margin: "0 0 12px", fontSize: 13.5, color: "#4c5a55" }}>{role.description}</p>
+                <p style={{ margin: "0 0 12px", fontSize: 13.5, color: "#4c5a55" }}>
+                  {ROLE_DESCRIPTIONS[role.code] ?? role.description}
+                </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {role.permissions.map((p) => (
                     <span key={p} className="ops-badge" data-tone="neutral">
-                      {p}
+                      {permissionLabel(p)}
                     </span>
                   ))}
                 </div>
@@ -135,13 +150,14 @@ function RolesWorkspace() {
       {data && selectedCode && (
         <form onSubmit={handleSave} className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div className="ops-card-header" style={{ marginBottom: 0 }}>
-            <h2 className="ops-card-title">Chỉnh sửa ma trận quyền: {selectedCode}</h2>
+            <h2 className="ops-card-title">Chỉnh quyền: {roleLabel(selectedCode)}</h2>
             <button type="button" className="ops-btn ops-btn-secondary ops-btn-sm" onClick={() => setSelectedCode(null)}>
-              Huỷ
+              Hủy
             </button>
           </div>
           <p className="ops-kpi-meta" style={{ margin: 0 }}>
-            Các quyền nhạy cảm ({data.reserved_super_admin_permissions.join(", ")}) chỉ dành riêng cho Super Admin.
+            Các quyền nhạy cảm ({data.reserved_super_admin_permissions.map(permissionLabel).join(", ")}) chỉ dành cho{" "}
+            {roleLabel("super_admin")}.
           </p>
           <div className="ops-grid-3">
             {data.all_permissions.map((perm) => {
@@ -158,13 +174,13 @@ function RolesWorkspace() {
                       )
                     }
                   />
-                  <span className="ops-mono">{perm}</span>
+                  <span>{permissionLabel(perm)}</span>
                 </label>
               );
             })}
           </div>
           <div className="ops-field" style={{ maxWidth: 480 }}>
-            <label className="ops-label" htmlFor="role-edit-reason">Lý do cập nhật ma trận quyền</label>
+            <label className="ops-label" htmlFor="role-edit-reason">Lý do cập nhật quyền</label>
             <input
               id="role-edit-reason"
               type="text"
@@ -177,7 +193,7 @@ function RolesWorkspace() {
           </div>
           <div>
             <button type="submit" disabled={busy || draftPerms.length === 0} className="ops-btn ops-btn-primary">
-              {busy ? "Đang lưu…" : "Lưu cấu hình vai trò"}
+              {busy ? "Đang lưu…" : "Lưu vai trò"}
             </button>
           </div>
         </form>
@@ -189,8 +205,8 @@ function RolesWorkspace() {
 export default function AdminRolesPage() {
   return (
     <AdminShell
-      title="Vai trò & Ma trận quyền RBAC"
-      subtitle="Kiểm soát 25 quyền chi tiết trên 4 vai trò chuẩn. Các quyền cấp hệ thống được khoá riêng cho Super Admin."
+      title={ADMIN_PAGE_TITLES["/admin/roles"]}
+      subtitle="Phân quyền theo vai trò. Quyền cấp hệ thống chỉ dành cho Quản trị cấp cao."
       requiredPermissions={["staff.read"]}
     >
       <RolesWorkspace />

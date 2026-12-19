@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminShell, StatusBadge, useAdminContext } from "@/components/admin/admin-shell";
-import { adminFetch, hasPermission } from "@/lib/admin-client";
+import { ADMIN_PAGE_TITLES, adminFetch, clusterLabel, hasPermission } from "@/lib/admin-client";
 
 interface ClusterCatalog {
   source_entry_id: string;
@@ -94,7 +94,7 @@ function ContentWorkbench() {
           source_provenance: { source_name: "ADORA Editorial Curation", license_code: "ADORA-EDITORIAL" },
         },
       });
-      setNotice("Đã lưu bản nháp câu chuyện điểm đến. Chuyển sang Tri thức & Xuất bản để gửi duyệt và xuất bản.");
+      setNotice("Đã lưu bản nháp. Mở Kho tri thức để gửi duyệt và xuất bản.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể lưu bản nháp nội dung.");
     } finally {
@@ -113,7 +113,7 @@ function ContentWorkbench() {
         <div className="ops-banner" data-tone="success">
           <span>{notice}</span>
           <Link href="/admin/knowledge" className="ops-btn ops-btn-primary ops-btn-sm">
-            Mở hàng đợi xuất bản →
+            Mở kho tri thức →
           </Link>
         </div>
       )}
@@ -134,7 +134,7 @@ function ContentWorkbench() {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <strong>{c.display_name}</strong>
-              <StatusBadge status="active" label={c.cluster} />
+              <StatusBadge status="active" label={clusterLabel(c.cluster)} />
             </div>
             <p className="ops-kpi-meta" style={{ marginTop: 8, marginBottom: 0 }}>
               {c.tagline}
@@ -145,7 +145,7 @@ function ContentWorkbench() {
 
       <form onSubmit={handleSaveDraft} className="ops-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div className="ops-card-header" style={{ marginBottom: 0 }}>
-          <h2 className="ops-card-title">Soạn thảo nội dung biên tập: {selected}</h2>
+          <h2 className="ops-card-title">Soạn nội dung: {clusterLabel(selected)}</h2>
           <Link
             href={`/destinations/${
               selected === "cluster:dalat"
@@ -165,7 +165,7 @@ function ContentWorkbench() {
             <input id="ct-name" className="ops-input" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} disabled={!canEdit} />
           </div>
           <div className="ops-field">
-            <label className="ops-label" htmlFor="ct-tagline">Tagline điểm đến</label>
+            <label className="ops-label" htmlFor="ct-tagline">Câu dẫn điểm đến</label>
             <input id="ct-tagline" className="ops-input" required value={tagline} onChange={(e) => setTagline(e.target.value)} disabled={!canEdit} />
           </div>
         </div>
@@ -180,7 +180,7 @@ function ContentWorkbench() {
         {canEdit && (
           <div>
             <button type="submit" disabled={busy} className="ops-btn ops-btn-primary">
-              {busy ? "Đang lưu bản nháp…" : "Tạo bản nháp biên tập (Draft)"}
+              {busy ? "Đang lưu…" : "Tạo bản nháp"}
             </button>
           </div>
         )}
@@ -192,8 +192,8 @@ function ContentWorkbench() {
 export default function AdminContentPage() {
   return (
     <AdminShell
-      title="Nội dung & Câu chuyện điểm đến"
-      subtitle="Không gian biên tập tập trung cho 3 cụm điểm đến cốt lõi của ADORA. Mọi chỉnh sửa đều đi qua quy trình Draft → Review → Publish."
+      title={ADMIN_PAGE_TITLES["/admin/content"]}
+      subtitle="Biên tập câu chuyện cho các cụm điểm đến. Mọi thay đổi đều được duyệt trước khi xuất bản."
       requiredPermissions={["knowledge.read"]}
     >
       <ContentWorkbench />
