@@ -16,7 +16,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
@@ -37,12 +37,19 @@ from app.modules.concierge.editorial_catalog import PILOT_CLUSTER_METADATA  # no
 from app.modules.demo_planning.knowledge import load_verified  # noqa: E402
 from app.modules.identity.security import AccessClaims  # noqa: E402
 from app.modules.media.service import (  # noqa: E402
+    EntityType,
     UploadInput,
     transition_media_status,
     upload_media_asset,
 )
 
 PARALLEL = 4
+# The first photo of each region is its cover; the rest fill the gallery on its page.
+REGION_PHOTOS = {
+    "ha-noi": ("Q1151254", "Q1202019", "Q1186043", "Q864770"),
+    "da-nang-hoi-an": ("Q5965459", "Q5305270", "Q391406", "Q10796763"),
+    "da-lat": ("Q10772031", "Q10800882", "Q3096348", "Q10752061"),
+}
 
 
 def license_code(name: str) -> str:
@@ -67,21 +74,35 @@ async def import_photos(args: argparse.Namespace) -> int:
         (workspace / "review" / "photos.json").read_text(encoding="utf-8")
     )
     knowledge = load_verified()
-    wanted = {
+    by_place = {
         place.id: photo
         for place in knowledge.places.values()
         if (photo := photos.get(place.id.split(":", 1)[1]) or photos.get(place.id)) is not None
     }
+    # (entity type, entity id, place shown, display order)
+    wanted: dict[tuple[str, str, str], int] = {
+        ("activity", place_id, place_id): 0 for place_id in by_place
+    }
+    for slug, members in REGION_PHOTOS.items():
+        for order, member in enumerate(members):
+            if f"wikidata:{member}" in by_place:
+                wanted["destination", slug, f"wikidata:{member}"] = order
     async with AsyncSessionFactory() as session:
         existing = {
-            (entity_id, source)
-            for entity_id, source in await session.execute(
-                select(CmsMediaAsset.entity_id, CmsMediaAsset.source_reference).where(
-                    CmsMediaAsset.entity_type == "activity", CmsMediaAsset.status == "published"
-                )
+            tuple(row)
+            for row in await session.execute(
+                select(
+                    CmsMediaAsset.entity_type,
+                    CmsMediaAsset.entity_id,
+                    CmsMediaAsset.source_reference,
+                ).where(CmsMediaAsset.status == "published")
             )
         }
-    todo = {k: v for k, v in wanted.items() if (k, v["page"]) not in existing}
+    todo = {
+        key: order
+        for key, order in wanted.items()
+        if (key[0], key[1], by_place[key[2]]["page"]) not in existing
+    }
     settings = get_settings()
     print(
         f"{settings.environment}/{settings.media_storage_provider}: {len(wanted)} photos, "
@@ -97,8 +118,8 @@ async def import_photos(args: argparse.Namespace) -> int:
     failed: list[str] = []
     gate = asyncio.Semaphore(PARALLEL)
 
-    async def one(place_id: str, photo: dict[str, Any]) -> None:
-        place = knowledge.places[place_id]
+    async def one(entity_type: EntityType, entity_id: str, place_id: str, order: int) -> None:
+        place, photo = knowledge.places[place_id], by_place[place_id]
         async with gate:
             try:
                 async with AsyncSessionFactory() as session:
@@ -110,9 +131,15 @@ async def import_photos(args: argparse.Namespace) -> int:
                             raw_bytes=(workspace / "images" / photo["file"]).read_bytes(),
                             filename=photo["file"],
                             target_slug=PILOT_CLUSTER_METADATA[place.cluster]["slug"],
-                            entity_type="activity",
-                            entity_id=place_id,
-                            category="activity",
+                            entity_type=entity_type,
+                            entity_id=entity_id,
+                            category=(
+                                "activity"
+                                if entity_type == "activity"
+                                else "gallery"
+                                if order
+                                else "hero"
+                            ),
                             alt_text=photo["alt"],
                             caption=place.name,
                             source_creator=photo["author"],
@@ -124,7 +151,8 @@ async def import_photos(args: argparse.Namespace) -> int:
                             source_reference=photo["page"],
                             rights_holder=photo["author"],
                             allowed_scope="customer_presentation",
-                            is_representative=True,
+                            display_order=order,
+                            is_representative=order == 0,
                         ),
                     )
                 async with AsyncSessionFactory() as session:
@@ -135,12 +163,19 @@ async def import_photos(args: argparse.Namespace) -> int:
                         action="publish",
                         review_notes="Reviewed photo of this place with a free licence",
                     )
-                done.append({"asset_id": str(asset["id"]), "place": place_id})
+                done.append(
+                    {"asset_id": str(asset["id"]), "shown_for": entity_id, "place": place_id}
+                )
             except Exception as error:  # noqa: BLE001 - report every photo, then exit non-zero
                 detail = getattr(error, "detail", None) or str(error)
-                failed.append(f"{place_id}: {type(error).__name__} {detail}")
+                failed.append(f"{entity_id} {place_id}: {type(error).__name__} {detail}")
 
-    await asyncio.gather(*(one(k, v) for k, v in todo.items()))
+    await asyncio.gather(
+        *(
+            one(cast(EntityType, entity_type), entity_id, place_id, order)
+            for (entity_type, entity_id, place_id), order in todo.items()
+        )
+    )
     record.write_text(
         json.dumps({"label": args.label, "assets": done}, ensure_ascii=False, indent=1) + "\n",
         encoding="utf-8",
