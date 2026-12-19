@@ -22,6 +22,7 @@ import {
   type EditorialMotif,
   type SchematicPoint,
 } from "@/components/journey/editorial-destination-art";
+import { PhotoCredit } from "@/components/media/photo-credit";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { ORIGIN_VI, formatMinutes, formatVnd } from "@/lib/concierge-v2";
 
@@ -30,6 +31,10 @@ interface RepresentativeActivity {
   name: string;
   source_name: string;
   taxonomy: string;
+  category_label?: string;
+  summary?: string | null;
+  suggested_visit_minutes?: number | null;
+  source_url?: string;
   topics: string[];
   quality: string;
   latitude: number;
@@ -41,6 +46,8 @@ interface RepresentativeActivity {
     alt_text?: string;
     caption?: string;
     attribution_text?: string;
+    source_url?: string | null;
+    license_url?: string | null;
   } | null;
 }
 
@@ -100,6 +107,8 @@ interface DestinationDetailPayload {
     caption?: string;
     attribution_text?: string;
     license_code?: string;
+    source_url?: string | null;
+    license_url?: string | null;
     storage_provider?: string;
   }>;
   latitude?: number;
@@ -168,6 +177,8 @@ const DALAT_VERIFIED_GALLERY: Array<{ src: string; caption: string }> = [
   },
 ];
 
+const STOPS_PREVIEW = 12;
+
 function inferMotif(detail: DestinationDetailPayload): EditorialMotif {
   if (detail.cluster === "dalat") return "highland";
   if (detail.cluster === "hanoi") return "heritage";
@@ -220,6 +231,8 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
   const [selectedOrigin, setSelectedOrigin] = useState<"SGN" | "HAN" | "DAD">("SGN");
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [showAllStops, setShowAllStops] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -237,7 +250,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
         const data = (await resp.json()) as DestinationDetailPayload;
         if (active) setDetail(data);
       } catch {
-        if (active) setNotFound(true);
+        if (active) setLoadFailed(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -249,6 +262,32 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
 
   if (loading) {
     return <DestinationDetailSkeleton />;
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="v2j-container py-16">
+        <div className="v2j-journal-cover" role="alert">
+          <p className="v2j-eyebrow v2j-eyebrow--sage">Chưa tải được điểm đến</p>
+          <h1 className="v2j-serif mt-3 text-4xl">Kết nối đang gián đoạn.</h1>
+          <p className="mt-3 max-w-xl text-sm leading-7 text-[var(--v2j-ink-muted)]">
+            Vui lòng thử tải lại trang sau ít phút.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button
+              type="button"
+              className="v2j-btn-primary v2j-btn-sm"
+              onClick={() => window.location.reload()}
+            >
+              Tải lại trang
+            </button>
+            <Link href="/destinations" className="v2j-btn-secondary v2j-btn-sm">
+              Về trang Điểm đến
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (notFound || !detail) {
@@ -275,9 +314,11 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
   const transportForOrigin = detail.transport_previews?.find((g) => g.origin === selectedOrigin);
 
   // Only plot SchematicRouteMap when we have >= 2 verified reference stops (never an oversized 1-point box!)
+  const stops = detail.representative_activities ?? [];
+  const visibleStops = showAllStops ? stops : stops.slice(0, STOPS_PREVIEW);
   const schematicPoints: SchematicPoint[] =
-    detail.representative_activities && detail.representative_activities.length >= 2
-      ? detail.representative_activities.map((a, idx) => ({
+    stops.length >= 2
+      ? stops.slice(0, 8).map((a, idx) => ({
           id: a.id,
           label: a.name,
           day: 1,
@@ -361,7 +402,9 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
               <span className="text-xs text-[#cfc8ba]">·</span>
               <span className="text-xs font-medium text-[#e7decb]">
                 {detail.planning_eligible
-                  ? "Có sẵn lịch trình theo ngày"
+                  ? detail.kind === "pilot_cluster"
+                    ? "Có sẵn lịch trình theo ngày"
+                    : "Điểm tham quan có trong lịch trình"
                   : detail.reference_kind === "settlement"
                     ? "Thành phố & khu vực"
                     : "Gợi ý khám phá"}
@@ -454,7 +497,12 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     </div>
                     <figcaption className="px-2.5 py-2 text-[11px] text-[#d6cebe]">
                       {photo.caption || detail.name}
-                      {photo.attribution_text ? ` · ${photo.attribution_text}` : ""}
+                      <PhotoCredit
+                        text={photo.attribution_text}
+                        sourceUrl={photo.source_url}
+                        licenseUrl={photo.license_url}
+                        className="mt-0.5"
+                      />
                     </figcaption>
                   </figure>
                 ))}
@@ -514,22 +562,22 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                   </h2>
                 </div>
                 <span className="text-xs text-[var(--v2j-ink-muted)]">
-                  Chọn từ {detail.eligible_activity_count} điểm dừng
+                  {detail.eligible_activity_count} điểm tham quan
                 </span>
               </div>
 
               <div className="mt-5 grid gap-0 border-t border-[var(--v2j-hairline)] sm:grid-cols-2">
-                {detail.representative_activities.map((act, idx) => (
+                {visibleStops.map((act, idx) => (
                   <div
                     key={act.id}
                     className="flex gap-3.5 border-b border-[var(--v2j-hairline)] py-4 pr-4"
                   >
                     {act.media?.thumbnail_url ? (
-                      <div className="relative h-16 w-24 shrink-0 overflow-hidden bg-[#131f1a]">
+                      <div className="relative h-24 w-32 shrink-0 overflow-hidden bg-[#131f1a] sm:h-28 sm:w-40">
                         <GovernedMediaFrame
                           src={act.media.thumbnail_url}
                           alt={act.media.alt_text || act.name}
-                          sizes="96px"
+                          sizes="160px"
                           testId={`activity-${act.id}`}
                           fallback={
                             <div className="flex h-full w-full items-center justify-center text-xs text-[#cfc6b6]">
@@ -546,17 +594,35 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     <div>
                       <p className="text-sm font-semibold text-[var(--v2j-ink)]">{act.name}</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        {act.taxonomy} · Kiểm tra giờ mở cửa và giá vé trước khi đi
+                        {[act.category_label, act.suggested_visit_minutes ? `khoảng ${act.suggested_visit_minutes} phút` : null]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
-                      {act.media?.attribution_text ? (
-                        <p className="mt-0.5 text-[11px] text-[var(--v2j-ink-muted)]">
-                          {act.media.attribution_text}
-                        </p>
+                      {act.summary ? (
+                        <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink)]">{act.summary}</p>
                       ) : null}
+                      <p className="mt-1 text-[11px] text-[var(--v2j-ink-muted)]">
+                        Kiểm tra giờ mở cửa và giá vé trước khi đi
+                      </p>
+                      <PhotoCredit
+                        text={act.media?.attribution_text}
+                        sourceUrl={act.media?.source_url}
+                        licenseUrl={act.media?.license_url}
+                      />
                     </div>
                   </div>
                 ))}
               </div>
+              {stops.length > STOPS_PREVIEW ? (
+                <button
+                  type="button"
+                  className="v2j-btn-secondary v2j-btn-sm mt-5"
+                  aria-expanded={showAllStops}
+                  onClick={() => setShowAllStops((v) => !v)}
+                >
+                  {showAllStops ? "Thu gọn" : `Xem tất cả ${stops.length} điểm`}
+                </button>
+              ) : null}
             </section>
           ) : null}
 
@@ -796,14 +862,15 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-[#a89f90]">Lịch trình theo ngày</dt>
                   <dd className="font-medium text-[var(--v2j-gold-bright)]">
-                    Chưa có
+                    {detail.planning_eligible ? "Có thể thêm vào" : "Chưa có"}
                   </dd>
                 </div>
               </dl>
 
               <p className="mt-4 text-xs leading-6 text-[#c4bcad]">
-                Điểm này chưa có lịch trình theo ngày. Trợ lý ADORA có thể gợi ý nơi tương tự đã có
-                lịch trình.
+                {detail.planning_eligible
+                  ? "ADORA có thể xếp điểm này vào lịch trình theo ngày của bạn."
+                  : "Điểm này chưa có lịch trình theo ngày. Trợ lý ADORA có thể gợi ý nơi tương tự đã có lịch trình."}
               </p>
 
               <div className="mt-5 grid gap-2">

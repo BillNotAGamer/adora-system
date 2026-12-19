@@ -17,7 +17,7 @@ from app.core.config import Settings
 from app.domain.models.atelier import AtelierSession
 from app.modules.atelier.ai_provider import AIError, GeminiProvider, Usage
 from app.modules.demo_planning.journeys import CONTRACT, proposal_from
-from app.modules.demo_planning.knowledge import load
+from app.modules.demo_planning.knowledge import load_verified
 from app.modules.demo_planning.orchestration import (
     CONTRACT as TRANSFER,
 )
@@ -32,13 +32,9 @@ from app.modules.demo_planning.schemas import ReferenceProposal, ReferenceReques
 from app.modules.demo_planning.service import candidates, plan, propose
 from tests.verified_accounts import mark_email_verified
 
-WORKSPACE = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
-
 
 def _load_workspace() -> Any:
-    if not WORKSPACE.is_dir():
-        pytest.skip("Requires external non-Git adora-data-workspace dataset")
-    return load(WORKSPACE)
+    return load_verified()
 
 
 async def user(client: httpx.AsyncClient) -> tuple[str, dict[str, str]]:
@@ -196,7 +192,7 @@ async def test_untrusted_model_failure_is_labelled_fallback(failure: str) -> Non
     responses: dict[str, BaseModel | None] = {
         "timeout": None,
         "unknown": ReferenceProposal.model_validate(
-            {"stops": [{"reference_id": "osm:node/999999999999", "day": 1}]}
+            {"stops": [{"reference_id": "wikidata:Q999999999999", "day": 1}]}
         ),
         "duplicate": ReferenceProposal(stops=[proposal.stops[0], proposal.stops[0]]),
         "transactional-facts": Money(),

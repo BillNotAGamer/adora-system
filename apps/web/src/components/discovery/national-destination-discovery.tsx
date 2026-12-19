@@ -24,7 +24,7 @@ import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
 interface ProvinceOption {
   code: string;
   name: string;
-  count: number;
+  entry_count: number;
 }
 
 interface FeaturedCluster {
@@ -600,7 +600,7 @@ export function NationalDestinationDiscovery() {
                 <option value="all">Tất cả tỉnh/thành</option>
                 {catalog?.provinces.map((p) => (
                   <option key={p.code} value={p.code}>
-                    {p.name} ({p.count})
+                    {p.name} ({p.entry_count})
                   </option>
                 ))}
               </select>

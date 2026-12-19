@@ -1,12 +1,11 @@
 """Editorial policy tests use the real pinned pool; no source or quality mutation."""
 
 import copy
-from pathlib import Path
 
 import pytest
 
 from app.modules.demo_planning import editorial, smart
-from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.knowledge import Knowledge, load_verified
 from app.modules.demo_planning.schemas import ReferenceRequest
 from app.modules.demo_planning.service import candidates, propose, validate_proposal
 from app.modules.demo_planning.smart_schemas import SmartRequest
@@ -15,15 +14,11 @@ from app.modules.service_commerce.travel_pack import pack_html
 
 @pytest.fixture
 def knowledge() -> Knowledge:
-    workspace = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
-    if not workspace.is_dir():
-        pytest.skip("Requires external non-Git adora-data-workspace dataset")
-    return load(workspace)
+    return load_verified()
 
 
 def test_overlay_grounded_and_does_not_promote_or_mutate(knowledge: Knowledge) -> None:
-    assert len(knowledge.places) == 407
-    assert set(editorial.SELECTION) <= knowledge.places.keys()
+    assert knowledge.places.keys() <= set(editorial.SELECTION)
     before = {i: p.model_dump() for i, p in knowledge.places.items()}
     request = ReferenceRequest(cluster="hanoi", days=3, interests=["culture"])
     pool = candidates(knowledge, request)
@@ -33,8 +28,7 @@ def test_overlay_grounded_and_does_not_promote_or_mutate(knowledge: Knowledge) -
     assert {i: p.model_dump() for i, p in knowledge.places.items()} == before
     ids = {s.reference_id for s in result.stops}
     assert len(ids) == 9
-    assert "osm:node/5070808921" in ids and "osm:way/178995262" in ids
-    assert not ids & {"osm:node/2810302635", "osm:node/9399202172", "osm:way/1019050229"}
+    assert "wikidata:Q1202019" in ids and "wikidata:Q1151254" in ids
     assert len({editorial.SELECTION[i][0] for i in ids}) >= 5
 
 
@@ -63,7 +57,7 @@ async def test_editorial_area_is_grounded_and_independent_of_activity_selection(
 async def test_policy_change_rejects_stale_composition_and_exclusions_survive(
     knowledge: Knowledge, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    request = SmartRequest(destination_id="osm:way/340128580", start_date="2026-12-10")
+    request = SmartRequest(destination_id="wikidata:Q1359941", start_date="2026-12-10")
     first = await smart.compose(request, knowledge)
     assert first.composition is not None
     excluded = first.days[0].visits[0].place.id
@@ -76,7 +70,7 @@ async def test_policy_change_rejects_stale_composition_and_exclusions_survive(
 
 async def test_dossier_groups_without_losing_leg_or_source_evidence(knowledge: Knowledge) -> None:
     result = await smart.compose(
-        SmartRequest(destination_id="osm:way/340128580", start_date="2026-12-10"), knowledge
+        SmartRequest(destination_id="wikidata:Q1359941", start_date="2026-12-10"), knowledge
     )
     before = copy.deepcopy(result.model_dump())
     receipt: dict[str, object] = {

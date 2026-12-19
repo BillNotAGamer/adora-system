@@ -113,6 +113,8 @@ _REDACTION_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
 _FORBIDDEN_OUTBOUND_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("raw_osm_id", re.compile(r"\bosm:(?:node|way|relation)/\d+\b")),
     ("raw_overture_id", re.compile(r"\boverture:[a-f0-9-]{36}\b")),
+    ("raw_wikidata_id", re.compile(r"\bwikidata:Q\d+\b")),
+    ("raw_commons_id", re.compile(r"\bcommons:\d+\b")),
     ("raw_geonames_id", re.compile(r"\bgeonames:\d+\b")),
     ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
     ("api_key_or_jwt", re.compile(r"\b(?:AIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.)")),

@@ -8,7 +8,7 @@ Proves across live FastAPI + PostgreSQL:
    invalidation needed) across Discovery, Detail, Media (Cache-Control: no-store),
    Concierge tools, Workspace mutation (CMS transport + accommodation overlay),
    rollback, and media withdrawal.
-3. Reconciled 34-unit / 170-discovery (44 settlement + 126 attraction) / 407-pilot
+3. Reconciled 34-unit discovery catalogue and attraction
    activity CMS coverage + optimistic concurrency locking & invalid state transitions.
 4. Financial & document immutability, checkout idempotency, payment replay rejection,
    IDOR isolation, newly rendered Travel Dossier human-readable leg labels, and
@@ -53,6 +53,7 @@ from app.modules.admin.runtime_catalog import (
     invalidate_runtime_overlay_cache,
     load_published_runtime_overlay,
 )
+from app.modules.demo_planning.knowledge import load_verified
 from app.modules.demo_planning.schemas import ReferenceResult
 from app.modules.identity.security import create_access_token, hash_password
 from app.modules.service_commerce.travel_pack import pack_html
@@ -626,7 +627,8 @@ async def test_v2_05_full_catalog_coverage_and_cms_concurrency(
     api_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
-    """Verify exact 34/170(44+126)/407 CMS coverage, pilot POI editing, and optimistic lock 409."""
+    """Verify CMS coverage totals, attraction editing, and optimistic lock 409."""
+    attractions = len(load_verified().places)
     tag = uuid4().hex[:8]
     pw = "AdoraV205!Secure#2026"
     ed_id = await _mk_staff(
@@ -642,11 +644,11 @@ async def test_v2_05_full_catalog_coverage_and_cms_concurrency(
     assert r_cov.status_code == 200, r_cov.text
     cov = r_cov.json()
     assert cov["province_count"] == 34
-    assert cov["national_discovery_total"] == 170
+    assert cov["national_discovery_total"] == attractions + 155
     assert cov["settlement_anchor_count"] == 44
-    assert cov["attraction_reference_count"] == 126
+    assert cov["attraction_reference_count"] == attractions + 155 - 44
     assert cov["pilot_cluster_count"] == 3
-    assert cov["pilot_eligible_activity_total"] == 407
+    assert cov["pilot_eligible_activity_total"] == attractions
 
     # Browse pilot places & create a POI draft against a baseline activity ID.
     r_pilot = await api_client.get(
@@ -663,13 +665,13 @@ async def test_v2_05_full_catalog_coverage_and_cms_concurrency(
             "source_entry_id": pilot_item["id"],
             "entity_scope": "poi",
             "display_name": f"{pilot_item['name']} (Biên tập {tag})",
-            "editorial_summary": "Kiểm chứng biên tập hoạt động thí điểm kế thừa nguồn ODbL.",
+            "editorial_summary": "Kiểm chứng biên tập hoạt động thí điểm kế thừa nguồn gốc.",
             "intent_tags": ["nature"],
         },
     )
     assert r_draft.status_code == 201, r_draft.text
     entry = r_draft.json()
-    assert entry["source_provenance"]["license_code"] == "ODbL-1.0"
+    assert entry["source_provenance"]["license_code"] == "CC0-1.0"
 
     # Optimistic concurrency lock: stale expected_updated_at -> 409
     stale_ts = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()

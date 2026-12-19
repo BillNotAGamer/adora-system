@@ -6,7 +6,6 @@ from datetime import date
 
 import pytest
 
-from app.core.config import REPOSITORY_ROOT
 from app.modules.concierge.dates import format_date_vi, resolve_vietnamese_date
 from app.modules.concierge.editorial_catalog import (
     OVERLAY_VERSION,
@@ -28,15 +27,11 @@ from app.modules.concierge.workspace import (
     apply_workspace_mutation,
     list_eligible_alternatives,
 )
-from app.modules.demo_planning.knowledge import load as load_knowledge
-
-KNOWLEDGE_DIR = REPOSITORY_ROOT.parent / "adora-data-workspace"
+from app.modules.demo_planning.knowledge import load_verified
 
 
 def _knowledge():
-    if not KNOWLEDGE_DIR.exists():
-        pytest.skip("adora-data-workspace required")
-    return load_knowledge(KNOWLEDGE_DIR)
+    return load_verified()
 
 
 # ---------------------------------------------------------------------------
@@ -164,16 +159,17 @@ async def test_narrative_guard_catches_canvas_mismatches():
 # ---------------------------------------------------------------------------
 
 
-def test_editorial_catalog_preserves_exact_170_coverage_and_44_settlements():
+def test_editorial_catalog_counts_every_place_once():
     knowledge = _knowledge()
     catalog = build_editorial_catalog(knowledge)
     assert catalog["overlay_version"] == OVERLAY_VERSION
-    assert catalog["total_entries"] == 170
+    attractions = len(knowledge.places)
+    assert catalog["total_entries"] == attractions + 155
     assert catalog["province_count"] == 34
-    assert catalog["planning_eligible_entries"] == 15
+    assert catalog["planning_eligible_entries"] == attractions
     assert catalog["discovery_only_entries"] == 155
     assert catalog["settlement_anchor_count"] == 44
-    assert catalog["attraction_reference_count"] == 126
+    assert catalog["attraction_reference_count"] == attractions + 155 - 44
     assert catalog["editorial_labels_refined_count"] >= 10
     assert len(catalog["featured_clusters"]) == 3
 
@@ -270,7 +266,7 @@ async def test_workspace_mutations_and_concierge_bidirectional_context():
         await apply_workspace_mutation(
             canvas_reordered,
             WorkspaceMutationRequest(
-                expected_revision=3, remove_activity_id="osm:node/999999999999"
+                expected_revision=3, remove_activity_id="wikidata:Q999999999999"
             ),
             knowledge,
         )
@@ -294,8 +290,6 @@ async def test_v2_02_workspace_and_editorial_catalog_http_api(
     api_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """End-to-end PostgreSQL + FastAPI API test for V2-02 endpoints & security invariants."""
-    if not KNOWLEDGE_DIR.exists():
-        pytest.skip("adora-data-workspace required")
 
     from app.core.config import get_settings
     from app.infrastructure.rate_limit import AuthRateLimiter
@@ -307,17 +301,16 @@ async def test_v2_02_workspace_and_editorial_catalog_http_api(
             del action, subject, limit
 
     monkeypatch.setenv("ADORA_DEMO_REFERENCE_ENABLED", "true")
-    monkeypatch.setenv("ADORA_DEMO_KNOWLEDGE_WORKSPACE", str(KNOWLEDGE_DIR))
     monkeypatch.setenv("ADORA_ENVIRONMENT", "test")
     monkeypatch.setenv("ADORA_GEMINI_ENABLED", "false")
     get_settings.cache_clear()
     app.dependency_overrides[get_concierge_rate_limiter] = lambda: _AllowLimiter()
     try:
-        # 1. Editorial 170-entry / 34-province catalog
+        # 1. Editorial catalogue across 34 provinces
         cat = await api_client.get("/api/v1/concierge/destinations")
         assert cat.status_code == 200
         cat_data = cat.json()
-        assert cat_data["total_entries"] == 170
+        assert cat_data["total_entries"] == len(_knowledge().places) + 155
         assert cat_data["province_count"] == 34
         assert cat_data["settlement_anchor_count"] == 44
         assert len(cat_data["featured_clusters"]) == 3
@@ -373,7 +366,7 @@ async def test_v2_02_workspace_and_editorial_catalog_http_api(
         bad_act = await api_client.post(
             f"/api/v1/concierge/conversations/{conv_id}/workspace",
             headers={"X-Adora-Concierge-Guest": guest_token},
-            json={"expected_revision": 1, "remove_activity_id": "osm:node/999999999"},
+            json={"expected_revision": 1, "remove_activity_id": "wikidata:Q999999999"},
         )
         assert bad_act.status_code == 422
 

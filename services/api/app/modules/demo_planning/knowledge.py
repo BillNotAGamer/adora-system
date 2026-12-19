@@ -9,12 +9,14 @@ import time
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import create_engine, text
 
 from app.modules.demo_planning.schemas import (
+    Batch,
     Eligibility,
     Evidence,
     FieldLineage,
@@ -23,7 +25,8 @@ from app.modules.demo_planning.schemas import (
     Verification,
 )
 
-BATCH = "coverage-20261126-final-v2"
+BATCH: Batch = "coverage-20261126-final-v2"
+VERIFIED_BATCH: Batch = "adora-verified-attractions-v1"
 MANIFEST_HASH = "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"
 AREAS = {"hanoi": {"hanoi"}, "dalat": {"dalat"}, "danang-hoian": {"danang", "hoian"}}
 
@@ -41,6 +44,10 @@ def citation(identifier: str) -> str:
         return f"https://www.openstreetmap.org/{match[1]}/{match[2]}"
     if re.fullmatch(r"overture:[a-f0-9-]{36}", identifier):
         return "https://docs.overturemaps.org/guides/places/"
+    if re.fullmatch(r"wikidata:Q[0-9]+", identifier):
+        return f"https://www.wikidata.org/wiki/{identifier.split(':', 1)[1]}"
+    if re.fullmatch(r"commons:[0-9]+", identifier):
+        return f"https://commons.wikimedia.org/?curid={identifier.split(':', 1)[1]}"
     raise ValueError("unsupported_source_identity")
 
 
@@ -59,8 +66,72 @@ class Knowledge:
     manifest_sha256: str = MANIFEST_HASH
     catalog_profile: str = "academic_preview"
 
+    @property
+    def batch(self) -> Batch:
+        return VERIFIED_BATCH if self.catalog_profile == "verified_attractions" else BATCH
+
     def rejection_counts(self) -> dict[str, int]:
         return dict(Counter(reason for d in self.decisions for reason in d.reasons))
+
+
+VERIFIED_FILE = (
+    Path(__file__).resolve().parents[5] / "data/verified-attractions/attractions-v1.json"
+)
+
+
+def canonical_sha256(value: Any) -> str:
+    """Digest parsed content, so line endings and formatting never change the identity."""
+    body = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def verified_document() -> dict[str, Any]:
+    """Read the committed attraction catalogue and refuse it if its content was altered."""
+    document: dict[str, Any] = json.loads(VERIFIED_FILE.read_text(encoding="utf-8"))
+    expected = document["content_sha256"]
+    content = {k: v for k, v in document.items() if k != "content_sha256"}
+    if document["batch"] != VERIFIED_BATCH or canonical_sha256(content) != expected:
+        raise ValueError("verified_catalog_integrity")
+    return document
+
+
+@lru_cache(maxsize=1)
+def load_verified() -> Knowledge:
+    """Reviewed attractions used identically in production, local runs and CI."""
+    document = verified_document()
+    places: dict[str, ReferencePlace] = {}
+    decisions: list[Eligibility] = []
+    for row in document["attractions"]:
+        place = ReferencePlace.model_validate(row["place"])
+        if (
+            place.id in places
+            or place.area not in AREAS[place.cluster]
+            or not set(place.licenses) <= _PUBLIC_UNRESTRICTED_LICENSES
+            or place.source_url != citation(place.id)
+        ):
+            raise ValueError("verified_catalog_record")
+        places[place.id] = place
+        decisions.append(
+            Eligibility(
+                id=place.id,
+                cluster=place.cluster,
+                reference_eligible=True,
+                suggestion_eligible=True,
+                reasons=[],
+            )
+        )
+    for row in document["excluded"]:
+        decisions.append(
+            Eligibility(
+                id=row["id"],
+                cluster=row["cluster"],
+                reference_eligible=False,
+                suggestion_eligible=False,
+                reasons=[row["reason_code"]],
+            )
+        )
+    return Knowledge(places, decisions, document["content_sha256"], "verified_attractions")
 
 
 def load(workspace: Path) -> Knowledge:

@@ -9,6 +9,7 @@ from app.modules.demo_planning.smart_schemas import Composition
 
 Cluster = Literal["hanoi", "dalat", "danang-hoian"]
 Interest = Literal["culture", "nature", "discovery"]
+Batch = Literal["coverage-20261126-final-v2", "adora-verified-attractions-v1"]
 
 
 class DemoDTO(DTO):
@@ -134,9 +135,7 @@ class ReferenceResult(DemoDTO):
     generation_receipt: str | None = None
     status: Literal["complete", "partial", "unsupported"]
     request: ReferenceRequest
-    batch: Literal["coverage-20261126-final-v2", "adora-verified-attractions-v1"] = (
-        "coverage-20261126-final-v2"
-    )
+    batch: Batch = "coverage-20261126-final-v2"
     manifest_sha256: str
     eligibility_version: Literal["demo01-reference-v1"] = "demo01-reference-v1"
     considered: int

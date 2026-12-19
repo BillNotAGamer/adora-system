@@ -18,7 +18,7 @@ from app.modules.demo_planning.intent_schemas import (
     IntentRecommendation,
     IntentTransfer,
 )
-from app.modules.demo_planning.knowledge import load
+from app.modules.demo_planning.knowledge import load, load_verified
 from app.modules.demo_planning.smart_schemas import SmartRequest
 from scripts.smoke_intent import create_ledger
 from tests.test_gemini_serialization import install
@@ -27,9 +27,9 @@ WORKSPACE = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
 
 
 def _load_workspace() -> Any:
-    if not WORKSPACE.is_dir():
-        pytest.skip("Requires external non-Git adora-data-workspace dataset")
-    return load(WORKSPACE)
+    return load_verified()
+
+
 OUTPUT: dict[str, Any] = {
     "ranked": [{"intent": "nature", "weight": 100}, {"intent": "relaxation", "weight": 65}],
     "pace": "balanced",
@@ -41,7 +41,7 @@ OUTPUT: dict[str, Any] = {
 def body(consent: bool = True) -> IntentRecommendation:
     return IntentRecommendation(
         survey=SmartRequest(
-            destination_id="osm:way/340128580", start_date="2026-12-10", intents=["culture"]
+            destination_id="wikidata:Q1359941", start_date="2026-12-10", intents=["culture"]
         ),
         consent=consent,
     )
@@ -210,7 +210,9 @@ async def test_production_rejected_before_reservation(tmp_path: Path) -> None:
 def test_national_review_reproduces_exact_original_rows_and_boundaries() -> None:
     from scripts.curate_discovery import build, digest
 
-    current = smart.discovery(_load_workspace())
+    if not WORKSPACE.is_dir():
+        pytest.skip("Covers the older external dataset, which is not in this checkout")
+    current = smart.discovery(load(WORKSPACE))
     replay, review = build(WORKSPACE, WORKSPACE / "backend-finalization-20261129/VN.zip")
     assert current["entries"] == replay["entries"]
     assert len(current["entries"]) == 170 and all(
@@ -233,7 +235,7 @@ def test_national_review_reproduces_exact_original_rows_and_boundaries() -> None
 async def test_discovery_only_cannot_become_trip_or_operational_place() -> None:
     knowledge = _load_workspace()
     catalog = smart.discovery(knowledge)
-    entry = catalog["entries"][15]
+    entry = next(e for e in catalog["entries"] if e["cluster"] == "discovery-only")
     assert entry["id"] not in knowledge.places
     with pytest.raises(ValueError, match="discovery_only"):
         await smart.compose(

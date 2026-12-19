@@ -187,6 +187,7 @@ async def plan(
     return ReferenceResult(
         status=status,
         request=request,
+        batch=knowledge.batch,
         manifest_sha256=knowledge.manifest_sha256,
         considered=len(decisions),
         eligible=len(pool),

@@ -47,16 +47,12 @@ from app.modules.concierge.schemas import (
     TravelPreferences,
 )
 from app.modules.concierge.tools import ConciergeToolRegistry, ToolNotAllowedError
-from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.knowledge import Knowledge, load_verified
 from tests.verified_accounts import mark_email_verified
 
-WORKSPACE = Path(__file__).resolve().parents[4] / "adora-data-workspace"
 
-
-def _load_knowledge_or_skip() -> Knowledge:
-    if not WORKSPACE.exists():
-        pytest.skip("Accepted adora-data-workspace not present")
-    return load(WORKSPACE)
+def _knowledge() -> Knowledge:
+    return load_verified()
 
 
 class FakeConciergeProvider:
@@ -139,12 +135,12 @@ def test_privacy_redaction_and_injection_detection() -> None:
 def test_preference_minimization_excludes_raw_ids() -> None:
     prefs = TravelPreferences(
         origin="SGN",
-        destination_id="osm:way/99660966",
+        destination_id="wikidata:Q10772055",
         destination_cluster="dalat",
         destination_name="Đà Lạt",
         days=3,
         interests=["nature", "relaxation"],
-        excluded_ids=["osm:node/11598941137"],
+        excluded_ids=["wikidata:Q10772031"],
     )
     minimized = minimize_preferences_for_model(prefs)
     assert "destination_id" not in minimized
@@ -304,7 +300,7 @@ async def test_gemini_sdk_wire_streaming_and_tool_serialization(tmp_path: Path) 
 
 @pytest.mark.asyncio
 async def test_live_provider_tool_loop_and_forbidden_tool_blocking() -> None:
-    knowledge = _load_knowledge_or_skip()
+    knowledge = _knowledge()
     settings = Settings(environment="test", gemini_planner_model="gemini-3.8-flash")
     fake = FakeConciergeProvider(
         [
@@ -358,7 +354,7 @@ async def test_live_provider_tool_loop_and_forbidden_tool_blocking() -> None:
 
 @pytest.mark.asyncio
 async def test_provider_failure_modes_fallback_honestly() -> None:
-    knowledge = _load_knowledge_or_skip()
+    knowledge = _knowledge()
     settings = Settings(environment="test", gemini_planner_model="gemini-3.8-flash")
 
     for error_code, expected_status in [
@@ -393,7 +389,7 @@ async def test_provider_failure_modes_fallback_honestly() -> None:
 
 @pytest.mark.asyncio
 async def test_grounded_scenarios_a_b_c_g() -> None:
-    knowledge = _load_knowledge_or_skip()
+    knowledge = _knowledge()
     settings = Settings(environment="test", gemini_enabled=False)
     orchestrator = ConciergeOrchestrator(settings, knowledge)
     canvas = JourneyCanvasState()
@@ -472,7 +468,7 @@ async def test_grounded_scenarios_a_b_c_g() -> None:
 
 @pytest.mark.asyncio
 async def test_tool_registry_blocks_non_allowlisted_tool() -> None:
-    knowledge = _load_knowledge_or_skip()
+    knowledge = _knowledge()
     registry = ConciergeToolRegistry(knowledge)
     with pytest.raises(ToolNotAllowedError):
         await registry.execute("execute_raw_sql", {"sql": "SELECT 1"}, JourneyCanvasState())
@@ -510,9 +506,7 @@ def test_outbound_payload_audit_blocks_raw_source_and_pii() -> None:
 
     # Raw OSM ID fails closed
     with pytest.raises(AIError) as exc1:
-        audit_outbound_payload(
-            [{"role": "user", "parts": [{"text": "Anchor osm:way/99660966"}]}]
-        )
+        audit_outbound_payload([{"role": "user", "parts": [{"text": "Anchor wikidata:Q10772055"}]}])
     assert exc1.value.code == "ai_privacy_payload_rejected"
 
     # Forbidden key (latitude / email) fails closed
@@ -645,7 +639,7 @@ def test_budget_cumulative_tokens_thoughts_reconciliation_and_unknown_pricing(
 
 @pytest.mark.asyncio
 async def test_mixed_live_failure_never_claimed_as_live() -> None:
-    knowledge = _load_knowledge_or_skip()
+    knowledge = _knowledge()
     settings = Settings(environment="test", gemini_planner_model="gemini-3.8-flash")
     # Round 1 returns a valid tool call, Round 2 fails with timeout -> MUST fall back honestly!
     fake = FakeConciergeProvider(
@@ -693,10 +687,7 @@ async def test_concierge_persistence_ownership_attach_save_and_stream(
     api_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Full PostgreSQL + FastAPI integration test for Scenario E, streaming, and Saved Journey."""
-    if not WORKSPACE.exists():
-        pytest.skip("Accepted adora-data-workspace not present")
     monkeypatch.setenv("ADORA_DEMO_REFERENCE_ENABLED", "true")
-    monkeypatch.setenv("ADORA_DEMO_KNOWLEDGE_WORKSPACE", str(WORKSPACE))
     monkeypatch.setenv("ADORA_ENVIRONMENT", "test")
     monkeypatch.setenv("ADORA_GEMINI_ENABLED", "false")
     get_settings.cache_clear()
@@ -708,7 +699,7 @@ async def test_concierge_persistence_ownership_attach_save_and_stream(
         st_data = st.json()
         assert st_data["operation"] == CONCIERGE_OPERATION
         assert st_data["live_ai_authorized"] is False
-        assert st_data["discovery_entry_count"] == 170
+        assert st_data["discovery_entry_count"] == len(load_verified().places) + 155
 
         # 2. Create anonymous conversation
         created = await api_client.post(

@@ -3,6 +3,8 @@
 import hashlib
 import json
 import math
+from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -11,7 +13,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.modules.demo_planning import editorial
-from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.knowledge import Knowledge, canonical_sha256
 from app.modules.demo_planning.router import get_knowledge
 from app.modules.demo_planning.schemas import (
     Interest,
@@ -95,8 +97,8 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
             geonames_entries.append(entry)
             continue
 
-        if knowledge.catalog_profile == "public_unrestricted":
-            # Exclude unresolved ODbL-1.0 static discovery rows when running public_unrestricted.
+        if knowledge.catalog_profile != "academic_preview":
+            # The committed pilot rows come from ODbL-1.0 sources; public profiles omit them.
             continue
 
         point = knowledge.places.get(entry["id"])
@@ -112,6 +114,69 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
             or entry["public_publication_eligible"] is not False
         ):
             raise ValueError("discovery_not_grounded")
+
+    if knowledge.catalog_profile == "verified_attractions":
+        attractions = [
+            {
+                "entity_type": place.taxonomy,
+                "type": place.taxonomy,
+                "type_label_vi": place.category_label,
+                "id": place.id,
+                "name": place.name,
+                "cluster": place.cluster,
+                "province_code": province_by_cluster[place.cluster],
+                "latitude": place.latitude,
+                "longitude": place.longitude,
+                "source_url": place.source_url,
+                "snapshot": knowledge.manifest_sha256,
+                "geometry_method": place.geometry_method,
+                "licenses": list(place.licenses),
+                "provider_lineage": [e.dataset for e in place.evidence],
+                "quality": place.quality,
+                "intent_tags": list(place.topics),
+                "editorial_summary": place.summary,
+                "uncertainty": (
+                    "ADORA đã đối chiếu tên, vị trí và loại hình. "
+                    "Giờ mở cửa và giá vé bạn nên xem lại trước khi đi."
+                ),
+                "planning_eligible": True,
+                "independent_entity_verification": True,
+                "internal_only": False,
+                "public_publication_eligible": True,
+            }
+            for place in sorted(
+                knowledge.places.values(),
+                key=lambda p: (p.cluster, -editorial.SELECTION[p.id][2], p.id),
+            )
+        ]
+        verified_entries = attractions + geonames_entries
+        counts = Counter(entry["province_code"] for entry in verified_entries)
+        verified_payload = {
+            **data,
+            "target": len(verified_entries),
+            "verified_source_identity_entries": len(verified_entries),
+            "entries": verified_entries,
+            "provinces": [
+                {
+                    **province,
+                    "entry_count": counts[province["code"]],
+                    "shortfall": max(0, 5 - counts[province["code"]]),
+                    "shortfall_reason": (
+                        None
+                        if counts[province["code"]] >= 5
+                        else province.get("shortfall_reason")
+                    ),
+                }
+                for province in data["provinces"]
+            ],
+            "catalog_profile": "verified_attractions",
+        }
+        return {
+            **verified_payload,
+            "sha256": canonical_sha256(verified_payload),
+            "intents": INTENTS,
+            "mode": "deterministic-preview",
+        }
 
     if knowledge.catalog_profile == "public_unrestricted":
         public_cluster_entries: list[dict[str, Any]] = []
@@ -348,30 +413,19 @@ async def compose(
     if selected["cluster"] not in CLUSTER_HUB:
         raise ValueError("discovery_only_destination_no_planning_coverage")
     request = reference_request(body, selected["cluster"])
-    area_id, area_label = editorial.AREAS[selected["cluster"]]
-    area_reference = knowledge.places.get(area_id)
-    if (
-        (area_reference is None or area_reference.cluster != selected["cluster"])
-        and knowledge.catalog_profile == "public_unrestricted"
-    ):
-        area_reference = next(
-            (
-                p
-                for p in sorted(knowledge.places.values(), key=lambda item: item.id)
-                if p.cluster == selected["cluster"]
-            ),
-            None,
-        )
-    if area_reference is None or area_reference.cluster != selected["cluster"]:
+    area_label = editorial.AREAS[selected["cluster"]][1]
+    area_reference = editorial.area_reference(selected["cluster"], knowledge)
+    if area_reference is None:
         raise ValueError("editorial_area_reference_unavailable")
     # Never let excluded references or a user label become model instructions.
     if any(i not in knowledge.places for i in body.excluded_ids) or len(
         set(body.excluded_ids)
     ) != len(body.excluded_ids):
         raise ValueError("invalid_excluded_identity")
-    filtered = Knowledge(
-        {i: p for i, p in knowledge.places.items() if i not in body.excluded_ids},
-        knowledge.decisions,
+    # `replace` keeps the catalogue version, which the saved journey is checked against.
+    filtered = replace(
+        knowledge,
+        places={i: p for i, p in knowledge.places.items() if i not in body.excluded_ids},
     )
     result = await plan(filtered, request, authored_proposal=proposal)
     options = transport_options(body, CLUSTER_HUB[selected["cluster"]])

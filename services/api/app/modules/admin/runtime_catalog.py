@@ -22,6 +22,20 @@ from app.domain.models.admin_ops import (
 )
 from app.domain.models.base import SCHEMA_NAME
 
+LICENSE_URLS = {
+    "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    **{
+        f"CC-{kind.upper()}-{version}": f"https://creativecommons.org/licenses/{kind}/{version}/"
+        for kind in ("by", "by-sa")
+        for version in ("2.0", "2.5", "3.0", "4.0")
+    },
+}
+
+
+def public_source_url(reference: str | None) -> str | None:
+    """Photo credits link to the original page only when the stored reference is a web address."""
+    return reference if reference and reference.startswith("https://") else None
+
 
 @dataclass(frozen=True)
 class PublishedRuntimeOverlay:
@@ -194,6 +208,8 @@ async def load_published_runtime_overlay(
                 "caption": asset.caption,
                 "attribution_text": asset.attribution_text,
                 "license_code": asset.license_code,
+                "source_url": public_source_url(asset.source_reference),
+                "license_url": LICENSE_URLS.get(asset.license_code),
                 "display_order": asset.display_order,
                 "is_representative": bool(asset.is_representative),
                 "category": asset.category,

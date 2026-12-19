@@ -6,7 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.config import get_settings
-from app.modules.demo_planning.knowledge import Knowledge, load, load_from_database
+from app.modules.demo_planning.knowledge import (
+    Knowledge,
+    load,
+    load_from_database,
+    load_verified,
+)
 from app.modules.demo_planning.local_safety import runtime_proof
 from app.modules.demo_planning.schemas import ReferenceRequest, ReferenceResult
 from app.modules.demo_planning.service import PreviewError
@@ -22,6 +27,13 @@ def get_knowledge() -> Knowledge:
     )
     if not settings.demo_reference_enabled or not runtime_allowed:
         raise HTTPException(404, detail={"code": "reference_preview_disabled"})
+    if settings.cloud_catalog_profile == "verified_attractions":
+        try:
+            return load_verified()
+        except (ValueError, OSError, KeyError, TypeError):
+            raise HTTPException(
+                503, detail={"code": "reference_data_integrity_unavailable"}
+            ) from None
     if settings.demo_knowledge_workspace is not None:
         try:
             return load(settings.demo_knowledge_workspace)

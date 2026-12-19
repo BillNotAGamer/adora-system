@@ -57,6 +57,7 @@ COPY services/api/alembic.ini /app/services/api/alembic.ini
 COPY services/api/scripts /app/services/api/scripts
 COPY infrastructure/db/sql /app/infrastructure/db/sql
 COPY data/demo05 /app/data/demo05
+COPY data/verified-attractions /app/data/verified-attractions
 
 RUN mkdir -p /tmp/adora-runtime \
     && chown -R adora:adora /app /tmp/adora-runtime

@@ -8,7 +8,7 @@ import hashlib
 import json
 from collections import Counter
 
-from app.modules.demo_planning.knowledge import distance
+from app.modules.demo_planning.knowledge import Knowledge, distance, verified_document
 from app.modules.demo_planning.schemas import ReferencePlace
 
 VERSION = "adora-editorial-reference-v1"
@@ -38,14 +38,36 @@ SELECTION: dict[str, tuple[str, tuple[str, ...], int]] = {
     "osm:node/7127442985": ("performance-reference", ("culture", "discovery"), 88),
     "osm:way/565592419": ("museum", ("culture", "discovery"), 92),
 }
+# Reviewed attractions carry their own category, interests and weight.
+SELECTION.update(
+    {
+        row["place"]["id"]: (
+            row["editorial"],
+            tuple(row["place"]["topics"]),
+            row["priority"],
+        )
+        for row in verified_document()["attractions"]
+    }
+)
 AREAS = {
-    "hanoi": ("osm:node/5070808921", "Khu vực phố cổ Hà Nội"),
-    "dalat": ("osm:way/99660966", "Khu vực trung tâm Đà Lạt, quanh Công viên Ánh Sáng"),
+    "hanoi": ("wikidata:Q1151254", "Khu vực phố cổ Hà Nội"),
+    "dalat": ("wikidata:Q10772055", "Khu vực trung tâm Đà Lạt, quanh hồ Xuân Hương"),
     "danang-hoian": (
-        "osm:way/780440810",
+        "wikidata:Q10796763",
         "Khu vực ven biển Đà Nẵng; cân nhắc đêm riêng tại Hội An",
     ),
 }
+
+
+def area_reference(cluster: str, knowledge: Knowledge) -> ReferencePlace | None:
+    """Anchor for the suggested stay area, or the best-ranked place of an older catalogue."""
+    anchor = knowledge.places.get(AREAS[cluster][0])
+    if anchor is not None and anchor.cluster == cluster:
+        return anchor
+    pool = [p for p in knowledge.places.values() if p.cluster == cluster]
+    return min(
+        pool, key=lambda p: (-SELECTION.get(p.id, ("", (), 0))[2], p.id), default=None
+    )
 
 
 def digest() -> str:

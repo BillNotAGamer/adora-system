@@ -3,6 +3,7 @@ import { ArrowUpRight, Info } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { RegionLinks } from "@/components/discovery/region-links";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { TripCard } from "@/components/trips/trip-card";
@@ -73,6 +74,8 @@ export default function TripsPage() {
             </li>
           </ul>
         </section>
+
+        <RegionLinks heading="Đi vùng khác? Xem điểm tham quan trước" />
       </main>
       <SiteFooter showCta={false} />
     </>

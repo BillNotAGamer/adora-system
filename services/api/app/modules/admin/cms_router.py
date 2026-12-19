@@ -461,7 +461,7 @@ async def list_pilot_places(
     limit: int = Query(default=40, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
-    """Browse all 407 baseline pilot activity references with published CMS overlay status."""
+    """Browse every catalogue attraction with its published CMS overlay status."""
     del admin
     overlay = await load_published_runtime_overlay(session)
     places = list(knowledge.places.values())
@@ -568,13 +568,19 @@ async def create_editorial_draft(
                 ),
             )
     else:
-        # Allow overlaying any of the 407 baseline pilot places (auto-inheriting ODbL provenance),
+        # Allow overlaying any catalogue place (inheriting its own source and licence),
         # while brand-new editorial POI records still require explicit source_name & license_code.
         prov = dict(payload.source_provenance)
         baseline_place = knowledge.places.get(payload.source_entry_id)
         if baseline_place is not None:
-            prov.setdefault("source_name", "OpenStreetMap Contributors (Vietnam Pilot Clusters)")
-            prov.setdefault("license_code", "ODbL-1.0")
+            open_street_map = "ODbL-1.0" in baseline_place.licenses
+            prov.setdefault(
+                "source_name",
+                "OpenStreetMap Contributors (Vietnam Pilot Clusters)"
+                if open_street_map
+                else baseline_place.evidence[0].dataset,
+            )
+            prov.setdefault("license_code", baseline_place.licenses[0])
             prov.setdefault("baseline_cluster", baseline_place.cluster)
             prov.setdefault("baseline_quality", baseline_place.quality)
         elif not prov.get("source_name") or not prov.get("license_code"):

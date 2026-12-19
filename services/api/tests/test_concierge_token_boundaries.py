@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -21,17 +20,13 @@ from app.modules.concierge.provider import (
 )
 from app.modules.concierge.schemas import JourneyCanvasState, TravelPreferences
 from app.modules.concierge.tools import _cluster_from_text
-from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.knowledge import Knowledge, load_verified
 from app.modules.discovery_survey.matching import _VN_KEYWORD_INTENTS
-
-WORKSPACE = Path(__file__).resolve().parents[4] / "adora-data-workspace"
 
 
 @pytest.fixture(scope="module")
 def knowledge() -> Knowledge:
-    if not WORKSPACE.exists():
-        pytest.skip("Accepted adora-data-workspace not present")
-    return load(WORKSPACE)
+    return load_verified()
 
 
 def read(knowledge: Knowledge, text: str, **current: object) -> dict[str, object]:

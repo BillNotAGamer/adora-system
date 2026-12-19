@@ -22,10 +22,11 @@ from app.modules.demo_planning.service import PreviewError, candidates, plan, va
 
 CONTRACT = "demo02-reference-plan-v1"
 FIELDS = ["id", "area", "topics", "latitude", "longitude"]
+SHAREABLE_DATASETS = {"osm", "Wikidata", "Wikimedia Commons"}
 
 
 class TransferCandidate(DemoDTO):
-    id: str = Field(pattern=r"^osm:(node|way|relation)/[0-9]+$")
+    id: str = Field(pattern=r"^(osm:(node|way|relation)/[0-9]+|wikidata:Q[0-9]+|commons:[0-9]+)$")
     area: Literal["hanoi", "dalat", "danang", "hoian"]
     topics: list[Literal["culture", "nature", "discovery"]] = Field(max_length=3)
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
@@ -34,7 +35,7 @@ class TransferCandidate(DemoDTO):
 
 class ReferenceTransfer(DemoDTO):
     contract: Literal["demo02-reference-plan-v1"]
-    manifest_sha256: Literal["fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"]
+    manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     synthetic_only: Literal[False]
     days: int = Field(ge=1, le=7)
     pace: Literal["slow", "balanced", "active"]
@@ -101,7 +102,7 @@ def payload_for(knowledge: Knowledge, request: ReferenceRequest) -> dict[str, An
             (
                 p
                 for p in pool.values()
-                if p.area == area and all(e.dataset == "osm" for e in p.evidence)
+                if p.area == area and all(e.dataset in SHAREABLE_DATASETS for e in p.evidence)
             ),
             key=lambda p: p.id,
         )
@@ -123,7 +124,7 @@ def payload_for(knowledge: Knowledge, request: ReferenceRequest) -> dict[str, An
                 )
     return {
         "contract": CONTRACT,
-        "manifest_sha256": MANIFEST_HASH,
+        "manifest_sha256": knowledge.manifest_sha256,
         "synthetic_only": False,
         "days": request.days,
         "pace": request.pace,

@@ -13,7 +13,7 @@ export const referenceRequestSchema = z.strictObject({
   notes: z.string().max(1000).default(""),
 });
 const placeSchema = z.strictObject({
-  id: z.string().regex(/^(osm:(node|way|relation)\/[0-9]+|overture:[a-f0-9-]{36})$/),
+  id: z.string().regex(/^(osm:(node|way|relation)\/[0-9]+|overture:[a-f0-9-]{36}|wikidata:Q[0-9]+|commons:[0-9]+)$/),
   name: z.string().min(1).max(300), cluster: z.enum(["hanoi", "dalat", "danang-hoian"]),
   area: z.enum(["hanoi", "dalat", "danang", "hoian"]),
   latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
@@ -28,18 +28,22 @@ const placeSchema = z.strictObject({
       version: z.string().nullable(), license: z.string().nullable(), update_time: z.string().nullable() })) })).min(1),
   licenses: z.array(z.string()).min(1), source_url: z.string().url().refine(value => {
     const u = new URL(value);
-    return u.protocol === "https:" && ["www.openstreetmap.org", "docs.overturemaps.org"].includes(u.hostname)
+    return u.protocol === "https:" && ["www.openstreetmap.org", "docs.overturemaps.org", "www.wikidata.org", "commons.wikimedia.org"].includes(u.hostname)
       && !u.username && !u.password;
   }),
   price_vnd: z.null(), opening_hours: z.null(), availability: z.null(),
   entrance_verified: z.literal(false), operationally_eligible: z.literal(false),
+  category_label: z.string().nullish(), summary: z.string().nullish(),
+  suggested_visit_minutes: z.number().int().min(15).max(480).nullish(),
+  aliases: z.array(z.string()).optional(), verified_on: z.string().nullish(),
+  image: z.object({ url: z.url({ protocol: /^https$/ }), thumbnail_url: z.url({ protocol: /^https$/ }), alt: z.string(), author: z.string(), license: z.string(), license_url: z.string().nullish(), source_url: z.string().url() }).nullish(),
 });
 const resultSchema = z.strictObject({
   composition: compositionSchema.nullable().default(null),
   mode: z.enum(["deterministic-preview", "live-ai"]), status: z.enum(["complete", "partial", "unsupported"]),
   provider_status: z.string().default("not-requested"), generation_receipt: z.string().nullable().default(null),
-  request: referenceRequestSchema, batch: z.literal("coverage-20261126-final-v2"),
-  manifest_sha256: z.literal("fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"),
+  request: referenceRequestSchema, batch: z.enum(["coverage-20261126-final-v2", "adora-verified-attractions-v1"]),
+  manifest_sha256: z.string().regex(/^[a-f0-9]{64}$/),
   eligibility_version: z.literal("demo01-reference-v1"), considered: z.number().int().nonnegative(),
   eligible: z.number().int().nonnegative(), rejection_counts: z.record(z.string(), z.number().int().nonnegative()),
   days: z.array(z.strictObject({ day: z.number().int().min(1).max(7), area: z.string(),

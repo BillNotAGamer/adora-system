@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { ExperienceBrowser } from "@/components/discovery/experience-browser";
 import { PlannerCta } from "@/components/discovery/planner-cta";
+import { RegionLinks } from "@/components/discovery/region-links";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { DemoBadge } from "@/components/ui/demo-badge";
@@ -41,6 +42,8 @@ export default function ExperiencesPage() {
             <ExperienceBrowser experiences={[...EXPERIENCES]} />
           </div>
         </section>
+
+        <RegionLinks heading="Xem điểm tham quan theo vùng" />
 
         <PlannerCta
           heading="Xếp trải nghiệm thành lịch trình."

@@ -5,7 +5,7 @@ import type { ReactNode, RefObject } from "react";
 
 import type { HomepageCatalog } from "@/lib/catalog";
 import { homepageEditorialPresentation } from "@/lib/catalog-contract";
-import { DESTINATIONS, EXPERIENCE_CATEGORY_LABELS, EXPERIENCES } from "@/lib/demo";
+import { EXPERIENCE_CATEGORY_LABELS, EXPERIENCES } from "@/lib/demo";
 
 const DIURNAL_EXPERIENCE_SLUGS = [
   "rung-thong-binh-minh",
@@ -18,7 +18,11 @@ const DIURNAL_EXPERIENCES = DIURNAL_EXPERIENCE_SLUGS.map((slug) =>
   EXPERIENCES.find((exp) => exp.slug === slug),
 ).filter((exp): exp is NonNullable<typeof exp> => Boolean(exp));
 
-const COMING_SOON_DESTINATIONS = DESTINATIONS.filter((d) => d.status === "coming-soon");
+/** The other two regions that already have day-by-day itineraries. */
+const OTHER_PLANNED_REGIONS = [
+  { slug: "ha-noi", name: "Hà Nội" },
+  { slug: "da-nang-hoi-an", name: "Đà Nẵng – Hội An" },
+] as const;
 
 interface DiscoveryRibbonProps {
   backdropRef: RefObject<HTMLDivElement | null>;
@@ -113,8 +117,14 @@ export function DiscoveryRibbon({
             <div className="cxp02-discovery-footnote">
               <span>{catalogDisclosure ?? disclosureCopy}</span>
               <span className="cxp02-coming-soon-list">
-                {COMING_SOON_DESTINATIONS.map((dest) => (
-                  <span key={dest.slug}>{dest.name} (Sắp ra mắt)</span>
+                {OTHER_PLANNED_REGIONS.map((dest) => (
+                  <Link
+                    key={dest.slug}
+                    href={`/destinations/${dest.slug}`}
+                    tabIndex={interactive ? 0 : -1}
+                  >
+                    {dest.name}
+                  </Link>
                 ))}
               </span>
             </div>

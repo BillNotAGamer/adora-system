@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from app.core.config import Settings
@@ -13,18 +11,15 @@ from app.modules.concierge.orchestrator import (
     _extract_vietnamese_signals,
 )
 from app.modules.concierge.schemas import JourneyCanvasState, TravelPreferences
-from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.knowledge import Knowledge, load_verified
 
-WORKSPACE = Path(__file__).resolve().parents[4] / "adora-data-workspace"
 # Mirrors the starter prompt in apps/web/src/lib/concierge-v2.ts.
 STARTER_PROMPT = "Đi 4 ngày từ TP.HCM, không muốn đi máy bay."
 
 
 @pytest.fixture(scope="module")
 def knowledge() -> Knowledge:
-    if not WORKSPACE.exists():
-        pytest.skip("Accepted adora-data-workspace not present")
-    return load(WORKSPACE)
+    return load_verified()
 
 
 @pytest.mark.parametrize(

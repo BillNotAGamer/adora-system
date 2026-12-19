@@ -146,7 +146,11 @@ async function handle(request: Request) {
       const respHeaders: Record<string, string> = {
         "Content-Type": mime,
         "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "private, no-store, must-revalidate",
+        // Published photos are the same for everyone and change address with each version.
+        // One hour keeps pages fast and still lets a withdrawn photo disappear the same hour.
+        "Cache-Control": versionParam
+          ? "public, max-age=600, s-maxage=3600"
+          : "private, no-store, must-revalidate",
       };
       for (const h of [
         "etag",

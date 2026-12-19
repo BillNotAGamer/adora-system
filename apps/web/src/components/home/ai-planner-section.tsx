@@ -21,7 +21,7 @@ export function AiPlannerSection() {
             <ArrowUpRight className="size-4" aria-hidden="true" />
           </ConciergeTrigger>
           <p className="mt-5 text-[0.67rem] leading-5 tracking-[0.08em] text-white/42 uppercase">
-            Trò chuyện tiếng Việt · đối chiếu 170 tham chiếu địa lý & bảng hành trình sống
+            Trò chuyện tiếng Việt · đối chiếu danh mục điểm tham quan có nguồn & bảng hành trình sống
           </p>
         </Reveal>
 

@@ -76,7 +76,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         description_vi="Không gian cao nguyên thông xanh, điểm ngắm cảnh và địa hình núi non.",
         mapped_intents=("nature", "relaxation", "discovery"),
         place_taxonomies=("viewpoint",),
-        editorial_cats=("landscape", "viewpoint"),
+        editorial_cats=("landscape", "viewpoint", "mountain"),
         discovery_types=("PK", "MT", "viewpoint", "CAVE"),
         cluster_affinities=("dalat",),
         disclosure_vi=(
@@ -103,7 +103,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         description_vi="Công viên xanh, vườn cảnh quan, hồ nước và khu bảo tồn thiên nhiên.",
         mapped_intents=("nature", "relaxation"),
         place_taxonomies=("park",),
-        editorial_cats=("park", "garden", "landscape"),
+        editorial_cats=("park", "garden", "landscape", "lake"),
         discovery_types=("PRK", "RESN", "LK"),
         cluster_affinities=("dalat", "danang-hoian", "hanoi"),
         disclosure_vi=(
@@ -114,14 +114,14 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
     CategorySpec(
         code="waterfalls",
         label_vi="Thác nước & Suối",
-        description_vi="Thác nước tự nhiên và không gian suối rừng tại cao nguyên và miền Trung.",
+        description_vi="Thác nước tự nhiên giữa rừng thông và cao nguyên.",
         mapped_intents=("nature", "discovery"),
         place_taxonomies=("waterfall",),
         editorial_cats=("waterfall",),
         discovery_types=("FLLS",),
-        cluster_affinities=("dalat", "danang-hoian"),
+        cluster_affinities=("dalat",),
         disclosure_vi=(
-            "Có 5 điểm thác nước & suối tại Đà Lạt và Đà Nẵng; "
+            "Các thác nước nằm quanh Đà Lạt; "
             "lưu lượng nước theo mùa và giá vé cần kiểm tra trước khi đi."
         ),
     ),
@@ -129,13 +129,13 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         code="traditional_villages",
         label_vi="Làng nghề & Làng truyền thống",
         description_vi=(
-            "Làng gốm Thanh Hà, mộc Kim Bồng, đúc đồng Phước Kiều và không gian thủ công Đà Lạt."
+            "Làng gốm Bát Tràng, lụa Vạn Phúc, gốm Thanh Hà, mộc Kim Bồng và rau Trà Quế."
         ),
         mapped_intents=("culture", "discovery"),
         place_taxonomies=(),
         editorial_cats=("craft",),
         discovery_types=(),
-        cluster_affinities=("danang-hoian", "dalat", "hanoi"),
+        cluster_affinities=("danang-hoian", "hanoi"),
         disclosure_vi=(
             "Có các làng nghề và không gian thủ công; giờ mở cửa xưởng "
             "và lịch trải nghiệm trực tiếp cần xác nhận trước."
@@ -151,7 +151,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("HSTS", "MNMT"),
         cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Phủ sâu tại Hà Nội (61+ điểm) và Đà Nẵng – Hội An (24+ điểm) với nguồn OSM/ODbL."
+            "Tập trung nhiều tại Hà Nội và Đà Nẵng – Hội An; "
+            "giờ mở cửa và giá vé cần kiểm tra trước khi đi."
         ),
     ),
     CategorySpec(
@@ -177,8 +178,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         discovery_types=("MUS", "museum"),
         cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Có 49+ bảo tàng & điểm văn hóa trong 3 cụm lập kế hoạch; giờ mở cửa cần "
-            "kiểm tra riêng."
+            "Có bảo tàng và điểm văn hóa ở cả ba khu vực; "
+            "giờ mở cửa cần kiểm tra trước khi đi."
         ),
     ),
     CategorySpec(
@@ -229,7 +230,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         description_vi="Nhịp đi chậm bên hồ, đồi thông hoặc ven biển có khoảng nghỉ giữa ngày.",
         mapped_intents=("relaxation", "wellness"),
         place_taxonomies=("viewpoint", "park", "beach"),
-        editorial_cats=("landscape", "garden", "park", "coastal", "beach", "viewpoint"),
+        editorial_cats=("landscape", "lake", "garden", "park", "coastal", "beach", "viewpoint"),
         discovery_types=("LK", "BCH", "ISL", "PRK"),
         cluster_affinities=("dalat", "danang-hoian"),
         disclosure_vi=(
@@ -293,6 +294,8 @@ _VILLAGE_NAME_TOKENS = (
 
 
 def _is_verified_waterfall(place: ReferencePlace) -> bool:
+    if place.category_label is not None:
+        return place.category_label == "Thác nước"
     name_l = place.name.lower()
     if "hồ thác" in name_l:
         return False
@@ -309,6 +312,8 @@ def _is_verified_coastal(place: ReferencePlace) -> bool:
 
 
 def _is_verified_village(place: ReferencePlace) -> bool:
+    if place.category_label is not None:
+        return place.category_label == "Làng nghề"
     name_l = place.name.lower()
     return place.id in {"osm:node/5513474821", "osm:node/4135863789"} or any(
         tok in name_l for tok in _VILLAGE_NAME_TOKENS
@@ -317,6 +322,8 @@ def _is_verified_village(place: ReferencePlace) -> bool:
 
 def taxonomy_label_vi(place: ReferencePlace) -> str:
     """Return a clean human-readable Vietnamese category label for customer UI."""
+    if place.category_label:
+        return place.category_label
     if _is_verified_waterfall(place):
         return "Thác nước & Suối"
     if _is_verified_village(place):

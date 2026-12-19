@@ -36,6 +36,7 @@ from app.modules.demo_planning.smart import (
     transport_options as smart_transport_options,
 )
 from app.modules.demo_planning.smart_schemas import SmartRequest
+from app.modules.discovery_survey.taxonomy import taxonomy_label_vi
 
 OVERLAY_VERSION = "adora-v2-02-editorial-overlay-v1"
 
@@ -199,7 +200,7 @@ PILOT_CLUSTER_METADATA: dict[str, dict[str, Any]] = {
         "accommodation_area_note": core_editorial.AREAS["dalat"][1],
         "accommodation_alternatives": [
             (
-                "Khu vực trung tâm quanh Công viên Ánh Sáng & Hồ Xuân Hương — "
+                "Khu vực trung tâm quanh Hồ Xuân Hương & chợ Đà Lạt — "
                 "thuận tiện di chuyển tới đa số điểm trong ngày."
             ),
             (
@@ -384,7 +385,11 @@ def get_cached_knowledge() -> Knowledge:
 
     settings = get_settings()
     workspace = settings.demo_knowledge_workspace
-    if workspace is None or not settings.demo_reference_enabled:
+    if (
+        workspace is None
+        or not settings.demo_reference_enabled
+        or settings.cloud_catalog_profile == "verified_attractions"
+    ):
         return get_knowledge()
     try:
         resolved_path = workspace.resolve(strict=True)
@@ -446,6 +451,7 @@ def build_editorial_catalog(
     cms_entries = overlay.entries_by_source_id if overlay else {}
     cms_clusters = overlay.clusters_by_key if overlay else {}
     cms_media = overlay.media_by_slug if overlay else {}
+    cms_activity_media = overlay.media_by_activity if overlay else {}
     cms_accom = overlay.accommodation_by_cluster if overlay else {}
     cms_transport = overlay.transport_by_route if overlay else {}
 
@@ -470,6 +476,9 @@ def build_editorial_catalog(
                 "Địa danh trong danh mục khám phá của ADORA.",
             ),
         )
+        # Reviewed attractions bring their own category and description.
+        type_label_vi = entry.get("type_label_vi") or type_label_vi
+        default_summary = entry.get("editorial_summary") or default_summary
 
         cms_ov = cms_entries.get(eid)
         refined = EDITORIAL_LABEL_REFINEMENTS.get(eid)
@@ -495,7 +504,7 @@ def build_editorial_catalog(
             if isinstance(cms_intents, list) and cms_intents
             else list(entry.get("intent_tags") or [])
         )
-        media_list = cms_media.get(slug_val, [])
+        media_list = cms_media.get(slug_val) or cms_activity_media.get(eid) or []
 
         enriched_entries.append(
             {
@@ -674,6 +683,10 @@ def get_destination_detail(
                 "name": EDITORIAL_LABEL_REFINEMENTS.get(p.id, (p.name, ""))[0],
                 "source_name": p.name,
                 "taxonomy": p.taxonomy,
+                "category_label": taxonomy_label_vi(p),
+                "summary": p.summary,
+                "suggested_visit_minutes": p.suggested_visit_minutes,
+                "source_url": p.source_url,
                 "topics": list(p.topics),
                 "quality": p.quality,
                 "latitude": p.latitude,
@@ -687,12 +700,14 @@ def get_destination_detail(
                         "alt_text": cms_activity_media[p.id][0]["alt_text"],
                         "caption": cms_activity_media[p.id][0]["caption"],
                         "attribution_text": cms_activity_media[p.id][0]["attribution_text"],
+                        "source_url": cms_activity_media[p.id][0]["source_url"],
+                        "license_url": cms_activity_media[p.id][0]["license_url"],
                     }
                     if cms_activity_media.get(p.id)
                     else None
                 ),
             }
-            for p in ranked_places[:8]
+            for p in ranked_places
         ]
         transport_previews: list[dict[str, Any]] = []
         origins: tuple[Literal["SGN", "HAN", "DAD"], ...] = ("SGN", "HAN", "DAD")
@@ -822,7 +837,9 @@ def get_destination_detail(
         for e in catalog["entries"]
         if e["province_code"] == match["province_code"] and e["slug"] != match["slug"]
     ][:4]
-    entry_media = cms_media.get(match["slug"], [])
+    entry_media = cms_media.get(match["slug"]) or (
+        overlay.media_by_activity.get(match["id"], []) if overlay else []
+    )
 
     return {
         "kind": "discovery_entry",
@@ -845,6 +862,11 @@ def get_destination_detail(
             )
             if match["reference_kind"] == "settlement"
             else (
+                "Điểm tham quan có thể đưa vào lịch trình "
+                f"{PILOT_CLUSTER_METADATA[match['cluster']]['name']}."
+            )
+            if match["planning_eligible"]
+            else (
                 "Địa điểm để tham khảo, "
                 "chưa hỗ trợ xếp lịch trình tự động."
             )
@@ -863,7 +885,9 @@ def get_destination_detail(
         "disclosures": [
             match["uncertainty"],
             (
-                "Ngoài 3 khu vực đang hỗ trợ, ADORA chưa cung cấp lịch trình theo ngày, "
+                "Giờ mở cửa và giá vé do nơi quản lý công bố, có thể thay đổi theo mùa."
+                if match["planning_eligible"]
+                else "Ngoài 3 khu vực đang hỗ trợ, ADORA chưa cung cấp lịch trình theo ngày, "
                 "xếp hạng, thời tiết, giờ mở cửa hay giá vé."
             ),
         ],

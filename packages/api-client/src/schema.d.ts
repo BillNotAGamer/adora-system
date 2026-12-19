@@ -1544,7 +1544,7 @@ export interface paths {
         };
         /**
          * List Pilot Places
-         * @description Browse all 407 baseline pilot activity references with published CMS overlay status.
+         * @description Browse every catalogue attraction with its published CMS overlay status.
          */
         get: operations["list_pilot_places_api_v1_admin_knowledge_pilot_places_get"];
         put?: never;
@@ -5600,6 +5600,26 @@ export interface components {
              */
             status: "active" | "hidden" | "archived";
         };
+        /**
+         * PlaceImage
+         * @description A licensed photograph of this exact place, with the credit its licence requires.
+         */
+        PlaceImage: {
+            /** Url */
+            url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Alt */
+            alt: string;
+            /** Author */
+            author: string;
+            /** License */
+            license: string;
+            /** License Url */
+            license_url?: string | null;
+            /** Source Url */
+            source_url: string;
+        };
         /** PlaceListResponse */
         PlaceListResponse: {
             /** Items */
@@ -6113,6 +6133,17 @@ export interface components {
              * @constant
              */
             operationally_eligible: false;
+            /** Category Label */
+            category_label?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Suggested Visit Minutes */
+            suggested_visit_minutes?: number | null;
+            /** Aliases */
+            aliases?: string[];
+            /** Verified On */
+            verified_on?: string | null;
+            image?: components["schemas"]["PlaceImage"] | null;
         };
         /** ReferenceProposal */
         ReferenceProposal: {
@@ -6187,9 +6218,9 @@ export interface components {
             /**
              * Batch
              * @default coverage-20261126-final-v2
-             * @constant
+             * @enum {string}
              */
-            batch: "coverage-20261126-final-v2";
+            batch: "coverage-20261126-final-v2" | "adora-verified-attractions-v1";
             /** Manifest Sha256 */
             manifest_sha256: string;
             /**

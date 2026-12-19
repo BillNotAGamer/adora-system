@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.domain.models import IdempotencyRequest, ServiceOrder, ServiceOrderJourney, User
+from app.modules.concierge.editorial_catalog import get_cached_knowledge
 from app.modules.demo_planning.journeys import owned
-from app.modules.demo_planning.knowledge import MANIFEST_HASH
 from app.modules.email.outbox import enqueue_outbox_message, maybe_dispatch_inline_local_sink
 from app.modules.service_commerce.pricing import PRICE_VERSION, QuotePricing, pricing
 from app.modules.service_commerce.schemas import (
@@ -156,7 +156,7 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
         journey = await owned(db, body.journey_id, owner)
         if (
             not journey.preferences["proposal"]["stops"]
-            or journey.preferences["manifest_sha256"] != MANIFEST_HASH
+            or journey.preferences["manifest_sha256"] != get_cached_knowledge().manifest_sha256
         ):
             raise HTTPException(409, "A saved grounded journey is required")
         if commercial and not journey.preferences.get("composition_snapshot"):

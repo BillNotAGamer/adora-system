@@ -65,9 +65,9 @@ CLUSTER_STORIES: dict[str, str] = {
 
 # Primary grounded anchor ID for each pilot planning cluster in data/demo05/discovery.json
 CLUSTER_ANCHOR_PREFERENCE: dict[str, str] = {
-    "hanoi": "osm:node/5070808921",
-    "dalat": "osm:way/99660966",
-    "danang-hoian": "osm:way/780440810",
+    "hanoi": "wikidata:Q1151254",
+    "dalat": "wikidata:Q10772055",
+    "danang-hoian": "wikidata:Q10796763",
 }
 
 ORIGIN_LABELS: dict[str, str] = {

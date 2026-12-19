@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models import ServiceOrderJourney
 from app.modules.demo_planning import smart
-from app.modules.demo_planning.knowledge import Knowledge, load
+from app.modules.demo_planning.knowledge import Knowledge, load_verified
 from app.modules.demo_planning.schemas import ReferenceProposal, ReferenceStop
 from app.modules.demo_planning.smart_schemas import SmartRequest
 from app.modules.service_commerce.travel_pack import pack_html, render_pdf, snapshot_hash
@@ -27,31 +27,28 @@ from tests.test_demo02 import user
 from tests.test_demo03 import quote
 from tests.test_demo04 import finish, start
 
-WORKSPACE = Path(__file__).resolve().parents[3].parent / "adora-data-workspace"
-
 
 @pytest.fixture
 def knowledge() -> Knowledge:
-    if not WORKSPACE.is_dir():
-        pytest.skip("Requires external non-Git adora-data-workspace dataset")
-    return load(WORKSPACE)
+    return load_verified()
 
 
 def request(**patch: Any) -> SmartRequest:
     return SmartRequest.model_validate(
-        {"destination_id": "osm:way/340128580", "start_date": "2026-12-10", **patch}
+        {"destination_id": "wikidata:Q1359941", "start_date": "2026-12-10", **patch}
     )
 
 
 def test_catalog_34_units_truthful_partial_and_grounding(knowledge: Knowledge) -> None:
     data = smart.discovery(knowledge)
-    assert data["target"] == 170 and data["verified_source_identity_entries"] == 170
+    expected = len(knowledge.places) + 155
+    assert data["target"] == data["verified_source_identity_entries"] == expected
     assert len(data["provinces"]) == len({p["code"] for p in data["provinces"]}) == 34
     assert sum(p["shortfall"] for p in data["provinces"]) == 0
     assert sum(p["entry_count"] == 0 for p in data["provinces"]) == 0
     assert all(
         (e["id"] in knowledge.places or e["cluster"] == "discovery-only")
-        and not e["public_publication_eligible"]
+        and e["public_publication_eligible"] is (e["id"] in knowledge.places)
         for e in data["entries"]
     )
     assert all(e["licenses"] and e["provider_lineage"] and e["snapshot"] for e in data["entries"])
@@ -65,13 +62,13 @@ def test_bad_discovery_fails_closed(
     data, digest = original("discovery.json")
     data = copy.deepcopy(data)
     if fault == "province":
-        data["entries"][0]["province_code"] = "VN68"
+        data["entries"][20]["province_code"] = "VN68"
     elif fault == "duplicate":
-        data["entries"][1]["id"] = data["entries"][0]["id"]
+        data["entries"][21]["id"] = data["entries"][20]["id"]
     elif fault == "coordinate":
-        data["entries"][0]["latitude"] = 0
+        data["entries"][20]["latitude"] = 0
     else:
-        data["entries"][0]["public_publication_eligible"] = True
+        data["entries"][20]["public_publication_eligible"] = True
     monkeypatch.setattr(
         smart,
         "artifact",
@@ -82,7 +79,7 @@ def test_bad_discovery_fails_closed(
 
 
 def test_recommendations_and_transport_determinism(knowledge: Knowledge) -> None:
-    body = request(destination_id="osm:node/11598941137", intents=["nature", "relaxation"])
+    body = request(destination_id="wikidata:Q10772031", intents=["nature", "relaxation"])
     assert smart.recommendations(body, knowledge) == smart.recommendations(body, knowledge)
     fast = smart.transport_options(body, "DLI")
     cheap = smart.transport_options(body.model_copy(update={"budget": "low"}), "DLI")
@@ -115,9 +112,9 @@ async def test_changed_configuration_cannot_adopt_old_composition(
 @pytest.mark.parametrize(
     "identifier,intent,pace,expected",
     [
-        ("osm:way/340128580", "culture", "balanced", 9),
-        ("osm:node/11598941137", "nature", "slow", 6),
-        ("osm:way/302872188", "culture", "balanced", 8),
+        ("wikidata:Q1359941", "culture", "balanced", 9),
+        ("wikidata:Q10772031", "nature", "slow", 6),
+        ("wikidata:Q6940790", "culture", "balanced", 8),
     ],
 )
 async def test_three_grounded_time_compositions(
@@ -159,7 +156,7 @@ async def test_short_missing_route_time_and_exclusion(knowledge: Knowledge) -> N
     changed = await smart.compose(body.model_copy(update={"excluded_ids": [first]}), knowledge)
     assert all(v.place.id != first for d in changed.days for v in d.visits)
     invalid_cases: list[dict[str, Any]] = [
-        {"origin": "DAD", "destination_id": "osm:node/11598941137"},
+        {"origin": "DAD", "destination_id": "wikidata:Q10772031"},
         {"day_start_minute": 840, "day_end_minute": 720},
     ]
     for patch in invalid_cases:

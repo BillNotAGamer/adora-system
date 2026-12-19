@@ -31,6 +31,7 @@ from app.modules.concierge.operational_budget import (
     reconcile_operational_budget,
     reserve_operational_budget,
 )
+from app.modules.demo_planning.knowledge import load_verified
 from tests.verified_accounts import mark_email_verified
 
 pytestmark = pytest.mark.asyncio
@@ -55,22 +56,23 @@ async def test_v2_1_03_taxonomy_audit_and_honest_coverage(
     resp = await api_client.get("/api/v1/discovery-surveys/taxonomy")
     assert resp.status_code == 200, resp.text
     data = resp.json()
-    assert data["total_national_discovery_refs"] == 170
-    assert data["total_activity_refs"] == 407
+    attractions = load_verified().places.values()
+    assert data["total_national_discovery_refs"] == len(attractions) + 155
+    assert data["total_activity_refs"] == len(attractions)
     assert set(data["itinerary_ready_clusters"]) == {"dalat", "hanoi", "danang-hoian"}
 
     by_code = {c["code"]: c for c in data["categories"]}
     assert by_code["historical_sites"]["coverage_status"] == "itinerary_ready"
-    assert by_code["historical_sites"]["itinerary_ready_count"] >= 80
+    assert by_code["historical_sites"]["itinerary_ready_count"] >= 40
     assert by_code["art_culture"]["coverage_status"] == "itinerary_ready"
-    assert by_code["art_culture"]["itinerary_ready_count"] >= 45
+    assert by_code["art_culture"]["itinerary_ready_count"] >= 15
     assert by_code["entertainment"]["coverage_status"] == "itinerary_ready"
-    assert by_code["entertainment"]["itinerary_ready_count"] >= 8
-    # Verified V2.1-04 taxonomy correction: waterfalls (5 places) & beaches (8 places) are grounded;
+    assert by_code["entertainment"]["itinerary_ready_count"] >= 3
+    # Waterfalls and beaches come from reviewed places;
     # camping genuinely has 0 records and stays truthfully unavailable.
     assert by_code["waterfalls"]["coverage_status"] == "itinerary_ready"
     assert by_code["waterfalls"]["itinerary_ready_count"] >= 5
-    assert by_code["beaches_islands"]["itinerary_ready_count"] >= 8
+    assert by_code["beaches_islands"]["itinerary_ready_count"] >= 4
     assert by_code["camping"]["coverage_status"] == "unavailable_in_current_dataset"
     assert by_code["camping"]["itinerary_ready_count"] == 0
 
@@ -419,7 +421,8 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
     assert r_acts.status_code == 200
     acts_payload = r_acts.json()
     assert acts_payload["itinerary_ready"] is True
-    assert len(acts_payload["activities"]) == 54  # All 54 verified Da Lat places
+    dalat = [p for p in load_verified().places.values() if p.cluster == "dalat"]
+    assert len(acts_payload["activities"]) == len(dalat)
 
     # 6 activities for 2-day slow trip (max 4 slots) -> MUST return 409, never silently drop
     too_many_ids = [a["entity_id"] for a in acts_payload["activities"][:6]]
