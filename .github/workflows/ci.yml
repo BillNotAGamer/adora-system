@@ -72,6 +72,8 @@ jobs:
           cache: pip
           cache-dependency-path: services/api/requirements.lock
       - run: python -m pip install --requirement requirements.lock
+      - name: Install the PDF text reader used by document tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Prepare ephemeral CI runtime directories and canonical demo catalog
         run: |
           mkdir -p /tmp/adora-ci-email-sink /tmp/adora-ci-media /tmp/adora-ci-docs
