@@ -2422,6 +2422,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payments/sepay/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description Real money only. Simulated orders are reported by the separate simulation ledger.
+         */
+        get: operations["summary_api_v1_admin_payments_sepay_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/sepay/history-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * History Check
+         * @description Ask SePay for its own history and list incoming transfers our ledger never received.
+         */
+        post: operations["history_check_api_v1_admin_payments_sepay_history_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/payments/sepay/{provider_id}/documents": {
         parameters: {
             query?: never;
@@ -2450,6 +2490,26 @@ export interface paths {
         put?: never;
         /** Reconcile */
         post: operations["reconcile_api_v1_admin_payments_sepay__provider_id__reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/sepay/{provider_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve
+         * @description Append the outcome of a refund or investigation, backed by a bank document reference.
+         */
+        post: operations["resolve_api_v1_admin_payments_sepay__provider_id__resolve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3252,6 +3312,24 @@ export interface components {
             charge_amount?: number | null;
             /** Received Amount */
             received_amount?: number | null;
+            /**
+             * Payment State
+             * @default simulated
+             * @enum {string}
+             */
+            payment_state: "pending" | "expired" | "manual_review" | "paid" | "cancelled" | "refunded" | "closed" | "simulated";
+            /** Payment Expires At */
+            payment_expires_at?: string | null;
+            /**
+             * Transferred Amount
+             * @default 0
+             */
+            transferred_amount: number;
+            /**
+             * Refunded Amount
+             * @default 0
+             */
+            refunded_amount: number;
             /** Latest Attempt Id */
             latest_attempt_id?: string | null;
             /** Latest Attempt Status */
@@ -3594,6 +3672,12 @@ export interface components {
             bank_reference: string | null;
             /** Receipt Generated */
             receipt_generated: boolean;
+            /** Resolution */
+            resolution?: ("refunded" | "closed") | null;
+            /** Resolution Reference */
+            resolution_reference?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
         };
         /** Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post */
         Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post: {
@@ -4933,6 +5017,39 @@ export interface components {
              */
             service: string;
         };
+        /** HistoryCheck */
+        HistoryCheck: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "checked" | "not_configured" | "unavailable";
+            /**
+             * From Time
+             * Format: date-time
+             */
+            from_time: string;
+            /**
+             * To Time
+             * Format: date-time
+             */
+            to_time: string;
+            /**
+             * Checked
+             * @default 0
+             */
+            checked: number;
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /**
+             * Missing
+             * @default []
+             */
+            missing: components["schemas"]["MissingTransfer"][];
+        };
         /** HubReference */
         HubReference: {
             /** Id */
@@ -5198,6 +5315,19 @@ export interface components {
             role: string;
             /** Content */
             content: string;
+        };
+        /** MissingTransfer */
+        MissingTransfer: {
+            /** Transaction Date */
+            transaction_date: string;
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Bank Reference */
+            bank_reference: string | null;
+            /** Content */
+            content: string;
+            /** Webhook Delivered */
+            webhook_delivered: boolean;
         };
         /** MyPartnersResponse */
         MyPartnersResponse: {
@@ -5504,17 +5634,82 @@ export interface components {
             /** Status */
             status?: ("pending" | "approved" | "suspended") | null;
         };
+        /**
+         * PaymentAccess
+         * @description What this customer may do with a quotation. Decided here, never by the browser.
+         */
+        PaymentAccess: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "payable" | "preview";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "eligible" | "preview_account" | "payments_paused" | "account_unverified" | "over_limit" | "already_paid" | "payment_in_review" | "order_in_progress";
+            /** Message Vi */
+            message_vi: string;
+            /** Order Id */
+            order_id?: string | null;
+        };
+        /** PaymentSummary */
+        PaymentSummary: {
+            /** Commercial Orders */
+            commercial_orders: number;
+            /** Paid Orders */
+            paid_orders: number;
+            /** Received Vnd */
+            received_vnd: number;
+            /** Refunded Vnd */
+            refunded_vnd: number;
+            /** Unresolved Transfers */
+            unresolved_transfers: number;
+            /** Unresolved Vnd */
+            unresolved_vnd: number;
+            /** Anomalies */
+            anomalies: string[];
+            /** Last Transfer At */
+            last_transfer_at: string | null;
+            /** Waiting Orders */
+            waiting_orders: components["schemas"]["WaitingOrder"][];
+            /** History Configured */
+            history_configured: boolean;
+        };
         /** PaymentView */
         PaymentView: {
             /**
              * Status
              * @enum {string}
              */
-            status: "pending" | "expired" | "manual_review" | "paid" | "cancelled";
+            status: "pending" | "expired" | "manual_review" | "paid" | "cancelled" | "refunded" | "closed";
             /** Charge Amount */
             charge_amount: number;
             /** Received Amount */
             received_amount: number;
+            /**
+             * Transferred Amount
+             * @default 0
+             */
+            transferred_amount: number;
+            /**
+             * Refunded Amount
+             * @default 0
+             */
+            refunded_amount: number;
+            /** Review Reason */
+            review_reason?: string | null;
+            /**
+             * Journey Id
+             * Format: uuid
+             */
+            journey_id: string;
+            /**
+             * Can Start New Order
+             * @default false
+             */
+            can_start_new_order: boolean;
             /**
              * Expires At
              * Format: date-time
@@ -6003,6 +6198,8 @@ export interface components {
             service: components["schemas"]["CatalogView"];
             /** Journey Title */
             journey_title: string;
+            payment_access?: components["schemas"]["PaymentAccess"] | null;
+            vietqr_preview?: components["schemas"]["VietQrPreview"] | null;
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -6352,6 +6549,23 @@ export interface components {
              * Format: password
              */
             new_password: string;
+        };
+        /**
+         * ResolveRequest
+         * @description Record what already happened at the bank. This never moves money.
+         */
+        ResolveRequest: {
+            /**
+             * Resolution
+             * @enum {string}
+             */
+            resolution: "refunded" | "closed";
+            /** Evidence Reference */
+            evidence_reference: string;
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Reason */
+            reason: string;
         };
         /** RetryEmailRequest */
         RetryEmailRequest: {
@@ -7361,6 +7575,26 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** VietQrPreview */
+        VietQrPreview: {
+            /**
+             * Payable
+             * @default false
+             * @constant
+             */
+            payable: false;
+            /** Amount Vnd */
+            amount_vnd: number;
+            /** Size */
+            size: number;
+            /** Path */
+            path: string;
+            /**
+             * Notice Vi
+             * @default Bản xem trước: không thanh toán được, không phát sinh dịch vụ.
+             */
+            notice_vi: string;
+        };
         /** Violation */
         Violation: {
             /** Code */
@@ -7378,6 +7612,30 @@ export interface components {
             explanation: string;
             /** Corrective Action */
             corrective_action: string;
+        };
+        /**
+         * WaitingOrder
+         * @description An unpaid order staff can look up by reference in the bank statement.
+         */
+        WaitingOrder: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Payment Reference */
+            payment_reference: string | null;
+            /** Charge Amount */
+            charge_amount: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Expired */
+            expired: boolean;
         };
         /** WorkspaceAlternativesResponse */
         WorkspaceAlternativesResponse: {
@@ -10211,7 +10469,7 @@ export interface operations {
     list_account_orders_api_v1_account_orders_get: {
         parameters: {
             query?: {
-                status?: "all" | "pending_payment" | "paid_demo" | "paid" | "manual_review" | "cancelled";
+                status?: "all" | "pending_payment" | "expired" | "paid_demo" | "paid" | "manual_review" | "cancelled";
                 limit?: number;
                 offset?: number;
             };
@@ -12301,6 +12559,57 @@ export interface operations {
             };
         };
     };
+    summary_api_v1_admin_payments_sepay_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentSummary"];
+                };
+            };
+        };
+    };
+    history_check_api_v1_admin_payments_sepay_history_check_post: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     documents_api_v1_admin_payments_sepay__provider_id__documents_get: {
         parameters: {
             query?: never;
@@ -12346,6 +12655,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReconcileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankTransferView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_api_v1_admin_payments_sepay__provider_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"];
             };
         };
         responses: {

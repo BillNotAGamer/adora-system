@@ -12,6 +12,7 @@ import {
   type AccountOrdersPageDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { PAYMENT_STATE_VI } from "@/lib/payment-view";
 
 const PAGE_SIZE = 10;
 
@@ -19,6 +20,7 @@ const STATUS_FILTERS = [
   { id: "all", label: "Tất cả" },
   { id: "paid_demo", label: "Hoàn tất (mô phỏng)" },
   { id: "pending_payment", label: "Chờ thanh toán" },
+  { id: "expired", label: "Đã hết hạn" },
   { id: "paid", label: "Đã nhận VietQR" },
   { id: "manual_review", label: "Đang đối soát" },
   { id: "cancelled", label: "Đã hủy" },
@@ -63,6 +65,15 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchOrders]);
+
+  const copyId = async (orderId: string) => {
+    try {
+      await navigator.clipboard.writeText(orderId);
+      setStatusMsg("Đã sao chép mã đơn.");
+    } catch {
+      setErrorMsg("Chưa sao chép được. Hãy chọn mã đơn và sao chép trực tiếp.");
+    }
+  };
 
   const handleCancelOrder = async (orderId: string) => {
     setBusyId(orderId);
@@ -136,7 +147,10 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
         </section>
       ) : (
         <div className="grid gap-4">
-          {page.items.map((ord) => (
+          {page.items.map((ord) => {
+            const real = Boolean(ord.payment_mode && ord.payment_mode !== "simulated");
+            const transferred = ord.transferred_amount ?? 0;
+            return (
             <article
               key={ord.id}
               className="v2a-surface v2a-surface--white grid gap-3.5"
@@ -150,12 +164,12 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                       className={`v2a-pill ${
                         ord.status === "paid_demo" || ord.status === "paid"
                           ? "v2a-pill--verified"
-                          : ord.status === "pending_payment"
+                          : ord.status === "pending_payment" && ord.payment_state !== "expired"
                             ? "v2a-pill--pending"
                             : ""
                       }`}
                     >
-                      {ORDER_STATUS_VI[ord.status] ?? ord.status}
+                      {real && ord.payment_state ? PAYMENT_STATE_VI[ord.payment_state] : ORDER_STATUS_VI[ord.status] ?? ord.status}
                     </span>
                     <span className="v2a-pill">{ord.payment_mode === "sepay_commercial" ? "VietQR" : ord.payment_mode === "sepay_demo" ? "VietQR thử nghiệm" : "Mô phỏng"}</span>
                   </div>
@@ -163,9 +177,17 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                     {ord.journey_title}
                   </h2>
                   <p className="mt-1 text-xs text-[var(--v2a-ink-muted)]">
-                    {ord.destination_label} · Phiên bản hành trình #{ord.journey_revision} · Mã đơn{" "}
-                    <code>{ord.id.slice(0, 8)}</code> · Tạo lúc {formatViDateTime(ord.created_at)}
+                    {ord.destination_label} · Phiên bản hành trình #{ord.journey_revision} · Tạo lúc {formatViDateTime(ord.created_at)}
                   </p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--v2a-ink-muted)]">
+                    <span>Mã đơn <code className="break-all">{ord.id}</code></span>
+                    <button type="button" className="v2a-btn-outline v2a-btn-sm" onClick={() => void copyId(ord.id)}>Sao chép</button>
+                  </p>
+                  {real && transferred > 0 && transferred !== (ord.received_amount ?? 0) ? (
+                    <p className="mt-1 text-sm">Ngân hàng báo đã nhận {formatVndAmount(transferred)} cho đơn này.</p>
+                  ) : null}
+                  {ord.refunded_amount ? <p className="mt-1 text-sm">ADORA đã ghi nhận hoàn {formatVndAmount(ord.refunded_amount)}.</p> : null}
+                  {ord.payment_state === "expired" ? <p className="mt-1 text-sm">Hạn chuyển khoản là {formatViDateTime(ord.payment_expires_at)}. Đừng chuyển tiền cho đơn này nữa.</p> : null}
                 </div>
 
                 <div className="text-right">
@@ -173,7 +195,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                     {formatVndAmount(ord.status === "paid" ? (ord.received_amount ?? ord.amount_vnd) : (ord.charge_amount ?? ord.amount_vnd))}
                   </p>
                   <p className="text-[0.7rem] uppercase tracking-[0.08em] text-[var(--v2a-ink-muted)]">
-                    {ord.payment_mode && ord.payment_mode !== "simulated" ? (ord.status === "paid" ? "Số tiền thực nhận" : "Số tiền phải trả") : "Mô phỏng · không thu tiền thật"}
+                    {real ? (ord.status === "paid" ? "Số tiền thực nhận" : ord.payment_state === "pending" ? "Số tiền phải trả" : "Phí của đơn") : "Mô phỏng · không thu tiền thật"}
                   </p>
                 </div>
               </div>
@@ -181,7 +203,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--v2a-hairline)] pt-3">
                 <span className="text-xs text-[var(--v2a-ink-muted)]">{ord.service_name}</span>
                 <div className="flex flex-wrap gap-2">
-                  {ord.payment_mode && ord.payment_mode !== "simulated" ? (
+                  {real ? (
                     <Link href={`/checkout/${ord.id}`} className="v2a-btn-gold v2a-btn-sm">
                       Xem giao dịch VietQR <ArrowUpRight className="size-3.5" aria-hidden="true" />
                     </Link>
@@ -243,7 +265,8 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                 </div>
               ) : null}
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

@@ -69,6 +69,8 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
     "orders",
     "payments",
     "payments/sepay",
+    "payments/sepay/summary",
+    "payments/sepay/history-check",
     "documents",
     "email/overview",
     "email/messages",
@@ -182,7 +184,7 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
   }
   if (
     s0 === "payments" && s1 === "sepay" && segs.length === 4 &&
-    /^[1-9][0-9]{0,18}$/.test(s2) && (s3 === "reconcile" || s3 === "documents")
+    /^[1-9][0-9]{0,18}$/.test(s2) && ["reconcile", "resolve", "documents"].includes(s3 ?? "")
   ) {
     return `/api/v1/admin/payments/sepay/${s2}/${s3}`;
   }

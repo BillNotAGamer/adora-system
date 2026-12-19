@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bankDisplayName, catalogSchema, orderSchema, paymentSchema, formatDemoVnd, orderStatusLabel } from "./commerce-contract.ts";
+import { bankDisplayName, catalogSchema, orderSchema, paymentSchema, formatDemoVnd, orderLabel, orderStatusLabel } from "./commerce-contract.ts";
 
 test("illustrative catalog uses VND integers and rejects unsupported claims", () => {
   const sample = { contract: "adora-demo-service-catalog-v1", sku: "ADORA-PLANNING-DEMO", name: "Synthetic service", description: "Demo only",
@@ -28,12 +28,24 @@ test("customer VietQR status matches commercial charges to the verified QR host"
     status: "pending", charge_amount: 2000, received_amount: 0, expires_at: "2026-12-13T14:00:00Z",
     payment_reference: "ADORA0000000000000000", qr_url: "https://vietqr.app/img?amount=2000",
     bank: "MB", account_number: "0000000000", account_name: "ADORA TEST",
+    journey_id: "8f6f2a52-6c1e-4d7a-9d55-0a1b2c3d4e5f",
   };
   assert.equal(paymentSchema.parse(payment).charge_amount, 2000);
   const commercial = { ...payment, charge_amount: 145225, qr_url: "https://vietqr.app/img?amount=145225" };
   assert.equal(paymentSchema.parse(commercial).charge_amount, 145225);
   assert.equal(paymentSchema.safeParse({ ...payment, charge_amount: 100000 }).success, false);
   assert.equal(paymentSchema.safeParse({ ...payment, qr_url: "https://example.invalid/qr" }).success, false);
+  const refunded = { ...payment, status: "refunded", qr_url: null, received_amount: 2000, transferred_amount: 2000, refunded_amount: 2000 };
+  assert.equal(paymentSchema.parse(refunded).refunded_amount, 2000);
+  assert.equal(paymentSchema.safeParse({ ...payment, received_amount: 2000 }).success, false);
+});
+
+test("an unpaid order past its deadline is labelled expired", () => {
+  const order = { status: "pending_payment", payment_mode: "sepay_commercial", payment_expires_at: "2026-12-13T14:00:00Z" } as const;
+  assert.equal(orderLabel(order, Date.parse("2026-12-13T14:00:00Z")), "Đã hết hạn thanh toán");
+  assert.equal(orderLabel(order, Date.parse("2026-12-13T13:59:00Z")), "Chờ thanh toán");
+  assert.equal(orderLabel({ ...order, status: "manual_review" }, Date.now()), "Đang đối soát chuyển khoản");
+  assert.equal(orderLabel({ ...order, payment_mode: "simulated" }, Date.now()), "Chờ thanh toán");
 });
 
 test("the payment screen names the bank as customers know it", () => {

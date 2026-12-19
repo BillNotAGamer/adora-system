@@ -653,14 +653,14 @@ def test_default_and_invalid_provider_configuration_fail_closed(
     assert demo_account(settings, owner) is None
 
 
-async def test_commercial_checkout_exact_amount_and_resume(
-    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def enable_commercial(scenario: Scenario, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Turn on commercial payment for the scenario owner and give them a composed journey."""
     monkeypatch.setattr(scenario.settings, "sepay_bank_code", "ICB")
     monkeypatch.setattr(scenario.settings, "sepay_gateway", "VietinBank")
     monkeypatch.setattr(scenario.settings, "sepay_demo_enabled", False)
     monkeypatch.setattr(scenario.settings, "sepay_demo_customer_ids", frozenset())
     monkeypatch.setattr(scenario.settings, "commercial_payment_enabled", True)
+    monkeypatch.setattr(scenario.settings, "controlled_payment_customer_id", scenario.owner)
     async with AsyncSessionFactory.begin() as db:
         owner = await db.get(User, scenario.owner)
         journey = await db.get(AtelierSession, scenario.journey)
@@ -702,6 +702,11 @@ async def test_commercial_checkout_exact_amount_and_resume(
             },
         }
 
+
+async def test_commercial_checkout_exact_amount_and_resume(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await enable_commercial(scenario, monkeypatch)
     headers = scenario.headers()
     quotes = COMMERCE + "/quotes"
     orders = COMMERCE + "/orders"

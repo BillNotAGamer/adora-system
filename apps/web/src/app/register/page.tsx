@@ -183,6 +183,12 @@ function RegisterFormInner() {
             </div>
           </div>
 
+          <p className="text-xs leading-5 text-[var(--v2a-ink-muted)]" data-v2a-register-consent>
+            Khi bấm “Tạo tài khoản”, bạn đồng ý với{" "}
+            <Link href="/terms" target="_blank" className="underline! underline-offset-4">Điều khoản dịch vụ</Link>{" "}
+            và xác nhận đã đọc trang{" "}
+            <Link href="/privacy" target="_blank" className="underline! underline-offset-4">Quyền riêng tư</Link>.
+          </p>
           <button
             type="submit"
             disabled={busy || !displayName.trim() || !email.trim() || !pw.allPassed}

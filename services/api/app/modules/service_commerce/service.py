@@ -19,6 +19,8 @@ from app.domain.models import IdempotencyRequest, ServiceOrder, ServiceOrderJour
 from app.modules.concierge.editorial_catalog import get_cached_knowledge
 from app.modules.demo_planning.journeys import owned
 from app.modules.email.outbox import enqueue_outbox_message, maybe_dispatch_inline_local_sink
+from app.modules.service_commerce.controlled_payment import payment_access
+from app.modules.service_commerce.order_state import order_transfers, payment_state
 from app.modules.service_commerce.pricing import PRICE_VERSION, QuotePricing, pricing
 from app.modules.service_commerce.schemas import (
     CatalogView,
@@ -39,6 +41,7 @@ from app.modules.service_commerce.sepay_config import (
     new_reference,
     quote_key,
 )
+from app.modules.service_commerce.vietqr_preview import vietqr_preview
 
 OPERATION = "adora-demo-service-checkout-v1"
 
@@ -130,7 +133,11 @@ def commercial_catalog(service: CatalogView) -> CatalogView:
     return service.model_copy(
         update={
             "name": "Gói lập kế hoạch hành trình cá nhân hóa ADORA",
-            "description": "Dịch vụ lập kế hoạch và cung cấp hồ sơ hành trình ADORA.",
+            "description": (
+                "Dịch vụ sắp xếp lịch trình tham khảo kèm hồ sơ hành trình (PDF). Giờ chạy, "
+                "thời lượng và chi phí di chuyển trong lịch trình là ước tính để lập kế hoạch, "
+                "không phải vé hay đặt chỗ."
+            ),
             "demo_only": False,
         }
     )
@@ -148,10 +155,11 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
     service = catalog()
     if commercial:
         service = commercial_catalog(service)
+    customer: User | None = None
     async with db.begin():
         if commercial:
-            verified = await db.scalar(select(User.email_verified_at).where(User.id == owner))
-            if verified is None:
+            customer = await db.get(User, owner)
+            if customer is None or customer.email_verified_at is None:
                 raise HTTPException(403, "Verified customer required")
         journey = await owned(db, body.journey_id, owner)
         if (
@@ -194,17 +202,27 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
             if real
             else None,
         )
+        access = (
+            await payment_access(db, customer, settings, claims.charge_amount)
+            if commercial and customer is not None
+            else None
+        )
         return QuoteView(
             quote=encode(claims),
             claims=claims,
             service=service.model_copy(
                 update={
                     "sepay_demo_available": available,
-                    "commercial_payment_available": commercial
-                    and commercial_account(settings) is not None,
+                    "commercial_payment_available": access is not None and access.mode == "payable",
                 }
             ),
             journey_title=journey.preferences["title"],
+            payment_access=access,
+            vietqr_preview=(
+                vietqr_preview(claims.amount_vnd)
+                if access is not None and access.mode == "preview"
+                else None
+            ),
         )
 
 
@@ -242,6 +260,37 @@ def checkout_record(owner: UUID, key: str, request_hash: str, order_id: UUID) ->
         response_metadata={"order_id": str(order_id)},
         completed_at=datetime.now(UTC),
     )
+
+
+async def current_order(db: AsyncSession, owner: UUID, claims: QuoteClaims) -> ServiceOrder | None:
+    """The order this quotation should lead back to, or None when a new one may be considered.
+
+    An expired order nobody paid, or one whose transfer staff refunded or closed, is finished:
+    returning it would trap the customer on terms that can no longer be met.
+    """
+    orders = (
+        await db.scalars(
+            select(ServiceOrder)
+            .where(
+                ServiceOrder.user_id == owner,
+                ServiceOrder.journey_id == claims.journey_id,
+                ServiceOrder.journey_revision >= claims.journey_revision,
+                ServiceOrder.payment_mode == "sepay_commercial",
+            )
+            .order_by(ServiceOrder.journey_revision.desc())
+        )
+    ).all()
+    for order in orders:
+        if payment_state(order, await order_transfers(db, order)) not in {
+            "pending",
+            "manual_review",
+            "paid",
+        }:
+            continue
+        if order.charge_amount != claims.charge_amount:
+            raise HTTPException(409, detail={"code": "terms_changed", "order_id": str(order.id)})
+        return order
+    return None
 
 
 async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> OrderView:
@@ -287,21 +336,16 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
                 raise HTTPException(409, "Stored order unavailable")
             return view(row)
         if commercial:
-            existing = await db.scalar(
-                select(ServiceOrder).where(
-                    ServiceOrder.user_id == owner,
-                    ServiceOrder.journey_id == claims.journey_id,
-                    ServiceOrder.journey_revision == claims.journey_revision,
-                    ServiceOrder.payment_mode == "sepay_commercial",
-                )
-            )
+            existing = await current_order(db, owner, claims)
             if existing is not None:
-                if existing.charge_amount != claims.charge_amount:
-                    raise HTTPException(
-                        409, "Existing order has different terms; inspect order history"
-                    )
                 db.add(checkout_record(owner, body.idempotency_key, request_hash, existing.id))
                 return view(existing)
+            access = await payment_access(db, customer, settings, claims.charge_amount)
+            if access.mode != "payable":
+                raise HTTPException(
+                    503 if access.reason == "payments_paused" else 409,
+                    detail={"code": access.reason, "message": access.message_vi},
+                )
         # Same quote cannot create multiple orders even with a different caller key.
         if await db.scalar(
             select(ServiceOrder.id).where(
@@ -341,6 +385,21 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
             account = demo_account(settings, owner) if real else None
         if real and account is None:
             raise HTTPException(503, "VietQR payment initiation unavailable")
+        revision = claims.journey_revision
+        if commercial and await db.scalar(
+            select(ServiceOrder.id).where(
+                ServiceOrder.user_id == owner,
+                ServiceOrder.journey_id == journey.id,
+                ServiceOrder.journey_revision == revision,
+                ServiceOrder.payment_mode == "sepay_commercial",
+            )
+        ):
+            # The earlier order ended without becoming payable again. It keeps its own revision,
+            # reference and deadline; the same journey moves on to the next revision here.
+            revision += 1
+            journey.preferences = {**journey.preferences, "revision": revision}
+            journey.updated_at = datetime.now(UTC)
+            await db.flush()
         items = (
             pricing(journey.preferences, service.amount_vnd, service.configuration_sha256)
             if real
@@ -366,7 +425,7 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
         row = ServiceOrder(
             user_id=owner,
             journey_id=journey.id,
-            journey_revision=claims.journey_revision,
+            journey_revision=revision,
             service_sku=service.sku,
             service_snapshot=service.model_dump(),
             amount_vnd=amount,
@@ -402,7 +461,7 @@ async def checkout(db: AsyncSession, owner: UUID, body: CheckoutRequest) -> Orde
                 ServiceOrderJourney(
                     order_id=row.id,
                     journey_id=journey.id,
-                    journey_revision=claims.journey_revision,
+                    journey_revision=revision,
                     snapshot=payload,
                     snapshot_sha256=snapshot_hash(payload),
                 )

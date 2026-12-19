@@ -166,6 +166,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   "admin.email.retry_requested": "Gửi lại email",
   "admin.order.cancelled": "Hủy đơn hàng",
   "admin.payments.sepay.reconciled": "Đối soát VietQR",
+  "admin.payments.sepay.resolved": "Ghi kết quả xử lý VietQR",
+  "admin.payments.sepay.history_checked": "So với lịch sử SePay",
   "admin.service_catalog.created": "Tạo phiên bản dịch vụ",
   "admin.setting.updated": "Sửa cài đặt",
   "cms.accommodation_draft_created": "Tạo nháp lưu trú",

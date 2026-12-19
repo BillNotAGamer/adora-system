@@ -9,8 +9,8 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { VietqrPayment } from "@/components/planner/vietqr-payment";
 import { buildAuthHref } from "@/lib/account-client";
-import { orderSchema, orderStatusLabel, type Order } from "@/lib/commerce-contract";
-import { sessionSchema } from "@/lib/customer-contract";
+import { loadCheckoutOrder } from "@/lib/checkout-order";
+import { orderStatusLabel, type Order } from "@/lib/commerce-contract";
 
 function CheckoutOrderContent() {
   const { orderId } = useParams<{ orderId: string }>();
@@ -23,56 +23,23 @@ function CheckoutOrderContent() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const options = { signal: controller.signal, cache: "no-store" as const };
-    async function read(url: string, headers?: HeadersInit) {
-      const response = await fetch(url, { ...options, headers });
-      if ([502, 503, 504].includes(response.status) && !controller.signal.aborted) {
-        await new Promise(resolve => window.setTimeout(resolve, 1800));
-        return fetch(url, { ...options, headers });
-      }
-      return response;
-    }
     async function load() {
       setLoading(true);
       setError("");
       setSignedOut(false);
       setOrder(undefined);
-      try {
-        const session = await read("/api/customer");
-        if (session.status === 401) { setSignedOut(true); return; }
-        if (!session.ok) throw new Error();
-        const current = sessionSchema.parse(await session.json());
-        let customer = current.user;
-        if (!customer && current.can_restore) {
-          const restored = await fetch("/api/customer", {
-            method: "POST",
-            signal: controller.signal,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "restore" }),
-          });
-          if (restored.ok) customer = sessionSchema.parse(await restored.json()).user;
-          else if (restored.status !== 401) throw new Error();
-        }
-        if (!customer) { setSignedOut(true); return; }
-        const response = await read(
-          "/api/customer?resource=commerce&action=orders&id=" + encodeURIComponent(orderId),
-          { "X-Adora-Expected-Customer": customer.id },
-        );
-        if (controller.signal.aborted) return;
-        if (response.status === 401) { setSignedOut(true); return; }
-        if (response.status === 404) {
-          setError("Không tìm thấy đơn hàng này trong tài khoản của bạn.");
-          return;
-        }
-        if (!response.ok) throw new Error();
-        const value = orderSchema.parse(await response.json());
-        if (value.id !== orderId) throw new Error();
-        setOwner(customer.id);
-        setOrder(value);
-      } catch {
-        if (!controller.signal.aborted) setError("Chưa tải được trạng thái đơn. Hãy tải lại trước khi chuyển khoản.");
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
+      const result = await loadCheckoutOrder(orderId, controller.signal);
+      if (controller.signal.aborted) return;
+      setLoading(false);
+      if (result.kind === "loaded") {
+        setOwner(result.customer.id);
+        setOrder(result.order);
+      } else if (result.kind === "signed-out") {
+        setSignedOut(true);
+      } else {
+        setError(result.kind === "not-found"
+          ? "Không tìm thấy đơn hàng này trong tài khoản của bạn."
+          : "Chưa tải được trạng thái đơn. Hãy tải lại trước khi chuyển khoản.");
       }
     }
     const start = window.setTimeout(() => void load(), 0);

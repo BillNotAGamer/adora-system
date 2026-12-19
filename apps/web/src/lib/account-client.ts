@@ -3,6 +3,8 @@
  * Customer Identity & Personal Account.
  */
 
+import type { PaymentState } from "@/lib/payment-view";
+
 export interface CustomerSessionUser {
   id: string;
   email: string;
@@ -109,6 +111,10 @@ export interface AccountOrderDto {
   payment_mode?: "simulated" | "sepay_demo" | "sepay_commercial";
   charge_amount?: number | null;
   received_amount?: number | null;
+  payment_state?: PaymentState;
+  payment_expires_at?: string | null;
+  transferred_amount?: number;
+  refunded_amount?: number;
   id: string;
   journey_id: string;
   journey_title: string;

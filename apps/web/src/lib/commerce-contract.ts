@@ -28,7 +28,18 @@ export const quoteSchema = z.strictObject({ quote: z.string().max(12000), journe
     journey_revision: z.number().int().positive(), sku: z.literal("ADORA-PLANNING-DEMO"), currency: z.literal("VND"),
     amount_vnd: amount, price_version: z.string(), configuration_sha256: hash, created_unix: z.number().int(), expires_unix: z.number().int(),
     payment_mode: paymentMode.default("simulated"), pricing: pricing.nullable().optional(), charge_amount: amount.nullable().optional(),
-  }) }).refine(({ claims, service }) =>
+  }),
+  payment_access: z.strictObject({
+    mode: z.enum(["payable", "preview"]),
+    reason: z.enum(["eligible", "preview_account", "payments_paused", "account_unverified", "over_limit", "already_paid", "payment_in_review", "order_in_progress"]),
+    message_vi: z.string(), order_id: z.string().uuid().nullable(),
+  }).nullable().default(null),
+  vietqr_preview: z.strictObject({
+    payable: z.literal(false), amount_vnd: amount, size: z.number().int().min(21).max(177),
+    path: z.string().max(60000).regex(/^[Mhvz\d -]+$/), notice_vi: z.string(),
+  }).nullable().default(null),
+}).refine(({ claims, service, vietqr_preview: preview }) =>
+    (!preview || preview.amount_vnd === claims.amount_vnd) &&
     claims.configuration_sha256 === service.configuration_sha256 && claims.sku === service.sku &&
     (claims.payment_mode !== "simulated"
       ? claims.amount_vnd === claims.pricing?.grand_total && claims.price_version === claims.pricing.version && claims.charge_amount === (claims.payment_mode === "sepay_demo" ? 2000 : claims.amount_vnd)
@@ -51,9 +62,14 @@ export const orderSchema = z.strictObject({ id: z.string().uuid(), journey_id: z
     : !value.payment_execution_enabled && value.amount_vnd === value.service_snapshot.amount_vnd &&
       value.price_version === value.service_snapshot.price_version), "Inconsistent immutable order snapshot");
 export const paymentSchema = z.strictObject({
-  status: z.enum(["pending", "expired", "manual_review", "paid", "cancelled"]),
+  status: z.enum(["pending", "expired", "manual_review", "paid", "cancelled", "refunded", "closed"]),
   charge_amount: amount,
   received_amount: z.number().int().nonnegative(),
+  transferred_amount: z.number().int().nonnegative().default(0),
+  refunded_amount: z.number().int().nonnegative().default(0),
+  review_reason: z.string().nullable().default(null),
+  journey_id: z.string().uuid(),
+  can_start_new_order: z.boolean().default(false),
   expires_at: z.string(),
   payment_reference: z.string().nullable(),
   transfer_description: z.string().nullable().optional(),
@@ -62,7 +78,9 @@ export const paymentSchema = z.strictObject({
   account_number: z.string().nullable(),
   account_name: z.string().nullable(),
 }).refine(payment =>
-  payment.received_amount === (payment.status === "paid" ? payment.charge_amount : 0) &&
+  (payment.status === "refunded"
+    ? [0, payment.charge_amount].includes(payment.received_amount)
+    : payment.received_amount === (payment.status === "paid" ? payment.charge_amount : 0)) &&
   (!payment.qr_url || new URL(payment.qr_url).searchParams.get("amount") === String(payment.charge_amount)),
   "Inconsistent transfer amount");
 export const formatDemoVnd = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value);
@@ -73,6 +91,15 @@ export const orderStatusLabel = (status: Order["status"]) => ({
   paid: "Đã nhận chuyển khoản VietQR",
   manual_review: "Đang đối soát chuyển khoản",
 })[status];
+
+/** An unpaid order past its deadline reads as expired, as it does everywhere else. */
+export const orderLabel = (
+  order: Pick<Order, "status" | "payment_mode" | "payment_expires_at">,
+  now: number = Date.now(),
+) => order.status === "pending_payment" && order.payment_mode !== "simulated" &&
+  order.payment_expires_at && Date.parse(order.payment_expires_at) <= now
+  ? "Đã hết hạn thanh toán"
+  : orderStatusLabel(order.status);
 
 /** Customers look for the bank's public name; the stored payment terms keep the interbank code. */
 const BANK_NAMES: Record<string, string> = { ICB: "VietinBank" };

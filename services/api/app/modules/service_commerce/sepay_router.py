@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -15,11 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from app.core.config import get_settings
-from app.domain.models import ServiceOrder
+from app.domain.models import ServiceOrder, User
 from app.infrastructure.database import AsyncSessionFactory
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import DemoDTO
+from app.modules.service_commerce.controlled_payment import payment_access
+from app.modules.service_commerce.order_state import order_transfers, payment_state
 from app.modules.service_commerce.paid_documents import archive_document, paid_evidence
 from app.modules.service_commerce.schemas import VietQR_MODES
 from app.modules.service_commerce.sepay import persist_transfer, read_transfer
@@ -33,9 +35,17 @@ router = APIRouter(
 
 
 class PaymentView(DemoDTO):
-    status: Literal["pending", "expired", "manual_review", "paid", "cancelled"]
+    status: Literal[
+        "pending", "expired", "manual_review", "paid", "cancelled", "refunded", "closed"
+    ]
     charge_amount: int
     received_amount: int
+    # Everything the bank reported for this order, including money that did not match exactly.
+    transferred_amount: int = 0
+    refunded_amount: int = 0
+    review_reason: str | None = None
+    journey_id: UUID
+    can_start_new_order: bool = False
     expires_at: datetime
     payment_reference: str | None = None
     transfer_description: str | None = None
@@ -73,23 +83,28 @@ async def payment_view(db: AsyncSession, identifier: UUID, owner: UUID) -> Payme
     assert (
         row.payment_expires_at and row.charge_amount is not None and row.received_amount is not None
     )
-    state: Literal["pending", "expired", "manual_review", "paid", "cancelled"]
-    if row.status == "paid":
-        state = "paid"
-    elif row.status == "manual_review":
-        state = "manual_review"
-    elif row.status == "cancelled":
-        state = "cancelled"
-    else:
-        state = "expired" if row.payment_expires_at <= datetime.now(UTC) else "pending"
+    evidence = await order_transfers(db, row)
+    state = payment_state(row, evidence)
+    assert state != "simulated"
+    settings = get_settings()
+    can_start_new_order = False
+    if row.payment_mode == "sepay_commercial" and state in {"expired", "refunded", "closed"}:
+        customer = await db.get(User, owner)
+        if customer is not None:
+            allowed = await payment_access(db, customer, settings, row.charge_amount)
+            can_start_new_order = allowed.mode == "payable"
     view = PaymentView(
         status=state,
+        transferred_amount=evidence.transferred_vnd,
+        refunded_amount=evidence.refunded_vnd,
+        review_reason=evidence.review_reason,
+        journey_id=row.journey_id,
+        can_start_new_order=can_start_new_order,
         charge_amount=row.charge_amount,
         received_amount=row.received_amount,
         expires_at=row.payment_expires_at,
         payment_reference=row.payment_reference,
     )
-    settings = get_settings()
     if row.payment_mode == "sepay_commercial" and settings.sepay_webhook_enabled:
         receiver = account(settings)
     else:
@@ -153,7 +168,10 @@ async def payment_events(
         yield f"data: {first.model_dump_json()}\n\n"
         previous = first
         for _ in range(7):
-            if previous.status in {"paid", "cancelled"} or await request.is_disconnected():
+            if (
+                previous.status not in {"pending", "manual_review"}
+                or await request.is_disconnected()
+            ):
                 return
             await asyncio.sleep(3)
             async with AsyncSessionFactory() as session:
