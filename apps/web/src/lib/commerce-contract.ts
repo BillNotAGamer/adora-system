@@ -73,3 +73,10 @@ export const orderStatusLabel = (status: Order["status"]) => ({
   paid: "Đã nhận chuyển khoản VietQR",
   manual_review: "Đang đối soát chuyển khoản",
 })[status];
+
+/** Customers look for the bank's public name; the stored payment terms keep the interbank code. */
+const BANK_NAMES: Record<string, string> = { ICB: "VietinBank" };
+
+export function bankDisplayName(bank: string | null | undefined): string {
+  return bank ? (BANK_NAMES[bank] ?? bank) : "—";
+}

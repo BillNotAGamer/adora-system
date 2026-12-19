@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatDemoVnd, paymentSchema } from "@/lib/commerce-contract";
+import { bankDisplayName, formatDemoVnd, paymentSchema } from "@/lib/commerce-contract";
 import { travelTimestamp } from "@/lib/travel-presentation";
 import type { ApiComponents } from "@adora/api-client";
 
@@ -167,7 +167,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
           <div className="min-w-0">
             <p>Thời gian còn lại <strong>{clock}</strong></p>
             <dl className="mt-3 grid gap-2 break-words">
-              <div><dt>Ngân hàng</dt><dd>{payment.bank}</dd></div>
+              <div><dt>Ngân hàng</dt><dd>{bankDisplayName(payment.bank)}</dd></div>
               <div><dt>Chủ tài khoản</dt><dd>{payment.account_name}</dd></div>
               <div><dt>Số tài khoản</dt><dd><code>{payment.account_number}</code></dd></div>
               <div>

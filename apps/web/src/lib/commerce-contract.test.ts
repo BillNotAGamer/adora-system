@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogSchema, orderSchema, paymentSchema, formatDemoVnd, orderStatusLabel } from "./commerce-contract.ts";
+import { bankDisplayName, catalogSchema, orderSchema, paymentSchema, formatDemoVnd, orderStatusLabel } from "./commerce-contract.ts";
 
 test("illustrative catalog uses VND integers and rejects unsupported claims", () => {
   const sample = { contract: "adora-demo-service-catalog-v1", sku: "ADORA-PLANNING-DEMO", name: "Synthetic service", description: "Demo only",
@@ -34,4 +34,10 @@ test("customer VietQR status matches commercial charges to the verified QR host"
   assert.equal(paymentSchema.parse(commercial).charge_amount, 145225);
   assert.equal(paymentSchema.safeParse({ ...payment, charge_amount: 100000 }).success, false);
   assert.equal(paymentSchema.safeParse({ ...payment, qr_url: "https://example.invalid/qr" }).success, false);
+});
+
+test("the payment screen names the bank as customers know it", () => {
+  assert.equal(bankDisplayName("ICB"), "VietinBank");
+  assert.equal(bankDisplayName("MB"), "MB");
+  assert.equal(bankDisplayName(null), "—");
 });
