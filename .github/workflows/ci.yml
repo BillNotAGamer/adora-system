@@ -56,6 +56,7 @@ jobs:
       REDIS_URL: redis://127.0.0.1:6379/0
       JWT_SIGNING_KEY: ci-only-signing-key-that-is-never-used-outside-ci
       ADORA_DEMO_REFERENCE_ENABLED: "true"
+      ADORA_DEMO_PAYMENT_ENABLED: "true"
       ADORA_EMAIL_SINK_DIR: /tmp/adora-ci-email-sink
       ADORA_ADMIN_MEDIA_DIR: /tmp/adora-ci-media
       ADORA_DEMO_DOCUMENT_WORKSPACE: /tmp/adora-ci-docs
