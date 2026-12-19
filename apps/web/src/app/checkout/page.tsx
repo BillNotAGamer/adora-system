@@ -246,7 +246,7 @@ function CheckoutStartInner() {
               </Link>
               <Link
                 href={buildAuthHref("/register", { returnTo: checkoutReturnTo })}
-                className="v2j-btn-ghost"
+                className="v2j-btn-secondary"
               >
                 Tạo tài khoản
               </Link>
