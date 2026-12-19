@@ -7,26 +7,41 @@ import {
   isSecureOrigin,
   verifyAttestedBackend,
 } from "@/lib/backend-origin";
+import {
+  addGuestToken,
+  CONCIERGE_GUEST_COOKIE,
+  dropGuestToken,
+  needsSessionRenewal,
+  readGuestBag,
+  refusedStatus,
+  writeGuestBag,
+} from "@/lib/guest-tokens";
 
 export const maxDuration = 60;
 
 const ACCESS = "adora_customer_access";
-const GUEST = "adora_concierge_guest";
+const REFRESH = "adora_customer_refresh";
 const NO_STORE = { "Cache-Control": "no-store" };
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
+/** The same for everyone, so they never wait for a session. */
+const PUBLIC_ACTIONS = new Set(["status", "destinations", "destination-detail", "media"]);
+
+const DEFAULT_MESSAGES: Record<number, string> = {
+  401: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  403: "Trình duyệt này không còn giữ bản nháp đó nên chưa gắn được vào tài khoản.",
+  404: "Không tìm thấy hành trình này. Bản nháp có thể đã hết hạn hoặc thuộc tài khoản khác.",
+  409: "Cuộc trò chuyện vừa được cập nhật. Đang tải lại.",
+  422: "ADORA chưa nhận được yêu cầu hợp lệ. Vui lòng kiểm tra lại.",
+  429: "Bạn gửi yêu cầu hơi nhanh. Vui lòng đợi vài giây rồi thử lại.",
+};
 
 function fail(status: number, message?: string) {
   return NextResponse.json(
     {
       message:
         message ??
-        (status === 401
-          ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
-          : status === 409
-            ? "Cuộc trò chuyện vừa được cập nhật. Đang tải lại."
-            : status === 429
-              ? "Bạn gửi yêu cầu hơi nhanh. Vui lòng đợi vài giây rồi thử lại."
-              : "Chưa kết nối được Trợ lý ADORA. Vui lòng thử lại."),
+        DEFAULT_MESSAGES[status] ??
+        "Chưa kết nối được Trợ lý ADORA. Vui lòng thử lại.",
     },
     { status, headers: NO_STORE },
   );
@@ -38,41 +53,6 @@ async function resolveBackend(request: Request) {
 
 function cookieSecurity(origin: string) {
   return isSecureOrigin(origin);
-}
-
-interface GuestTokenBag {
-  latest: string | null;
-  byId: Record<string, string>;
-}
-
-function parseGuestBag(raw?: string): GuestTokenBag {
-  if (!raw) return { latest: null, byId: {} };
-  if (raw.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(raw) as { latest?: unknown; byId?: unknown };
-      const byId: Record<string, string> = {};
-      if (parsed.byId && typeof parsed.byId === "object") {
-        for (const [k, v] of Object.entries(parsed.byId as Record<string, unknown>)) {
-          if (UUID_PATTERN.test(k) && typeof v === "string" && v.length > 0 && v.length <= 200) {
-            byId[k] = v;
-          }
-        }
-      }
-      const latest = typeof parsed.latest === "string" && parsed.latest.length > 0 ? parsed.latest : null;
-      return { latest, byId };
-    } catch {
-      return { latest: null, byId: {} };
-    }
-  }
-  return { latest: raw, byId: {} };
-}
-
-function serializeGuestBag(bag: GuestTokenBag): string {
-  const entries = Object.entries(bag.byId).slice(-8);
-  return JSON.stringify({
-    latest: bag.latest,
-    byId: Object.fromEntries(entries),
-  });
 }
 
 async function handle(request: Request) {
@@ -92,7 +72,7 @@ async function handle(request: Request) {
     }
 
     const access = jar.get(ACCESS)?.value;
-    const guestBag = parseGuestBag(jar.get(GUEST)?.value);
+    const guestBag = readGuestBag(request.headers.get("cookie"), CONCIERGE_GUEST_COOKIE);
     const guest = (id ? guestBag.byId[id] : undefined) ?? guestBag.latest;
 
     const upstreamHeaders: Record<string, string> = buildBackendHeaders(config);
@@ -101,13 +81,24 @@ async function handle(request: Request) {
 
     // Validate expected customer guard when authenticated mutation is sent
     const expectedCustomer = request.headers.get("x-adora-expected-customer");
+    if (
+      !PUBLIC_ACTIONS.has(action) &&
+      needsSessionRenewal({
+        hasAccess: Boolean(access),
+        hasRefresh: Boolean(jar.get(REFRESH)?.value),
+        expectedCustomer,
+        guestTokenForDraft: id ? guestBag.byId[id] : undefined,
+      })
+    ) {
+      return fail(401);
+    }
     if (expectedCustomer && access) {
       const me = await fetch(`${target}/api/v1/auth/me`, {
         cache: "no-store",
         headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
         signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
       });
-      if (!me.ok) return fail(401);
+      if (!me.ok) return fail(me.status);
       const profile = (await me.json()) as { id?: string };
       if (profile.id !== expectedCustomer) return fail(401);
     }
@@ -218,6 +209,25 @@ async function handle(request: Request) {
       upstreamHeaders["Content-Type"] = "application/json";
     }
 
+    const guestTokens = [...new Set(Object.values(guestBag.byId))];
+    if (action === "list" && !access && guestTokens.length > 1) {
+      // Each anonymous draft has its own proof, so one request can only find one of them.
+      const lists = await Promise.all(
+        guestTokens.map(async (token) => {
+          const found = await fetch(`${target}${upstreamPath}`, {
+            headers: { ...upstreamHeaders, "X-Adora-Concierge-Guest": token },
+            cache: "no-store",
+            redirect: "error",
+            signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
+          });
+          if (!found.ok) throw new Error("Guest drafts unavailable");
+          return (await found.json()) as Array<{ updated_at: string }>;
+        }),
+      );
+      const drafts = lists.flat().sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      return NextResponse.json(drafts, { headers: NO_STORE });
+    }
+
     const upstream = await fetch(`${target}${upstreamPath}`, {
       method: upstreamMethod,
       headers: upstreamHeaders,
@@ -241,14 +251,20 @@ async function handle(request: Request) {
               : typeof parsed.error?.message === "string"
                 ? parsed.error.message
                 : undefined;
-          if (candidate && candidate.length <= 240) {
+          if (candidate && candidate.length <= 800) {
             detailMsg = candidate;
           }
         } catch {
           // ignore non-JSON upstream error body
         }
       }
-      return fail(upstream.status, detailMsg);
+      const status = PUBLIC_ACTIONS.has(action)
+        ? upstream.status
+        : refusedStatus(upstream.status, {
+            hasAccess: Boolean(access),
+            hasRefresh: Boolean(jar.get(REFRESH)?.value),
+          });
+      return fail(status, detailMsg);
     }
 
     if (isStream) {
@@ -282,47 +298,13 @@ async function handle(request: Request) {
     });
 
     const secure = cookieSecurity(origin);
-    const guestCookieOptions = {
-      httpOnly: true,
-      secure,
-      sameSite: "strict" as const,
-      path: "/api/customer/concierge",
-    };
-
     if (issuedGuestToken) {
       const createdId = typeof payload.id === "string" ? payload.id : null;
-      const nextBag: GuestTokenBag = {
-        latest: issuedGuestToken,
-        byId: { ...guestBag.byId },
-      };
-      if (createdId && UUID_PATTERN.test(createdId)) {
-        nextBag.byId[createdId] = issuedGuestToken;
-      }
-      response.cookies.set(GUEST, serializeGuestBag(nextBag), {
-        ...guestCookieOptions,
-        maxAge: 86400 * 7,
-      });
-    } else if (action === "attach") {
-      // Remove attached conversation token from anonymous cookie bag
-      const nextById = { ...guestBag.byId };
-      const removed = id ? nextById[id] : undefined;
-      if (id) delete nextById[id];
-      const remaining = Object.values(nextById);
-      const nextLatest =
-        guestBag.latest && guestBag.latest !== removed
-          ? guestBag.latest
-          : (remaining[remaining.length - 1] ?? null);
-      if (nextLatest || remaining.length > 0) {
-        response.cookies.set(GUEST, serializeGuestBag({ latest: nextLatest, byId: nextById }), {
-          ...guestCookieOptions,
-          maxAge: 86400 * 7,
-        });
-      } else {
-        response.cookies.set(GUEST, "", {
-          ...guestCookieOptions,
-          maxAge: 0,
-        });
-      }
+      const bag = addGuestToken(guestBag, createdId, issuedGuestToken);
+      writeGuestBag(response, CONCIERGE_GUEST_COOKIE, bag, secure);
+    } else if (id && (action === "attach" || action === "save-journey")) {
+      // The account owns the conversation now; the guest proof no longer opens it.
+      writeGuestBag(response, CONCIERGE_GUEST_COOKIE, dropGuestToken(guestBag, id), secure);
     }
 
     return response;

@@ -48,7 +48,7 @@ export function SiteHeader({ tone = "overlay", current }: Readonly<SiteHeaderPro
           if (active) setMember(user);
         })
         .catch(() => {
-          if (active) setMember(null);
+          // Unknown is not signed out: keep showing the current member.
         });
     };
     syncMember();

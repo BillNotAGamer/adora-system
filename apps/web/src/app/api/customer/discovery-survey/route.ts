@@ -7,50 +7,23 @@ import {
   isSecureOrigin,
   verifyAttestedBackend,
 } from "@/lib/backend-origin";
+import {
+  addGuestToken,
+  CONCIERGE_GUEST_COOKIE,
+  dropGuestToken,
+  needsSessionRenewal,
+  readGuestBag,
+  refusedStatus,
+  SURVEY_GUEST_COOKIE,
+  writeGuestBag,
+} from "@/lib/guest-tokens";
 
 export const maxDuration = 60;
 
 const ACCESS = "adora_customer_access";
-const SURVEY_GUEST = "adora_survey_guest";
-const CONCIERGE_GUEST = "adora_concierge_guest";
+const REFRESH = "adora_customer_refresh";
 const NO_STORE = { "Cache-Control": "no-store" };
 const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
-
-interface TokenBag {
-  latest: string | null;
-  byId: Record<string, string>;
-}
-
-function parseBag(raw?: string): TokenBag {
-  if (!raw) return { latest: null, byId: {} };
-  if (raw.startsWith("{")) {
-    try {
-      const parsed = JSON.parse(raw) as { latest?: unknown; byId?: unknown };
-      const byId: Record<string, string> = {};
-      if (parsed.byId && typeof parsed.byId === "object") {
-        for (const [k, v] of Object.entries(parsed.byId as Record<string, unknown>)) {
-          if (UUID_PATTERN.test(k) && typeof v === "string" && v.length > 0 && v.length <= 200) {
-            byId[k] = v;
-          }
-        }
-      }
-      const latest =
-        typeof parsed.latest === "string" && parsed.latest.length > 0 ? parsed.latest : null;
-      return { latest, byId };
-    } catch {
-      return { latest: null, byId: {} };
-    }
-  }
-  return { latest: raw, byId: {} };
-}
-
-function serializeBag(bag: TokenBag): string {
-  const entries = Object.entries(bag.byId).slice(-8);
-  return JSON.stringify({
-    latest: bag.latest,
-    byId: Object.fromEntries(entries),
-  });
-}
 
 function fail(status: number, message?: string, detail?: unknown) {
   const defaultMsg =
@@ -58,6 +31,8 @@ function fail(status: number, message?: string, detail?: unknown) {
       ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
       : status === 409
         ? "Lựa chọn hiện tại đang xung đột. Vui lòng kiểm tra lại."
+        : status === 404
+          ? "Không tìm thấy khảo sát này. Khảo sát có thể đã hết hạn hoặc thuộc tài khoản khác."
         : "Chưa kết nối được mục Khám phá. Vui lòng thử lại.";
   return NextResponse.json(
     detail !== undefined ? { message: message ?? defaultMsg, detail } : { message: message ?? defaultMsg },
@@ -82,8 +57,20 @@ async function handle(request: Request) {
     }
 
     const access = jar.get(ACCESS)?.value;
-    const surveyBag = parseBag(jar.get(SURVEY_GUEST)?.value);
+    const surveyBag = readGuestBag(request.headers.get("cookie"), SURVEY_GUEST_COOKIE);
     const guest = (id ? surveyBag.byId[id] : undefined) ?? surveyBag.latest;
+
+    if (
+      action !== "taxonomy" &&
+      needsSessionRenewal({
+        hasAccess: Boolean(access),
+        hasRefresh: Boolean(jar.get(REFRESH)?.value),
+        expectedCustomer: null,
+        guestTokenForDraft: id ? surveyBag.byId[id] : undefined,
+      })
+    ) {
+      return fail(401);
+    }
 
     const upstreamHeaders: Record<string, string> = buildBackendHeaders(config);
     if (access) upstreamHeaders.Authorization = `Bearer ${access}`;
@@ -136,6 +123,11 @@ async function handle(request: Request) {
     });
 
     if (!upstream.ok) {
+      const status = refusedStatus(upstream.status, {
+        hasAccess: Boolean(access),
+        hasRefresh: Boolean(jar.get(REFRESH)?.value),
+      });
+      if (status !== upstream.status) return fail(status);
       let detail: unknown;
       let msg: string | undefined;
       try {
@@ -183,33 +175,16 @@ async function handle(request: Request) {
     const response = NextResponse.json(payload, { status: upstream.status, headers: NO_STORE });
     const secure = isSecureOrigin(origin);
 
-    if (issuedSurveyToken && typeof payload.id === "string" && UUID_PATTERN.test(payload.id)) {
-      const updatedBag: TokenBag = {
-        latest: issuedSurveyToken,
-        byId: { ...surveyBag.byId, [payload.id]: issuedSurveyToken },
-      };
-      response.cookies.set(SURVEY_GUEST, serializeBag(updatedBag), {
-        httpOnly: true,
-        secure,
-        sameSite: "strict",
-        path: "/api/customer",
-        maxAge: 7 * 24 * 3600,
-      });
+    if (issuedSurveyToken && typeof payload.id === "string") {
+      const bag = addGuestToken(surveyBag, payload.id, issuedSurveyToken);
+      writeGuestBag(response, SURVEY_GUEST_COOKIE, bag, secure);
+    } else if (id && action === "attach") {
+      writeGuestBag(response, SURVEY_GUEST_COOKIE, dropGuestToken(surveyBag, id), secure);
     }
-
-    if (issuedConvToken && composedConvId && UUID_PATTERN.test(composedConvId)) {
-      const existingConciergeBag = parseBag(jar.get(CONCIERGE_GUEST)?.value);
-      const updatedConciergeBag: TokenBag = {
-        latest: issuedConvToken,
-        byId: { ...existingConciergeBag.byId, [composedConvId]: issuedConvToken },
-      };
-      response.cookies.set(CONCIERGE_GUEST, serializeBag(updatedConciergeBag), {
-        httpOnly: true,
-        secure,
-        sameSite: "strict",
-        path: "/api/customer",
-        maxAge: 7 * 24 * 3600,
-      });
+    if (issuedConvToken && composedConvId) {
+      const held = readGuestBag(request.headers.get("cookie"), CONCIERGE_GUEST_COOKIE);
+      const bag = addGuestToken(held, composedConvId, issuedConvToken);
+      writeGuestBag(response, CONCIERGE_GUEST_COOKIE, bag, secure);
     }
 
     return response;

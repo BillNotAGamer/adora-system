@@ -57,7 +57,7 @@ async function handle(request: Request) {
         headers: buildBackendHeaders(config, { Authorization: `Bearer ${access}` }),
         signal: AbortSignal.timeout(CLOUD_BACKEND_TIMEOUT_MS),
       });
-      if (!me.ok) return fail(401);
+      if (!me.ok) return fail(me.status);
       const actual = (await me.json()) as { id?: string };
       if (actual.id !== expectedCustomer) return fail(401);
     }

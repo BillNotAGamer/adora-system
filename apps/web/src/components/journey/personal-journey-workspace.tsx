@@ -48,9 +48,11 @@ import {
   PACE_VI,
   formatMinutes,
   formatVnd,
+  isCatalogueChange,
   type ConciergeConversation,
 } from "@/lib/concierge-v2";
-import { sessionSchema, type Customer } from "@/lib/customer-contract";
+import type { Customer } from "@/lib/customer-contract";
+import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
 import { clock } from "@/lib/smart-travel";
 import { travelLegTime } from "@/lib/travel-presentation";
 
@@ -174,22 +176,6 @@ function formatHubForMode(
   return hubLookup.get(hubId) ?? hubId;
 }
 
-async function loadCustomer(): Promise<Customer | null> {
-  const resp = await fetch("/api/customer", { cache: "no-store" });
-  if (!resp.ok) return null;
-  const parsed = sessionSchema.parse(await resp.json());
-  if (!parsed.user && parsed.can_restore) {
-    const refreshed = await fetch("/api/customer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "restore" }),
-    });
-    if (!refreshed.ok) return null;
-    return sessionSchema.parse(await refreshed.json()).user;
-  }
-  return parsed.user;
-}
-
 export function JourneyWorkspaceSkeleton({ label }: Readonly<{ label?: string }>) {
   return (
     <div aria-busy="true" aria-label={label || "Đang mở Không gian hành trình"}>
@@ -255,18 +241,21 @@ export function PersonalJourneyWorkspace({
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [convResp, altResp, cust] = await Promise.all([
-        fetch(`/api/customer/concierge?action=get&id=${conversationId}`, { cache: "no-store" }),
-        fetch(`/api/customer/concierge?action=alternatives&id=${conversationId}`, {
+      // Settle who is signed in first, so the requests below already carry a fresh session.
+      const session = await readCustomerSession();
+      if (session.state !== "unavailable") {
+        setCustomer(session.state === "member" ? session.user : null);
+      }
+      const [convResp, altResp] = await Promise.all([
+        customerFetch(`/api/customer/concierge?action=get&id=${conversationId}`, { cache: "no-store" }),
+        customerFetch(`/api/customer/concierge?action=alternatives&id=${conversationId}`, {
           cache: "no-store",
         }),
-        loadCustomer(),
       ]);
-      setCustomer(cust);
       if (!convResp.ok) {
         setErrorMsg(
           convResp.status === 404
-            ? "Không tìm thấy hành trình này hoặc bạn không có quyền xem."
+            ? "Không tìm thấy hành trình này. Bản nháp có thể đã hết hạn hoặc thuộc tài khoản khác."
             : "Chưa tải được Không gian hành trình. Vui lòng thử lại.",
         );
         setConversation(null);
@@ -306,17 +295,16 @@ export function PersonalJourneyWorkspace({
     setStaleConflict(false);
     setToastMsg("");
     try {
-      const resp = await fetch(`/api/customer/concierge?action=workspace&id=${conversation.id}`, {
+      const resp = await customerFetch(`/api/customer/concierge?action=workspace&id=${conversation.id}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(customer ? { "X-Adora-Expected-Customer": customer.id } : {}),
         },
         body: JSON.stringify({
           expected_revision: conversation.revision,
           ...payload,
         }),
-      });
+      }, customer?.id);
       if (resp.status === 409) {
         setStaleConflict(true);
         setErrorMsg(
@@ -336,7 +324,7 @@ export function PersonalJourneyWorkspace({
       setToastMsg(successToast);
       notifyConversationUpdated();
 
-      const altResp = await fetch(`/api/customer/concierge?action=alternatives&id=${updated.id}`, {
+      const altResp = await customerFetch(`/api/customer/concierge?action=alternatives&id=${updated.id}`, {
         cache: "no-store",
       });
       if (altResp.ok) {
@@ -349,6 +337,9 @@ export function PersonalJourneyWorkspace({
       setMutating(false);
     }
   };
+
+  const updateToCurrentCatalogue = () =>
+    mutateWorkspace({}, "Đã cập nhật lịch trình theo danh mục hiện tại. Bạn có thể lưu lại.");
 
   const schematicPoints: SchematicPoint[] = useMemo(() => {
     const days = conversation?.canvas.composition?.days ?? [];
@@ -437,7 +428,7 @@ export function PersonalJourneyWorkspace({
 
   const stopCount = comp ? comp.days.reduce((acc, d) => acc + d.visits.length, 0) : 0;
   const travelers = prefs.travelers ?? 2;
-  const startIso = smartComp?.request.start_date ?? prefs.start_date ?? "2026-12-14";
+  const startIso = smartComp?.request.start_date ?? prefs.start_date ?? null;
   const startDateVi = tripSpan?.departure_date_vi ?? formatUnambiguousViDate(startIso);
   const transportPerPersonOneWay = canvas.selected_transport?.illustrative_fare_vnd ?? null;
   const transportRoundTripGroup =
@@ -590,6 +581,24 @@ export function PersonalJourneyWorkspace({
                   Tải phiên bản mới nhất
                 </button>
               ) : null}
+              {isCatalogueChange(errorMsg) ? (
+                <button
+                  type="button"
+                  className="v2j-btn-secondary v2j-btn-sm mt-3"
+                  disabled={mutating}
+                  data-v2j-update-catalogue
+                  onClick={() => void updateToCurrentCatalogue()}
+                >
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                  Cập nhật lịch trình theo danh mục mới
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {canvas.planning_coverage_note ? (
+            <div className="v2j-alert" role="note" data-v2j-coverage-note>
+              {canvas.planning_coverage_note}
             </div>
           ) : null}
 
@@ -848,7 +857,7 @@ export function PersonalJourneyWorkspace({
                       className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
                       data-v2j-days-select
                     >
-                      {[2, 3, 4, 5, 6, 7].map((d) => (
+                      {(prefs.days === 1 ? [1, 2, 3, 4, 5, 6, 7] : [2, 3, 4, 5, 6, 7]).map((d) => (
                         <option key={d} value={d}>
                           {d} ngày
                         </option>
@@ -890,7 +899,7 @@ export function PersonalJourneyWorkspace({
                       className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
                       data-v2j-travelers-select
                     >
-                      {[1, 2, 3, 4, 5, 6, 8].map((n) => (
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                         <option key={n} value={n}>
                           {n} người
                         </option>
@@ -908,7 +917,7 @@ export function PersonalJourneyWorkspace({
                       <Calendar className="size-4 shrink-0 text-[var(--v2j-gold)]" aria-hidden="true" />
                       <input
                         type="date"
-                        value={startIso}
+                        value={startIso ?? ""}
                         disabled={mutating}
                         aria-label="Chọn ngày khởi hành"
                         onChange={(e) => {
@@ -1817,9 +1826,10 @@ export function PersonalJourneyWorkspace({
                           className="v2j-btn-primary v2j-btn-sm"
                           data-confirm-proposal-btn={prop.id}
                           onClick={async () => {
-                            const res = await fetch(
+                            const res = await customerFetch(
                               `/api/customer/concierge?action=confirm-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
                               { method: "POST" },
+                              customer?.id,
                             );
                             if (res.ok) {
                               const updated = (await res.json()) as ConciergeConversation;
@@ -1827,7 +1837,10 @@ export function PersonalJourneyWorkspace({
                               notifyConversationUpdated();
                             } else {
                               setErrorMsg(
-                                "Đề xuất này không còn hiệu lực vì lịch trình vừa thay đổi. Hãy tải lại trang.",
+                                await responseMessage(
+                                  res,
+                                  "Chưa áp dụng được đề xuất này. Lịch trình của bạn giữ nguyên.",
+                                ),
                               );
                             }
                           }}
@@ -1839,9 +1852,10 @@ export function PersonalJourneyWorkspace({
                           className="v2j-btn-secondary v2j-btn-sm"
                           data-dismiss-proposal-btn={prop.id}
                           onClick={async () => {
-                            const res = await fetch(
+                            const res = await customerFetch(
                               `/api/customer/concierge?action=dismiss-proposal&id=${encodeURIComponent(conversation.id)}&proposal_id=${encodeURIComponent(prop.id)}`,
                               { method: "POST" },
+                              customer?.id,
                             );
                             if (res.ok) {
                               const updated = (await res.json()) as ConciergeConversation;
@@ -1863,6 +1877,7 @@ export function PersonalJourneyWorkspace({
             conversation={conversation}
             customer={customer}
             onCustomerChange={setCustomer}
+            onUpdateToCurrentCatalogue={updateToCurrentCatalogue}
             onConversationChange={(updated) => {
               setConversation(updated);
               notifyConversationUpdated();

@@ -23,6 +23,7 @@ import {
   type ActiveSessionsResponseDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { customerFetch, readCustomerSession } from "@/lib/customer-session";
 
 function SecurityContent({
   customer,
@@ -53,14 +54,8 @@ function SecurityContent({
     setLoadingSessions(true);
     try {
       const [sessResp, profResp] = await Promise.all([
-        fetch("/api/customer/account?section=sessions", {
-          cache: "no-store",
-          headers: { "X-Adora-Expected-Customer": customer.id },
-        }),
-        fetch("/api/customer/account?section=profile", {
-          cache: "no-store",
-          headers: { "X-Adora-Expected-Customer": customer.id },
-        }),
+        customerFetch("/api/customer/account?section=sessions", {}, customer.id),
+        customerFetch("/api/customer/account?section=profile", {}, customer.id),
       ]);
       if (sessResp.ok) {
         setSessionsData((await sessResp.json()) as ActiveSessionsResponseDto);
@@ -88,6 +83,8 @@ function SecurityContent({
     setStatusMsg("");
     setErrorMsg("");
     try {
+      // Renew first: here a 401 can also mean a wrong password, which must not be sent twice.
+      await readCustomerSession();
       const resp = await fetch("/api/customer", {
         method: "POST",
         headers: {
@@ -134,10 +131,9 @@ function SecurityContent({
         router.replace("/login");
         return;
       }
-      const resp = await fetch(`/api/customer/account?section=sessions&id=${sessionId}`, {
+      const resp = await customerFetch(`/api/customer/account?section=sessions&id=${sessionId}`, {
         method: "DELETE",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể đăng xuất phiên này.");
       setStatusMsg("Đã đăng xuất phiên đã chọn.");
       await fetchSecurityData();
@@ -153,14 +149,13 @@ function SecurityContent({
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch("/api/customer/account?section=revoke-others", {
+      const resp = await customerFetch("/api/customer/account?section=revoke-others", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: "{}",
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể đăng xuất các thiết bị khác.");
       const data = (await resp.json()) as { message?: string };
       setStatusMsg(data.message ?? "Đã đăng xuất mọi thiết bị khác.");
@@ -196,14 +191,13 @@ function SecurityContent({
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch("/api/customer/account?section=profile", {
+      const resp = await customerFetch("/api/customer/account?section=profile", {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({ ai_consent_default: next }),
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể cập nhật tùy chọn AI.");
       setAiConsentDefault(next);
       await refreshMember();

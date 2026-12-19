@@ -71,6 +71,7 @@ export function AccountShell({
 
   const [customer, setCustomer] = useState<CustomerSessionUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   const hydrate = useCallback(async () => {
@@ -82,24 +83,32 @@ export function AccountShell({
         return;
       }
       setCustomer(user);
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   }, [pathname, router]);
 
   useEffect(() => {
-    void hydrate();
+    const timer = window.setTimeout(() => void hydrate(), 0);
+    return () => window.clearTimeout(timer);
   }, [hydrate]);
 
   useEffect(() => {
     const onAuthChanged = () => {
-      void loadCustomerSession().then((user) => {
-        if (!user) {
-          router.replace("/login?expired=1");
-        } else {
-          setCustomer(user);
-        }
-      });
+      void loadCustomerSession()
+        .then((user) => {
+          if (!user) {
+            router.replace("/login?expired=1");
+          } else {
+            setCustomer(user);
+          }
+        })
+        .catch(() => {
+          // Unknown is not signed out: keep the current page.
+        });
     };
     window.addEventListener("adora:customer-auth-changed", onAuthChanged);
     return () => window.removeEventListener("adora:customer-auth-changed", onAuthChanged);
@@ -205,7 +214,20 @@ export function AccountShell({
           </nav>
 
           <div className="min-w-0 v2a-enter">
-            {loading || !customer ? (
+            {loadFailed && !customer ? (
+              <section className="v2a-surface grid justify-items-start gap-3" role="alert">
+                <p className="text-sm text-[var(--v2a-ink-muted)]">
+                  Chưa kết nối được tài khoản của bạn. Bạn vẫn đang đăng nhập, hãy thử lại.
+                </p>
+                <button
+                  type="button"
+                  className="v2a-btn-outline v2a-btn-sm"
+                  onClick={() => void hydrate()}
+                >
+                  Thử lại
+                </button>
+              </section>
+            ) : loading || !customer ? (
               <section className="v2a-surface" aria-busy="true">
                 <p className="text-sm text-[var(--v2a-ink-muted)]">
                   Đang tải tài khoản của bạn…

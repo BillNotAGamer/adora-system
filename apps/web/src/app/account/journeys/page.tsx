@@ -25,6 +25,7 @@ import {
   type AccountJourneysPageDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { customerFetch } from "@/lib/customer-session";
 
 const PAGE_SIZE = 10;
 
@@ -61,10 +62,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
         offset: String(offset),
       });
       if (query.trim()) qs.set("q", query.trim());
-      const resp = await fetch(`/api/customer/account?${qs.toString()}`, {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      const resp = await customerFetch(`/api/customer/account?${qs.toString()}`, {}, customer.id);
       if (!resp.ok) throw new Error("Không thể tải hành trình.");
       setPage((await resp.json()) as AccountJourneysPageDto);
     } catch (err) {
@@ -87,14 +85,13 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const resp = await fetch(`/api/customer/account?section=journeys&id=${item.id}`, {
+      const resp = await customerFetch(`/api/customer/account?section=journeys&id=${item.id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-Adora-Expected-Customer": customer.id,
         },
         body: JSON.stringify({ title: editTitle.trim() }),
-      });
+      }, customer.id);
       if (!resp.ok) throw new Error("Không thể đổi tên hành trình.");
       setEditingId(null);
       setStatusMsg(
@@ -117,10 +114,7 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
         item.kind === "draft"
           ? `/api/customer/concierge?action=delete&id=${item.id}`
           : `/api/customer/account?section=journeys&id=${item.id}`;
-      const resp = await fetch(url, {
-        method: "DELETE",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      });
+      const resp = await customerFetch(url, { method: "DELETE" }, customer.id);
       if (!resp.ok) throw new Error("Không thể gỡ hành trình này.");
       if (item.kind === "saved") {
         const result = (await resp.json()) as { action: string; message: string };
@@ -295,6 +289,16 @@ function JourneysContent({ customer }: Readonly<{ customer: CustomerSessionUser 
                         data-v2a-journey-open-workspace
                       >
                         Mở lịch trình
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                    {item.kind === "saved" ? (
+                      <Link
+                        href={`/journey/saved/${item.id}`}
+                        className="v2a-btn-primary v2a-btn-sm"
+                        data-v2a-journey-read
+                      >
+                        Xem hành trình
                         <ArrowRight className="size-3.5" aria-hidden="true" />
                       </Link>
                     ) : null}

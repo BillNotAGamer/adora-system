@@ -22,6 +22,7 @@ import {
   type AccountOverviewDto,
   type CustomerSessionUser,
 } from "@/lib/account-client";
+import { customerFetch } from "@/lib/customer-session";
 
 function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessionUser }>) {
   const { openWithContext } = useConcierge();
@@ -34,10 +35,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
     const timer = window.setTimeout(() => {
       setLoading(true);
       setErrorMsg("");
-      void fetch("/api/customer/account?section=overview", {
-        cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
-      })
+      void customerFetch("/api/customer/account?section=overview", {}, customer.id)
         .then(async (resp) => {
           if (!active) return;
           if (!resp.ok) throw new Error("Không thể tải tổng quan tài khoản.");
@@ -185,11 +183,11 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
               </Link>
             ) : (
               <Link
-                href={`/checkout?journey=${overview.featured_journey.id}`}
+                href={`/journey/saved/${overview.featured_journey.id}`}
                 className="v2a-btn-gold"
               >
-                Xem báo giá
-                <ArrowUpRight className="size-4" aria-hidden="true" />
+                Xem hành trình
+                <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             )}
             <Link
@@ -233,7 +231,7 @@ function AccountOverviewContent({ customer }: Readonly<{ customer: CustomerSessi
                     </p>
                   </div>
                   <Link
-                    href={item.can_open_workspace ? `/journey/${item.id}` : `/checkout?journey=${item.id}`}
+                    href={item.can_open_workspace ? `/journey/${item.id}` : `/journey/saved/${item.id}`}
                     className="v2a-btn-outline v2a-btn-sm shrink-0"
                   >
                     Mở
