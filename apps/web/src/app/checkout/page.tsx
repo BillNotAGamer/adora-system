@@ -7,10 +7,11 @@ import { Suspense, useEffect, useRef, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { useCountdown } from "@/components/planner/vietqr-payment";
+import { VietqrPreview } from "@/components/planner/vietqr-preview";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref, formatViDate } from "@/lib/account-client";
-import { catalogSchema, orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
+import { orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 
@@ -34,7 +35,6 @@ function CheckoutStartInner() {
   const [savedJourneys, setSavedJourneys] = useState<SavedJourneySummary[]>([]);
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(validJourneyId);
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [sepayAvailable, setSepayAvailable] = useState(false);
   const [confirmOrder, setConfirmOrder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [quoting, setQuoting] = useState(false);
@@ -108,22 +108,13 @@ function CheckoutStartInner() {
         cache: "no-store" as const,
         headers: { "X-Adora-Expected-Customer": user.id },
       };
-      const [jResp, catalogResp] = await Promise.all([
-        fetch("/api/customer?resource=journeys", options),
-        fetch("/api/customer?resource=commerce&action=catalog", options),
-      ]);
-      if (!jResp.ok || !catalogResp.ok) throw new Error("Checkout unavailable");
-      const sepay = catalogSchema.parse(await catalogResp.json()).commercial_payment_available;
-      setSepayAvailable(sepay);
-      if (jResp.ok) {
-        const list = (await jResp.json()) as SavedJourneySummary[];
-        setSavedJourneys(list);
-        const targetId = validJourneyId ?? list[0]?.id ?? null;
-        setSelectedJourneyId(targetId);
-        if (targetId) {
-          await fetchQuoteFor(user, targetId);
-        }
-      }
+      const jResp = await fetch("/api/customer?resource=journeys", options);
+      if (!jResp.ok) throw new Error("Checkout unavailable");
+      const list = (await jResp.json()) as SavedJourneySummary[];
+      setSavedJourneys(list);
+      const targetId = validJourneyId ?? list[0]?.id ?? null;
+      setSelectedJourneyId(targetId);
+      if (targetId) await fetchQuoteFor(user, targetId);
     } catch {
       setErrorMsg("Chưa kết nối được trang thanh toán. Vui lòng thử lại.");
     } finally {
@@ -142,9 +133,12 @@ function CheckoutStartInner() {
   const checkoutReturnTo = validJourneyId ? `/checkout?journey=${validJourneyId}` : "/checkout";
   const { clock, expired } = useCountdown(quote ? quote.claims.expires_unix * 1000 : null);
   const pricing = quote?.claims.pricing;
+  // The server decides whether this customer may pay; the page only shows its answer.
+  const access = quote?.payment_access ?? null;
+  const payable = access?.mode === "payable";
 
   const handleCreateOrder = async () => {
-    if (!customer || !quote || !confirmOrder || !sepayAvailable || expired || submission.current) return;
+    if (!customer || !quote || !confirmOrder || !payable || expired || submission.current) return;
     submission.current = true;
     setCreating(true);
     setErrorMsg("");
@@ -163,13 +157,16 @@ function CheckoutStartInner() {
           confirm_real_transfer: true,
         }),
       });
+      if ([409, 503].includes(resp.status)) {
+        // The refusal reason comes back with a fresh quotation, so ask for one.
+        await fetchQuoteFor(customer, quote.claims.journey_id);
+        throw new Error("Đơn chưa được xác nhận. Hãy xem trạng thái mới nhất bên dưới trước khi tiếp tục.");
+      }
       if (!resp.ok) {
         throw new Error(
-          resp.status === 409
-            ? "Bảng phí hoặc hành trình vừa thay đổi, hoặc hành trình này đã có đơn. Hãy xem mục Đơn hàng, sau đó làm mới báo giá."
-              : resp.status === 410
-                ? "Báo giá đã hết hạn. Hãy xem mục Đơn hàng trước khi lấy báo giá mới."
-                : "Chưa nhận được xác nhận tạo đơn. Hãy xem mục Đơn hàng hoặc bấm lại, đơn sẽ không bị tạo trùng.",
+          resp.status === 410
+            ? "Báo giá đã hết hạn. Hãy xem mục Đơn hàng trước khi lấy báo giá mới."
+            : "Chưa nhận được xác nhận tạo đơn. Hãy xem mục Đơn hàng hoặc bấm lại, đơn sẽ không bị tạo trùng.",
         );
       }
       const order = orderSchema.parse(await resp.json());
@@ -211,7 +208,7 @@ function CheckoutStartInner() {
           <div>
             <p className="v2j-eyebrow v2j-eyebrow--sage">Dịch vụ lập kế hoạch ADORA</p>
             <h1 className="v2j-serif mt-2 text-[clamp(2.2rem,4.8vw,3.8rem)] leading-[1.0]">
-              Xác nhận & thanh toán.
+              {quote && !payable ? "Báo giá dịch vụ." : "Xác nhận & thanh toán."}
             </h1>
           </div>
           <Link href="/account/orders" className="v2j-btn-secondary">Đơn hàng</Link>
@@ -325,10 +322,9 @@ function CheckoutStartInner() {
                           <strong className="shrink-0">{formatVnd(line.total_vnd)}</strong>
                         </div>
                       ))}
-                      <p>Di chuyển ước tính: {pricing.estimated_travel_subtotal_vnd === null ? "chưa xác định" : formatVnd(pricing.estimated_travel_subtotal_vnd)}. Di chuyển, lưu trú, vé và ăn uống không gồm trong phí này.</p>
                     </> : null}
                     <div className="flex items-center justify-between gap-3">
-                      <span>Phí dịch vụ phải trả</span>
+                      <span>{payable ? "Phí dịch vụ ADORA phải trả" : "Phí dịch vụ ADORA"}</span>
                       <span
                         className="v2j-serif text-3xl font-bold text-[var(--v2j-forest)]"
                         data-v2j-quote-amount
@@ -338,11 +334,29 @@ function CheckoutStartInner() {
                     </div>
                   </div>
 
+                  {pricing ? (
+                    <section className="mt-5 rounded-lg border border-[var(--v2j-hairline)] p-4 text-sm leading-6" aria-labelledby="co-trip-cost" data-v2j-trip-estimate>
+                      <h3 id="co-trip-cost" className="font-semibold">Chi phí chuyến đi, bạn tự trả cho nơi cung cấp</h3>
+                      <p className="mt-1">
+                        Di chuyển ước tính: {pricing.estimated_travel_subtotal_vnd == null ? "chưa xác định" : `khoảng ${formatVnd(pricing.estimated_travel_subtotal_vnd)}`}. Lưu trú, vé tham quan và ăn uống chưa tính.
+                      </p>
+                      <p className="mt-1 text-[var(--v2j-ink-muted)]">ADORA không thu hay giữ hộ các khoản này. Chúng không nằm trong phí dịch vụ ở trên.</p>
+                    </section>
+                  ) : null}
+
                   <div className="v2j-alert mt-4">
                     <strong>Không bao gồm:</strong> {quote.service.exclusions.replace(/^Không bao gồm:?\s+/iu, "")}
                   </div>
 
-                  <label className="mt-5 flex items-start gap-3 text-sm leading-6">
+                  {access && !payable ? (
+                    <div className="mt-5" data-v2j-payment-access={access.reason}>
+                      <p className="v2j-alert" role="status">{access.message_vi}</p>
+                      {access.order_id ? <Link className="v2j-btn-primary mt-3" href={`/checkout/${access.order_id}`}>Mở đơn hiện có</Link> : null}
+                      {quote.vietqr_preview && !access.order_id ? <VietqrPreview preview={quote.vietqr_preview} /> : null}
+                    </div>
+                  ) : null}
+
+                  {payable ? <label className="mt-5 flex items-start gap-3 text-sm leading-6">
                     <input
                       type="checkbox"
                       checked={confirmOrder}
@@ -351,23 +365,22 @@ function CheckoutStartInner() {
                       className="mt-1 size-4 accent-[var(--v2j-forest)]"
                     />
                     <span>
-                      Tôi đồng ý mua dịch vụ lập kế hoạch và chuyển khoản <strong>{formatVnd(quote.claims.charge_amount ?? quote.claims.amount_vnd)}</strong> bằng tiền thật qua VietQR. Đơn này không tạo đặt chỗ, vé hay hóa đơn thuế.
+                      Tôi đồng ý mua dịch vụ lập kế hoạch và chuyển khoản <strong>{formatVnd(quote.claims.charge_amount ?? quote.claims.amount_vnd)}</strong> bằng tiền thật qua VietQR. Đơn này không tạo đặt chỗ, vé hay hóa đơn thuế. Tôi đã đọc <Link className="underline! underline-offset-4" href="/terms" target="_blank">Điều khoản dịch vụ</Link> và <Link className="underline! underline-offset-4" href="/refund-policy" target="_blank">Chính sách hoàn tiền</Link>.
                     </span>
-                  </label>
+                  </label> : null}
 
-                  {!sepayAvailable ? <p className="v2j-alert mt-4" role="status">ADORA đang tạm dừng nhận thanh toán mới. Bạn vẫn xem được các đơn đã tạo.</p> : null}
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <button
+                    {payable ? <button
                       type="button"
                       className="v2j-btn-primary"
-                      disabled={!sepayAvailable || !confirmOrder || creating || expired}
+                      disabled={!confirmOrder || creating || expired}
                       onClick={handleCreateOrder}
                       data-v2j-create-order-btn
                     >
                       <CheckCircle2 className="size-4" aria-hidden="true" />
                       {creating ? "Đang tạo đơn…" : "Tạo đơn & xem mã VietQR"}
                       <ArrowUpRight className="size-4" aria-hidden="true" />
-                    </button>
+                    </button> : null}
                     {selectedJourneyId ? (
                       <button
                         type="button"

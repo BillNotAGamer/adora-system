@@ -4,10 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { bankDisplayName, formatDemoVnd, paymentSchema } from "@/lib/commerce-contract";
+import { nextPollDelay, transferSummary, type Payment } from "@/lib/payment-view";
 import { travelTimestamp } from "@/lib/travel-presentation";
-import type { ApiComponents } from "@adora/api-client";
-
-type Payment = ApiComponents["schemas"]["PaymentView"];
 
 export function useCountdown(expiresAt?: string | number | null) {
   const [now, setNow] = useState(() => Date.now());
@@ -32,6 +30,8 @@ const messages = {
   manual_review: "ADORA đang đối soát",
   paid: "Đã nhận chuyển khoản",
   cancelled: "Đơn đã hủy",
+  refunded: "Đã hoàn tiền",
+  closed: "Khoản chuyển đã được đóng",
 };
 
 export function VietqrPayment({ orderId, owner, onExpired }: {
@@ -56,19 +56,26 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       cache: "no-store" as const,
     };
     let timer: number | undefined;
-    let terminal = false;
+    let latest: Payment | null = null;
     let failures = 0;
-    let polls = 0;
+    let reading = false;
     function update(raw: unknown) {
       if (controller.signal.aborted) return;
-      const confirmed = paymentSchema.parse(raw);
-      setPayment(confirmed);
+      latest = paymentSchema.parse(raw);
+      setPayment(latest);
       setNotice("");
       failures = 0;
-      terminal = confirmed.status === "paid" || confirmed.status === "cancelled";
+    }
+    function schedule() {
+      window.clearTimeout(timer);
+      if (controller.signal.aborted) return;
+      const delay = nextPollDelay(latest, failures, Date.now());
+      // A hidden tab waits; `resume` reads the state again as soon as the customer returns.
+      if (delay !== null && !document.hidden) timer = window.setTimeout(() => void poll(), delay);
     }
     async function poll() {
-      if (controller.signal.aborted || terminal) return;
+      if (controller.signal.aborted || reading) return;
+      reading = true;
       try {
         const response = await fetch(url("payment"), {
           ...options, signal: AbortSignal.any([options.signal, AbortSignal.timeout(20000)]),
@@ -78,16 +85,14 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         update(await response.json());
       } catch {
         failures++;
-        if (!controller.signal.aborted) setNotice("Kết nối bị gián đoạn. Nếu đã chuyển tiền, hãy giữ biên lai và chờ đối soát.");
+        if (!controller.signal.aborted) setNotice("Kết nối bị gián đoạn, ADORA đang thử lại. Nếu đã chuyển tiền, hãy giữ biên lai và không chuyển thêm.");
+      } finally {
+        reading = false;
       }
-      polls++;
-      if (!controller.signal.aborted && !terminal && polls < 36 && failures < 5) {
-        timer = window.setTimeout(poll, Math.min(30000, 5000 * 2 ** failures));
-      } else if (!controller.signal.aborted && !terminal) {
-        setNotice("Đã dừng tự cập nhật. Hãy bấm “Kiểm tra trạng thái” hoặc mở lại đơn sau.");
-      }
+      schedule();
     }
     async function stream() {
+      reading = true;
       try {
         const response = await fetch(url("payment-events"), {
           ...options, signal: AbortSignal.any([options.signal, AbortSignal.timeout(27000)]),
@@ -97,7 +102,7 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         try {
           let buffer = "";
-          while (!terminal) {
+          while (true) {
             const chunk = await reader.read();
             if (chunk.done) break;
             buffer += chunk.value;
@@ -113,13 +118,29 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         }
       } catch {
         // Polling reads the same durable order state when the stream disconnects.
+      } finally {
+        reading = false;
       }
-      await poll();
+      if (latest) schedule();
+      else await poll();
+    }
+    function resume() {
+      if (document.hidden || (latest && nextPollDelay(latest, 0, Date.now()) === null && latest.status !== "expired")) return;
+      window.clearTimeout(timer);
+      void poll();
     }
     void stream();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    window.addEventListener("pageshow", resume);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("pageshow", resume);
     };
   }, [orderId, owner, onExpired, generation]);
 
@@ -141,6 +162,8 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
 
   const state = payment?.status === "pending" && expired ? "expired" : payment?.status;
   const description = payment?.transfer_description;
+  const money = payment ? transferSummary(payment) : null;
+  const documents = state === "paid" || (state === "refunded" && Boolean(payment?.received_amount));
 
   async function copyField(value: string) {
     try {
@@ -158,7 +181,12 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
         {state ? messages[state] : "Đang tải trạng thái thanh toán"}
       </h1>
       {payment ? <p className="mt-3">Phí dịch vụ ADORA: <strong>{formatDemoVnd(payment.charge_amount)}</strong>, chuyển khoản bằng tiền thật. Đơn không gồm đặt phòng, vé máy bay hay hóa đơn thuế.</p> : null}
+      <p className="mt-2 flex flex-wrap items-center gap-2">
+        <span>Mã đơn <code className="break-all">{orderId}</code></span>
+        <button type="button" className="v2j-btn-secondary v2j-btn-sm" onClick={() => void copyField(orderId)}>Sao chép mã đơn</button>
+      </p>
       {payment?.payment_reference ? <p className="mt-2">Mã đối chiếu <code>{payment.payment_reference}</code></p> : null}
+      {money ? <p className="mt-3" data-vietqr-transferred>{money}</p> : null}
       {payment && state === "pending" && payment.account_number && description ? (
         <div className="mt-5 grid gap-6 sm:grid-cols-[14rem_minmax(0,1fr)]">
           {payment.qr_url && !qrFailed
@@ -184,10 +212,17 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
           </div>
         </div>
       ) : null}
-      {state === "pending" && (!payment?.account_number || !description) ? <p className="mt-3">Hướng dẫn chuyển khoản đang tạm dừng.</p> : null}
-      {state === "expired" && payment ? <p className="mt-3">Không chuyển khoản cho đơn này nữa, hạn chuyển là {travelTimestamp(payment.expires_at)}. Nếu đã chuyển, hãy giữ biên lai và theo dõi kết quả đối soát tại đây.</p> : null}
+      {state === "pending" && (!payment?.account_number || !description) ? <p className="mt-3">Hướng dẫn chuyển khoản đang tạm dừng. Đừng chuyển tiền cho đơn này.</p> : null}
+      {state === "expired" && payment ? <p className="mt-3">Đừng chuyển khoản cho đơn này nữa, hạn chuyển là {travelTimestamp(payment.expires_at)}. Nếu đã chuyển, hãy giữ biên lai và chờ kết quả đối soát tại đây, đừng tạo đơn mới.</p> : null}
       {state === "manual_review" ? <p className="mt-3">Hãy giữ biên lai ngân hàng và mã đơn. Vui lòng chờ kết quả, không chuyển thêm.</p> : null}
-      {state === "paid" && payment ? (
+      {state === "closed" ? <p className="mt-3">ADORA đã kiểm tra xong và không ghi nhận khoản chuyển này là thanh toán. Nếu bạn thấy chưa đúng, hãy xem trang <Link className="underline underline-offset-4" href="/support">Hỗ trợ</Link>.</p> : null}
+      {payment?.can_start_new_order ? (
+        <div className="v2j-alert mt-4" data-vietqr-new-order>
+          <p>Nếu bạn chưa chuyển tiền cho đơn này, bạn có thể lấy báo giá và mã VietQR mới. Đơn cũ vẫn được giữ để tra cứu.</p>
+          <Link className="v2j-btn-primary mt-3" href={`/checkout?journey=${payment.journey_id}`}>Lấy báo giá mới</Link>
+        </div>
+      ) : null}
+      {documents && payment ? (
         <div className="mt-4">
           <p>ADORA đã ghi nhận {formatDemoVnd(payment.received_amount)}.</p>
           <div className="mt-4 flex flex-wrap gap-3">
@@ -200,8 +235,9 @@ export function VietqrPayment({ orderId, owner, onExpired }: {
       ) : null}
       {notice ? <p className="v2j-alert mt-4" role="status">{notice}</p> : null}
       <div className="mt-5 flex flex-wrap gap-3">
-        {state !== "paid" && state !== "cancelled" ? <button type="button" className="v2j-btn-secondary" onClick={() => setGeneration(value => value + 1)}>Kiểm tra trạng thái</button> : null}
+        {state !== "paid" && state !== "cancelled" && state !== "refunded" ? <button type="button" className="v2j-btn-secondary" onClick={() => setGeneration(value => value + 1)}>Kiểm tra trạng thái</button> : null}
         <Link className="v2j-btn-secondary" href="/account/orders">Đơn hàng</Link>
+        <Link className="v2j-btn-secondary" href="/support">Hỗ trợ</Link>
       </div>
     </section>
   );

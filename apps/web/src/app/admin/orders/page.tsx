@@ -7,6 +7,8 @@ import {
   StatusBadge,
   useAdminContext,
 } from "@/components/admin/admin-shell";
+import { CopyId } from "@/components/admin/copy-id";
+import { PAYMENT_STATE_VI } from "@/lib/payment-view";
 import {
   ADMIN_PAGE_TITLES,
   STATUS_LABELS,
@@ -26,6 +28,9 @@ interface OrderRow {
   payment_mode?: "simulated" | "sepay_demo" | "sepay_commercial";
   charge_amount?: number | null;
   received_amount?: number | null;
+  payment_state?: keyof typeof PAYMENT_STATE_VI;
+  transferred_amount?: number;
+  refunded_amount?: number;
   payment_expires_at?: string | null;
   payment_reference?: string | null;
   status: string;
@@ -38,7 +43,6 @@ function OrdersWorkspace() {
   const { staff } = useAdminContext();
   const canManage = hasPermission(staff, "orders.manage");
   const [items, setItems] = useState<OrderRow[]>([]);
-  const [observedAt, setObservedAt] = useState(0);
   const [statusFilter, setStatusFilter] = useState("all");
   const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
   const [reason, setReason] = useState("");
@@ -53,7 +57,6 @@ function OrdersWorkspace() {
         query: { status: statusFilter !== "all" ? statusFilter : undefined },
       });
       setItems(res.items);
-      setObservedAt(Date.now());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải danh sách đơn dịch vụ.");
     }
@@ -113,7 +116,7 @@ function OrdersWorkspace() {
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="all">Tất cả trạng thái</option>
-              {["paid_demo", "paid", "manual_review", "pending_payment", "cancelled"].map((value) => (
+              {["paid_demo", "paid", "manual_review", "pending_payment", "expired", "cancelled"].map((value) => (
                 <option key={value} value={value}>
                   {STATUS_LABELS[value]}
                 </option>
@@ -148,7 +151,7 @@ function OrdersWorkspace() {
                 items.map((o) => (
                   <tr key={o.id}>
                     <td>
-                      <div className="ops-mono">{o.id.slice(0, 12)}…</div>
+                      <CopyId value={o.id} />
                       <div className="ops-kpi-meta">
                         {o.service_sku} · r{o.journey_revision}
                       </div>
@@ -156,14 +159,17 @@ function OrdersWorkspace() {
                     <td className="ops-mono">{o.customer_email || "—"}</td>
                     <td style={{ fontWeight: 600 }}>
                       {formatVnd(o.charge_amount ?? o.amount_vnd)}
-                      {o.payment_mode && o.payment_mode !== "simulated" && <div className="ops-kpi-meta">Thực nhận {formatVnd(o.received_amount)}</div>}
+                      {o.payment_mode && o.payment_mode !== "simulated" && <div className="ops-kpi-meta">
+                        Ngân hàng báo đã nhận {formatVnd(o.transferred_amount ?? 0)}
+                        <br />Ghi nhận cho đơn {formatVnd(o.received_amount)}
+                        {o.refunded_amount ? <><br />Đã hoàn {formatVnd(o.refunded_amount)}</> : null}
+                      </div>}
                     </td>
                     <td>
                       <StatusBadge status={o.status} label={
-                        o.status === "pending_payment" && o.payment_expires_at && Date.parse(o.payment_expires_at) <= observedAt
-                          ? "Hết hạn, chờ đối soát" : undefined
+                        o.payment_state && o.payment_state !== "simulated" ? PAYMENT_STATE_VI[o.payment_state] : undefined
                       } />
-                      {o.payment_reference ? <div className="ops-mono">{o.payment_reference}</div> : null}
+                      {o.payment_reference ? <div><CopyId value={o.payment_reference} /></div> : null}
                     </td>
                     <td>
                       <StatusBadge

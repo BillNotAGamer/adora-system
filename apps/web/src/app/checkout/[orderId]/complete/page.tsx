@@ -8,24 +8,10 @@ import { Suspense, useEffect, useState } from "react";
 import "@/components/journey/v2-journey.css";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { formatViDate, loadCustomerSession, type CustomerSessionUser } from "@/lib/account-client";
+import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { completionView, type CompletionReceipt } from "@/lib/checkout-completion";
-
-interface OrderView {
-  id: string;
-  journey_id: string;
-  journey_revision: number;
-  amount_vnd: number;
-  status: "pending_payment" | "cancelled" | "paid_demo" | "paid" | "manual_review";
-  payment_mode?: "simulated" | "sepay_demo" | "sepay_commercial";
-  received_amount?: number | null;
-  created_at: string;
-  updated_at: string;
-  service_snapshot: {
-    name: string;
-    description: string;
-  };
-}
+import { loadCheckoutOrder } from "@/lib/checkout-order";
+import { orderLabel, type Order } from "@/lib/commerce-contract";
 
 interface SimulationHistory {
   attempts: Array<{
@@ -41,8 +27,10 @@ function CheckoutCompleteContent() {
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
 
-  const [customer, setCustomer] = useState<CustomerSessionUser | null>(null);
-  const [order, setOrder] = useState<OrderView | null>(null);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [order, setOrder] = useState<Order | null>(null);
+  const [problem, setProblem] = useState<"signed-out" | "not-found" | "failed" | null>(null);
+  const [generation, setGeneration] = useState(0);
   const [receiptSimId, setReceiptSimId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
@@ -52,41 +40,41 @@ function CheckoutCompleteContent() {
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const user = await loadCustomerSession();
-        if (!user || !active) return;
-        setCustomer(user);
-
-        const [oResp, sResp] = await Promise.all([
-          fetch(`/api/customer?resource=commerce&action=orders&id=${orderId}`, {
-            cache: "no-store",
-            headers: { "X-Adora-Expected-Customer": user.id },
-          }),
-          fetch(`/api/customer?resource=commerce&action=simulations&id=${orderId}`, {
-            cache: "no-store",
-            headers: { "X-Adora-Expected-Customer": user.id },
-          }),
-        ]);
-        if (oResp.ok && active) {
-          setOrder((await oResp.json()) as OrderView);
-        }
-        if (sResp.ok && active) {
-          const hist = (await sResp.json()) as SimulationHistory;
-          const okAttempt = hist.attempts.find((a) => a.receipt_available);
-          if (okAttempt) setReceiptSimId(okAttempt.id);
-        }
-      } catch {
-        if (active) setErrorMsg("Chưa tải được hồ sơ hành trình.");
-      } finally {
-        if (active) setLoading(false);
+    const controller = new AbortController();
+    async function load() {
+      setLoading(true);
+      setProblem(null);
+      const result = await loadCheckoutOrder(orderId, controller.signal);
+      if (controller.signal.aborted) return;
+      if (result.kind !== "loaded") {
+        setProblem(result.kind);
+        setLoading(false);
+        return;
       }
-    })();
+      setCustomerId(result.customer.id);
+      setOrder(result.order);
+      setLoading(false);
+      if (result.order.payment_mode !== "simulated") return;
+      try {
+        const response = await fetch(`/api/customer?resource=commerce&action=simulations&id=${orderId}`, {
+          cache: "no-store",
+          signal: controller.signal,
+          headers: { "X-Adora-Expected-Customer": result.customer.id },
+        });
+        if (!response.ok) throw new Error();
+        const history = (await response.json()) as SimulationHistory;
+        const attempt = history.attempts.find((item) => item.receipt_available);
+        if (attempt && !controller.signal.aborted) setReceiptSimId(attempt.id);
+      } catch {
+        if (!controller.signal.aborted) setErrorMsg("Chưa tải được biên nhận. Bạn có thể mở lại trong “Tài liệu & biên nhận”.");
+      }
+    }
+    const start = window.setTimeout(() => void load(), 0);
     return () => {
-      active = false;
+      window.clearTimeout(start);
+      controller.abort();
     };
-  }, [orderId]);
+  }, [orderId, generation]);
 
   const view = order ? completionView(order, order.amount_vnd, receiptSimId) : null;
   const receipt = view?.receipt ?? null;
@@ -96,14 +84,14 @@ function CheckoutCompleteContent() {
     targetId: string,
     filename: string,
   ) => {
-    if (!customer || downloading) return;
+    if (!customerId || downloading) return;
     setDownloading(true);
     setErrorMsg("");
     setStatusMsg("");
     try {
       const resp = await fetch(`/api/customer?resource=commerce&action=${action}&id=${targetId}`, {
         cache: "no-store",
-        headers: { "X-Adora-Expected-Customer": customer.id },
+        headers: { "X-Adora-Expected-Customer": customerId },
       });
       if (!resp.ok) {
         throw new Error("Chưa tải được tệp PDF. Vui lòng thử lại.");
@@ -167,13 +155,33 @@ function CheckoutCompleteContent() {
           </div>
         ) : !order || !view ? (
           <div className="v2j-dossier-card mt-8">
-            <p className="v2j-eyebrow">Chưa hoàn tất thanh toán</p>
-            <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
-              Đơn hàng chưa hoàn tất hoặc không thuộc tài khoản này.
+            <p className="v2j-eyebrow">
+              {problem === "signed-out" ? "Yêu cầu đăng nhập" : problem === "not-found" ? "Không tìm thấy đơn" : problem === "failed" ? "Chưa tải được đơn" : order ? orderLabel(order) : ""}
             </p>
-            <Link href={`/checkout/${orderId}`} className="v2j-btn-primary mt-4">
-              Quay lại thanh toán
-            </Link>
+            <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]" role={problem === "failed" ? "alert" : undefined}>
+              {problem === "signed-out"
+                ? "Đăng nhập để mở hồ sơ hành trình của đơn này."
+                : problem === "not-found"
+                  ? "Không tìm thấy đơn hàng này trong tài khoản của bạn."
+                  : problem === "failed"
+                    ? "ADORA chưa đọc được trạng thái đơn. Điều này không có nghĩa là đơn chưa thanh toán. Hãy thử lại và đừng chuyển khoản thêm."
+                    : "Hồ sơ hành trình mở được sau khi ADORA ghi nhận thanh toán của đơn này."}
+            </p>
+            {problem === "signed-out" ? (
+              <Link href={buildAuthHref("/login", { returnTo: `/checkout/${orderId}/complete` })} className="v2j-btn-primary mt-4">
+                Đăng nhập
+              </Link>
+            ) : problem === "failed" ? (
+              <button type="button" className="v2j-btn-primary mt-4" onClick={() => setGeneration((value) => value + 1)}>
+                Thử lại
+              </button>
+            ) : problem === "not-found" ? (
+              <Link href="/account/orders" className="v2j-btn-primary mt-4">Đơn hàng</Link>
+            ) : (
+              <Link href={`/checkout/${orderId}`} className="v2j-btn-primary mt-4">
+                Xem trạng thái thanh toán
+              </Link>
+            )}
           </div>
         ) : (
           <div className="v2j-panel-enter mt-8 grid gap-8">

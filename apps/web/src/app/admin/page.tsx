@@ -47,6 +47,17 @@ interface OverviewData {
       simulated_paid_total_vnd: number;
       travel_dossiers_generated: number;
     };
+    commerce_real: {
+      orders_total: number;
+      orders_paid: number;
+      orders_waiting: number;
+      orders_expired: number;
+      orders_in_review: number;
+      received_vnd: number;
+      refunded_vnd: number;
+      transfers_in_review: number;
+      transfers_in_review_vnd: number;
+    } | null;
     ai_telemetry: {
       recorded_turns: number;
       fallback_turns: number;
@@ -66,9 +77,18 @@ interface OverviewData {
 
 function warningView(
   warning: OverviewData["warnings"][number],
-  knowledge: OverviewData["metrics"]["knowledge"],
+  metrics: OverviewData["metrics"],
 ): { text: string; href: string; cta: string } {
+  const { knowledge, commerce_real: real } = metrics;
   switch (warning.code) {
+    case "bank_transfers_need_review":
+      return {
+        text: real
+          ? `${real.transfers_in_review} khoản chuyển VietQR, tổng ${formatVnd(real.transfers_in_review_vnd)}, đang chờ quyết định.`
+          : "Có khoản chuyển VietQR đang chờ quyết định.",
+        href: "/admin/payments",
+        cta: "Mở đối soát",
+      };
     case "ai_kill_switch_active":
       return {
         text: "AI đang tắt khẩn cấp. Trợ lý ADORA chỉ trả lời bằng dữ liệu nội bộ.",
@@ -155,7 +175,7 @@ export default function AdminOverviewPage() {
           {data.warnings.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {data.warnings.map((w) => {
-                const view = warningView(w, data.metrics.knowledge);
+                const view = warningView(w, data.metrics);
                 return (
                   <div
                     key={w.code}
@@ -190,13 +210,14 @@ export default function AdminOverviewPage() {
               </div>
             </div>
             <div className="ops-card">
-              <div className="ops-kpi-label">Đơn hàng</div>
-              <div className="ops-kpi-value">{data.metrics.commerce_simulated.orders_total}</div>
-              <div className="ops-kpi-meta">
-                Đã nhận VietQR: {data.metrics.commerce_simulated.orders_paid_vietqr ?? "—"} · Đơn mô phỏng đã hoàn tất:{" "}
-                {data.metrics.commerce_simulated.orders_paid_demo} · Tổng mô phỏng:{" "}
-                <strong>{formatVnd(data.metrics.commerce_simulated.simulated_paid_total_vnd)}</strong>
-              </div>
+              <div className="ops-kpi-label">Tiền thật đã nhận qua VietQR</div>
+              <div className="ops-kpi-value">{data.metrics.commerce_real ? formatVnd(data.metrics.commerce_real.received_vnd) : "—"}</div>
+              {data.metrics.commerce_real ? (
+                <div className="ops-kpi-meta">
+                  {data.metrics.commerce_real.orders_paid}/{data.metrics.commerce_real.orders_total} đơn VietQR đã thanh toán · Chờ: {data.metrics.commerce_real.orders_waiting} · Hết hạn: {data.metrics.commerce_real.orders_expired} · Đối soát: {data.metrics.commerce_real.orders_in_review}
+                  {data.metrics.commerce_real.refunded_vnd ? ` · Đã hoàn: ${formatVnd(data.metrics.commerce_real.refunded_vnd)}` : ""}
+                </div>
+              ) : <div className="ops-kpi-meta">Bạn không có quyền xem đơn hàng.</div>}
             </div>
             <div className="ops-card">
               <div className="ops-kpi-label">Hành trình &amp; Hồ sơ PDF</div>
@@ -242,7 +263,8 @@ export default function AdminOverviewPage() {
                 </Link>
               </div>
               <p className="ops-kpi-meta" style={{ marginTop: 14, marginBottom: 0 }}>
-                Tổng mô phỏng không phải doanh thu thật. Nhân sự đang hoạt động:{" "}
+                Đơn mô phỏng cũ, không thu tiền: {data.metrics.commerce_simulated.orders_paid_demo} đơn hoàn tất, tổng giá trị ghi trên đơn{" "}
+                {formatVnd(data.metrics.commerce_simulated.simulated_paid_total_vnd)}. Nhân sự đang hoạt động:{" "}
                 {data.metrics.staff.active_assigned} · Lượt Trợ lý ADORA:{" "}
                 {data.metrics.ai_telemetry.recorded_turns} (dự phòng:{" "}
                 {data.metrics.ai_telemetry.fallback_turns}).

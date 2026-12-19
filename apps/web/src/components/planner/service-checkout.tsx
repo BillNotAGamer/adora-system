@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Journey } from "@/lib/customer-contract";
-import { orderSchema, formatDemoVnd, orderStatusLabel, type Order } from "@/lib/commerce-contract";
+import { orderSchema, formatDemoVnd, orderLabel, type Order } from "@/lib/commerce-contract";
 
 export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; journey: Journey | null; onExpired: () => void }) {
   const [orders, setOrders] = useState<Order[]>();
@@ -40,7 +40,7 @@ export function ServiceCheckout({ owner, journey, onExpired }: { owner: string; 
       : !orders.length ? <p>Chưa có đơn hàng.</p>
       : <ul className="reference-saved-list">{orders.map(order => <li key={order.id}>
           <h4>{order.service_snapshot.name}</h4>
-          <p>{orderStatusLabel(order.status)} · {formatDemoVnd(order.charge_amount ?? order.amount_vnd)}</p>
+          <p>{orderLabel(order)} · {formatDemoVnd(order.charge_amount ?? order.amount_vnd)}</p>
           <Link className="reference-text-button" href={"/checkout/" + order.id}>Mở đơn</Link>
         </li>)}</ul>}
     <Link className="reference-text-button" href="/account/orders">Tất cả đơn hàng</Link>

@@ -62,6 +62,18 @@ export function SiteFooter({ showCta = true, tone = "light" }: Readonly<SiteFoot
             </Link>
           </nav>
           <p>© 2026 ADORA</p>
+          <nav aria-label="Chính sách và hỗ trợ" className="flex flex-wrap gap-x-6 gap-y-1 sm:col-span-full">
+            {[
+              ["/terms", "Điều khoản dịch vụ"],
+              ["/privacy", "Quyền riêng tư"],
+              ["/refund-policy", "Hoàn tiền"],
+              ["/support", "Hỗ trợ"],
+            ].map(([href, label]) => (
+              <Link key={href} href={href!} className={`inline-flex min-h-11 items-center ${isDark ? "hover:text-[#e4c68c]" : "hover:text-[var(--adora-ink)]"}`}>
+                {label}
+              </Link>
+            ))}
+          </nav>
         </div>
       </div>
     </footer>
