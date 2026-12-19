@@ -7,7 +7,8 @@ from pydantic import Field, field_validator
 from app.modules.demo_planning.schemas import DemoDTO
 from app.modules.service_commerce.pricing import QuotePricing
 
-PaymentMode = Literal["simulated", "sepay_demo"]
+PaymentMode = Literal["simulated", "sepay_demo", "sepay_commercial"]
+VietQR_MODES = ("sepay_demo", "sepay_commercial")
 OrderStatus = Literal["pending_payment", "cancelled", "paid_demo", "paid", "manual_review"]
 
 
@@ -17,7 +18,7 @@ class DemoCatalog(DemoDTO):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(min_length=1, max_length=600)
     category: Literal["adora_owned_planning"]
-    demo_only: Literal[True]
+    demo_only: bool
     currency: Literal["VND"]
     amount_vnd: int = Field(ge=1, le=10**12)
     price_version: str = Field(min_length=1, max_length=60)
@@ -29,6 +30,7 @@ class DemoCatalog(DemoDTO):
 class CatalogView(DemoCatalog):
     configuration_sha256: str
     sepay_demo_available: bool = False
+    commercial_payment_available: bool = False
 
 
 class QuoteRequest(DemoDTO):
@@ -44,8 +46,8 @@ class QuoteRequest(DemoDTO):
 
 class QuoteClaims(DemoDTO):
     contract: Literal["adora-demo-checkout-v1"]
-    purpose: Literal["create_demo_service_order"]
-    environment: Literal["local_disposable"]
+    purpose: Literal["create_demo_service_order", "create_commercial_service_order"]
+    environment: Literal["local_disposable", "commercial"]
     quote_id: UUID
     owner_id: UUID
     journey_id: UUID
@@ -59,7 +61,7 @@ class QuoteClaims(DemoDTO):
     expires_unix: int
     payment_mode: PaymentMode = "simulated"
     pricing: QuotePricing | None = None
-    charge_amount: Literal[2000] | None = None
+    charge_amount: int | None = Field(default=None, ge=1, le=10**12)
 
 
 class QuoteView(DemoDTO):
@@ -72,7 +74,8 @@ class QuoteView(DemoDTO):
 class CheckoutRequest(DemoDTO):
     quote: str = Field(min_length=1, max_length=12000)
     idempotency_key: str = Field(pattern=r"^[A-Za-z0-9_-]{16,100}$")
-    confirm_demo_order: Literal[True]
+    confirm_demo_order: Literal[True] | None = None
+    confirm_order: Literal[True] | None = None
     confirm_real_transfer: bool = False
 
 

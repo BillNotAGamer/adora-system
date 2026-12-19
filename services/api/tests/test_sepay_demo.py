@@ -648,3 +648,112 @@ def test_default_and_invalid_provider_configuration_fail_closed(
     assert demo_account(settings, owner) is not None
     monkeypatch.setattr(settings, "payment_demo_fixed_amount", "2001")
     assert demo_account(settings, owner) is None
+
+
+async def test_commercial_checkout_exact_amount_and_resume(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(scenario.settings, "sepay_bank_code", "ICB")
+    monkeypatch.setattr(scenario.settings, "sepay_gateway", "VietinBank")
+    monkeypatch.setattr(scenario.settings, "sepay_demo_enabled", False)
+    monkeypatch.setattr(scenario.settings, "sepay_demo_customer_ids", frozenset())
+    monkeypatch.setattr(scenario.settings, "commercial_payment_enabled", True)
+    async with AsyncSessionFactory.begin() as db:
+        owner = await db.get(User, scenario.owner)
+        journey = await db.get(AtelierSession, scenario.journey)
+        assert owner is not None and journey is not None
+        owner.email_verified_at = datetime.now(UTC)
+        journey.preferences = {
+            **journey.preferences,
+            "composition_snapshot": {
+                "status": "partial",
+                "request": {"cluster": "danang-hoian", "days": 3, "interests": ["culture"]},
+                "manifest_sha256": MANIFEST_HASH,
+                "considered": 0,
+                "eligible": 0,
+                "rejection_counts": {},
+                "days": [],
+                "warnings": [],
+                "composition": {
+                    "hubs": [],
+                    "request": {"destination_id": "fixture", "start_date": "2026-12-20"},
+                    "discovery_version": "fixture",
+                    "discovery_sha256": "a" * 64,
+                    "transport_version": "fixture",
+                    "transport_sha256": "b" * 64,
+                    "status": "partial",
+                    "inbound": None,
+                    "outbound": None,
+                    "options": [],
+                    "days": [],
+                    "local_legs": [],
+                    "accommodation": {
+                        "label": "Khu vực tham khảo",
+                        "anchor_source_id": "fixture",
+                        "latitude": 16.0,
+                        "longitude": 108.0,
+                    },
+                    "estimated_transport_subtotal_vnd": 500_000,
+                    "warnings": [],
+                },
+            },
+        }
+
+    headers = scenario.headers()
+    quotes = COMMERCE + "/quotes"
+    orders = COMMERCE + "/orders"
+    request = {
+        "journey_id": str(scenario.journey),
+        "sku": "ADORA-PLANNING-DEMO",
+        "payment_mode": "sepay_commercial",
+    }
+    first = await scenario.client.post(quotes, headers=headers, json=request)
+    assert first.status_code == 200, first.text
+    quote = first.json()
+    amount = quote["claims"]["pricing"]["grand_total"]
+    assert amount > 2000 and quote["claims"]["charge_amount"] == amount
+    body = {
+        "quote": quote["quote"],
+        "idempotency_key": uuid4().hex,
+        "confirm_order": True,
+        "confirm_real_transfer": True,
+    }
+    monkeypatch.setattr(scenario.settings, "commercial_payment_enabled", False)
+    assert (await scenario.client.post(orders, headers=headers, json=body)).status_code == 503
+    monkeypatch.setattr(scenario.settings, "commercial_payment_enabled", True)
+    created = await scenario.client.post(orders, headers=headers, json=body)
+    assert created.status_code == 201, created.text
+    order = created.json()
+    assert order["charge_amount"] == order["amount_vnd"] == amount
+
+    second = await scenario.client.post(quotes, headers=headers, json=request)
+    body.update(quote=second.json()["quote"], idempotency_key=uuid4().hex)
+    resumed = await scenario.client.post(orders, headers=headers, json=body)
+    assert resumed.status_code == 201 and resumed.json()["id"] == order["id"]
+    monkeypatch.setattr(scenario.settings, "commercial_payment_enabled", False)
+    payment = f"{orders}/{order['id']}/payment"
+    assert (
+        await scenario.client.get(payment, headers=scenario.headers(scenario.other))
+    ).status_code == 404
+    view = (await scenario.client.get(payment, headers=headers)).json()
+    reference = view["payment_reference"]
+    assert parse_qs(urlsplit(view["qr_url"]).query)["amount"] == [str(amount)]
+    assert view["transfer_description"] == f"SEVQR {reference}"
+    payload = transfer(order, reference, amount=amount)
+    payload["gateway"] = "VietinBank"
+    payload["content"] = f"SEVQR {reference}"
+    assert (await scenario.webhook(payload, key="wrong")).status_code == 401
+    assert (await scenario.webhook(payload)).json() == {"success": True}
+    assert (await scenario.webhook(payload)).json() == {"success": True}
+    await assert_ledger(order["id"], payload, "confirmed", "paid", amount)
+
+    receipt = await scenario.client.get(payment + "/receipt", headers=headers)
+    repeat = await scenario.client.get(payment + "/receipt", headers=headers)
+    assert receipt.status_code == repeat.status_code == 200
+    assert receipt.content == repeat.content
+    text = PdfReader(io.BytesIO(receipt.content)).pages[0].extract_text()
+    assert reference in text and f"{amount:,} VND" in text
+
+    dossier = await scenario.client.get(f"{orders}/{order['id']}/travel-pack", headers=headers)
+    assert dossier.status_code == 200 and dossier.content.startswith(b"%PDF-")
+    assert quote["claims"]["pricing"]["estimated_travel_subtotal_vnd"] == 500_000

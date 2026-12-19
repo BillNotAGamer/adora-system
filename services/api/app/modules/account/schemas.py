@@ -183,7 +183,7 @@ class AccountOrderItem(AccountDTO):
     currency: str
     status: str
     has_travel_pack: bool = False
-    payment_mode: Literal["simulated", "sepay_demo"] = "simulated"
+    payment_mode: Literal["simulated", "sepay_demo", "sepay_commercial"] = "simulated"
     charge_amount: int | None = None
     received_amount: int | None = None
     latest_attempt_id: UUID | None = None

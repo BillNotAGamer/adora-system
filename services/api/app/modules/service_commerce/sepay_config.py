@@ -1,4 +1,4 @@
-"""Configuration and reference policy for the controlled VietQR demonstration."""
+"""Configuration and reference policy for VietQR payments."""
 
 import hashlib
 import re
@@ -51,12 +51,12 @@ class ReceivingAccount:
             raise ValueError("Expected a canonical ADORA payment reference")
         return f"SEVQR {reference}" if self.bank == "ICB" else reference
 
-    def qr_url(self, reference: str) -> str:
+    def qr_url(self, reference: str, amount: int) -> str:
         return "https://vietqr.app/img?" + urlencode(
             dict(
                 acc=self.number,
                 bank=self.bank,
-                amount=DEMO_AMOUNT,
+                amount=amount,
                 des=self.transfer_description(reference),
                 template="qronly",
             )
@@ -91,7 +91,6 @@ def account(settings: Settings) -> ReceivingAccount | None:
             settings.origin_auth_secret.get_secret_value() if settings.origin_auth_secret else "",
         )
         and settings.sepay_payment_prefix == "ADORA"
-        and settings.payment_demo_fixed_amount == str(DEMO_AMOUNT)
     ):
         return None
     return ReceivingAccount(bank, gateway, number, name)
@@ -115,12 +114,27 @@ def quote_key(settings: Settings) -> bytes | None:
 
 def demo_account(settings: Settings, owner: UUID) -> ReceivingAccount | None:
     if (
-        settings.sepay_demo_enabled
+        settings.environment != "production"
+        and settings.sepay_demo_enabled
+        and settings.payment_demo_fixed_amount == str(DEMO_AMOUNT)
         and settings.sepay_webhook_enabled
         and owner in settings.sepay_demo_customer_ids
         and quote_key(settings) is not None
     ):
         return account(settings)
+    return None
+
+
+def commercial_account(settings: Settings) -> ReceivingAccount | None:
+    if not (
+        settings.commercial_payment_enabled
+        and settings.sepay_webhook_enabled
+        and quote_key(settings) is not None
+    ):
+        return None
+    receiver = account(settings)
+    if receiver is not None and receiver.bank == "ICB":
+        return receiver
     return None
 
 

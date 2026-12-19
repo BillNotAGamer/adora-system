@@ -106,7 +106,7 @@ export interface AccountConversationsPageDto {
 }
 
 export interface AccountOrderDto {
-  payment_mode?: "simulated" | "sepay_demo";
+  payment_mode?: "simulated" | "sepay_demo" | "sepay_commercial";
   charge_amount?: number | null;
   received_amount?: number | null;
   id: string;

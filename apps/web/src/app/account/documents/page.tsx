@@ -93,7 +93,7 @@ function DocumentsContent({ customer }: Readonly<{ customer: CustomerSessionUser
       <div className="v2a-banner v2a-banner--info flex items-start gap-2.5">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
-          Mọi Hồ sơ Travel Dossier và biên nhận demo chỉ được tải qua phiên đã xác thực của chính chủ tài khoản, không lưu bộ nhớ đệm trung gian và không dùng liên kết công khai.
+          Mọi Hồ sơ Travel Dossier và biên nhận thanh toán chỉ được tải qua phiên đã xác thực của chính chủ tài khoản, không lưu bộ nhớ đệm trung gian và không dùng liên kết công khai.
         </span>
       </div>
 
@@ -198,7 +198,7 @@ export default function AccountDocumentsPage() {
     <AccountShell
       section="documents"
       title="Hồ sơ & Chứng từ Cá nhân"
-      subtitle="Tải lại bất kỳ Hồ sơ Travel Dossier hoặc biên nhận mô phỏng nào đã phát hành cho tài khoản của bạn."
+      subtitle="Tải lại bất kỳ Hồ sơ Travel Dossier hoặc biên nhận nào đã phát hành cho tài khoản của bạn."
     >
       {(customer) => <DocumentsContent customer={customer} />}
     </AccountShell>

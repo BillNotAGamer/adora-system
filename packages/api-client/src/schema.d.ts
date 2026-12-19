@@ -2402,6 +2402,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payments/sepay/{provider_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Documents */
+        get: operations["documents_api_v1_admin_payments_sepay__provider_id__documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/payments/sepay/{provider_id}/reconcile": {
         parameters: {
             query?: never;
@@ -3210,7 +3227,7 @@ export interface components {
              * @default simulated
              * @enum {string}
              */
-            payment_mode: "simulated" | "sepay_demo";
+            payment_mode: "simulated" | "sepay_demo" | "sepay_commercial";
             /** Charge Amount */
             charge_amount?: number | null;
             /** Received Amount */
@@ -3553,6 +3570,10 @@ export interface components {
             disposition: string;
             /** Conflict Count */
             conflict_count: number;
+            /** Bank Reference */
+            bank_reference: string | null;
+            /** Receipt Generated */
+            receipt_generated: boolean;
         };
         /** Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post */
         Body_replace_governed_media_api_v1_admin_media__asset_id__replace_post: {
@@ -3737,11 +3758,8 @@ export interface components {
              * @constant
              */
             category: "adora_owned_planning";
-            /**
-             * Demo Only
-             * @constant
-             */
-            demo_only: true;
+            /** Demo Only */
+            demo_only: boolean;
             /**
              * Currency
              * @constant
@@ -3770,6 +3788,11 @@ export interface components {
              * @default false
              */
             sepay_demo_available: boolean;
+            /**
+             * Commercial Payment Available
+             * @default false
+             */
+            commercial_payment_available: boolean;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -3842,11 +3865,10 @@ export interface components {
             quote: string;
             /** Idempotency Key */
             idempotency_key: string;
-            /**
-             * Confirm Demo Order
-             * @constant
-             */
-            confirm_demo_order: true;
+            /** Confirm Demo Order */
+            confirm_demo_order?: true | null;
+            /** Confirm Order */
+            confirm_order?: true | null;
             /**
              * Confirm Real Transfer
              * @default false
@@ -5387,7 +5409,7 @@ export interface components {
              * @default simulated
              * @enum {string}
              */
-            payment_mode: "simulated" | "sepay_demo";
+            payment_mode: "simulated" | "sepay_demo" | "sepay_commercial";
             /** Grand Total */
             grand_total?: number | null;
             /** Charge Amount */
@@ -5833,14 +5855,14 @@ export interface components {
             contract: "adora-demo-checkout-v1";
             /**
              * Purpose
-             * @constant
+             * @enum {string}
              */
-            purpose: "create_demo_service_order";
+            purpose: "create_demo_service_order" | "create_commercial_service_order";
             /**
              * Environment
-             * @constant
+             * @enum {string}
              */
-            environment: "local_disposable";
+            environment: "local_disposable" | "commercial";
             /**
              * Quote Id
              * Format: uuid
@@ -5883,10 +5905,10 @@ export interface components {
              * @default simulated
              * @enum {string}
              */
-            payment_mode: "simulated" | "sepay_demo";
+            payment_mode: "simulated" | "sepay_demo" | "sepay_commercial";
             pricing?: components["schemas"]["QuotePricing"] | null;
             /** Charge Amount */
-            charge_amount?: 2000 | null;
+            charge_amount?: number | null;
         };
         /** QuotePricing */
         QuotePricing: {
@@ -5931,7 +5953,7 @@ export interface components {
              * @default simulated
              * @enum {string}
              */
-            payment_mode: "simulated" | "sepay_demo";
+            payment_mode: "simulated" | "sepay_demo" | "sepay_commercial";
         };
         /** QuoteView */
         QuoteView: {
@@ -12180,6 +12202,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankTransferView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    documents_api_v1_admin_payments_sepay__provider_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */

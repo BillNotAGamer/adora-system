@@ -157,7 +157,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                     >
                       {ORDER_STATUS_VI[ord.status] ?? ord.status}
                     </span>
-                    <span className="v2a-pill">{ord.payment_mode === "sepay_demo" ? "Trình diễn VietQR" : `DEMO · ${ord.service_sku}`}</span>
+                    <span className="v2a-pill">{ord.payment_mode === "sepay_commercial" ? "Dịch vụ ADORA · VietQR" : ord.payment_mode === "sepay_demo" ? "Trình diễn VietQR" : `DEMO · ${ord.service_sku}`}</span>
                   </div>
                   <h2 className="v2a-serif mt-2 text-2xl text-[var(--v2a-ink)]">
                     {ord.journey_title}
@@ -173,7 +173,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
                     {formatVndAmount(ord.status === "paid" ? (ord.received_amount ?? ord.amount_vnd) : (ord.charge_amount ?? ord.amount_vnd))}
                   </p>
                   <p className="text-[0.7rem] uppercase tracking-[0.08em] text-[var(--v2a-ink-muted)]">
-                    {ord.payment_mode === "sepay_demo" ? (ord.status === "paid" ? "Số tiền thực nhận" : "Khoản chuyển trình diễn") : "Mô phỏng · không thu tiền thật"}
+                    {ord.payment_mode && ord.payment_mode !== "simulated" ? (ord.status === "paid" ? "Số tiền thực nhận" : "Số tiền phải trả") : "Mô phỏng · không thu tiền thật"}
                   </p>
                 </div>
               </div>
@@ -181,7 +181,7 @@ function OrdersContent({ customer }: Readonly<{ customer: CustomerSessionUser }>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--v2a-hairline)] pt-3">
                 <span className="text-xs text-[var(--v2a-ink-muted)]">{ord.service_name}</span>
                 <div className="flex flex-wrap gap-2">
-                  {ord.payment_mode === "sepay_demo" ? (
+                  {ord.payment_mode && ord.payment_mode !== "simulated" ? (
                     <Link href={`/checkout/${ord.id}`} className="v2a-btn-gold v2a-btn-sm">
                       Xem giao dịch VietQR <ArrowUpRight className="size-3.5" aria-hidden="true" />
                     </Link>

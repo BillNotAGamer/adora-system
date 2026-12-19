@@ -20,7 +20,8 @@ from app.infrastructure.database import AsyncSessionFactory
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import DemoDTO
-from app.modules.service_commerce.paid_documents import archive_receipt, paid_evidence
+from app.modules.service_commerce.paid_documents import archive_document, paid_evidence
+from app.modules.service_commerce.schemas import VietQR_MODES
 from app.modules.service_commerce.sepay import persist_transfer, read_transfer
 from app.modules.service_commerce.sepay_config import WEBHOOK_PATH, account, demo_account
 
@@ -64,7 +65,7 @@ async def payment_view(db: AsyncSession, identifier: UUID, owner: UUID) -> Payme
         select(ServiceOrder).where(
             ServiceOrder.id == identifier,
             ServiceOrder.user_id == owner,
-            ServiceOrder.payment_mode == "sepay_demo",
+            ServiceOrder.payment_mode.in_(VietQR_MODES),
         )
     )
     if row is None:
@@ -86,17 +87,21 @@ async def payment_view(db: AsyncSession, identifier: UUID, owner: UUID) -> Payme
         charge_amount=row.charge_amount,
         received_amount=row.received_amount,
         expires_at=row.payment_expires_at,
+        payment_reference=row.payment_reference,
     )
-    receiver = demo_account(get_settings(), owner)
+    settings = get_settings()
+    if row.payment_mode == "sepay_commercial" and settings.sepay_webhook_enabled:
+        receiver = account(settings)
+    else:
+        receiver = demo_account(settings, owner)
     if (
         state == "pending"
         and receiver is not None
         and row.payment_terms == receiver.snapshot()
         and row.payment_reference
     ):
-        view.payment_reference = row.payment_reference
         view.transfer_description = receiver.transfer_description(row.payment_reference)
-        view.qr_url = receiver.qr_url(row.payment_reference)
+        view.qr_url = receiver.qr_url(row.payment_reference, row.charge_amount)
         view.bank = receiver.bank
         view.account_number = receiver.number
         view.account_name = receiver.name
@@ -115,7 +120,7 @@ async def receipt(identifier: UUID, principal: Principal, db: Session) -> Respon
             select(ServiceOrder).where(
                 ServiceOrder.id == identifier,
                 ServiceOrder.user_id == principal.user.id,
-                ServiceOrder.payment_mode == "sepay_demo",
+                ServiceOrder.payment_mode.in_(VietQR_MODES),
             )
         )
         try:
@@ -127,7 +132,7 @@ async def receipt(identifier: UUID, principal: Principal, db: Session) -> Respon
     return Response(
         evidence[1],
         media_type="application/pdf",
-        background=BackgroundTask(archive_receipt, identifier, evidence[1]),
+        background=BackgroundTask(archive_document, identifier, "vietqr-receipt", evidence[1]),
         headers={
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",

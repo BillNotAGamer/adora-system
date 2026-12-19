@@ -280,7 +280,8 @@ def render_email_template(
 
     if category in {"order_confirmation", "payment_fulfillment"} and variables.get(
         "payment_mode"
-    ) == "sepay_demo":
+    ) in {"sepay_demo", "sepay_commercial"}:
+        commercial = variables.get("payment_mode") == "sepay_commercial"
         paid = category == "payment_fulfillment"
         order_id = str(variables["order_id"])
         amount = _format_vnd(variables["amount_vnd"])
@@ -291,24 +292,31 @@ def render_email_template(
             "Giao dịch trình diễn bằng tiền thật. Chứng từ xác nhận nhận tiền, "
             "không phải hóa đơn thuế hay xác nhận đặt chỗ."
         )
+        if commercial:
+            headline = "Đã nhận chuyển khoản VietQR" if paid else "Đã tiếp nhận đơn dịch vụ ADORA"
+            amount_label = "Số tiền thực nhận" if paid else "Phí dịch vụ phải trả"
+            notice = "Phí dịch vụ ADORA không bao gồm chi phí đặt chỗ hoặc chi phí của bên thứ ba."
         details = [
             f"Mã đơn · {order_id}",
             f"Dịch vụ · {service}",
             f"{amount_label} · {amount}",
         ]
         if paid:
-            details.extend([
-                f"Mã giao dịch SePay · {variables['transaction_id']}",
-                f"Thời điểm ngân hàng · {variables['paid_at_display']}",
-                "Biên nhận và hồ sơ có trong mục Tài liệu của tài khoản.",
-            ])
+            details.extend(
+                [
+                    f"Mã giao dịch SePay · {variables['transaction_id']}",
+                    f"Thời điểm ngân hàng · {variables['paid_at_display']}",
+                    "Biên nhận và hồ sơ có trong mục Tài liệu của tài khoản.",
+                ]
+            )
         return RenderedEmail(
             category=category,
             template_code=category,
             template_version=TEMPLATE_VERSION,
             subject=f"ADORA — {headline} #{order_id[:8].upper()}",
             html_content=_wrap_shell(
-                eyebrow="Trình diễn VietQR · ADORA", headline=headline,
+                eyebrow="Thanh toán VietQR · ADORA" if commercial else "Trình diễn VietQR · ADORA",
+                headline=headline,
                 preheader=f"{amount_label} · {amount}",
                 body_html="".join(f"<p>{_esc(detail)}</p>" for detail in details),
                 footer_note=notice,

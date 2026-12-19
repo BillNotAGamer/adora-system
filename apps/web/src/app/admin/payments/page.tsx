@@ -19,6 +19,15 @@ const dispositions: Record<string, string> = {
   review: "Chờ xác minh",
 };
 
+const archiveLabels: Record<string, string> = {
+  archived: "Đã lưu riêng tư",
+  not_generated: "Chưa tạo PDF",
+  not_configured: "Chưa cấu hình kho",
+  awaiting_archive: "Chờ lưu vào kho",
+  integrity_error: "Sai mã kiểm tra",
+  unavailable: "Kho tạm thời không truy cập được",
+};
+
 function SepayLedger() {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [disposition, setDisposition] = useState("");
@@ -27,6 +36,7 @@ function SepayLedger() {
   const canReconcile = hasPermission(staff, "payments.reconcile");
   const [selected, setSelected] = useState<Transfer | null>(null);
   const [notice, setNotice] = useState("");
+  const [archive, setArchive] = useState<{ id: string; receipt: string; dossier: string }>();
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
@@ -41,6 +51,15 @@ function SepayLedger() {
     const timer = window.setTimeout(() => { void load(); }, 0);
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  async function checkArchive(id: string) {
+    try {
+      const status = await adminFetch<{ receipt: string; dossier: string }>(["payments/sepay", id, "documents"].join("/"));
+      setArchive({ id, ...status });
+    } catch {
+      setNotice("Chưa kiểm tra được kho chứng từ.");
+    }
+  }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,7 +88,7 @@ function SepayLedger() {
 
   return (
     <section className="ops-card mb-5">
-      <h2 className="ops-card-title">Giao dịch VietQR trình diễn</h2>
+      <h2 className="ops-card-title">Sổ giao dịch VietQR</h2>
       <div className="my-3 flex flex-wrap items-center gap-4">
         <label className="flex items-center gap-2">Trạng thái
           <select value={disposition} onChange={e => { setSelected(null); setDisposition(e.target.value); }} className="rounded border p-2">
@@ -88,13 +107,21 @@ function SepayLedger() {
             {transfers.length === 0 ? <tr><td colSpan={5}>Chưa có giao dịch trong bộ lọc này.</td></tr> : null}
             {transfers.map(row => (
               <tr key={row.provider_id}>
-                <td><code>{row.provider_id}</code><br />{row.order_id ?? "Chưa có đơn"}</td>
+                <td><code>{row.provider_id}</code><br />{row.order_id ?? "Chưa có đơn"}
+                  {row.bank_reference ? <div>Mã ngân hàng <code>{row.bank_reference}</code></div> : null}
+                  {row.disposition === "confirmed" ? <div>{row.receipt_generated ? "Biên nhận đã tạo" : "Biên nhận chờ tạo"}</div> : null}</td>
                 <td>{formatVnd(row.amount_vnd)}</td>
                 <td>{formatAdminDate(row.bank_timestamp)}</td>
                 <td>{dispositions[row.disposition] ?? row.disposition}{row.conflict_count ? <strong className="block">Xung đột {row.conflict_count}</strong> : null}</td>
-                <td>{canReconcile && !row.conflict_count && row.amount_vnd === 2000 && ["unmatched", "late", "review"].includes(row.disposition)
+                <td>{canReconcile && !row.conflict_count && row.bank_reference && ["unmatched", "late", "review"].includes(row.disposition)
                   ? <button className="ops-btn" type="button" onClick={() => { setSelected(row); setNotice(""); }}>Đối soát</button>
-                  : null}</td>
+                  : null}
+                  {row.disposition === "confirmed" ? <button type="button" className="ops-btn" onClick={() => void checkArchive(row.provider_id)}>Kiểm tra kho chứng từ</button> : null}
+                  {archive?.id === row.provider_id ? <div role="status">
+                    <div>Biên nhận · {archiveLabels[archive.receipt]}</div>
+                    <div>Hồ sơ · {archiveLabels[archive.dossier]}</div>
+                  </div> : null}
+                </td>
               </tr>
             ))}
           </tbody>

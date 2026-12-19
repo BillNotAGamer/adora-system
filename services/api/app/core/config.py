@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     )
     demo_reference_enabled: bool = False
     demo_payment_enabled: bool = False
+    commercial_payment_enabled: bool = False
     sepay_demo_enabled: bool = False
     sepay_webhook_enabled: bool = False
     sepay_demo_customer_ids: frozenset[UUID] = frozenset()
@@ -347,9 +348,7 @@ class Settings(BaseSettings):
     )
     r2_live_authorization_id: str | None = Field(
         default=None,
-        validation_alias=AliasChoices(
-            "R2_LIVE_AUTHORIZATION_ID", "ADORA_R2_LIVE_AUTHORIZATION_ID"
-        ),
+        validation_alias=AliasChoices("R2_LIVE_AUTHORIZATION_ID", "ADORA_R2_LIVE_AUTHORIZATION_ID"),
     )
     r2_live_campaign_ledger_file: Path | None = Field(
         default=None,

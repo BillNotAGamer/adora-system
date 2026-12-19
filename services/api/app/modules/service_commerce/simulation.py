@@ -28,7 +28,8 @@ Status = Literal["pending", "succeeded_demo", "declined", "cancelled", "timeout"
 
 
 async def enabled() -> None:
-    if not get_settings().demo_payment_enabled:
+    settings = get_settings()
+    if settings.environment != "production" and not settings.demo_payment_enabled:
         raise HTTPException(404, "Payment simulation disabled")
     await local_customer_target()
 
@@ -96,12 +97,24 @@ def view(row: ServicePaymentAttempt) -> SimulationView:
         status=cast(Status, row.status),
         expires_at=row.expires_at,
         completed_at=row.completed_at,
-        event_token=event_token(row) if row.status == "pending" else None,
+        event_token=event_token(row)
+        if row.status == "pending" and get_settings().environment != "production"
+        else None,
         receipt_available=row.status == "succeeded_demo",
     )
 
 
-@router.post("/orders/{identifier}/simulations", response_model=SimulationView, status_code=201)
+async def simulation_mutation_enabled() -> None:
+    if get_settings().environment == "production":
+        raise HTTPException(404, "Payment simulation disabled")
+
+
+@router.post(
+    "/orders/{identifier}/simulations",
+    response_model=SimulationView,
+    status_code=201,
+    dependencies=[Depends(simulation_mutation_enabled)],
+)
 async def initiate(
     identifier: UUID, body: InitiateSimulation, principal: Principal, db: Session
 ) -> SimulationView:
@@ -148,7 +161,11 @@ async def initiate(
         return view(row)
 
 
-@router.post("/simulations/{identifier}/complete", response_model=SimulationView)
+@router.post(
+    "/simulations/{identifier}/complete",
+    response_model=SimulationView,
+    dependencies=[Depends(simulation_mutation_enabled)],
+)
 async def complete(
     identifier: UUID, body: CompleteSimulation, principal: Principal, db: Session
 ) -> SimulationView:

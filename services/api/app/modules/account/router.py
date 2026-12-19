@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -355,15 +355,19 @@ async def _load_owner_orders_and_documents(
         )
     ).all()
     event_by_attempt = {ev.attempt_id: ev for ev in events_rows}
-    confirmed_transfers = (await session.execute(select(
-        ServiceBankTransfer.order_id,
-        ServiceBankTransfer.amount_vnd,
-        ServiceBankTransfer.bank_timestamp,
-        ServiceBankTransfer.receipt_sha256,
-    ).where(
-        ServiceBankTransfer.order_id.in_(order_ids),
-        ServiceBankTransfer.disposition == "confirmed",
-    ))).all()
+    confirmed_transfers = (
+        await session.execute(
+            select(
+                ServiceBankTransfer.order_id,
+                ServiceBankTransfer.amount_vnd,
+                ServiceBankTransfer.bank_timestamp,
+                ServiceBankTransfer.receipt_sha256,
+            ).where(
+                ServiceBankTransfer.order_id.in_(order_ids),
+                ServiceBankTransfer.disposition == "confirmed",
+            )
+        )
+    ).all()
     bank_by_order = {transfer.order_id: transfer for transfer in confirmed_transfers}
 
     order_items: list[AccountOrderItem] = []
@@ -380,14 +384,10 @@ async def _load_owner_orders_and_documents(
         s_doc = snap.snapshot if snap and isinstance(snap.snapshot, dict) else {}
 
         journey_title = str(
-            s_doc.get("title")
-            or j_doc.get("title")
-            or f"Hành trình #{str(order.journey_id)[:8]}"
+            s_doc.get("title") or j_doc.get("title") or f"Hành trình #{str(order.journey_id)[:8]}"
         )
         req_doc = (
-            s_doc.get("request")
-            if isinstance(s_doc.get("request"), dict)
-            else j_doc.get("request")
+            s_doc.get("request") if isinstance(s_doc.get("request"), dict) else j_doc.get("request")
         )
         cluster = req_doc.get("cluster") if isinstance(req_doc, dict) else None
         destination_label = CLUSTER_LABELS_VI.get(str(cluster or ""), "Việt Nam")
@@ -401,13 +401,14 @@ async def _load_owner_orders_and_documents(
         succeeded_attempt = next((a for a in attempts if a.status == "succeeded_demo"), None)
 
         bank = bank_by_order.get(order.id)
-        real = order.payment_mode == "sepay_demo"
+        real = order.payment_mode != "simulated"
         has_pack = order.status in {"paid", "paid_demo"} and snap is not None
         receipt_available = succeeded_attempt is not None or bank is not None
         disclaimer = (
             "Trình diễn VietQR bằng tiền thật. Chứng từ xác nhận nhận tiền, "
             "không phải hóa đơn thuế."
-            if real else ORDER_DISCLAIMER_VI
+            if real
+            else ORDER_DISCLAIMER_VI
         )
 
         order_items.append(
@@ -423,7 +424,9 @@ async def _load_owner_orders_and_documents(
                 currency=order.currency,
                 status=order.status,
                 has_travel_pack=has_pack,
-                payment_mode="sepay_demo" if real else "simulated",
+                payment_mode=cast(
+                    Literal["simulated", "sepay_demo", "sepay_commercial"], order.payment_mode
+                ),
                 charge_amount=order.charge_amount,
                 received_amount=order.received_amount,
                 latest_attempt_id=latest_attempt.id if latest_attempt else None,
@@ -471,14 +474,21 @@ async def _load_owner_orders_and_documents(
                 )
             )
         if bank is not None:
-            documents.append(AccountDocumentItem(
-                document_type="sepay_receipt", order_id=order.id, journey_id=order.journey_id,
-                journey_title=journey_title, destination_label=destination_label,
-                service_name=svc_name, amount_vnd=bank.amount_vnd, issued_at=bank.bank_timestamp,
-                pdf_cached=bank.receipt_sha256 is not None,
-                sha256_prefix=bank.receipt_sha256[:12] if bank.receipt_sha256 else None,
-                disclaimer=disclaimer,
-            ))
+            documents.append(
+                AccountDocumentItem(
+                    document_type="sepay_receipt",
+                    order_id=order.id,
+                    journey_id=order.journey_id,
+                    journey_title=journey_title,
+                    destination_label=destination_label,
+                    service_name=svc_name,
+                    amount_vnd=bank.amount_vnd,
+                    issued_at=bank.bank_timestamp,
+                    pdf_cached=bank.receipt_sha256 is not None,
+                    sha256_prefix=bank.receipt_sha256[:12] if bank.receipt_sha256 else None,
+                    disclaimer=disclaimer,
+                )
+            )
 
     documents.sort(key=lambda item: item.issued_at, reverse=True)
     return order_items, documents

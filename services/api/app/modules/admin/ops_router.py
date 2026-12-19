@@ -1326,9 +1326,7 @@ async def get_ai_operations_overview(
                 "calls_used": auth.calls_used,
                 "max_calls": auth.max_calls,
                 "remaining_calls": (
-                    max(0, auth.max_calls - auth.calls_used)
-                    if auth.max_calls is not None
-                    else None
+                    max(0, auth.max_calls - auth.calls_used) if auth.max_calls is not None else None
                 ),
                 "cumulative_input_tokens": auth.cumulative_input_tokens_used,
                 "max_cumulative_input_tokens": auth.max_cumulative_input_tokens,
@@ -1757,9 +1755,7 @@ async def list_orders_admin(
                 docs_map[d.order_id] = d
 
     return {
-        "commerce_notice": (
-            "Đơn mô phỏng và trình diễn VietQR. Khoản chuyển trình diễn là 2.000 ₫."
-        ),
+        "commerce_notice": ("Đơn dịch vụ ADORA và các đơn lịch sử."),
         "items": [
             {
                 "id": str(o.id),
@@ -1772,6 +1768,10 @@ async def list_orders_admin(
                 "payment_mode": o.payment_mode,
                 "charge_amount": o.charge_amount,
                 "received_amount": o.received_amount,
+                "payment_expires_at": o.payment_expires_at.isoformat()
+                if o.payment_expires_at
+                else None,
+                "payment_reference": o.payment_reference,
                 "currency": o.currency,
                 "status": o.status,
                 "has_travel_dossier": bool(o.id in docs_map and docs_map[o.id].pdf_bytes),
@@ -1853,9 +1853,11 @@ async def list_payments_and_reconciliation(
                 .limit(limit)
             )
         ).all()
-        orders = (await session.scalars(
-            select(ServiceOrder).where(ServiceOrder.payment_mode == "simulated")
-        )).all()
+        orders = (
+            await session.scalars(
+                select(ServiceOrder).where(ServiceOrder.payment_mode == "simulated")
+            )
+        ).all()
 
     orders_by_id = {o.id: o for o in orders}
     succeeded_attempts_by_order: dict[UUID, list[ServicePaymentAttempt]] = {}
@@ -2186,9 +2188,7 @@ async def update_system_setting(
             clean_val = {"enabled": True}
         elif setting_key in {"operations.maintenance_banner", "operations.banner_notice"}:
             enabled = bool(body.value_json.get("enabled", False))
-            raw_msg = str(
-                body.value_json.get("message_vi") or body.value_json.get("message") or ""
-            )
+            raw_msg = str(body.value_json.get("message_vi") or body.value_json.get("message") or "")
             message = validate_safe_editorial_text(raw_msg, "banner_message")[:240]
             clean_val = {"enabled": enabled, "message_vi": message}
         else:

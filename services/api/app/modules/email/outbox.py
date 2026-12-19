@@ -254,7 +254,12 @@ async def _resolve_attachments(
                 pdf = await ensure_dossier(session, order, snapshot, receipt)
                 if pdf is None:
                     continue
-                filename = f"ADORA-Travel-Pack-DEMO-{order.id.hex[:8]}.pdf"
+                name = (
+                    "ADORA-Travel-Pack"
+                    if order.payment_mode == "sepay_commercial"
+                    else "ADORA-Travel-Pack-DEMO"
+                )
+                filename = f"{name}-{order.id.hex[:8]}.pdf"
             elif kind in {"demo_receipt", "sepay_receipt"}:
                 pdf = receipt
                 label = "vietqr" if kind == "sepay_receipt" else "demo"
@@ -266,10 +271,15 @@ async def _resolve_attachments(
             if not pdf.startswith(b"%PDF-"):
                 raise _AttachmentPermanentError("Immutable PDF header invalid")
             total_size += len(pdf)
-            attachments.append(EmailAttachment(
-                filename=filename, mime_type="application/pdf", content_bytes=pdf,
-                sha256=compute_attachment_sha256(pdf), document_kind=kind,
-            ))
+            attachments.append(
+                EmailAttachment(
+                    filename=filename,
+                    mime_type="application/pdf",
+                    content_bytes=pdf,
+                    sha256=compute_attachment_sha256(pdf),
+                    document_kind=kind,
+                )
+            )
     except (OSError, subprocess.SubprocessError, MediaStorageError) as exc:
         raise _AttachmentUnavailableRetryableError("Document temporarily unavailable") from exc
     except ValueError as exc:
@@ -687,9 +697,7 @@ async def process_claimed_outbox_message(
         # Enforce operational or controlled live-test Brevo guard (never mix test gates into prod)
         if provider.provider_name == "brevo":
             if settings.email_operational_enabled:
-                blk_status, blk_code, blk_msg = _check_operational_brevo_guard(
-                    settings, msg=msg
-                )
+                blk_status, blk_code, blk_msg = _check_operational_brevo_guard(settings, msg=msg)
                 guard_event_type = "operational_guard_blocked"
             else:
                 blk_status, blk_code, blk_msg = await _enforce_and_reserve_live_brevo_guard(
@@ -800,11 +808,13 @@ async def process_claimed_outbox_message(
     # Phase 2: Perform external/local provider I/O OUTSIDE any PostgreSQL transaction lock!
     assert provider_req is not None
     if receipt_order_id is not None:
-        from app.modules.service_commerce.paid_documents import archive_receipt
+        from app.modules.service_commerce.paid_documents import archive_document
 
         for attachment in provider_req.attachments:
             if attachment.document_kind == "sepay_receipt":
-                await archive_receipt(receipt_order_id, attachment.content_bytes)
+                await archive_document(receipt_order_id, "vietqr-receipt", attachment.content_bytes)
+            elif attachment.document_kind == "travel_dossier":
+                await archive_document(receipt_order_id, "travel-pack", attachment.content_bytes)
     send_result: ProviderSendResult = await provider.send(provider_req)
 
     # Phase 3: Finalize status, record audit event, scrub sensitive payload when terminal

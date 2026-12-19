@@ -182,9 +182,9 @@ function resolveAllowedAdminPath(rawPath: string): string | null {
   }
   if (
     s0 === "payments" && s1 === "sepay" && segs.length === 4 &&
-    /^[1-9][0-9]{0,18}$/.test(s2) && s3 === "reconcile"
+    /^[1-9][0-9]{0,18}$/.test(s2) && (s3 === "reconcile" || s3 === "documents")
   ) {
-    return `/api/v1/admin/payments/sepay/${s2}/reconcile`;
+    return `/api/v1/admin/payments/sepay/${s2}/${s3}`;
   }
   if (
     s0 === "documents" &&

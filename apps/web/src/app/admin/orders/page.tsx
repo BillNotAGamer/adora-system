@@ -21,9 +21,11 @@ interface OrderRow {
   journey_revision: number;
   service_sku: string;
   amount_vnd: number;
-  payment_mode?: "simulated" | "sepay_demo";
+  payment_mode?: "simulated" | "sepay_demo" | "sepay_commercial";
   charge_amount?: number | null;
   received_amount?: number | null;
+  payment_expires_at?: string | null;
+  payment_reference?: string | null;
   status: string;
   has_travel_dossier: boolean;
   dossier_sha256: string | null;
@@ -34,6 +36,7 @@ function OrdersWorkspace() {
   const { staff } = useAdminContext();
   const canManage = hasPermission(staff, "orders.manage");
   const [items, setItems] = useState<OrderRow[]>([]);
+  const [observedAt, setObservedAt] = useState(0);
   const [noticeText, setNoticeText] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
@@ -50,6 +53,7 @@ function OrdersWorkspace() {
       });
       setNoticeText(res.commerce_notice);
       setItems(res.items);
+      setObservedAt(Date.now());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Không thể tải danh sách đơn dịch vụ.");
     }
@@ -154,10 +158,14 @@ function OrdersWorkspace() {
                     <td className="ops-mono">{o.customer_email || "—"}</td>
                     <td style={{ fontWeight: 600 }}>
                       {formatVnd(o.charge_amount ?? o.amount_vnd)}
-                      {o.payment_mode === "sepay_demo" && <div className="ops-kpi-meta">Thực nhận {formatVnd(o.received_amount)}</div>}
+                      {o.payment_mode && o.payment_mode !== "simulated" && <div className="ops-kpi-meta">Thực nhận {formatVnd(o.received_amount)}</div>}
                     </td>
                     <td>
-                      <StatusBadge status={o.status} />
+                      <StatusBadge status={o.status} label={
+                        o.status === "pending_payment" && o.payment_expires_at && Date.parse(o.payment_expires_at) <= observedAt
+                          ? "Đã hết hạn · chờ đối soát" : undefined
+                      } />
+                      {o.payment_reference ? <div className="ops-mono">{o.payment_reference}</div> : null}
                     </td>
                     <td>
                       <StatusBadge
@@ -167,7 +175,7 @@ function OrdersWorkspace() {
                     </td>
                     <td>{formatAdminDate(o.created_at)}</td>
                     <td>
-                      {canManage && o.status === "pending_payment" && o.payment_mode !== "sepay_demo" ? (
+                      {canManage && o.status === "pending_payment" && (!o.payment_mode || o.payment_mode === "simulated") ? (
                         <button
                           type="button"
                           className="ops-btn ops-btn-danger ops-btn-sm"

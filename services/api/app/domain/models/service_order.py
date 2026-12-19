@@ -45,9 +45,12 @@ class ServiceOrder(Base):
             "AND received_amount IS NULL AND payment_reference IS NULL AND payment_terms IS NULL "
             "AND payment_expires_at IS NULL AND pricing_snapshot IS NULL "
             "AND status IN ('pending_payment','cancelled','paid_demo')) OR "
-            "(payment_mode = 'sepay_demo' AND grand_total IS NOT NULL AND grand_total = amount_vnd "
-            "AND charge_amount IS NOT NULL AND charge_amount = 2000 "
-            "AND received_amount IS NOT NULL AND received_amount BETWEEN 0 AND 2000 "
+            "(payment_mode IN ('sepay_demo', 'sepay_commercial') "
+            "AND grand_total IS NOT NULL AND grand_total = amount_vnd "
+            "AND charge_amount IS NOT NULL "
+            "AND ((payment_mode = 'sepay_demo' AND charge_amount = 2000) "
+            "OR (payment_mode = 'sepay_commercial' AND charge_amount = grand_total)) "
+            "AND received_amount IS NOT NULL AND received_amount BETWEEN 0 AND charge_amount "
             "AND payment_reference IS NOT NULL AND payment_reference ~ '^ADORA[A-Z0-9]{16}$' "
             "AND payment_terms IS NOT NULL AND payment_expires_at IS NOT NULL "
             "AND pricing_snapshot IS NOT NULL AND status <> 'paid_demo' "
@@ -60,6 +63,14 @@ class ServiceOrder(Base):
             "jsonb_typeof(service_snapshot) = 'object'", name="ck_service_order_snapshot"
         ),
         Index("ix_service_order_owner_created", "user_id", "created_at"),
+        Index(
+            "uq_service_order_commercial_journey_revision",
+            "user_id",
+            "journey_id",
+            "journey_revision",
+            unique=True,
+            postgresql_where=text("payment_mode = 'sepay_commercial'"),
+        ),
         {"schema": "adora"},
     )
     id: Mapped[UUID] = mapped_column(

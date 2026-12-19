@@ -3,14 +3,14 @@
 import { ArrowUpRight, CheckCircle2, FileText, Lock, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { useCountdown } from "@/components/planner/vietqr-payment";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref } from "@/lib/account-client";
-import { catalogSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
+import { catalogSchema, orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
 import { sessionSchema, type Customer } from "@/lib/customer-contract";
 import { travelDate } from "@/lib/travel-presentation";
@@ -41,8 +41,9 @@ function CheckoutStartInner() {
   const [quoting, setQuoting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const submission = useRef(false);
 
-  const fetchQuoteFor = async (cust: Customer, jId: string, sepay = sepayAvailable) => {
+  const fetchQuoteFor = async (cust: Customer, jId: string) => {
     setQuoting(true);
     setErrorMsg("");
     setQuote(null);
@@ -56,14 +57,18 @@ function CheckoutStartInner() {
         },
         body: JSON.stringify({
           journey_id: jId, sku: "ADORA-PLANNING-DEMO",
-          payment_mode: sepay ? "sepay_demo" : "simulated",
+          payment_mode: "sepay_commercial",
         }),
       });
       if (!resp.ok) {
         throw new Error(
           resp.status === 404
             ? "Không tìm thấy Hành trình đã lưu thuộc tài khoản của bạn."
-            : "Không thể tạo báo giá từ máy chủ ADORA. Vui lòng thử lại.",
+            : resp.status === 422
+              ? "Hãy mở hành trình trong Journey Composer và lưu hồ sơ hoàn chỉnh trước khi lấy báo giá."
+              : resp.status === 403
+                ? "Bạn cần xác minh email của tài khoản để lấy báo giá."
+                : "Không thể tạo báo giá từ máy chủ ADORA. Vui lòng thử lại.",
         );
       }
       const value = quoteSchema.parse(await resp.json());
@@ -84,8 +89,8 @@ function CheckoutStartInner() {
     try {
       const authResp = await fetch("/api/customer", { cache: "no-store" });
       if (!authResp.ok) {
-        setCustomer(null);
-        return;
+        if (authResp.status === 401) { setCustomer(null); return; }
+        throw new Error("Checkout unavailable");
       }
       const parsed = sessionSchema.parse(await authResp.json());
       let user = parsed.user;
@@ -108,7 +113,8 @@ function CheckoutStartInner() {
         fetch("/api/customer?resource=journeys", options),
         fetch("/api/customer?resource=commerce&action=catalog", options),
       ]);
-      const sepay = catalogResp.ok && Boolean(catalogSchema.parse(await catalogResp.json()).sepay_demo_available);
+      if (!jResp.ok || !catalogResp.ok) throw new Error("Checkout unavailable");
+      const sepay = catalogSchema.parse(await catalogResp.json()).commercial_payment_available;
       setSepayAvailable(sepay);
       if (jResp.ok) {
         const list = (await jResp.json()) as SavedJourneySummary[];
@@ -116,7 +122,7 @@ function CheckoutStartInner() {
         const targetId = validJourneyId ?? list[0]?.id ?? null;
         setSelectedJourneyId(targetId);
         if (targetId) {
-          await fetchQuoteFor(user, targetId, sepay);
+          await fetchQuoteFor(user, targetId);
         }
       }
     } catch {
@@ -137,10 +143,10 @@ function CheckoutStartInner() {
   const checkoutReturnTo = validJourneyId ? `/checkout?journey=${validJourneyId}` : "/checkout";
   const { clock, expired } = useCountdown(quote ? quote.claims.expires_unix * 1000 : null);
   const pricing = quote?.claims.pricing;
-  const real = quote?.claims.payment_mode === "sepay_demo";
 
   const handleCreateOrder = async () => {
-    if (!customer || !quote || !confirmOrder || creating || expired) return;
+    if (!customer || !quote || !confirmOrder || !sepayAvailable || expired || submission.current) return;
+    submission.current = true;
     setCreating(true);
     setErrorMsg("");
     try {
@@ -154,22 +160,27 @@ function CheckoutStartInner() {
         body: JSON.stringify({
           quote: quote.quote,
           idempotency_key: idempotencyKey,
-          confirm_demo_order: true,
-          confirm_real_transfer: real,
+          confirm_order: true,
+          confirm_real_transfer: true,
         }),
       });
       if (!resp.ok) {
         throw new Error(
           resp.status === 409
             ? "Đơn hàng cho báo giá này đã tồn tại hoặc xung đột phiên bản."
-            : "Không thể tạo đơn dịch vụ. Báo giá có thể đã hết hạn — hãy lấy báo giá mới.",
+              : resp.status === 410
+                ? "Báo giá đã hết hạn. Hãy kiểm tra lịch sử đơn trước khi lấy báo giá mới."
+                : "Chưa nhận được xác nhận từ ADORA. Hãy kiểm tra lịch sử đơn hoặc gửi lại cùng yêu cầu.",
         );
       }
-      const order = (await resp.json()) as { id: string };
+      const order = orderSchema.parse(await resp.json());
       router.push(`/checkout/${order.id}`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Tạo đơn thất bại.");
+      setErrorMsg(err instanceof TypeError
+        ? "Kết nối bị gián đoạn. Hãy kiểm tra lịch sử đơn hoặc gửi lại cùng yêu cầu."
+        : err instanceof Error ? err.message : "Chưa nhận được thông tin đơn hàng.");
     } finally {
+      submission.current = false;
       setCreating(false);
     }
   };
@@ -189,7 +200,7 @@ function CheckoutStartInner() {
           </div>
           <div className="v2j-step-item" data-state="pending">
             <span className="v2j-step-num">3</span>
-            <span>Thanh toán Demo</span>
+            <span>Thanh toán VietQR</span>
           </div>
           <div className="v2j-step-item" data-state="pending">
             <span className="v2j-step-num">4</span>
@@ -204,18 +215,19 @@ function CheckoutStartInner() {
               Xác nhận Hồ sơ Travel Dossier.
             </h1>
           </div>
-          <span className="v2j-pill v2j-pill--discovery">{sepayAvailable ? "Trình diễn VietQR · 2.000 ₫" : "Mô phỏng · Không thu tiền thật"}</span>
+          <Link href="/account/orders" className="v2j-btn-secondary">Đơn hàng của tôi</Link>
         </div>
 
         {errorMsg ? (
           <div className="v2j-alert v2j-alert--error mt-6" role="alert" data-v2j-checkout-error>
-            {errorMsg}
+            <p>{errorMsg}</p>
+            <button className="v2j-btn-secondary mt-2" type="button" onClick={() => void hydrate()}>Tải lại thông tin</button>
           </div>
         ) : null}
 
         {loading ? (
           <div className="v2j-dossier-card v2j-dossier-card--ivory mt-8">
-            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang xác thực phiên và tải báo giá…</p>
+            <p className="text-sm text-[var(--v2j-ink-muted)]">Đang tải thông tin. Máy chủ có thể cần thêm thời gian để kết nối lại.</p>
           </div>
         ) : !customer ? (
           <section className="v2j-dossier-card mt-8 max-w-lg" data-v2j-checkout-auth-handoff>
@@ -284,21 +296,19 @@ function CheckoutStartInner() {
               {quoting ? (
                 <div className="v2j-dossier-card v2j-dossier-card--ivory">
                   <p className="text-sm text-[var(--v2j-ink-muted)]">
-                    Đang yêu cầu báo giá có chữ ký từ máy chủ ADORA…
+                    Đang tính phí dịch vụ ADORA…
                   </p>
                 </div>
               ) : quote ? (
                 <section className="v2j-dossier-card v2j-panel-enter" data-v2j-quote-panel>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="v2j-eyebrow v2j-eyebrow--sage">Báo giá có chữ ký máy chủ</p>
+                    <p className="v2j-eyebrow v2j-eyebrow--sage">Báo giá dịch vụ</p>
                     <span className="v2j-pill v2j-pill--pilot">
                       {expired ? "Báo giá đã hết hạn" : `Còn ${clock}`}
                     </span>
                   </div>
                   <h2 className="v2j-serif mt-2 text-3xl">{quote.service.name}</h2>
-                  {!real ? <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink-muted)]">
-                    {quote.service.description}
-                  </p> : null}
+                  <p className="mt-2 text-sm leading-6 text-[var(--v2j-ink-muted)]">{quote.service.description}</p>
 
                   <div className="mt-5 grid gap-3 border-y border-[var(--v2j-hairline)] py-4 text-sm">
                     <div className="flex items-center justify-between gap-3">
@@ -306,10 +316,6 @@ function CheckoutStartInner() {
                       <strong>
                         {quote.journey_title} (#{quote.claims.journey_revision})
                       </strong>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span>Mã dịch vụ ADORA</span>
-                      <code>{quote.claims.sku}</code>
                     </div>
                     {pricing ? <>
                       <p>{pricing.travelers} khách · {pricing.activity_count} điểm tham quan</p>
@@ -319,11 +325,10 @@ function CheckoutStartInner() {
                           <strong className="shrink-0">{formatVnd(line.total_vnd)}</strong>
                         </div>
                       ))}
-                      <p>Tổng phí dịch vụ theo báo giá <strong>{formatVnd(pricing.grand_total)}</strong></p>
                       <p>Ước tính di chuyển {pricing.estimated_travel_subtotal_vnd === null ? "chưa xác định" : formatVnd(pricing.estimated_travel_subtotal_vnd)}. Giá lưu trú, vé và ăn uống chưa xác minh, nằm ngoài khoản thu.</p>
                     </> : null}
                     <div className="flex items-center justify-between gap-3">
-                      <span>{real ? "Số tiền thực trả cho trình diễn" : "Số tiền thanh toán mô phỏng"}</span>
+                      <span>Phí dịch vụ ADORA phải trả</span>
                       <span
                         className="v2j-serif text-3xl font-bold text-[var(--v2j-forest)]"
                         data-v2j-quote-amount
@@ -334,7 +339,7 @@ function CheckoutStartInner() {
                   </div>
 
                   <div className="v2j-alert mt-4">
-                    <strong>Phạm vi không bao gồm:</strong> {quote.service.exclusions} Chi phí vé máy bay, xe khách mô phỏng và lưu trú <em>không</em> nằm trong đơn này.
+                    <strong>Phạm vi không bao gồm:</strong> {quote.service.exclusions}
                   </div>
 
                   <label className="mt-5 flex items-start gap-3 text-sm leading-6">
@@ -346,22 +351,21 @@ function CheckoutStartInner() {
                       className="mt-1 size-4 accent-[var(--v2j-forest)]"
                     />
                     <span>
-                      {real
-                        ? "Tôi đồng ý chuyển đúng 2.000 ₫ tiền thật để trình diễn VietQR. Khoản này chỉ dùng cho buổi trình diễn và không tạo đặt chỗ hoặc hóa đơn thuế."
-                        : <>Tôi xác nhận tạo đơn dịch vụ <strong>{formatVnd(quote.claims.amount_vnd)}</strong> (mô phỏng nội bộ, không thu tiền thật, không xuất vé hãng hay hoá đơn thuế).</>}
+                      Tôi xác nhận đặt dịch vụ lập kế hoạch và thanh toán <strong>{formatVnd(quote.claims.amount_vnd)}</strong> qua VietQR.
                     </span>
                   </label>
 
+                  {!sepayAvailable ? <p className="v2j-alert mt-4" role="status">ADORA đang tạm dừng mở thanh toán mới. Bạn vẫn có thể tra cứu các đơn đã tạo.</p> : null}
                   <div className="mt-6 flex flex-wrap gap-3">
                     <button
                       type="button"
                       className="v2j-btn-primary"
-                      disabled={!confirmOrder || creating || expired}
+                      disabled={!sepayAvailable || !confirmOrder || creating || expired}
                       onClick={handleCreateOrder}
                       data-v2j-create-order-btn
                     >
                       <CheckCircle2 className="size-4" aria-hidden="true" />
-                      {creating ? "Đang tạo đơn…" : real ? "Tạo đơn và xem mã VietQR" : "Tạo đơn & Chuyển sang Thanh toán Demo"}
+                      {creating ? "Đang xác nhận đơn…" : "Tiếp tục thanh toán VietQR"}
                       <ArrowUpRight className="size-4" aria-hidden="true" />
                     </button>
                     {selectedJourneyId ? (

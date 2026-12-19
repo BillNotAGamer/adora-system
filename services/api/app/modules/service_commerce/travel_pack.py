@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
+from starlette.background import BackgroundTask
 
 from app.core.config import get_settings
 from app.domain.models import ServiceOrder, ServiceOrderJourney
@@ -24,7 +25,7 @@ from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.schemas import ReferenceResult
 from app.modules.media.storage import MediaStorageError
 from app.modules.service_commerce.document_pdf import searchable_pdf
-from app.modules.service_commerce.paid_documents import archive_pdf, paid_evidence
+from app.modules.service_commerce.paid_documents import archive_document, paid_evidence
 from app.modules.service_commerce.simulation import receipt_pdf
 
 router = APIRouter(
@@ -247,7 +248,8 @@ def pack_html(
             else f"{effective_days} days / {effective_days - 1} nights"
         )
     )
-    real = receipt.get("mode") == "sepay_demo"
+    commercial = receipt.get("mode") == "sepay_commercial"
+    real = commercial or receipt.get("mode") == "sepay_demo"
     if real and receipt_bytes is None:
         raise ValueError("Missing immutable VietQR receipt")
     return template.substitute(
@@ -279,10 +281,19 @@ def pack_html(
         service_amount=f"{receipt['amount_vnd']:,}",
         receipt_title="BIÊN NHẬN CHUYỂN KHOẢN VIETQR" if real else "BIÊN NHẬN GIAO DỊCH DEMO",
         receipt_notice=(
-            "Chuyển khoản trình diễn bằng tiền thật · Chứng từ không có giá trị hóa đơn thuế"
-            if real else "DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED"
+            "Chuyển khoản phí dịch vụ ADORA · Chứng từ xác nhận số tiền thực nhận"
+            if commercial
+            else "Chuyển khoản trình diễn bằng tiền thật · Chứng từ không có giá trị hóa đơn thuế"
+            if real
+            else "DEMO / TEST TRANSACTION — NOT A TAX INVOICE — NO REAL PAYMENT COLLECTED"
         ),
-        receipt_mode="VietQR · Trình diễn" if real else "SIMULATED / isolated-demo-payment-v1",
+        receipt_mode=(
+            "VietQR"
+            if commercial
+            else "VietQR · Trình diễn"
+            if real
+            else "SIMULATED / isolated-demo-payment-v1"
+        ),
         amount_label="Số tiền thực nhận" if real else "Phí ADORA minh hoạ",
         receipt_hash=hashlib.sha256(receipt_bytes or receipt_pdf(receipt)).hexdigest(),
         source_snapshot=esc(result.manifest_sha256),
@@ -321,8 +332,6 @@ class _HtmlTextExtractor(HTMLParser):
             cleaned = re.sub(r"\s+", " ", data).strip()
             if cleaned:
                 self.chunks.append(cleaned + " ")
-
-
 
 
 def render_pdf_lightweight(document: str, stamp: str) -> bytes:
@@ -412,14 +421,13 @@ async def ensure_dossier(
         result = ReferenceResult.model_validate(snapshot.snapshot)
         document = pack_html(result, receipt, receipt_bytes)
         async with _render_lock:
-            renderer = render_pdf_lightweight if order.payment_mode == "sepay_demo" else render_pdf
+            renderer = render_pdf_lightweight if order.payment_mode != "simulated" else render_pdf
             pdf = await asyncio.to_thread(renderer, document, str(receipt["transaction_id"]))
         snapshot.pdf_bytes = pdf
         snapshot.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
         snapshot.renderer_version = (
-            "adora-unicode-v1" if order.payment_mode == "sepay_demo" else RENDERER
+            "adora-unicode-v1" if order.payment_mode != "simulated" else RENDERER
         )
-        await archive_pdf(order.id, "travel-pack", pdf, snapshot.pdf_sha256)
     if hashlib.sha256(snapshot.pdf_bytes).hexdigest() != snapshot.pdf_sha256:
         raise ValueError("Travel pack integrity verification failed")
     return snapshot.pdf_bytes
@@ -428,9 +436,11 @@ async def ensure_dossier(
 @router.get("/orders/{identifier}/travel-pack")
 async def download(identifier: UUID, principal: Principal, db: Session) -> Response:
     async with db.begin():
-        order = await db.scalar(select(ServiceOrder).where(
-            ServiceOrder.id == identifier, ServiceOrder.user_id == principal.user.id
-        ))
+        order = await db.scalar(
+            select(ServiceOrder).where(
+                ServiceOrder.id == identifier, ServiceOrder.user_id == principal.user.id
+            )
+        )
         if order is None:
             raise HTTPException(404, "Order unavailable")
         try:
@@ -440,14 +450,18 @@ async def download(identifier: UUID, principal: Principal, db: Session) -> Respo
             raise HTTPException(503, "Travel Pack temporarily unavailable") from None
         if pdf is None:
             raise HTTPException(409, "A paid composed journey order is required")
+    name = (
+        "ADORA-Travel-Pack"
+        if order.payment_mode == "sepay_commercial"
+        else "ADORA-Travel-Pack-DEMO"
+    )
     return Response(
         pdf,
         media_type="application/pdf",
+        background=BackgroundTask(archive_document, identifier, "travel-pack", pdf),
         headers={
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": (
-                f'attachment; filename="ADORA-Travel-Pack-DEMO-{identifier}.pdf"'
-            ),
+            "Content-Disposition": (f'attachment; filename="{name}-{identifier}.pdf"'),
         },
     )

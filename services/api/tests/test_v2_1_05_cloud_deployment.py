@@ -134,7 +134,7 @@ def test_cloud_migration_url_and_ancestry_and_backup_guards(tmp_path: Path) -> N
     )
     assert len(chain) == 10
     assert chain[0] == "0003_service_commerce"
-    assert chain[-2:] == ["0011_survey_discovery_ai", "0012_sepay_demo"]
+    assert chain[-2:] == ["0012_sepay_demo", "0013_commercial_payment"]
 
     # Valid external backup evidence passes
     archive = tmp_path / "supabase-backup.dump"
@@ -313,8 +313,7 @@ async def test_free_tier_pii_guard_blocks_sensitive_survey_input_before_provider
         free_cfg,
         emotional=EmotionalAnswers(
             mood_text=(
-                "Tôi muốn đi nghỉ dưỡng yên tĩnh, liên hệ tôi qua email "
-                "test.user@example.com"
+                "Tôi muốn đi nghỉ dưỡng yên tĩnh, liên hệ tôi qua email test.user@example.com"
             ),
             mood_tags=["need_calm"],
         ),
@@ -396,12 +395,8 @@ async def test_cloud_knowledge_db_loader_enforces_catalog_profile_and_supports_p
         )
 
     # 1. Idempotent academic_preview bootstrap (Run 1 + Run 2 -> 0 duplicates)
-    r1 = run_idempotent_bootstrap(
-        db_url, profile="academic_preview", knowledge_workspace=Path(ws)
-    )
-    r2 = run_idempotent_bootstrap(
-        db_url, profile="academic_preview", knowledge_workspace=Path(ws)
-    )
+    r1 = run_idempotent_bootstrap(db_url, profile="academic_preview", knowledge_workspace=Path(ws))
+    r2 = run_idempotent_bootstrap(db_url, profile="academic_preview", knowledge_workspace=Path(ws))
     assert r1["pilot_cluster_coverage"] == {"dalat": 54, "danang-hoian": 138, "hanoi": 215}
     assert r2["destinations_inserted"] == 0
     assert r2["discovery_places_inserted"] == 0
@@ -829,5 +824,3 @@ async def test_ai01_multi_round_tool_calling_and_provider_governed_global_rpm(
         continuation_round=0,
     )
     assert row_b.reserved_cost_microusd == 0
-
-

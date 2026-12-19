@@ -16,7 +16,7 @@ from app.modules.service_commerce.schemas import (
     QuoteRequest,
     QuoteView,
 )
-from app.modules.service_commerce.sepay_config import demo_account
+from app.modules.service_commerce.sepay_config import commercial_account, demo_account
 
 router = APIRouter(
     prefix="/service-commerce",
@@ -36,8 +36,18 @@ async def limit(owner: UUID, action: str) -> None:
 
 @router.get("/catalog", response_model=CatalogView)
 async def catalog(principal: Principal) -> CatalogView:
-    return service.catalog().model_copy(
-        update={"sepay_demo_available": demo_account(get_settings(), principal.user.id) is not None}
+    settings = get_settings()
+    catalog = service.catalog()
+    if settings.environment == "production" or commercial_account(settings) is not None:
+        catalog = service.commercial_catalog(catalog)
+    return catalog.model_copy(
+        update={
+            "sepay_demo_available": demo_account(settings, principal.user.id) is not None,
+            "commercial_payment_available": (
+                principal.user.email_verified_at is not None
+                and commercial_account(settings) is not None
+            ),
+        }
     )
 
 

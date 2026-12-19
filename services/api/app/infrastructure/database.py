@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import get_settings
 from app.infrastructure.database_safety import SPATIAL_CONNECT_ARGS
 
-EXPECTED_SCHEMA_REVISION = "0012_sepay_demo"
+EXPECTED_SCHEMA_REVISION = "0013_commercial_payment"
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 

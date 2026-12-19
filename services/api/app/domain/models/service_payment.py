@@ -112,11 +112,13 @@ class ServiceBankTransfer(Base):
             name="ck_service_bank_disposition",
         ),
         CheckConstraint(
-            "disposition <> 'confirmed' OR (order_id IS NOT NULL AND amount_vnd = 2000)",
+            "disposition <> 'confirmed' OR order_id IS NOT NULL",
             name="ck_service_bank_confirmed",
         ),
         Index(
-            "uq_service_bank_confirmed_order", "order_id", unique=True,
+            "uq_service_bank_confirmed_order",
+            "order_id",
+            unique=True,
             postgresql_where=text("disposition = 'confirmed'"),
         ),
         Index("ix_service_bank_disposition_created", "disposition", "created_at"),

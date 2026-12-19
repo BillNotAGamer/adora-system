@@ -12,12 +12,19 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.domain.models import SCHEMA_NAME, Base
 
-EXPECTED_REVISION = "0012_sepay_demo"
+EXPECTED_REVISION = "0013_commercial_payment"
+SEPAY_REVISIONS = {EXPECTED_REVISION, "0012_sepay_demo"}
 PRE_SEPAY_REVISION = "0011_survey_discovery_ai"
 EXPECTED_TABLE_COUNT = 56
 SEPAY_ORDER_COLUMNS = {
-    "payment_mode", "grand_total", "charge_amount", "received_amount",
-    "payment_reference", "payment_terms", "payment_expires_at", "pricing_snapshot",
+    "payment_mode",
+    "grand_total",
+    "charge_amount",
+    "received_amount",
+    "payment_reference",
+    "payment_terms",
+    "payment_expires_at",
+    "pricing_snapshot",
 }
 
 CRITICAL_FOREIGN_KEYS: dict[str, set[tuple[tuple[str, ...], str, tuple[str, ...]]]] = {
@@ -150,17 +157,19 @@ def _audit_sync(
     inspector = inspect(connection)
     findings: list[str] = []
     model_tables = {table.name: table for table in Base.metadata.tables.values()}
-    if expected_revision != EXPECTED_REVISION:
+    if expected_revision not in SEPAY_REVISIONS:
         model_tables.pop("service_bank_transfers", None)
-    if expected_revision not in {EXPECTED_REVISION, PRE_SEPAY_REVISION}:
+    if expected_revision not in {*SEPAY_REVISIONS, PRE_SEPAY_REVISION}:
         for table_name in (*V204_TABLES, *POST_V204_TABLES):
             model_tables.pop(table_name, None)
     if expected_revision not in {
-        EXPECTED_REVISION, PRE_SEPAY_REVISION, "0006_customer_account_lifecycle"
+        *SEPAY_REVISIONS,
+        PRE_SEPAY_REVISION,
+        "0006_customer_account_lifecycle",
     }:
         model_tables.pop("auth_action_tokens", None)
     if expected_revision not in {
-        EXPECTED_REVISION,
+        *SEPAY_REVISIONS,
         PRE_SEPAY_REVISION,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
@@ -172,7 +181,7 @@ def _audit_sync(
     if expected_revision == "0002_atelier":
         model_tables.pop("service_orders", None)
     elif expected_revision not in {
-        EXPECTED_REVISION,
+        *SEPAY_REVISIONS,
         PRE_SEPAY_REVISION,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
@@ -207,12 +216,11 @@ def _audit_sync(
         }
         excluded_cols = (
             V206_ADDED_COLUMNS.get(table_name, set())
-            if expected_revision not in {
-                EXPECTED_REVISION, PRE_SEPAY_REVISION, "0006_customer_account_lifecycle"
-            }
+            if expected_revision
+            not in {*SEPAY_REVISIONS, PRE_SEPAY_REVISION, "0006_customer_account_lifecycle"}
             else set()
         )
-        if table_name == "service_orders" and expected_revision != EXPECTED_REVISION:
+        if table_name == "service_orders" and expected_revision not in SEPAY_REVISIONS:
             excluded_cols = excluded_cols | SEPAY_ORDER_COLUMNS
         expected_model_cols = {
             c.name: c for c in model_table.columns if c.name not in excluded_cols
@@ -273,14 +281,14 @@ def _audit_sync(
             if reflected_name is not None:
                 all_indexes[reflected_name] = reflected_index
     critical_indexes = set(CRITICAL_PARTIAL_INDEXES)
-    if expected_revision != EXPECTED_REVISION:
+    if expected_revision not in SEPAY_REVISIONS:
         critical_indexes.discard("uq_staff_active_role")
         critical_indexes.discard("ix_staff_role_user_active")
         critical_indexes.discard("uq_cms_single_published")
-    if expected_revision not in {EXPECTED_REVISION, "0006_customer_account_lifecycle"}:
+    if expected_revision not in {*SEPAY_REVISIONS, "0006_customer_account_lifecycle"}:
         critical_indexes.discard("ix_auth_action_tokens_user_active")
     if expected_revision not in {
-        EXPECTED_REVISION,
+        *SEPAY_REVISIONS,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
         "0004_demo_payments",
@@ -319,6 +327,11 @@ def _audit_sync(
             if isinstance(constraint, CheckConstraint) and constraint.name not in reflected_checks:
                 findings.append(f"{table_name}: missing check {constraint.name}")
         for index in model.indexes:
+            if (
+                index.name == "uq_service_order_commercial_journey_revision"
+                and expected_revision != EXPECTED_REVISION
+            ):
+                continue
             additional_index: Any = all_indexes.get(str(index.name))
             expected_columns = [column.name for column in index.columns]
             if additional_index is None or additional_index["column_names"] != expected_columns:
@@ -331,6 +344,15 @@ def _audit_sync(
             "WHERE n.nspname='adora' AND NOT t.tgisinternal AND t.tgenabled='O'"
         )
     ).all()
+    if expected_revision == EXPECTED_REVISION:
+        commercial_index = all_indexes.get("uq_service_order_commercial_journey_revision")
+        if not commercial_index or not commercial_index.get("unique"):
+            findings.append("service_orders: commercial order uniqueness index absent")
+        if not any(
+            name == "service_bank_transfers" and "guard_service_transfer_amount" in definition
+            for name, definition in triggers
+        ):
+            findings.append("service_bank_transfers: confirmed amount trigger absent or disabled")
     for table_name in ("itinerary_revisions", "pricing_profiles"):
         if not any(
             name == table_name
@@ -342,7 +364,7 @@ def _audit_sync(
         ):
             findings.append(f"{table_name}: append-only trigger absent or disabled")
     if expected_revision in {
-        EXPECTED_REVISION,
+        *SEPAY_REVISIONS,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
     } and not any(
@@ -355,7 +377,7 @@ def _audit_sync(
         findings.append("service_orders: immutable state/snapshot trigger absent or disabled")
 
     if expected_revision in {
-        EXPECTED_REVISION,
+        *SEPAY_REVISIONS,
         "0006_customer_account_lifecycle",
         "0005_travel_pack",
     }:

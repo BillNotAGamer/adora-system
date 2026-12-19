@@ -1,5 +1,6 @@
 """Operations Studio access to authenticated incoming bank evidence."""
 
+import asyncio
 import hmac
 from datetime import datetime
 from typing import Annotated
@@ -10,13 +11,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.domain.models import ServiceBankTransfer, ServiceOrder
+from app.domain.models import ServiceBankTransfer, ServiceOrder, ServiceOrderJourney
 from app.modules.admin.dependencies import (
     AdminPrincipal,
     record_admin_audit,
     require_admin_permission,
 )
 from app.modules.demo_planning.journeys import Session
+from app.modules.service_commerce.paid_documents import archive_status
+from app.modules.service_commerce.schemas import VietQR_MODES
 from app.modules.service_commerce.sepay import Disposition, confirm, receiving_account_matches
 
 router = APIRouter(prefix="/admin/payments", tags=["admin-operations"])
@@ -34,6 +37,8 @@ class BankTransferView(BaseModel):
     payment_reference: str | None
     disposition: str
     conflict_count: int
+    bank_reference: str | None
+    receipt_generated: bool
 
 
 class ReconcileRequest(BaseModel):
@@ -60,6 +65,8 @@ def view(row: ServiceBankTransfer) -> BankTransferView:
         payment_reference=row.payment_reference,
         disposition=row.disposition,
         conflict_count=row.conflict_count,
+        bank_reference=row.bank_reference,
+        receipt_generated=row.receipt_sha256 is not None,
     )
 
 
@@ -89,6 +96,25 @@ async def list_transfers(
     return [view(row) for row in rows]
 
 
+@router.get("/sepay/{provider_id}/documents")
+async def documents(provider_id: int, _admin: Reader, db: Session) -> dict[str, str]:
+    if not 0 < provider_id < 2**63:
+        raise HTTPException(404, "SePay transaction unavailable")
+    transfer = await db.get(ServiceBankTransfer, provider_id)
+    if transfer is None or transfer.order_id is None or transfer.disposition != "confirmed":
+        raise HTTPException(404, "Paid order unavailable")
+    order_id, receipt_hash = transfer.order_id, transfer.receipt_sha256
+    dossier_hash = await db.scalar(
+        select(ServiceOrderJourney.pdf_sha256).where(ServiceOrderJourney.order_id == order_id)
+    )
+    await db.rollback()
+    receipt, dossier = await asyncio.gather(
+        archive_status(order_id, "vietqr-receipt", receipt_hash),
+        archive_status(order_id, "travel-pack", dossier_hash),
+    )
+    return {"receipt": receipt, "dossier": dossier}
+
+
 @router.post("/sepay/{provider_id}/reconcile")
 async def reconcile(
     provider_id: int, body: ReconcileRequest, admin: Reconciler, db: Session
@@ -100,7 +126,7 @@ async def reconcile(
         if transfer is None:
             raise HTTPException(404, "SePay transaction unavailable")
         order = await db.get(ServiceOrder, body.order_id, with_for_update=True)
-        if order is None or order.payment_mode != "sepay_demo":
+        if order is None or order.payment_mode not in VietQR_MODES:
             raise HTTPException(404, "VietQR order unavailable")
         if not transfer.bank_reference or not hmac.compare_digest(
             transfer.bank_reference.encode(), body.bank_reference.encode()
