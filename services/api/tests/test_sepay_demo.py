@@ -35,7 +35,7 @@ from app.domain.models import (
 from app.infrastructure.database import AsyncSessionFactory
 from app.main import app
 from app.modules.demo_planning.journeys import CONTRACT
-from app.modules.demo_planning.knowledge import MANIFEST_HASH
+from app.modules.demo_planning.knowledge import load_verified
 from app.modules.identity.security import create_access_token
 from app.modules.service_commerce import service
 from app.modules.service_commerce.pricing import pricing, round_basis_points
@@ -168,7 +168,7 @@ async def scenario(
                         "revision": 1,
                         "request": {"travelers": 5},
                         "proposal": {"stops": [{"day": 1}]},
-                        "manifest_sha256": MANIFEST_HASH,
+                        "manifest_sha256": load_verified().manifest_sha256,
                     },
                 ),
             ]
@@ -671,7 +671,7 @@ async def enable_commercial(scenario: Scenario, monkeypatch: pytest.MonkeyPatch)
             "composition_snapshot": {
                 "status": "partial",
                 "request": {"cluster": "danang-hoian", "days": 3, "interests": ["culture"]},
-                "manifest_sha256": MANIFEST_HASH,
+                "manifest_sha256": load_verified().manifest_sha256,
                 "considered": 0,
                 "eligible": 0,
                 "rejection_counts": {},

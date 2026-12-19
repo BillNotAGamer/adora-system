@@ -342,6 +342,7 @@ async def test_renderer_repeat_unicode_and_source_injection(
         "amount_vnd": 100000,
         "service_name": "ADORA DEMO",
     }
+    result = result.model_copy(deep=True)
     result.days[0].visits[0].place.name = "<script>untrusted-source()</script> Hà Nội"
     document = pack_html(result, receipt)
     assert "<script>" not in document and "&lt;script&gt;" in document
