@@ -551,6 +551,62 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         "saved_journey_id": journey_id,
     }
 
+    # A newly confirmed survey must save its actual selections without Smart Travel recomposition.
+    survey_path = f"/api/v1/discovery-surveys/{sv_a['id']}"
+    attached = await api_client.post(
+        f"{survey_path}/attach", headers={**auth_hdr, **hdr_a}, json={"confirm_attach": True}
+    )
+    assert attached.status_code == 200, attached.text
+    selected = await api_client.post(
+        f"{survey_path}/select-destination",
+        headers=auth_hdr,
+        json={"destination_id": "cluster:dalat"},
+    )
+    assert selected.status_code == 200, selected.text
+    activities = await api_client.get(f"{survey_path}/activities", headers=auth_hdr)
+    one_activity = activities.json()["activities"][0]["entity_id"]
+    selection = {"activity_ids": [one_activity]}
+    selected_activities = await api_client.put(
+        f"{survey_path}/select-activities", headers=auth_hdr, json=selection
+    )
+    assert selected_activities.status_code == 200, selected_activities.text
+    composed = await api_client.post(
+        f"{survey_path}/confirm-and-compose",
+        headers=auth_hdr,
+        json={"confirm_selections": True},
+    )
+    assert composed.status_code == 200, composed.text
+    repeated = await api_client.put(
+        f"{survey_path}/select-activities", headers=auth_hdr, json=selection
+    )
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["confirmed_selections_at"] == composed.json()["survey"][
+        "confirmed_selections_at"
+    ]
+    confirmed_id = composed.json()["conversation_id"]
+    direct_save = await api_client.post(
+        f"/api/v1/concierge/conversations/{confirmed_id}/save-journey",
+        headers=auth_hdr,
+        json={"title": "Hành trình đã xác nhận", "confirm_save": True},
+    )
+    assert direct_save.status_code == 201, direct_save.text
+    reopened = await api_client.get(
+        f"/api/v1/reference-journeys/{direct_save.json()['journey_id']}", headers=auth_hdr
+    )
+    assert reopened.status_code == 200, reopened.text
+    reopened_result = reopened.json()["result"]
+    assert reopened_result["request"]["days"] == 3
+    assert [visit["place"]["id"] for day in reopened_result["days"] for visit in day["visits"]] == [
+        one_activity
+    ]
+    direct_quote = await api_client.post(
+        "/api/v1/service-commerce/quotes",
+        headers=auth_hdr,
+        json={"journey_id": direct_save.json()["journey_id"], "sku": "ADORA-PLANNING-DEMO"},
+    )
+    assert direct_quote.status_code == 200, direct_quote.text
+    assert direct_quote.json()["claims"]["journey_id"] == direct_save.json()["journey_id"]
+
     # Scenario L — Completed journey -> existing simulated checkout -> Receipt & Travel Pack PDFs
     r_quote = await api_client.post(
         "/api/v1/service-commerce/quotes",

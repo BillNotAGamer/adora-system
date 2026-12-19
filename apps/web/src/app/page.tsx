@@ -8,6 +8,7 @@ import { EDITORIAL_CATALOG_FALLBACK, getHomepageCatalog } from "@/lib/catalog";
 import { homepageEditorialPresentation } from "@/lib/catalog-contract";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/" },
   title: "Đi xa hơn. Hiểu sâu hơn.",
   description:
     "Homepage chính thức của ADORA — khám phá điểm đến Việt Nam và bắt đầu một hành trình được thiết kế có chủ đích.",

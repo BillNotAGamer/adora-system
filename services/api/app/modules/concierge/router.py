@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.domain.models.admin_ops import AdminAiTelemetry
 from app.domain.models.atelier import AtelierMessage, AtelierSession
+from app.domain.models.discovery_survey import DiscoverySurvey
 from app.infrastructure.database import AsyncSessionFactory, get_session
 from app.infrastructure.rate_limit import (
     AuthRateLimiter,
@@ -74,6 +75,7 @@ from app.modules.concierge.workspace import (
 )
 from app.modules.demo_planning.journeys import (
     SaveJourney,
+    document,
     full_document,
     proposal_from,
     validate_save,
@@ -1144,11 +1146,29 @@ async def save_journey_from_conversation(
             revision=0,
         )
         validate_save(save_body, knowledge)
+        if canvas.confirmed_selections_locked and canvas.source_survey_id and result.composition:
+            survey_id = await session.scalar(
+                select(DiscoverySurvey.id).where(
+                    DiscoverySurvey.composed_conversation_id == row.id,
+                    DiscoverySurvey.user_id == principal.user.id,
+                    DiscoverySurvey.status == "composed",
+                )
+            )
+            if str(survey_id) != canvas.source_survey_id:
+                raise HTTPException(409, "Confirm the current survey selections before saving")
+            # The survey already composed this confirmed itinerary on the server. Replaying it
+            # through the Smart Travel planner would apply different request defaults.
+            preferences = document(save_body, 1)
+            preferences["composition_snapshot"] = result.model_dump(
+                mode="json", exclude={"generation_receipt"}
+            )
+        else:
+            preferences = await full_document(save_body, 1, knowledge)
         now = datetime.now(UTC)
         saved_row = AtelierSession(
             user_id=principal.user.id,
             phase="reveal",
-            preferences=await full_document(save_body, 1, knowledge),
+            preferences=preferences,
             updated_at=now,
             expires_at=now + timedelta(days=365),
         )

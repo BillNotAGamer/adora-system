@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/destinations" },
   title: "Điểm đến Việt Nam",
   description:
     "Khám phá các tham chiếu địa lý trên 34 tỉnh/thành cùng 3 cụm hỗ trợ ghép lịch trình chi tiết và AI Travel Concierge của ADORA.",

@@ -395,6 +395,12 @@ async def select_survey_activities(
                 )
             deduped.append(aid)
 
+        if row.status == "composed":
+            if deduped == row.selected_activity_ids:
+                return _to_view(row)
+            row.status = "destination_selected"
+            row.stage = "activities"
+
         row.selected_activity_ids = deduped
         row.confirmed_selections_at = None
         row.updated_at = now

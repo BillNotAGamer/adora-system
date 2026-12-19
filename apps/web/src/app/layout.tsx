@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 
 import { Providers } from "@/app/providers";
+import { productionWebOrigin } from "@/lib/site-origin";
 import "@/app/fonts.css";
 import "@/app/globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(productionWebOrigin),
   title: {
     default: "ADORA — Hành trình được thiết kế sâu hơn",
     template: "%s · ADORA",

@@ -34,9 +34,9 @@ services:
       - key: ADORA_AUTH_COOKIE_SAMESITE
         value: lax
       - key: ADORA_PUBLIC_WEB_ORIGIN
-        value: https://adora.name.vn
+        value: https://adora-system-five.vercel.app
       - key: ADORA_CORS_ORIGINS
-        value: '["https://adora.name.vn","https://www.adora.name.vn","https://adora-system-five.vercel.app"]'
+        value: '["https://adora-system-five.vercel.app"]'
       - key: ADORA_GEMINI_ENABLED
         value: "true"
       - key: ADORA_GEMINI_PROFILE_MODE

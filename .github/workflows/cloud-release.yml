@@ -19,9 +19,9 @@ on:
         default: ""
         type: string
       web_base_url:
-        description: "Deployed Vercel Web HTTPS origin (e.g. https://adora.name.vn)"
+        description: "Authorized frontend production origin"
         required: false
-        default: "https://adora.name.vn"
+        default: "https://adora-system-five.vercel.app"
         type: string
 
 permissions:

@@ -56,10 +56,10 @@ test("resolveBackendConfig allows local loopback without origin secret and enfor
 });
 
 test("verifyAttestedBackend supports managed cloud HTTPS Render origin without local disposable token", async () => {
-  const req = new Request("https://adora.name.vn/api/customer", {
+  const req = new Request("https://adora-system-five.vercel.app/api/customer", {
     headers: {
-      host: "adora.name.vn",
-      "x-forwarded-host": "adora.name.vn",
+      host: "adora-system-five.vercel.app",
+      "x-forwarded-host": "adora-system-five.vercel.app",
       "x-forwarded-proto": "https",
     },
   });
@@ -69,7 +69,7 @@ test("verifyAttestedBackend supports managed cloud HTTPS Render origin without l
     ADORA_ORIGIN_AUTH_SECRET: STRONG_SECRET,
   });
   assert.equal(verified.target, "https://adora-api.onrender.com");
-  assert.equal(verified.origin, "https://adora.name.vn");
+  assert.equal(verified.origin, "https://adora-system-five.vercel.app");
   assert.equal(verified.config.isRemoteHttps, true);
 
   // Local loopback target still requires explicit local attestation token
@@ -85,11 +85,11 @@ test("resolveRequestOrigin respects Vercel x-forwarded-proto and x-forwarded-hos
   const req = new Request("http://internal-host:3000/api/customer", {
     headers: {
       host: "internal-host:3000",
-      "x-forwarded-host": "adora.name.vn",
+      "x-forwarded-host": "adora-system-five.vercel.app",
       "x-forwarded-proto": "https",
     },
   });
-  assert.equal(resolveRequestOrigin(req), "https://adora.name.vn");
+  assert.equal(resolveRequestOrigin(req), "https://adora-system-five.vercel.app");
 });
 
 test("academic access gate artifacts and passcode env requirements are permanently removed while preserving origin auth", async () => {

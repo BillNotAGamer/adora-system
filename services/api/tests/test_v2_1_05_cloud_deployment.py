@@ -60,7 +60,7 @@ def _cloud_settings(**overrides: Any) -> Settings:
         "jwt_signing_key": SecretStr(STRONG_SECRET),
         "email_otp_hmac_key": SecretStr(STRONG_SECRET + "-otp"),
         "email_outbox_encryption_key": SecretStr(STRONG_SECRET + "-outbox"),
-        "public_web_origin": "https://adora.name.vn",
+        "public_web_origin": "https://adora-system-five.vercel.app",
     }
     base.update(overrides)
     return Settings(**base)

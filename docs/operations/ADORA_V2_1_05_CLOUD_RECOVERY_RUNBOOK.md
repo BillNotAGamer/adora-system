@@ -44,5 +44,5 @@
 ## 6. Application Rollback & Database Compatibility
 
 - **Render rollback:** In Render Dashboard → `adora-api` → **Events**, click **Rollback to this deploy** on the last known-good commit (e.g., `ee8518679f8bb3f4ec9de05cc1b94dfc196b074c`).
-- **Vercel Preview rollback:** In Vercel Dashboard → `adora-system` → **Deployments**, promote/re-alias the prior verified Preview deployment. Never touch frozen `main` (`e8bbe07d4470bc3af1d2957f05b5b45eb004f3d9`) or Production `adora.name.vn` without separate owner approval.
+- **Vercel rollback.** In Vercel Dashboard → `adora-system` → **Deployments**, select the last verified production deployment for `https://adora-system-five.vercel.app`. Preserve the frozen `main` branch.
 - **Database compatibility:** Migrations through `0011_survey_discovery_ai` are strictly additive. Verified pre-0011 backup archives are preserved outside Git at `F:\Coding\Adora System Mega Project\adora-cloud-backups\20261209-pre-0011\`. Never run `alembic downgrade` against live Supabase without taking a fresh `pg_dump -Fc` backup first.
