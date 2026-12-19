@@ -46,9 +46,9 @@ from app.modules.media.service import (  # noqa: E402
 PARALLEL = 4
 # The first photo of each region is its cover; the rest fill the gallery on its page.
 REGION_PHOTOS = {
-    "ha-noi": ("Q1151254", "Q1202019", "Q1186043", "Q864770"),
-    "da-nang-hoi-an": ("Q5965459", "Q5305270", "Q391406", "Q10796763"),
-    "da-lat": ("Q10772031", "Q10800882", "Q3096348", "Q10752061"),
+    "ha-noi": ("Q1151254", "Q1202019", "Q1186043"),
+    "da-nang-hoi-an": ("Q5965459", "Q5305270", "Q391406"),
+    "da-lat": ("Q10772031", "Q10800882", "Q3096348"),
 }
 
 

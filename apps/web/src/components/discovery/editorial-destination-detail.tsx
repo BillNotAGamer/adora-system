@@ -560,6 +560,9 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                   <h2 className="v2j-serif mt-1.5 text-3xl">
                     Nên ghé ở {detail.name}
                   </h2>
+                  <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                    Kiểm tra giờ mở cửa và giá vé trước khi đi.
+                  </p>
                 </div>
                 <span className="text-xs text-[var(--v2j-ink-muted)]">
                   {detail.eligible_activity_count} điểm tham quan
@@ -601,9 +604,6 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                       {act.summary ? (
                         <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink)]">{act.summary}</p>
                       ) : null}
-                      <p className="mt-1 text-[11px] text-[var(--v2j-ink-muted)]">
-                        Kiểm tra giờ mở cửa và giá vé trước khi đi
-                      </p>
                       <PhotoCredit
                         text={act.media?.attribution_text}
                         sourceUrl={act.media?.source_url}
