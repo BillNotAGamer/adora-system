@@ -13,9 +13,10 @@
   border: 1px solid var(--adora-gold);
 }
 
-.concierge-floating span {
+.concierge-floating svg {
+  width: 20px;
+  height: 20px;
   color: var(--adora-gold);
-  font-size: 24px;
 }
 
 @media (max-width: 767px) {
@@ -23,6 +24,23 @@
     right: max(16px, env(safe-area-inset-right));
     bottom: calc(16px + env(safe-area-inset-bottom));
     min-height: 48px;
+  }
+
+  /* On phones the link sits in the free header space beside the 44px menu button and scrolls
+     away with the header, so it never covers page text. It keeps its accessible name. */
+  a.concierge-floating {
+    position: absolute;
+    top: 18px;
+    right: calc(var(--adora-gutter) + 52px);
+    bottom: auto;
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .concierge-floating-label {
+    display: none;
   }
 }
 
