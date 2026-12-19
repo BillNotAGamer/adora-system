@@ -21,6 +21,7 @@ from app.core.config import Settings, get_settings
 from app.domain.models.admin_ops import AdminAiTelemetry
 from app.domain.models.atelier import AtelierMessage, AtelierSession
 from app.domain.models.discovery_survey import DiscoverySurvey
+from app.domain.models.service_order import ServiceOrder
 from app.infrastructure.database import AsyncSessionFactory, get_session
 from app.infrastructure.rate_limit import (
     AuthRateLimiter,
@@ -73,13 +74,8 @@ from app.modules.concierge.workspace import (
     apply_workspace_mutation,
     list_eligible_alternatives,
 )
-from app.modules.demo_planning.journeys import (
-    SaveJourney,
-    document,
-    full_document,
-    proposal_from,
-    validate_save,
-)
+from app.modules.demo_planning.journeys import CONTRACT as SAVED_JOURNEY_CONTRACT
+from app.modules.demo_planning.journeys import snapshot_document
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.local_safety import local_customer_target
 from app.modules.demo_planning.smart import discovery as smart_discovery
@@ -352,6 +348,24 @@ def _derive_title(canvas: JourneyCanvasState, current_title: str) -> str:
     return current_title
 
 
+def _itinerary_terms(canvas: JourneyCanvasState) -> tuple[object, ...] | None:
+    """Everything about the composed trip, apart from its stops, that a customer confirmed."""
+    composed = canvas.composition
+    if composed is None or composed.composition is None:
+        return None
+    request = composed.composition.request
+    return (
+        len(composed.days),
+        canvas.preferences.duration_kind == "half_day",
+        canvas.preferences.budget,
+        request.origin,
+        request.start_date,
+        request.travelers,
+        request.pace,
+        request.mobility,
+    )
+
+
 def _apply_turn_to_session(
     row: AtelierSession,
     existing_messages: list[AtelierMessage],
@@ -406,18 +420,17 @@ def _apply_turn_to_session(
         )
         composition_changed = (
             prior_stops != new_stops
-            or prior_canvas.preferences.days != outcome.canvas.preferences.days
-            or prior_canvas.preferences.pace != outcome.canvas.preferences.pace
+            or _itinerary_terms(prior_canvas) != _itinerary_terms(outcome.canvas)
             or prior_transport_id != new_transport_id
         )
         if composition_changed:
             from app.modules.concierge.minimal_change import (
                 build_proposal_before_after_diff,
-                summarize_diff_vi,
+                describe_changes,
             )
 
             diff = build_proposal_before_after_diff(prior_canvas, outcome.canvas)
-            changes_vi = summarize_diff_vi(diff)
+            changes_vi = describe_changes(prior_canvas, outcome.canvas)
             base_confirmed_rev = int(doc.get("confirmed_journey_revision") or 0)
             proposal = PendingItineraryProposal(
                 id=f"prop_{secrets.token_hex(6)}",
@@ -730,6 +743,7 @@ async def list_conversations(
                 owner_scope="authenticated" if row.user_id is not None else "anonymous",
                 destination_name=prefs.get("destination_name"),
                 days=prefs.get("days"),
+                saved_journey_id=doc.get("saved_journey_id"),
                 updated_at=row.updated_at,
                 expires_at=row.expires_at,
             )
@@ -802,7 +816,7 @@ async def send_message(
         if body.expected_revision is not None and body.expected_revision != current_revision:
             raise HTTPException(
                 status_code=409,
-                detail="Conversation state changed; reload before sending",
+                detail="Cuộc trò chuyện vừa được cập nhật ở nơi khác. Hãy tải lại rồi gửi tiếp.",
             )
 
         if body.ai_consent is not None:
@@ -885,7 +899,7 @@ async def stream_message(
         ):
             raise HTTPException(
                 status_code=409,
-                detail="Conversation state changed; reload before sending",
+                detail="Cuộc trò chuyện vừa được cập nhật ở nơi khác. Hãy tải lại rồi gửi tiếp.",
             )
         consent_flag = (
             body.ai_consent
@@ -1060,6 +1074,57 @@ async def stream_message(
     )
 
 
+async def _claim_for_account(
+    session: AsyncSession, row: AtelierSession, user_id: UUID, now: datetime
+) -> None:
+    """Move a guest conversation, and the survey it was composed from, into the account.
+
+    Callers have already proved ownership of `row` with the account or with its guest token. The
+    survey link is written by the server, and a survey that has an owner is never reassigned.
+    """
+    if row.user_id is None:
+        row.user_id = user_id
+        row.guest_token_hash = None
+        row.updated_at = now
+        row.expires_at = now + timedelta(days=AUTHENTICATED_RETENTION_DAYS)
+    if row.user_id != user_id:
+        return
+    survey = await session.scalar(
+        select(DiscoverySurvey)
+        .where(
+            DiscoverySurvey.composed_conversation_id == row.id, DiscoverySurvey.user_id.is_(None)
+        )
+        .with_for_update()
+    )
+    if survey is not None:
+        survey.user_id = user_id
+        survey.guest_token_hash = None
+        survey.expires_at = now + timedelta(days=AUTHENTICATED_RETENTION_DAYS)
+        survey.updated_at = now
+        await session.flush()
+
+
+async def _sync_source_survey(
+    session: AsyncSession, row: AtelierSession, canvas: JourneyCanvasState, now: datetime
+) -> None:
+    """Mirror a confirmed change onto the linked survey; existing orders stay as they are."""
+    if canvas.source_survey_id is None or canvas.commercial_selection is None:
+        return
+    survey = await session.scalar(
+        select(DiscoverySurvey)
+        .where(DiscoverySurvey.composed_conversation_id == row.id)
+        .with_for_update()
+    )
+    if survey is None or str(survey.id) != canvas.source_survey_id:
+        return
+    survey.commercial_selection = canvas.commercial_selection
+    if canvas.composition is not None:
+        survey.selected_activity_ids = [
+            visit.place.id for day in canvas.composition.days for visit in day.visits
+        ]
+    survey.updated_at = now
+
+
 @router.post("/conversations/{conversation_id}/attach", response_model=ConciergeConversationView)
 async def attach_conversation(
     conversation_id: UUID,
@@ -1071,12 +1136,10 @@ async def attach_conversation(
     """Explicitly attach an anonymous conversation to the authenticated account.
 
     Requires BOTH authenticated JWT principal AND matching X-Adora-Concierge-Guest token
-    to prevent anonymous draft theft and session fixation.
+    to prevent anonymous draft theft and session fixation. Repeating the call on a conversation
+    the account already owns changes nothing.
     """
     del body
-    if not guest_token:
-        raise HTTPException(status_code=403, detail="Anonymous session proof required to attach")
-    digest = _hash_guest_token(guest_token)
     now = datetime.now(UTC)
 
     async with session.begin():
@@ -1085,21 +1148,29 @@ async def attach_conversation(
             .where(
                 AtelierSession.id == conversation_id,
                 AtelierSession.preferences["contract"].astext == CONCIERGE_CONTRACT,
-                AtelierSession.user_id.is_(None),
-                AtelierSession.guest_token_hash == digest,
                 AtelierSession.expires_at > now,
             )
             .with_for_update()
         )
-        if row is None:
-            raise HTTPException(status_code=404, detail="Anonymous conversation unavailable")
-        row.user_id = principal.user.id
-        row.guest_token_hash = None
-        row.updated_at = now
-        row.expires_at = now + timedelta(days=AUTHENTICATED_RETENTION_DAYS)
-        doc = dict(row.preferences)
-        doc["revision"] = int(doc.get("revision") or 0) + 1
-        row.preferences = doc
+        newly_attached = row is None or row.user_id != principal.user.id
+        if newly_attached:
+            if not guest_token:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Trình duyệt này không còn giữ bản nháp đó nên chưa gắn được.",
+                )
+            if (
+                row is None
+                or row.user_id is not None
+                or row.guest_token_hash != _hash_guest_token(guest_token)
+            ):
+                raise HTTPException(status_code=404, detail="Anonymous conversation unavailable")
+        assert row is not None
+        await _claim_for_account(session, row, principal.user.id, now)
+        if newly_attached:
+            doc = dict(row.preferences)
+            doc["revision"] = int(doc.get("revision") or 0) + 1
+            row.preferences = doc
         messages = await _load_messages(session, row.id)
         view = await _build_conversation_view_for_session(session, row, messages, get_settings())
 
@@ -1120,36 +1191,28 @@ async def save_journey_from_conversation(
     guest_token: GuestHeader = None,
 ) -> SaveFromConversationResponse:
     """Explicit user-confirmed handoff into the existing Saved Journey store
-    (demo02-reference-journey-v1)."""
+    (demo02-reference-journey-v1).
+
+    The draft keeps a link to what it was saved as, so saving twice never creates a second copy.
+    """
+    now = datetime.now(UTC)
     async with session.begin():
         row = await _load_owned_conversation(
             session, conversation_id, principal, guest_token, for_update=True
         )
+        await _claim_for_account(session, row, principal.user.id, now)
         canvas = JourneyCanvasState.model_validate(row.preferences.get("canvas") or {})
         result = canvas.composition
         if (
             result is None
             or result.status == "unsupported"
-            or not result.generation_receipt
             or not any(d.visits for d in result.days)
         ):
             raise HTTPException(
                 status_code=422,
-                detail="Compose a grounded itinerary before saving a journey",
+                detail="Lịch trình chưa có điểm tham quan nào nên chưa thể lưu.",
             )
-        save_body = SaveJourney(
-            composition=result.composition.request if result.composition else None,
-            title=body.title,
-            request=result.request,
-            proposal=proposal_from(result),
-            mode=result.mode,
-            manifest_sha256=result.manifest_sha256,
-            receipt=result.generation_receipt,
-            confirm_attach=True,
-            revision=0,
-        )
-        validate_save(save_body, knowledge)
-        if canvas.confirmed_selections_locked and canvas.source_survey_id and result.composition:
+        if canvas.confirmed_selections_locked and canvas.source_survey_id:
             survey_id = await session.scalar(
                 select(DiscoverySurvey.id).where(
                     DiscoverySurvey.composed_conversation_id == row.id,
@@ -1158,35 +1221,76 @@ async def save_journey_from_conversation(
                 )
             )
             if str(survey_id) != canvas.source_survey_id:
-                raise HTTPException(409, "Confirm the current survey selections before saving")
-            # The survey already composed this confirmed itinerary on the server. Replaying it
-            # through the Smart Travel planner would apply different request defaults.
-            preferences = document(save_body, 1)
-            preferences["composition_snapshot"] = result.model_dump(
-                mode="json", exclude={"generation_receipt"}
+                raise HTTPException(
+                    409,
+                    "Bạn đã đổi lựa chọn trong khảo sát sau khi tạo lịch trình này. "
+                    "Hãy xác nhận lại khảo sát rồi lưu.",
+                )
+
+        doc = dict(row.preferences)
+        saved_row = await _linked_saved_journey(session, doc, principal.user.id)
+        if saved_row is not None:
+            previous = saved_row.preferences
+            candidate = snapshot_document(
+                result, body.title, int(previous.get("revision") or 1), knowledge
             )
+            candidate["source_conversation_id"] = str(row.id)
+            if candidate != previous:
+                saved_row.preferences = {
+                    **candidate,
+                    "revision": int(previous.get("revision") or 1) + 1,
+                }
+                saved_row.updated_at = now
         else:
-            preferences = await full_document(save_body, 1, knowledge)
-        now = datetime.now(UTC)
-        saved_row = AtelierSession(
-            user_id=principal.user.id,
-            phase="reveal",
-            preferences=preferences,
-            updated_at=now,
-            expires_at=now + timedelta(days=365),
-        )
-        session.add(saved_row)
+            saved_row = AtelierSession(
+                user_id=principal.user.id,
+                phase="reveal",
+                preferences={
+                    **snapshot_document(result, body.title, 1, knowledge),
+                    "source_conversation_id": str(row.id),
+                },
+                updated_at=now,
+                expires_at=now + timedelta(days=365),
+            )
+            session.add(saved_row)
+            await session.flush()
+            doc["saved_journey_id"] = str(saved_row.id)
+            row.preferences = doc
         await session.flush()
 
     return SaveFromConversationResponse(
         journey_id=saved_row.id,
         title=body.title,
-        revision=1,
+        revision=int(saved_row.preferences["revision"]),
         cluster=result.request.cluster,
         days=result.request.days,
         mode=result.mode,
         created_at=saved_row.created_at,
     )
+
+
+async def _linked_saved_journey(
+    session: AsyncSession, doc: dict[str, Any], user_id: UUID
+) -> AtelierSession | None:
+    """The journey this draft was saved as, unless an order already depends on that version."""
+    try:
+        journey_id = UUID(str(doc.get("saved_journey_id")))
+    except ValueError:
+        return None
+    saved = await session.scalar(
+        select(AtelierSession)
+        .where(
+            AtelierSession.id == journey_id,
+            AtelierSession.user_id == user_id,
+            AtelierSession.preferences["contract"].astext == SAVED_JOURNEY_CONTRACT,
+        )
+        .with_for_update()
+    )
+    if saved is None or await session.scalar(
+        select(ServiceOrder.id).where(ServiceOrder.journey_id == saved.id).limit(1)
+    ):
+        return None
+    return saved
 
 
 @router.get("/destinations")
@@ -1278,7 +1382,7 @@ async def mutate_journey_workspace(
         if body.expected_revision != current_revision:
             raise HTTPException(
                 status_code=409,
-                detail="Journey revision has changed; reload the latest revision before editing.",
+                detail="Hành trình vừa được cập nhật ở nơi khác. Hãy tải bản mới nhất rồi chỉnh.",
             )
         canvas = JourneyCanvasState.model_validate(doc.get("canvas") or {})
         overlay = await load_published_runtime_overlay(session)
@@ -1298,7 +1402,10 @@ async def mutate_journey_workspace(
                 updated_canvas, str(doc.get("title") or "Hành trình mới cùng ADORA")
             )
         doc["last_workspace_edit"] = edit_summary
+        if updated_canvas.commercial_selection is not None and doc.get("commercial_selection"):
+            doc["commercial_selection"] = updated_canvas.commercial_selection
         row.preferences = doc
+        await _sync_source_survey(session, row, updated_canvas, now)
         row.phase = "refinement" if updated_canvas.composition is not None else row.phase
         row.updated_at = now
         messages = await _load_messages(session, row.id)
@@ -1404,29 +1511,7 @@ async def confirm_pending_itinerary_proposal(
         row.preferences = doc
         row.updated_at = now
 
-        # Atomically sync commercial-selection snapshot on linked DiscoverySurvey without
-        # mutating any historical service orders.
-        survey_id_raw = applied_canvas.source_survey_id or doc.get("source_survey_id")
-        if survey_id_raw and applied_canvas.commercial_selection is not None:
-            from app.domain.models.discovery_survey import DiscoverySurvey
-
-            try:
-                survey_uuid = UUID(str(survey_id_raw))
-            except ValueError:
-                survey_uuid = None
-            if survey_uuid is not None:
-                survey_row = await session.scalar(
-                    select(DiscoverySurvey)
-                    .where(DiscoverySurvey.id == survey_uuid)
-                    .with_for_update()
-                )
-                if survey_row is not None:
-                    survey_row.commercial_selection = applied_canvas.commercial_selection
-                    if applied_canvas.composition is not None:
-                        survey_row.selected_activity_ids = [
-                            v.place.id for d in applied_canvas.composition.days for v in d.visits
-                        ]
-                    survey_row.updated_at = now
+        await _sync_source_survey(session, row, applied_canvas, now)
 
         messages = await _load_messages(session, row.id)
         view = await _build_conversation_view_for_session(session, row, messages, get_settings())

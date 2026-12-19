@@ -117,7 +117,7 @@ async def test_changed_configuration_cannot_adopt_old_composition(
     [
         ("osm:way/340128580", "culture", "balanced", 9),
         ("osm:node/11598941137", "nature", "slow", 6),
-        ("osm:way/302872188", "culture", "balanced", 8),
+        ("osm:way/302872188", "culture", "balanced", 9),
     ],
 )
 async def test_three_grounded_time_compositions(
@@ -128,7 +128,7 @@ async def test_three_grounded_time_compositions(
     assert result.composition is not None
     assert result.model_dump() == (await smart.compose(body, knowledge)).model_dump()
     assert sum(len(d.visits) for d in result.days) == expected
-    assert result.status == ("partial" if expected == 8 else "complete")
+    assert result.status == "complete"
     assert len({v.place.id for d in result.days for v in d.visits}) == expected
     for day in result.composition.days:
         assert all(

@@ -28,7 +28,7 @@ class SmartDTO(DTO):
 class SmartRequest(SmartDTO):
     configuration_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     destination_id: str = Field(max_length=100)
-    origin: Literal["SGN", "HAN", "DAD"] = "SGN"
+    origin: Literal["SGN", "HAN", "DAD", "DLI"] = "SGN"
     start_date: str = Field(pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int = Field(default=3, ge=2, le=7)
     intents: list[Intent] = Field(default=["culture"], min_length=1, max_length=5)

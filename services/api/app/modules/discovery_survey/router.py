@@ -460,6 +460,7 @@ async def confirm_and_compose_journey(
             profile=profile,
             override_days=body.override_days,
             override_pace=body.override_pace,
+            preferred_transport_mode=body.preferred_transport_mode,
         )
         if report.has_conflict:
             raise HTTPException(
@@ -569,18 +570,16 @@ async def attach_anonymous_survey(
 ) -> DiscoverySurveyView:
     """Attach an anonymous Discovery Survey (and its linked composed conversation) to the user."""
     del body
-    if not guest_token:
-        raise HTTPException(status_code=403, detail="Anonymous survey proof required")
     now = datetime.now(UTC)
     async with session.begin():
         row = await session.scalar(
             select(DiscoverySurvey).where(DiscoverySurvey.id == survey_id).with_for_update()
         )
-        if row is None or row.expires_at <= now:
-            raise HTTPException(status_code=404, detail="Discovery survey not found")
-        if row.user_id is not None:
-            if row.user_id == principal.user.id:
-                return _to_view(row)
+        if row is not None and row.expires_at > now and row.user_id == principal.user.id:
+            return _to_view(row)  # already claimed: repeating the call changes nothing
+        if not guest_token:
+            raise HTTPException(status_code=403, detail="Anonymous survey proof required")
+        if row is None or row.expires_at <= now or row.user_id is not None:
             raise HTTPException(status_code=404, detail="Discovery survey not found")
         if not row.guest_token_hash or _hash_token(guest_token) != row.guest_token_hash:
             raise HTTPException(status_code=404, detail="Discovery survey not found")

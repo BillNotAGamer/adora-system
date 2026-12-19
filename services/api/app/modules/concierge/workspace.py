@@ -6,6 +6,13 @@ from typing import Any
 
 from app.modules.admin.runtime_catalog import PublishedRuntimeOverlay
 from app.modules.concierge.editorial_catalog import EDITORIAL_LABEL_REFINEMENTS
+from app.modules.concierge.minimal_change import (
+    UnavailableActivityError,
+    drop_unlisted_stops,
+    replan_canvas,
+    replan_or_trim,
+    suggestions_for_new_days,
+)
 from app.modules.concierge.schemas import (
     EligibleAlternativePlace,
     JourneyCanvasState,
@@ -16,14 +23,15 @@ from app.modules.concierge.tools import (
     CLUSTER_LABELS,
     ConciergeToolRegistry,
     _build_smart_request,
-    _select_transport_option,
     _transport_options_with_overlay,
 )
 from app.modules.demo_planning import editorial
-from app.modules.demo_planning.journeys import receipt as build_receipt
-from app.modules.demo_planning.knowledge import Knowledge, distance
-from app.modules.demo_planning.schemas import ReferenceDay, ReferenceVisit
-from app.modules.demo_planning.smart_schemas import ScheduleDay, TimedStop
+from app.modules.demo_planning.itinerary import ItineraryConflict
+from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.scheduling import visit_minutes
+from app.modules.demo_planning.schemas import ReferencePlace
+
+DEFAULT_SUMMARY = "cập nhật lịch trình trong Không gian hành trình"
 
 
 class WorkspaceValidationError(ValueError):
@@ -41,65 +49,89 @@ def _active_stop_ids(canvas: JourneyCanvasState) -> set[str]:
     return {v.place.id for d in canvas.composition.days for v in d.visits}
 
 
-def _recompute_day_schedule(
-    day_index: int,
-    day_visits: list[ReferenceVisit],
-    existing_schedule_day: ScheduleDay,
-    mobility: str,
-) -> tuple[list[ReferenceVisit], ScheduleDay]:
-    """Recompute geodesic gaps and timed stop windows within the day's feasible free window."""
-    day_start = existing_schedule_day.free_from_minute
-    day_end_limit = existing_schedule_day.free_until_minute
-    speed_kmh = 26.0 if mobility == "car" else 22.0
-    cursor = day_start
-    timed_stops: list[TimedStop] = []
-    updated_visits: list[ReferenceVisit] = []
-    total_rest = 0
+async def _edit_current_itinerary(
+    working: JourneyCanvasState,
+    body: WorkspaceMutationRequest,
+    knowledge: Knowledge,
+    overlay: PublishedRuntimeOverlay | None,
+) -> None:
+    """Apply the edit to the stops already on the canvas: nothing else is added or dropped."""
+    assert working.composition is not None
+    prefs = working.preferences
+    buckets = [[visit.place for visit in day.visits] for day in working.composition.days]
+    added: list[ReferencePlace] = []
+    notes: list[str] = []
 
-    for idx, visit in enumerate(day_visits):
-        geo_km: float | None = None
-        if idx > 0:
-            prev_place = day_visits[idx - 1].place
-            geo_km = round(distance(prev_place, visit.place), 2)
-            transfer_min = max(12, min(90, int(round((geo_km / speed_kmh) * 60)) + 10))
-            cursor += transfer_min
-        end_min = cursor + visit.estimated_visit_minutes
-        if end_min > day_end_limit:
+    if body.remove_activity_id is not None:
+        buckets = [[p for p in bucket if p.id != body.remove_activity_id] for bucket in buckets]
+    if body.restore_excluded_id is not None:
+        restored = knowledge.places.get(body.restore_excluded_id)
+        if restored is None or restored.cluster != prefs.destination_cluster:
             raise WorkspaceValidationError(
-                "schedule_infeasible",
-                "Thứ tự hoặc điểm thay thế mới vượt khung giờ khả thi trong ngày; "
-                "hãy giảm nhịp độ hoặc chọn điểm gần hơn.",
+                "invalid_activity_id", "Điểm này không còn trong danh mục của điểm đến hiện tại."
             )
-        timed_stops.append(
-            TimedStop(
-                reference_id=visit.place.id,
-                start_minute=cursor,
-                end_minute=end_min,
-            )
-        )
-        updated_visits.append(
-            ReferenceVisit(
-                place=visit.place,
-                estimated_visit_minutes=visit.estimated_visit_minutes,
-                geodesic_from_previous_km=geo_km,
-            )
-        )
-        if idx + 1 < len(day_visits):
-            cursor = end_min + 20
-            total_rest += 20
+        if restored.id not in _active_stop_ids(working):
+            added.append(restored)
+    if body.replace_activity is not None:
+        new_place = knowledge.places[body.replace_activity.new_id]
+        old_id = body.replace_activity.old_id
+        buckets = [[new_place if p.id == old_id else p for p in bucket] for bucket in buckets]
+    if body.reorder_day is not None:
+        index = body.reorder_day.day - 1
+        by_id = {p.id: p for p in buckets[index]}
+        buckets[index] = [by_id[i] for i in body.reorder_day.ordered_place_ids]
 
-    return (
-        updated_visits,
-        ScheduleDay(
-            day=day_index + 1,
-            date=existing_schedule_day.date,
-            area=existing_schedule_day.area,
-            free_from_minute=day_start,
-            free_until_minute=day_end_limit,
-            rest_minutes=max(total_rest, existing_schedule_day.rest_minutes),
-            visits=timed_stops,
-        ),
-    )
+    if not body.model_fields_set - {"expected_revision"}:
+        # Asked only to bring the itinerary up to date: what is no longer listed goes, by name.
+        buckets, gone = drop_unlisted_stops(buckets, knowledge)
+        if gone:
+            if not any(buckets):
+                raise WorkspaceValidationError(
+                    "activity_unavailable",
+                    "Danh mục mới không còn điểm nào trong lịch trình này. "
+                    "Bản cũ vẫn được giữ để xem; hãy tạo lịch trình mới cho nơi bạn muốn đi.",
+                )
+            notes.append(
+                f"Danh mục mới không còn {', '.join(gone)} nên ADORA đã bỏ khỏi lịch trình."
+            )
+
+    ideas = [] if added else await suggestions_for_new_days(working, knowledge, body.days)
+    draft = working.model_copy(deep=True)
+    try:
+        try:
+            plan = replan_canvas(
+                draft, knowledge, prefs=prefs, buckets=buckets, added=added + ideas, overlay=overlay
+            )
+        except ItineraryConflict:
+            plan, _dropped = replan_or_trim(
+                draft,
+                knowledge,
+                prefs=prefs,
+                buckets=buckets,
+                added=added,
+                overlay=overlay,
+                may_trim=not working.confirmed_selections_locked
+                and body.replace_activity is None
+                and body.reorder_day is None,
+            )
+    except ItineraryConflict as conflict:
+        raise WorkspaceValidationError("schedule_infeasible", conflict.report.message_vi) from None
+    except UnavailableActivityError as gone:
+        raise WorkspaceValidationError("activity_unavailable", gone.message_vi) from None
+    if body.reorder_day is not None and [p.id for p in plan.buckets[body.reorder_day.day - 1]] != (
+        body.reorder_day.ordered_place_ids
+    ):
+        raise WorkspaceValidationError(
+            "schedule_infeasible",
+            f"Thứ tự này không vừa khung giờ ngày {body.reorder_day.day}; "
+            "thứ tự cũ được giữ nguyên.",
+        )
+    if notes:
+        draft.planning_coverage_note = " ".join(
+            filter(None, [draft.planning_coverage_note, *notes])
+        )
+    for field in JourneyCanvasState.model_fields:
+        setattr(working, field, getattr(draft, field))
 
 
 def list_eligible_alternatives(
@@ -137,7 +169,7 @@ def list_eligible_alternatives(
                 taxonomy=place.taxonomy,
                 topics=list(place.topics),
                 quality=place.quality,
-                estimated_visit_minutes=90 if place.taxonomy == "museum" else 75,
+                estimated_visit_minutes=visit_minutes(place),
                 latitude=place.latitude,
                 longitude=place.longitude,
                 editorial_note=refined[1] if refined else None,
@@ -191,6 +223,8 @@ async def apply_workspace_mutation(
 
     if body.days is not None and body.days != prefs.days:
         prefs.days = body.days
+        prefs.duration_kind = "multi_day"  # the Workspace offers 2 to 7 days
+        prefs.half_day_time_budget_minutes = None
         updated_sections.extend(["preferences", "itinerary", "budget"])
         summary_parts.append(f"đổi thời lượng thành {body.days} ngày")
 
@@ -233,7 +267,9 @@ async def apply_workspace_mutation(
         cluster = prefs.destination_cluster
         dest_id = prefs.destination_id or CLUSTER_ANCHOR_PREFERENCE[cluster]
         probe_req = _build_smart_request(prefs, dest_id, include_transport=False)
-        valid_options = _transport_options_with_overlay(probe_req, cluster, overlay)
+        valid_options = _transport_options_with_overlay(
+            probe_req, cluster, overlay, trip_days=prefs.days
+        )
         matched = next((o for o in valid_options if o.id == body.transport_id), None)
         if matched is None:
             raise WorkspaceValidationError(
@@ -258,7 +294,7 @@ async def apply_workspace_mutation(
         updated_sections.extend(["itinerary", "preferences"])
         summary_parts.append("bỏ 1 điểm tham quan khỏi lịch trình")
 
-    if body.restore_excluded_id is not None and body.restore_excluded_id in prefs.excluded_ids:
+    if body.restore_excluded_id is not None:
         prefs.excluded_ids = [x for x in prefs.excluded_ids if x != body.restore_excluded_id]
         updated_sections.extend(["itinerary", "preferences"])
         summary_parts.append("khôi phục 1 điểm đã bỏ")
@@ -286,53 +322,10 @@ async def apply_workspace_mutation(
                 "duplicate_activity",
                 "Điểm thay thế này đã có trong lịch trình của bạn.",
             )
-        new_days: list[ReferenceDay] = []
-        new_sched_days: list[ScheduleDay] = []
-        for idx, day_obj in enumerate(working.composition.days):
-            replaced_visits: list[ReferenceVisit] = []
-            touched = False
-            for visit in day_obj.visits:
-                if visit.place.id == old_id:
-                    touched = True
-                    replaced_visits.append(
-                        ReferenceVisit(
-                            place=new_place,
-                            estimated_visit_minutes=90 if new_place.taxonomy == "museum" else 75,
-                            geodesic_from_previous_km=None,
-                        )
-                    )
-                else:
-                    replaced_visits.append(visit)
-            sched_day = working.composition.composition.days[idx]
-            if touched:
-                norm_visits, norm_sched = _recompute_day_schedule(
-                    idx, replaced_visits, sched_day, prefs.mobility
-                )
-                new_days.append(
-                    ReferenceDay(day=day_obj.day, area=day_obj.area, visits=norm_visits)
-                )
-                new_sched_days.append(norm_sched)
-            else:
-                new_days.append(
-                    ReferenceDay(day=day_obj.day, area=day_obj.area, visits=replaced_visits)
-                )
-                new_sched_days.append(sched_day)
-
-        working.composition.days = new_days
-        working.composition.composition.days = new_sched_days
-        working.composition.generation_receipt = build_receipt(working.composition)
         if old_id not in prefs.excluded_ids:
             prefs.excluded_ids.append(old_id)
         updated_sections.extend(["itinerary", "handoff"])
         summary_parts.append(f"thay thế 1 điểm sang {new_place.name}")
-        from app.modules.concierge.trip_semantics import enrich_canvas_semantics
-
-        enrich_canvas_semantics(
-            working,
-            strict_total_days_requested=working.preferences.strict_total_days,
-        )
-        working.updated_sections = list(dict.fromkeys(updated_sections))
-        return working, "; ".join(summary_parts)
 
     if body.reorder_day is not None:
         if working.composition is None or working.composition.composition is None:
@@ -351,37 +344,29 @@ async def apply_workspace_mutation(
                 "invalid_reorder_permutation",
                 "Danh sách sắp xếp phải khớp chính xác các điểm tham quan hiện có trong ngày.",
             )
-        reordered_visits = [existing_map[pid] for pid in requested_ids]
-        norm_visits, new_sched = _recompute_day_schedule(
-            day_idx,
-            reordered_visits,
-            working.composition.composition.days[day_idx],
-            prefs.mobility,
-        )
-        working.composition.days[day_idx] = ReferenceDay(
-            day=target_day.day, area=target_day.area, visits=norm_visits
-        )
-        working.composition.composition.days[day_idx] = new_sched
-        working.composition.generation_receipt = build_receipt(working.composition)
         updated_sections.extend(["itinerary", "handoff"])
         summary_parts.append(f"sắp xếp lại thứ tự điểm ngày {day_no}")
-        from app.modules.concierge.trip_semantics import enrich_canvas_semantics
 
-        enrich_canvas_semantics(
-            working,
-            strict_total_days_requested=working.preferences.strict_total_days,
-        )
+    if (
+        working.composition is not None
+        and working.composition.composition is not None
+        and working.composition.request.cluster == prefs.destination_cluster
+        and any(day.visits for day in working.composition.days)
+    ):
+        await _edit_current_itinerary(working, body, knowledge, overlay)
         working.updated_sections = list(dict.fromkeys(updated_sections))
-        return working, "; ".join(summary_parts)
+        return working, "; ".join(
+            summary_parts
+        ) or "cập nhật lịch trình trong Không gian hành trình"
 
     registry = ConciergeToolRegistry(knowledge, overlay=overlay)
     compose_args: dict[str, Any] = {
         "destination_id_or_cluster": prefs.destination_cluster,
         "origin": prefs.origin or "SGN",
         "start_date": prefs.start_date,
-        "days": prefs.days or 3,
+        "days": max(2, prefs.days or 3),
         "interests": prefs.interests or ["nature", "culture"],
-        "budget": prefs.budget or "balanced",
+        "budget": prefs.budget,  # an unstated budget stays unstated
         "pace": prefs.pace or "balanced",
         "travelers": prefs.travelers or 2,
         "transport_id": prefs.transport_id,
@@ -396,11 +381,6 @@ async def apply_workspace_mutation(
             "Không thể ghép lại lịch trình với tổ hợp tiêu chí này; hãy thử điều chỉnh lại.",
         )
 
-    if prefs.transport_id and recomposed.transport_options:
-        recomposed.selected_transport = _select_transport_option(
-            recomposed.transport_options, recomposed.preferences
-        )
-
     from app.modules.concierge.trip_semantics import enrich_canvas_semantics
 
     enrich_canvas_semantics(
@@ -409,4 +389,4 @@ async def apply_workspace_mutation(
     )
     merged_sections = [*recomposed.updated_sections, *updated_sections]
     recomposed.updated_sections = list(dict.fromkeys(merged_sections))
-    return recomposed, "; ".join(summary_parts) or "cập nhật lịch trình trong Không gian hành trình"
+    return recomposed, "; ".join(summary_parts) or DEFAULT_SUMMARY

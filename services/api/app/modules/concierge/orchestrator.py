@@ -21,6 +21,11 @@ from app.modules.concierge.dates import (
     resolve_vietnamese_date,
     server_today_vn,
 )
+from app.modules.concierge.minimal_change import (
+    describe_changes,
+    format_vnd,
+    itinerary_state,
+)
 from app.modules.concierge.narrative_guard import validate_and_reconcile_narrative
 from app.modules.concierge.operational_budget import (
     FREE_TIER_VERIFIED_MODELS,
@@ -52,6 +57,18 @@ from app.modules.concierge.tools import (
     ConciergeToolRegistry,
     ToolNotAllowedError,
 )
+from app.modules.concierge.trip_signals import (
+    MAX_PARTY,
+    duration_signals,
+    is_refused,
+    money_signals,
+    names_a_move,
+    party_signals,
+    read_destination,
+    refused_earlier,
+    unsupported_origin,
+    with_digits,
+)
 from app.modules.concierge.vietnamese_signals import (
     ORIGIN_PHRASE,
     as_typed,
@@ -62,6 +79,7 @@ from app.modules.concierge.vietnamese_signals import (
     transport_signals,
 )
 from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.scheduling import budget_tier_for
 from app.modules.demo_planning.smart import discovery as smart_discovery
 from app.modules.demo_planning.smart_schemas import Intent
 
@@ -156,6 +174,105 @@ def _context_suggestions(canvas: JourneyCanvasState) -> list[str]:
     return suggestions[:4]
 
 
+_KNOWN_PLACES: tuple[tuple[str, str, str], ...] = (  # spelling, display name, province
+    ("phu quoc", "Phú Quốc", "An Giang"),
+    ("sa pa", "Sa Pa", "Lào Cai"),
+    ("sapa", "Sa Pa", "Lào Cai"),
+    ("nha trang", "Nha Trang", "Khánh Hòa"),
+    ("ha giang", "Hà Giang", "Tuyên Quang"),
+    ("hue", "Huế", "Huế"),
+    ("ninh binh", "Ninh Bình", "Ninh Bình"),
+    ("ha long", "Hạ Long", "Quảng Ninh"),
+    ("quy nhon", "Quy Nhơn", "Gia Lai"),
+    ("vung tau", "Vũng Tàu", "TP. Hồ Chí Minh"),
+    ("cao bang", "Cao Bằng", "Cao Bằng"),
+    ("phan thiet", "Phan Thiết", "Lâm Đồng"),
+    ("mui ne", "Mũi Né", "Lâm Đồng"),
+    ("can tho", "Cần Thơ", "Cần Thơ"),
+)
+
+
+def _known_places(knowledge: Knowledge) -> list[tuple[str, str, str]]:
+    """Places ADORA lists but cannot plan for, across the 34 administrative units."""
+    provinces = [
+        (_norm(str(p["name"])), str(p["name"]), str(p["name"]))
+        for p in smart_discovery(knowledge)["provinces"]
+        if p["code"] not in {"VN01", "VN48", "VN68"}
+    ]
+    return [*_KNOWN_PLACES, *provinces]
+
+
+def _trip_norm(spoken: str) -> str:
+    """`_norm` with counts as digits, and "chuyến" kept apart from "chuyển"."""
+    return _norm(with_digits(spoken.lower().replace("chuyến", "hành trình")))
+
+
+def _destination_norm(spoken: str) -> str:
+    norm = _trip_norm(spoken)
+    return norm if names_a_move(norm) else re.sub(ORIGIN_PHRASE, " ", norm)
+
+
+def _has_plan(canvas: JourneyCanvasState) -> bool:
+    return (
+        canvas.composition is not None
+        and canvas.composition.composition is not None
+        and any(day.visits for day in canvas.composition.days)
+    )
+
+
+# "đã cập nhật", "vừa đổi"... in an answer while the itinerary stayed as it was.
+_CLAIMS_CHANGE = re.compile(
+    r"\b(?:da|vua)\s+(?:duoc\s+)?(?:cap nhat|doi|chuyen|dieu chinh|chinh|them|bo|giam|tang|rut ngan"
+    r"|keo dai|thay|sap xep|xep lai)\b"
+)
+
+
+def _truth_note(
+    before: JourneyCanvasState,
+    after: JourneyCanvasState,
+    tools_used: list[ToolExecutionRecord],
+    assistant_text: str,
+) -> str | None:
+    """What has to be added so an answer never claims a change the itinerary did not get."""
+    if itinerary_state(before) != itinerary_state(after):
+        return None
+    failed = [
+        tool
+        for tool in tools_used
+        if tool.status == "error" and tool.tool_name in {"modify_itinerary", "compose_itinerary"}
+    ]
+    if failed:
+        return f"Lịch trình chưa thay đổi. {failed[-1].summary}"
+    if _has_plan(before) and _CLAIMS_CHANGE.search(_norm(assistant_text)):
+        return "Lưu ý: lịch trình của bạn chưa có thay đổi nào trong lượt trả lời này."
+    return None
+
+
+def _align_preferences(canvas: JourneyCanvasState) -> None:
+    """Show the terms the itinerary was really built on, not ones that were only looked up."""
+    result = canvas.composition
+    prefs = canvas.preferences
+    if (
+        result is None
+        or result.composition is None
+        or result.request.cluster != prefs.destination_cluster
+    ):
+        return
+    request = result.composition.request
+    for name, value in (
+        ("origin", request.origin),
+        ("days", len(result.days)),
+        ("travelers", request.travelers),
+        ("pace", request.pace),
+        ("start_date", request.start_date),
+    ):
+        if getattr(prefs, name) is not None:
+            setattr(prefs, name, value)
+    prefs.mobility = request.mobility
+    canvas.selected_transport = result.composition.inbound
+    prefs.transport_id = canvas.selected_transport.id if canvas.selected_transport else None
+
+
 def _extract_vietnamese_signals(
     text: str, knowledge: Knowledge, current: TravelPreferences, *, avoid_coach: bool = False
 ) -> dict[str, Any]:
@@ -164,30 +281,18 @@ def _extract_vietnamese_signals(
     norm = _norm(spoken)
     signals: dict[str, Any] = {}
 
-    origin = detect_origin(spoken, norm)
-    if origin:
-        signals["origin"] = origin
+    trip_norm = _trip_norm(spoken)
+    if not names_a_move(trip_norm):
+        origin = detect_origin(spoken, norm)
+        if origin:
+            signals["origin"] = origin
 
-    # Duration detection (e.g. "3 ngày", "4 ngay", "tăng lên 4 ngày", "đổi thành 5 ngày")
-    day_match = re.search(r"\b([2-7])\s*ngay\b", norm)
-    if day_match:
-        signals["days"] = int(day_match.group(1))
-    elif mentions(norm, "them 1 ngay", "them mot ngay"):
-        signals["days"] = min(7, (current.days or 3) + 1)
-    elif mentions(norm, "bot 1 ngay", "giam 1 ngay"):
-        signals["days"] = max(2, (current.days or 3) - 1)
-
-    # Travelers
-    people_match = re.search(r"\b([1-9]|1[0-2])\s*(?:nguoi|khach|ban)\b", norm)
-    if people_match:
-        signals["travelers"] = int(people_match.group(1))
-    elif mentions(norm, "hai vo chong", "cap doi", "couple", "2 vo chong"):
-        signals["travelers"] = 2
-    elif mentions(norm, "gia dinh"):
-        signals["travelers"] = max(current.travelers or 4, 4)
+    signals.update(duration_signals(trip_norm, current.days))
+    signals.update(party_signals(trip_norm, current.travelers))
 
     # Interests
     interests: list[Intent] = []
+    refused_interests: list[Intent] = []
     interest_map: list[tuple[Intent, tuple[str, ...]]] = [
         ("nature", ("thien nhien", "canh quan", "cao nguyen", "xanh")),
         (
@@ -217,14 +322,19 @@ def _extract_vietnamese_signals(
     )
     not_crowded = re.search(r"\bkhong dong\b(?!\s+y\b)", norm)  # not "không đồng ý"
     for intent_key, keywords in interest_map:
-        if (
-            mentions(norm, *keywords)
-            or (intent_key == "nature" and landscape)
-            or (intent_key == "relaxation" and not_crowded)
+        spots = [m.start() for m in re.finditer(rf"\b(?:{'|'.join(keywords)})\b", norm)]
+        if intent_key == "nature" and landscape:
+            spots.append(landscape.start())
+        if any(not is_refused(norm, spot) for spot in spots) or (
+            intent_key == "relaxation" and not_crowded
         ):
             interests.append(intent_key)
+        elif spots:  # "không thích bảo tàng"
+            refused_interests.append(intent_key)
     if interests:
         signals["interests"] = interests[:5]
+    if refused_interests:
+        signals["refused_interests"] = refused_interests
 
     # Crowd preference
     if not_crowded or mentions(
@@ -246,22 +356,27 @@ def _extract_vietnamese_signals(
         signals["pace"] = "slow"
     elif mentions(norm, "nang dong", "di nhieu", "day dac", "nhanh hon", "tang nhip"):
         signals["pace"] = "active"
-    elif mentions(norm, "can bang"):
+    elif re.search(r"(?<!ngan sach )\bcan bang\b", norm):
         signals["pace"] = "balanced"
 
-    # Budget
-    if mentions(norm, "ngan sach thap", "tiet kiem", "re hon", "chi phi thap", "gia mem"):
-        signals["budget"] = "low"
-    elif mentions(norm, "thoai mai", "cao cap", "ngan sach cao", "sang trong"):
-        signals["budget"] = "comfortable"
-    elif mentions(norm, "ngan sach vua phai", "ngan sach can bang"):
-        signals["budget"] = "balanced"
+    # Budget: a stated amount decides the tier, words only when there is no amount
+    money = money_signals(trip_norm, signals.get("travelers") or current.travelers)
+    signals.update(money)
+    if "budget_vnd" in money:
+        signals["budget"] = budget_tier_for(money["budget_vnd"])
+    elif not money:
+        if re.search(
+            r"\b(?:ngan sach thap|tiet kiem(?! thoi gian)|re hon|chi phi thap|gia mem)\b", norm
+        ):
+            signals["budget"] = "low"
+        elif mentions(norm, "thoai mai", "cao cap", "ngan sach cao", "sang trong"):
+            signals["budget"] = "comfortable"
+        elif mentions(norm, "ngan sach vua phai", "ngan sach can bang"):
+            signals["budget"] = "balanced"
 
     # Transport mode / avoid flight
     signals.update(
-        transport_signals(
-            spoken, norm, avoid_flight=current.avoid_flight, avoid_coach=avoid_coach
-        )
+        transport_signals(spoken, norm, avoid_flight=current.avoid_flight, avoid_coach=avoid_coach)
     )
 
     # Local mobility
@@ -291,50 +406,41 @@ def _extract_vietnamese_signals(
         elif mentions(norm, "ngay thu tu", "ngay 4", "ngay bon"):
             signals["remove_activity_on_day"] = 4
 
-    # Destination / Cluster detection (avoid misreading "từ Hà Nội" or "từ Đà Nẵng" as destination)
-    dest_norm = re.sub(ORIGIN_PHRASE, " ", norm)
-    if mentions(dest_norm, "da lat", "dalat"):
-        signals["cluster"] = "dalat"
-    elif mentions(dest_norm, "da nang", "danang", "hoi an", "hoian"):
-        signals["cluster"] = "danang-hoian"
-    elif mentions(dest_norm, "ha noi", "hanoi"):
-        signals["cluster"] = "hanoi"
-    else:
-        # Check non-pilot provinces across the 34 administrative units
-        catalog = smart_discovery(knowledge)
-        known_non_pilot_aliases: dict[str, tuple[str, str]] = {
-            "phu quoc": ("Phú Quốc", "An Giang"),
-            "sa pa": ("Sa Pa", "Lào Cai"),
-            "sapa": ("Sa Pa", "Lào Cai"),
-            "nha trang": ("Nha Trang", "Khánh Hòa"),
-            "ha giang": ("Hà Giang", "Tuyên Quang"),
-            "hue": ("Huế", "Huế"),
-            "ninh binh": ("Ninh Bình", "Ninh Bình"),
-            "ha long": ("Hạ Long", "Quảng Ninh"),
-            "quy nhon": ("Quy Nhơn", "Gia Lai"),
-            "vung tau": ("Vũng Tàu", "TP. Hồ Chí Minh"),
-            "cao bang": ("Cao Bằng", "Cao Bằng"),
-            "phan thiet": ("Phan Thiết", "Lâm Đồng"),
-            "mui ne": ("Mũi Né", "Lâm Đồng"),
-            "can tho": ("Cần Thơ", "Cần Thơ"),
-        }
-        matched_unsupported: str | None = None
-        for alias, (display_name, prov_query) in known_non_pilot_aliases.items():
-            if mentions_place(spoken, dest_norm, alias):
-                matched_unsupported = display_name
-                signals["unsupported_query"] = prov_query
+    # Destination, without misreading "từ Hà Nội" or "không đi Đà Lạt" as one
+    places = _known_places(knowledge)
+    lacking = unsupported_origin(spoken, trip_norm, [(key, name) for key, name, _ in places])
+    if lacking and "origin" not in signals:
+        signals["unsupported_origin"] = lacking
+    dest_norm = _destination_norm(spoken)
+    reading = read_destination(dest_norm)
+    if reading.chosen:
+        signals["cluster"] = reading.chosen
+    if reading.refused:
+        signals["refused_clusters"] = reading.refused
+    if reading.unclear:
+        signals["unclear_clusters"] = reading.unclear
+    if not reading.chosen and not reading.unclear:
+        for key, name, province in places:
+            found = re.search(rf"\b{re.escape(key)}\b", dest_norm)
+            if (
+                found
+                and name != lacking
+                and mentions_place(spoken, dest_norm, key)
+                and not is_refused(dest_norm, found.start())
+            ):
+                signals["unsupported_label"] = name
+                signals["unsupported_query"] = province
                 break
-        if matched_unsupported is None:
-            for prov in catalog["provinces"]:
-                p_name = str(prov["name"])
-                if prov["code"] in {"VN01", "VN48", "VN68"}:
-                    continue
-                if mentions_place(spoken, dest_norm, _norm(p_name)):
-                    matched_unsupported = p_name
-                    signals["unsupported_query"] = p_name
-                    break
-        if matched_unsupported:
-            signals["unsupported_label"] = matched_unsupported
+
+    if mentions(
+        norm,
+        "lam lai tu dau",
+        "lap lai tu dau",
+        "lam lai toan bo",
+        "lap lai toan bo",
+        "xep lai toan bo",
+    ):
+        signals["full_regeneration"] = True
 
     # Explicit actions
     if mentions(norm, "so sanh", "compare", "khac nhau"):
@@ -345,6 +451,71 @@ def _extract_vietnamese_signals(
         signals["intent_action"] = "prepare"
 
     return signals
+
+
+def _owed_changes(
+    canvas: JourneyCanvasState, new_date: str | None, refuses_both: bool
+) -> dict[str, Any]:
+    """What the traveler stated in this message and the current itinerary still ignores."""
+    if not _has_plan(canvas) or canvas.composition is None:
+        return {}
+    composition = canvas.composition.composition
+    if composition is None:
+        return {}
+    owed: dict[str, Any] = {}
+    if new_date and composition.request.start_date != new_date:
+        owed["start_date"] = new_date
+    if refuses_both and composition.inbound is not None and composition.inbound.mode != "local":
+        owed.update(avoid_flight=True, preferred_transport_mode="local")
+    return owed
+
+
+def _no_origin_note(city: str) -> str:
+    return (
+        f"ADORA chưa có dữ liệu di chuyển từ {city}. Các nơi xuất phát hiện có là TP. Hồ Chí Minh, "
+        "Hà Nội, Đà Nẵng và Đà Lạt."
+    )
+
+
+def _open_points(signals: dict[str, Any], *, editing: bool) -> list[str]:
+    """What was said but not applied, and what has to be asked before it can be."""
+    points: list[str] = []
+    if "days_out_of_range" in signals:
+        points.append(
+            f"ADORA xếp lịch từ 2 đến 7 ngày nên chưa áp dụng {signals['days_out_of_range']} ngày."
+        )
+    if "short_trip" in signals and not editing:
+        label = "nửa ngày" if signals["short_trip"] == "half_day" else "một ngày"
+        points.append(
+            f"Chuyến {label} được lập ở trang Khảo sát hành trình; tại đây ADORA xếp từ 2 ngày."
+        )
+    if "travelers_out_of_range" in signals:
+        points.append(f"ADORA nhận nhóm từ 1 đến {MAX_PARTY} người nên chưa đổi số người.")
+    if "ask_party" in signals:
+        points.append(f"Bạn đi cùng {signals['ask_party']}, tổng cộng có bao nhiêu người?")
+    if "budget_per_person_vnd" in signals:
+        points.append(
+            f"Ngân sách {format_vnd(signals['budget_per_person_vnd'])} mỗi người: bạn đi mấy người "
+            "để ADORA tính tổng cho cả nhóm?"
+        )
+    return points
+
+
+def _budget_line(amount_vnd: int, canvas: JourneyCanvasState) -> str:
+    line = f"Ngân sách ghi nhận: **{format_vnd(amount_vnd)}** cho cả nhóm"
+    estimate = canvas.budget_estimate
+    moving = estimate.estimated_transport_subtotal_vnd if estimate else None
+    if moving is None:
+        return f"{line}."
+    if moving > amount_vnd:
+        return (
+            f"{line}. Riêng phần di chuyển tạm tính {format_vnd(moving)} đã vượt "
+            f"{format_vnd(moving - amount_vnd)}."
+        )
+    return (
+        f"{line}. Di chuyển tạm tính {format_vnd(moving)}, còn khoảng "
+        f"{format_vnd(amount_vnd - moving)} cho lưu trú, ăn uống và vé (chưa có giá xác minh)."
+    )
 
 
 def _injection_refusal_message(categories: list[str]) -> str:
@@ -521,8 +692,10 @@ class ConciergeOrchestrator:
                 strict_total_days_requested=working_canvas.preferences.strict_total_days,
             )
         date_resolution = resolve_vietnamese_date(sanitized_text)
-        if date_resolution.status == "resolved" and date_resolution.iso_date:
-            working_canvas.preferences.start_date = date_resolution.iso_date
+        new_date = date_resolution.iso_date if date_resolution.status == "resolved" else None
+        if new_date and not _has_plan(working_canvas):
+            # With an itinerary in place a new date has to re-time it; see below.
+            working_canvas.preferences.start_date = new_date
         avoid_coach = _coach_ruled_out(working_canvas.preferences, history)
         injection_hits = detect_prompt_injection(user_text)
 
@@ -824,6 +997,8 @@ class ConciergeOrchestrator:
                             if refuses_both_now
                             else fc.args
                         )
+                        if new_date and fc.name in {"modify_itinerary", "compose_itinerary"}:
+                            tool_args = {"start_date": new_date, **tool_args}
                         try:
                             tool_out, record, working_canvas = await self.tools.execute(
                                 fc.name,
@@ -879,8 +1054,33 @@ class ConciergeOrchestrator:
                 if not assistant_text:
                     raise AIError("ai_invalid_output")
 
+                # A stated date or refusal is applied here if the model did not do it itself.
+                owed = _owed_changes(working_canvas, new_date, refuses_both_now)
+                if owed and not any(
+                    t.tool_name == "modify_itinerary" and t.status == "error" for t in tools_used
+                ):
+                    _, record, working_canvas = await self.tools.execute(
+                        "modify_itinerary",
+                        owed,
+                        working_canvas,
+                        correlation_id=turn_correlation_id,
+                        journey_revision=journey_revision,
+                    )
+                    tools_used.append(record)
+                    yield OrchestratorEvent("tool_result", record.model_dump(mode="json"))
+                    yield OrchestratorEvent("canvas_update", working_canvas.model_dump(mode="json"))
+                _align_preferences(working_canvas)
+
                 narrative_audit = validate_and_reconcile_narrative(assistant_text, working_canvas)
                 assistant_text = narrative_audit.text
+                truth_note = _truth_note(canvas, working_canvas, tools_used, assistant_text)
+                if truth_note:
+                    assistant_text = f"{assistant_text}\n\n{truth_note}"
+                lacking = _extract_vietnamese_signals(
+                    sanitized_text, self.knowledge, canvas.preferences
+                ).get("unsupported_origin")
+                if lacking and _norm(lacking) not in _norm(assistant_text):
+                    assistant_text = f"{assistant_text}\n\n{_no_origin_note(str(lacking))}"
                 if (
                     date_resolution.status in {"ambiguous_range", "conflict"}
                     and date_resolution.clarification_vi
@@ -962,7 +1162,9 @@ class ConciergeOrchestrator:
             redaction_notices=redaction_notices,
             date_resolution=date_resolution,
             avoid_coach=avoid_coach,
+            history=history,
         )
+        _align_preferences(outcome.canvas)
         outcome.correlation_id = turn_correlation_id
         outcome.published_catalog_revision = pub_rev
         outcome.journey_revision = journey_revision
@@ -987,6 +1189,7 @@ class ConciergeOrchestrator:
         elif (
             date_resolution.status == "resolved"
             and date_resolution.iso_date
+            and outcome.canvas.preferences.start_date == date_resolution.iso_date
             and format_date_vi(date_resolution.iso_date) not in outcome.assistant_text
         ):
             outcome.assistant_text = (
@@ -1007,68 +1210,45 @@ class ConciergeOrchestrator:
         redaction_notices: list[str],
         date_resolution: DateResolution | None = None,
         avoid_coach: bool = False,
+        history: list[dict[str, str]] | None = None,
     ) -> TurnOutcome:
         """Execute real backend allowlisted tools deterministically and label fallback honestly."""
-        signals = _extract_vietnamese_signals(
-            sanitized_text, self.knowledge, canvas.preferences, avoid_coach=avoid_coach
-        )
         prefs = canvas.preferences
-        date_res = date_resolution or resolve_vietnamese_date(sanitized_text)
-        if date_res.status == "resolved" and date_res.iso_date:
-            prefs.start_date = date_res.iso_date
-        tools_used: list[ToolExecutionRecord] = []
-        show_cards: list[DestinationCard] = []
-
-        # Merge non-destination preference updates incrementally onto the same journey context
-        if "origin" in signals:
-            prefs.origin = signals["origin"]
-        if "days" in signals:
-            prefs.days = signals["days"]
-        if "travelers" in signals:
-            prefs.travelers = signals["travelers"]
-        if "interests" in signals:
-            for item in cast(list[Intent], signals["interests"]):
-                if item not in prefs.interests:
-                    prefs.interests.append(item)
-            prefs.interests = prefs.interests[:5]
-        if "crowd_preference" in signals:
-            prefs.crowd_preference = signals["crowd_preference"]
-        if "pace" in signals:
-            prefs.pace = signals["pace"]
-        if "budget" in signals:
-            prefs.budget = signals["budget"]
-        if "avoid_flight" in signals:
-            prefs.avoid_flight = bool(signals["avoid_flight"])
-            if prefs.avoid_flight:
-                prefs.transport_id = None
-        if "preferred_transport_mode" in signals:
-            prefs.preferred_transport_mode = signals["preferred_transport_mode"]
-            prefs.transport_id = None
-        no_transport_question = (
-            "Bạn không đi máy bay và xe khách, nên ADORA chưa chọn phương tiện nào; hiện ADORA "
-            "chưa có dữ liệu cho phương tiện liên tỉnh khác. Bạn có thể chấp nhận một trong hai "
-            "phương án này, hay muốn tự thu xếp phần di chuyển hoặc chọn điểm đến ngay nơi xuất "
-            "phát?"
+        known = prefs
+        has_plan = _has_plan(canvas)
+        if has_plan and canvas.composition and canvas.composition.composition:
+            # "thêm 1 ngày" and "bớt 1 người" count from the itinerary on screen.
+            known = prefs.model_copy(
+                update={
+                    "days": len(canvas.composition.days),
+                    "travelers": canvas.composition.composition.request.travelers,
+                }
+            )
+        signals = _extract_vietnamese_signals(
+            sanitized_text, self.knowledge, known, avoid_coach=avoid_coach
         )
-        if "mobility" in signals:
-            prefs.mobility = signals["mobility"]
+        date_res = date_resolution or resolve_vietnamese_date(sanitized_text)
+        new_date = date_res.iso_date if date_res.status == "resolved" else None
+        tools_used: list[ToolExecutionRecord] = []
+        target = cast(Literal["hanoi", "dalat", "danang-hoian"] | None, signals.get("cluster"))
+        refused = cast(list[str], signals.get("refused_clusters", []))
+        editing = has_plan and target in {None, prefs.destination_cluster}
+        locked = canvas.confirmed_selections_locked
+        open_points = _open_points(signals, editing=editing)
 
         status_notice = {
             "admin-kill-switch-active": (
-                "AI trực tiếp đang được tạm tắt; "
-                "ADORA trả lời bằng dữ liệu có sẵn"
+                "AI trực tiếp đang được tạm tắt; ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "consent-not-given": (
                 "Bạn chưa đồng ý gửi hội thoại tới dịch vụ AI bên ngoài; "
                 "ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "provider-authorization-required": (
-                "AI trực tiếp chưa được bật; "
-                "ADORA trả lời bằng dữ liệu có sẵn"
+                "AI trực tiếp chưa được bật; ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "budget-exhausted": (
-                "AI trực tiếp đã đạt giới hạn sử dụng; "
-                "ADORA trả lời bằng dữ liệu có sẵn"
+                "AI trực tiếp đã đạt giới hạn sử dụng; ADORA trả lời bằng dữ liệu có sẵn"
             ),
             "provider-timeout": (
                 "Dịch vụ AI phản hồi quá lâu; "
@@ -1080,12 +1260,106 @@ class ConciergeOrchestrator:
             ),
         }.get(
             provider_status,
-            "AI trực tiếp tạm thời không khả dụng; "
-            "ADORA trả lời bằng dữ liệu có sẵn",
+            "AI trực tiếp tạm thời không khả dụng; ADORA trả lời bằng dữ liệu có sẵn",
         )
 
+        def answer(*paragraphs: str, cards: list[DestinationCard] | None = None) -> TurnOutcome:
+            parts = [part for part in (*paragraphs, *open_points) if part]
+            return TurnOutcome(
+                assistant_text="\n\n".join([*parts, f"({status_notice})"]),
+                provenance="fallback",
+                mode="fallback",
+                provider_status=provider_status,
+                tools_used=tools_used,
+                destination_cards=cards or [],
+                quick_suggestions=_context_suggestions(canvas),
+                redaction_notices=redaction_notices,
+                canvas=canvas,
+            )
+
+        # Wishes that do not alter an itinerary by themselves are remembered at once. Anything that
+        # would is applied by the tools below, so a refused change leaves no trace on the canvas.
+        for item in cast(list[Intent], signals.get("interests", [])):
+            if item not in prefs.interests:
+                prefs.interests.append(item)
+        prefs.interests = [
+            i for i in prefs.interests if i not in signals.get("refused_interests", [])
+        ][:5]
+        if "crowd_preference" in signals:
+            prefs.crowd_preference = signals["crowd_preference"]
+
+        def remember(into: TravelPreferences) -> None:
+            for name in ("origin", "days", "travelers", "pace", "budget", "mobility"):
+                if name in signals:
+                    setattr(into, name, signals[name])
+            if "avoid_flight" in signals:
+                into.avoid_flight = bool(signals["avoid_flight"])
+            if "preferred_transport_mode" in signals:
+                into.preferred_transport_mode = signals["preferred_transport_mode"]
+            if "avoid_flight" in signals or "preferred_transport_mode" in signals:
+                into.transport_id = None
+            if new_date:
+                into.start_date = new_date
+
+        if not has_plan:
+            remember(prefs)
+
+        no_transport_question = (
+            "Bạn không đi máy bay và xe khách, nên ADORA chưa chọn phương tiện nào; hiện ADORA "
+            "chưa có dữ liệu cho phương tiện liên tỉnh khác. Bạn có thể chấp nhận một trong hai "
+            "phương án này, hay muốn tự thu xếp phần di chuyển hoặc chọn điểm đến ngay nơi xuất "
+            "phát?"
+        )
+        kept = "Lịch trình hiện tại được giữ nguyên." if has_plan else ""
+
+        # Case 0: the message can be read two ways, or asks for something ADORA has no data for
+        unclear = cast(list[str], signals.get("unclear_clusters", []))
+        if unclear and signals.get("intent_action") != "compare":
+            if len(unclear) == 1:
+                return answer(
+                    "ADORA ghép Đà Nẵng và Hội An trong cùng một điểm đến. Nếu bạn chỉ muốn đi một "
+                    "nơi, hãy chọn riêng các điểm của nơi đó ở trang Khảo sát hành trình.",
+                    f"{kept} Bạn vẫn muốn đi khu vực này chứ?".strip(),
+                )
+            names = " hay ".join(f"**{CLUSTER_LABELS[c]}**" for c in unclear)
+            return answer(f"{kept} Bạn muốn ADORA lên lịch cho {names}?".strip())
+        if "unsupported_origin" in signals:
+            if target and not has_plan:
+                prefs.destination_cluster = target
+                prefs.destination_name = CLUSTER_LABELS[target]
+            return answer(
+                _no_origin_note(str(signals["unsupported_origin"])),
+                f"{kept} Bạn muốn xuất phát từ nơi nào trong số này?".strip(),
+            )
+        if target is None and prefs.destination_cluster in refused:
+            left = str(prefs.destination_cluster)
+            others = " hay ".join(
+                f"**{label}**" for key, label in CLUSTER_LABELS.items() if key not in refused
+            )
+            if not has_plan:
+                prefs.destination_cluster = None
+                prefs.destination_id = None
+                prefs.destination_name = None
+            return answer(
+                f"ADORA hiểu bạn không muốn đi {CLUSTER_LABELS[left]} nữa.",
+                (
+                    "Lịch trình hiện tại vẫn được giữ cho đến khi bạn chọn nơi khác. "
+                    if has_plan
+                    else ""
+                )
+                + (
+                    f"Bạn muốn chuyển sang {others}?"
+                    if others
+                    else "ADORA chỉ có lịch trình chi tiết cho ba điểm đến này; bạn muốn tìm hiểu "
+                    "nơi nào khác?"
+                ),
+            )
+        if refused and target is None:
+            names = ", ".join(CLUSTER_LABELS[c] for c in refused)
+            open_points.insert(0, f"ADORA sẽ không gợi ý {names}.")
+
         # Case 1: Unsupported destination outside the 3 pilot planning clusters
-        if "unsupported_label" in signals and "cluster" not in signals:
+        if "unsupported_label" in signals and target is None:
             label = str(signals["unsupported_label"])
             query = str(signals["unsupported_query"])
             _, rec1, canvas = await self.tools.execute(
@@ -1101,27 +1375,16 @@ class ConciergeOrchestrator:
                 canvas,
             )
             tools_used.append(rec1)
-            show_cards = canvas.recommendations[:4]
-            reply = (
+            return answer(
                 f"{label} hiện mới có trong danh mục khám phá (170 địa điểm "
                 "trên 34 tỉnh, thành), "
                 "chưa đủ hoạt động và tuyến di chuyển để xếp lịch trình "
-                "chi tiết.\n\n"
+                "chi tiết.",
+                kept,
                 "Nếu muốn có lịch trình đầy đủ ngay, bạn có thể chọn: "
                 "Đà Lạt (thiên nhiên & nhịp chậm), Hà Nội (văn hóa & phố cổ) hoặc Đà Nẵng – "
-                "Hội An (biển & di sản).\n\n"
-                f"({status_notice})"
-            )
-            return TurnOutcome(
-                assistant_text=reply,
-                provenance="fallback",
-                mode="fallback",
-                provider_status=provider_status,
-                tools_used=tools_used,
-                destination_cards=show_cards,
-                quick_suggestions=_context_suggestions(canvas),
-                redaction_notices=redaction_notices,
-                canvas=canvas,
+                "Hội An (biển & di sản).",
+                cards=canvas.recommendations[:4],
             )
 
         # Case 2: Comparison request
@@ -1132,7 +1395,7 @@ class ConciergeOrchestrator:
                     "destination_queries": ["Đà Lạt", "Hà Nội", "Đà Nẵng – Hội An"],
                     "origin": prefs.origin or "SGN",
                     "days": prefs.days or 3,
-                    "budget": prefs.budget or "balanced",
+                    "budget": prefs.budget,
                 },
                 canvas,
             )
@@ -1142,62 +1405,71 @@ class ConciergeOrchestrator:
                 f"- **{c.name}**: {c.story or ''} ({c.transport_summary or 'mô phỏng'})."
                 for c in show_cards
             ]
-            reply = (
+            return answer(
                 "Dưới đây là so sánh nhanh 3 điểm đến đang hỗ trợ xếp lịch trình:\n"
-                + "\n".join(lines)
-                + "\n\nBạn nghiêng về không khí cao nguyên yên tĩnh, lịch sử và văn hóa "
-                + "hay kết hợp biển và phố cổ?\n\n"
-                + f"({status_notice})"
-            )
-            return TurnOutcome(
-                assistant_text=reply,
-                provenance="fallback",
-                mode="fallback",
-                provider_status=provider_status,
-                tools_used=tools_used,
-                destination_cards=show_cards,
-                quick_suggestions=_context_suggestions(canvas),
-                redaction_notices=redaction_notices,
-                canvas=canvas,
+                + "\n".join(lines),
+                "Bạn nghiêng về không khí cao nguyên yên tĩnh, lịch sử và văn hóa "
+                "hay kết hợp biển và phố cổ?",
+                cards=show_cards,
             )
 
         # Case 3: User selects a supported cluster (or switches destination)
-        if "cluster" in signals:
-            target_cluster = cast(Literal["hanoi", "dalat", "danang-hoian"], signals["cluster"])
-            if prefs.destination_cluster != target_cluster:
-                prefs.excluded_ids = []
-                prefs.transport_id = None
-            _, rec_tr, canvas = await self.tools.execute(
+        if target is not None and not editing:
+            before = canvas
+            trial = canvas.model_copy(deep=True)
+            wanted = trial.preferences
+            if wanted.destination_cluster != target:
+                wanted.excluded_ids = []
+                wanted.transport_id = None
+            remember(wanted)
+            assumed = [
+                text
+                for stated, text in (
+                    (wanted.origin, "xuất phát từ TP. Hồ Chí Minh"),
+                    (wanted.days, "đi 3 ngày"),
+                    (wanted.travelers, "2 người"),
+                )
+                if stated is None
+            ]
+            _, rec_tr, trial = await self.tools.execute(
                 "find_transport_options",
                 {
-                    "destination_cluster": target_cluster,
-                    "origin": prefs.origin or "SGN",
-                    "days": prefs.days or 3,
-                    "budget": prefs.budget or "balanced",
-                    "avoid_flight": prefs.avoid_flight,
-                    "preferred_mode": prefs.preferred_transport_mode,
+                    "destination_cluster": target,
+                    "origin": wanted.origin or "SGN",
+                    "days": wanted.days or 3,
+                    "budget": wanted.budget,
+                    "avoid_flight": wanted.avoid_flight,
+                    "preferred_mode": wanted.preferred_transport_mode,
                 },
-                canvas,
+                trial,
             )
             tools_used.append(rec_tr)
-            _, rec_comp, canvas = await self.tools.execute(
+            composed, rec_comp, trial = await self.tools.execute(
                 "compose_itinerary",
                 {
-                    "destination_id_or_cluster": target_cluster,
-                    "origin": prefs.origin or "SGN",
-                    "days": prefs.days or 3,
-                    "interests": prefs.interests or ["nature", "relaxation"],
-                    "budget": prefs.budget or "balanced",
-                    "pace": prefs.pace
-                    or ("slow" if prefs.crowd_preference == "quiet" else "balanced"),
-                    "travelers": prefs.travelers or 2,
-                    "avoid_flight": prefs.avoid_flight,
-                    "preferred_transport_mode": prefs.preferred_transport_mode,
-                    "mobility": prefs.mobility,
+                    "destination_id_or_cluster": target,
+                    "origin": wanted.origin or "SGN",
+                    "days": wanted.days or 3,
+                    "interests": wanted.interests or ["nature", "relaxation"],
+                    "budget": wanted.budget,
+                    "pace": wanted.pace
+                    or ("slow" if wanted.crowd_preference == "quiet" else "balanced"),
+                    "travelers": wanted.travelers or 2,
+                    "avoid_flight": wanted.avoid_flight,
+                    "preferred_transport_mode": wanted.preferred_transport_mode,
+                    "mobility": wanted.mobility,
                 },
-                canvas,
+                trial,
             )
             tools_used.append(rec_comp)
+            if not composed.ok:
+                canvas = before
+                return answer(
+                    f"ADORA chưa ghép được lịch trình {CLUSTER_LABELS[target]}. {composed.summary}",
+                    kept,
+                )
+            canvas = trial
+            prefs = canvas.preferences
             comp = canvas.composition
             stop_count = sum(len(d.visits) for d in comp.days) if comp else 0
             mode_labels = {"flight": "Máy bay", "coach": "Xe khách", "local": "Nội vùng"}
@@ -1207,114 +1479,40 @@ class ConciergeOrchestrator:
                 f"~{canvas.selected_transport.estimated_minutes} phút/chặng — mô phỏng)"
                 if canvas.selected_transport
                 else "chưa chọn"
-                if prefs.refuses_intercity_transport
-                else "chưa có tuyến trực tiếp mô phỏng"
             )
-            next_step = (
+            no_transport = prefs.refuses_intercity_transport and canvas.selected_transport is None
+            facts = [
+                f"• Phương tiện: {tr_label}.",
+                f"• Lịch trình có **{stop_count} điểm tham quan** (giờ mở "
+                "cửa, vé và phòng lưu trú cần xác nhận trực tiếp).",
+            ]
+            if canvas.planning_coverage_note and not no_transport:
+                facts.append(f"• {canvas.planning_coverage_note}")
+            if "budget_vnd" in signals:
+                facts.append(f"• {_budget_line(signals['budget_vnd'], canvas)}")
+            if assumed:
+                facts.append(
+                    f"• ADORA đang tạm tính {', '.join(assumed)} vì bạn chưa nêu; hãy nói nếu khác."
+                )
+            lead = (
+                "ADORA đã chuẩn bị lịch trình đề xuất cho"
+                if locked
+                else "ADORA đã ghép lịch trình cho"
+            )
+            return answer(
+                f"{lead} **{CLUSTER_LABELS[target]}**: "
+                f"**{prefs.days or 3} ngày**, xuất phát từ "
+                f"**{ORIGIN_LABELS[prefs.origin or 'SGN']}**.",
+                "\n".join(facts),
                 no_transport_question
-                if prefs.refuses_intercity_transport and canvas.selected_transport is None
+                if no_transport
                 else "Bạn có thể nói tự nhiên để đổi sang xe khách/máy bay, tăng giảm số ngày, "
-                "giảm nhịp độ hoặc bỏ bớt hoạt động."
-            )
-            stops_line = (
-                "ADORA sẽ xếp điểm tham quan khi có giờ đến và giờ về"
-                if prefs.refuses_intercity_transport and not stop_count
-                else f"Lịch trình hiện gồm **{stop_count} điểm tham quan** (giờ mở "
-                "cửa, vé và phòng lưu trú cần xác nhận trực tiếp)"
-            )
-            reply = (
-                f"ADORA đã chọn **{CLUSTER_LABELS[target_cluster]}** và cập nhật "
-                "bảng Hành trình bên cạnh "
-                f"cho chuyến đi **{prefs.days or 3} ngày** xuất phát từ "
-                f"**{ORIGIN_LABELS[prefs.origin or 'SGN']}**.\n\n"
-                f"• Phương tiện đang chọn: {tr_label}.\n"
-                f"• {stops_line}.\n\n"
-                f"{next_step}\n\n"
-                f"({status_notice})"
-            )
-            return TurnOutcome(
-                assistant_text=reply,
-                provenance="fallback",
-                mode="fallback",
-                provider_status=provider_status,
-                tools_used=tools_used,
-                destination_cards=[],
-                quick_suggestions=_context_suggestions(canvas),
-                redaction_notices=redaction_notices,
-                canvas=canvas,
+                "giảm nhịp độ hoặc bỏ bớt hoạt động.",
             )
 
         # Case 4: Incremental modification on an ALREADY selected destination / active itinerary
-        has_modification = any(
-            k in signals
-            for k in (
-                "days",
-                "pace",
-                "budget",
-                "travelers",
-                "origin",
-                "avoid_flight",
-                "preferred_transport_mode",
-                "mobility",
-                "remove_activity",
-            )
-        )
-        if prefs.destination_cluster and (
-            has_modification or signals.get("intent_action") in {"budget", "prepare"}
-        ):
-            if signals.get("intent_action") == "budget" and not has_modification:
-                _, rec_b, canvas = await self.tools.execute("estimate_trip_budget", {}, canvas)
-                tools_used.append(rec_b)
-                sub = (
-                    f"{canvas.budget_estimate.estimated_transport_subtotal_vnd:,}\u00a0₫".replace(
-                        ",", "."
-                    )
-                    if canvas.budget_estimate
-                    and canvas.budget_estimate.estimated_transport_subtotal_vnd is not None
-                    else "chưa có"
-                )
-                reply = (
-                    f"Phần di chuyển mô phỏng cho hành trình **{prefs.destination_name}** "
-                    f"tạm tính là **{sub}** "
-                    "(gồm chặng khứ hồi mô phỏng và dự trù di chuyển nội vùng).\n\n"
-                    "Lưu trú, ăn uống và vé tham quan chưa có giá xác minh nên tổng chi phí "
-                    "chuyến đi được giữ là **chưa biết**.\n\n"
-                    f"({status_notice})"
-                )
-                return TurnOutcome(
-                    assistant_text=reply,
-                    provenance="fallback",
-                    mode="fallback",
-                    provider_status=provider_status,
-                    tools_used=tools_used,
-                    destination_cards=[],
-                    quick_suggestions=_context_suggestions(canvas),
-                    redaction_notices=redaction_notices,
-                    canvas=canvas,
-                )
-            if signals.get("intent_action") == "prepare" and not has_modification:
-                _, rec_p, canvas = await self.tools.execute("prepare_journey", {}, canvas)
-                tools_used.append(rec_p)
-                reply = (
-                    "Bản nháp hành trình đã sẵn sàng trong bảng Hành "
-                    "trình bên cạnh. "
-                    "Hãy đăng nhập (nếu bạn đang dùng phiên ẩn danh) và tích xác nhận lưu để "
-                    "lưu vào tài khoản của bạn.\n\n"
-                    f"({status_notice})"
-                )
-                return TurnOutcome(
-                    assistant_text=reply,
-                    provenance="fallback",
-                    mode="fallback",
-                    provider_status=provider_status,
-                    tools_used=tools_used,
-                    destination_cards=[],
-                    quick_suggestions=_context_suggestions(canvas),
-                    redaction_notices=redaction_notices,
-                    canvas=canvas,
-                )
-
-            mod_args: dict[str, Any] = {}
+        mod_args: dict[str, Any] = {
+            key: signals[key]
             for key in (
                 "days",
                 "budget",
@@ -1324,88 +1522,93 @@ class ConciergeOrchestrator:
                 "avoid_flight",
                 "preferred_transport_mode",
                 "mobility",
-            ):
-                if key in signals:
-                    mod_args[key] = signals[key]
-            if signals.get("remove_activity"):
-                mod_args["remove_activity_count"] = 1
-                if "remove_activity_on_day" in signals:
-                    mod_args["remove_activity_on_day"] = signals["remove_activity_on_day"]
-            _, rec_mod, canvas = await self.tools.execute("modify_itinerary", mod_args, canvas)
+                "full_regeneration",
+            )
+            if key in signals
+        }
+        if editing and "short_trip" in signals:
+            mod_args["duration_kind"] = signals["short_trip"]
+        if editing and new_date:
+            mod_args["start_date"] = new_date
+        if signals.get("remove_activity"):
+            mod_args["remove_activity_count"] = 1
+            if "remove_activity_on_day" in signals:
+                mod_args["remove_activity_on_day"] = signals["remove_activity_on_day"]
+
+        if prefs.destination_cluster and not mod_args:
+            if signals.get("intent_action") == "budget":
+                _, rec_b, canvas = await self.tools.execute("estimate_trip_budget", {}, canvas)
+                tools_used.append(rec_b)
+                estimate = canvas.budget_estimate
+                sub = (
+                    format_vnd(estimate.estimated_transport_subtotal_vnd)
+                    if estimate and estimate.estimated_transport_subtotal_vnd is not None
+                    else "chưa có"
+                )
+                return answer(
+                    f"Phần di chuyển mô phỏng cho hành trình **{prefs.destination_name}** "
+                    f"tạm tính là **{sub}** "
+                    "(gồm chặng khứ hồi mô phỏng và dự trù di chuyển nội vùng).",
+                    "Lưu trú, ăn uống và vé tham quan chưa có giá xác minh nên tổng chi phí "
+                    "chuyến đi được giữ là **chưa biết**.",
+                )
+            if signals.get("intent_action") == "prepare":
+                ready, rec_p, canvas = await self.tools.execute("prepare_journey", {}, canvas)
+                tools_used.append(rec_p)
+                return answer(
+                    "Bản nháp hành trình đã sẵn sàng trong bảng Hành "
+                    "trình bên cạnh. "
+                    "Hãy đăng nhập (nếu bạn đang dùng phiên ẩn danh) và tích xác nhận lưu để "
+                    "lưu vào tài khoản của bạn."
+                    if ready.ok
+                    else ready.summary
+                )
+            if editing and target is not None:
+                return answer(
+                    f"Lịch trình hiện tại đã là **{prefs.destination_name}** nên ADORA giữ nguyên.",
+                    "Bạn muốn đổi số ngày, phương tiện, nhịp độ hay bỏ bớt hoạt động?",
+                )
+
+        if prefs.destination_cluster and mod_args:
+            before = canvas.model_copy(deep=True)
+            modified, rec_mod, canvas = await self.tools.execute(
+                "modify_itinerary", mod_args, canvas
+            )
             tools_used.append(rec_mod)
+            if not modified.ok:
+                canvas = before
+                return answer(f"ADORA chưa thay đổi lịch trình. {modified.summary}")
+            prefs = canvas.preferences
             comp = canvas.composition
             stop_count = sum(len(d.visits) for d in comp.days) if comp else 0
-            changes_vi: list[str] = []
-            transport_open = (
-                prefs.refuses_intercity_transport and canvas.selected_transport is None
+            days = len(comp.days) if comp else prefs.days or 3
+            transport_open = prefs.refuses_intercity_transport and canvas.selected_transport is None
+            budget_fact = (
+                f"• {_budget_line(signals['budget_vnd'], canvas)}"
+                if "budget_vnd" in signals
+                else ""
             )
-            if transport_open and (
-                "preferred_transport_mode" in signals or "avoid_flight" in signals
-            ):
-                changes_vi.append("bỏ phương tiện đang chọn")
-            elif "preferred_transport_mode" in signals or "avoid_flight" in signals:
-                mode_name = (
-                    "xe khách"
-                    if canvas.selected_transport and canvas.selected_transport.mode == "coach"
-                    else "máy bay"
-                    if canvas.selected_transport and canvas.selected_transport.mode == "flight"
-                    else "phương án phù hợp"
+            if itinerary_state(before) == itinerary_state(canvas):
+                return answer(
+                    "Lịch trình đã đúng như bạn vừa nêu nên không có gì thay đổi.", budget_fact
                 )
-                changes_vi.append(f"phương tiện sang **{mode_name}** (mô phỏng)")
-            if "days" in signals:
-                changes_vi.append(f"thời lượng thành **{prefs.days} ngày**")
-            if "pace" in signals:
-                pace_vi = {
-                    "slow": "nhịp chậm thong thả",
-                    "balanced": "nhịp cân bằng",
-                    "active": "nhịp năng động",
-                }[prefs.pace or "balanced"]
-                changes_vi.append(f"nhịp độ sang **{pace_vi}**")
-            if "budget" in signals:
-                budget_vi = {
-                    "low": "ngân sách tiết kiệm",
-                    "balanced": "ngân sách cân bằng",
-                    "comfortable": "ngân sách thoải mái",
-                }[prefs.budget or "balanced"]
-                changes_vi.append(f"mức ưu tiên sang **{budget_vi}**")
-            if signals.get("remove_activity"):
-                day_suffix = (
-                    f" ở ngày {signals['remove_activity_on_day']}"
-                    if "remove_activity_on_day" in signals
-                    else ""
-                )
-                changes_vi.append(f"đã loại bỏ 1 hoạt động{day_suffix}")
-            summary_line = ", ".join(changes_vi) or "các tiêu chí mới"
-            stops_line = (
-                "ADORA sẽ xếp điểm tham quan khi có giờ đến và giờ về"
-                if transport_open and not stop_count
-                else f"Lịch trình sau khi xếp lại có **{stop_count} điểm tham quan** "
-                f"trong **{prefs.days or 3} ngày**"
+            facts = [f"• {line}." for line in describe_changes(before, canvas)]
+            facts.append(f"• Lịch trình có **{stop_count} điểm tham quan** trong **{days} ngày**.")
+            if canvas.planning_coverage_note and not transport_open:
+                facts.append(f"• {canvas.planning_coverage_note}")
+            if budget_fact:
+                facts.append(budget_fact)
+            facts.append("• Phương tiện và thời lượng là mô phỏng, chưa phải đặt chỗ thật.")
+            lead = (
+                f"Đề xuất thay đổi cho hành trình **{prefs.destination_name}**:"
+                if locked
+                else f"ADORA đã cập nhật hành trình **{prefs.destination_name}**:"
             )
-            reply = (
-                f"ADORA đã cập nhật hành trình **{prefs.destination_name}** hiện "
-                f"tại: {summary_line}.\n\n"
-                f"• {stops_line}.\n"
-                "• Mọi lựa chọn vận chuyển và thời lượng vẫn gắn nhãn mô phỏng — chưa phải "
-                "đặt chỗ thật.\n\n"
-                + (
-                    no_transport_question
-                    if transport_open
-                    else "Bạn muốn điều chỉnh thêm điều gì hay chuẩn bị lưu bản nháp này?"
-                )
-                + "\n\n"
-                f"({status_notice})"
-            )
-            return TurnOutcome(
-                assistant_text=reply,
-                provenance="fallback",
-                mode="fallback",
-                provider_status=provider_status,
-                tools_used=tools_used,
-                destination_cards=[],
-                quick_suggestions=_context_suggestions(canvas),
-                redaction_notices=redaction_notices,
-                canvas=canvas,
+            return answer(
+                f"{lead}\n" + "\n".join(facts),
+                no_transport_question
+                if transport_open
+                else "Bạn muốn điều chỉnh thêm điều gì hay chuẩn bị lưu bản nháp này?",
             )
 
         # Case 5: Natural travel discovery (initial or preference-refining discovery)
@@ -1423,10 +1626,21 @@ class ConciergeOrchestrator:
             canvas,
         )
         tools_used.append(rec_search)
+        said = [
+            _destination_norm(as_typed(turn["content"]))
+            for turn in history or []
+            if turn["role"] == "user"
+        ]
+        unwanted = {*refused, *refused_earlier(said)}
+        canvas.recommendations = [c for c in canvas.recommendations if c.cluster not in unwanted]
         show_cards = canvas.recommendations[:3]
         pref_bits: list[str] = []
         if prefs.days:
             pref_bits.append(f"{prefs.days} ngày")
+        if prefs.travelers:
+            pref_bits.append(f"{prefs.travelers} người")
+        if "budget_vnd" in signals:
+            pref_bits.append(f"ngân sách {format_vnd(signals['budget_vnd'])} cho cả nhóm")
         if prefs.origin:
             pref_bits.append(f"xuất phát từ {ORIGIN_LABELS[prefs.origin]}")
         if prefs.refuses_intercity_transport:
@@ -1440,32 +1654,22 @@ class ConciergeOrchestrator:
             if pref_bits
             else "Từ danh mục 170 địa điểm của ADORA, "
         )
-        top_names = ", ".join(f"**{c.name}**" for c in show_cards[:3])
-        missing_q = ""
-        if not prefs.origin:
-            missing_q = " Bạn dự định xuất phát từ TP.HCM, Hà Nội hay Đà Nẵng?"
+        top_names = ", ".join(f"**{c.name}**" for c in show_cards)
+        if prefs.refuses_intercity_transport:
+            missing_q = no_transport_question
+        elif not prefs.origin:
+            missing_q = "Bạn dự định xuất phát từ TP.HCM, Hà Nội, Đà Nẵng hay Đà Lạt?"
         elif not prefs.days:
-            missing_q = " Bạn dự kiến đi khoảng mấy ngày (2–7 ngày)?"
+            missing_q = "Bạn dự kiến đi khoảng mấy ngày (2–7 ngày)?"
         else:
             missing_q = (
-                " Bạn muốn chọn điểm đến nào để ADORA lên phương tiện và lịch trình chi tiết?"
+                "Bạn muốn chọn điểm đến nào để ADORA lên phương tiện và lịch trình chi tiết?"
             )
-        if prefs.refuses_intercity_transport:
-            missing_q = f" {no_transport_question}"
-        reply = (
-            f"{pref_summary}bạn có thể xem các điểm đến sau: "
-            f"{top_names}. "
+        found = (
+            f"{pref_summary}bạn có thể xem các điểm đến sau: {top_names}. "
             "Giờ mở cửa và tình trạng phòng cần được xác nhận trực tiếp."
-            f"{missing_q}\n\n({status_notice})"
+            if show_cards
+            else "ADORA chỉ xếp lịch chi tiết cho Hà Nội, Đà Lạt và Đà Nẵng – Hội An, và bạn đã "
+            "loại cả ba."
         )
-        return TurnOutcome(
-            assistant_text=reply,
-            provenance="fallback",
-            mode="fallback",
-            provider_status=provider_status,
-            tools_used=tools_used,
-            destination_cards=show_cards,
-            quick_suggestions=_context_suggestions(canvas),
-            redaction_notices=redaction_notices,
-            canvas=canvas,
-        )
+        return answer(kept, found, missing_q if show_cards else "", cards=show_cards)

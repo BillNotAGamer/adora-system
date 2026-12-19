@@ -468,7 +468,6 @@ async def test_v2_02c_overnight_return_coach_hubs_and_dossier_labels() -> None:
     }
     html_out = pack_html(canvas.composition, receipt)
     assert "<h2>unresolved</h2>" not in html_out
-    assert "Ngày đến — chưa bố trí hoạt động tham quan" in html_out
     assert "Điểm đón/trả nội đô TP. Hồ Chí Minh (mô phỏng)" in html_out
     assert "Lưu ý di chuyển qua đêm:" in html_out
 

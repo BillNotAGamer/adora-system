@@ -73,7 +73,12 @@ CONCIERGE_SYSTEM_INSTRUCTION = (
     "hành mơ hồ hoặc có xung đột lịch về qua đêm, hỏi lại hoặc lưu ý rõ ràng.\n"
     "8. Nếu khách từ chối cả máy bay và xe khách (`avoid_flight` = true và "
     "`preferred_transport_mode` = local), không đề xuất hay chọn hộ phương án nào trong hai loại "
-    "này. Nói rõ ADORA chưa có phương tiện liên tỉnh khác và hỏi khách chấp nhận phương án nào."
+    "này. Nói rõ ADORA chưa có phương tiện liên tỉnh khác và hỏi khách chấp nhận phương án nào.\n"
+    "9. Khi công cụ trả `ok` = false hoặc `applied` = false thì lịch trình CHƯA thay đổi: không "
+    "nói là đã đổi, nêu lý do và cách chỉnh nhỏ nhất. Chỉ xác nhận đúng những gì công cụ đã làm.\n"
+    "10. Chỉ có dữ liệu xuất phát từ TP.HCM, Hà Nội, Đà Nẵng và Đà Lạt. Nơi khác thì nói rõ là "
+    "chưa có, không tự thay bằng thành phố khác. Ý khách chưa rõ (nhiều điểm đến, số người, ngân "
+    "sách) thì hỏi lại trước khi đổi lịch trình."
 )
 
 
@@ -123,7 +128,7 @@ INTENT_ENUM = [
     "food",
     "romantic",
 ]
-ORIGIN_ENUM = ["SGN", "HAN", "DAD"]
+ORIGIN_ENUM = ["SGN", "HAN", "DAD", "DLI"]
 CLUSTER_ENUM = ["hanoi", "dalat", "danang-hoian"]
 BUDGET_ENUM = ["low", "balanced", "comfortable"]
 PACE_ENUM = ["slow", "balanced", "active"]

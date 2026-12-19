@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-import math
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -10,11 +10,12 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.modules.demo_planning import editorial
-from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning import editorial, scheduling
+from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.router import get_knowledge
 from app.modules.demo_planning.schemas import (
     Interest,
+    ReferencePlace,
     ReferenceProposal,
     ReferenceRequest,
     ReferenceResult,
@@ -26,10 +27,8 @@ from app.modules.demo_planning.smart_schemas import (
     AccommodationArea,
     Composition,
     HubReference,
-    LocalLeg,
     ScheduleDay,
     SmartRequest,
-    TimedStop,
     TransportOption,
 )
 
@@ -219,11 +218,14 @@ def reference_request(body: SmartRequest, cluster: str) -> ReferenceRequest:
     )
 
 
-def transport_options(body: SmartRequest, hub: str, reverse: bool = False) -> list[TransportOption]:
+def transport_options(
+    body: SmartRequest, hub: str, reverse: bool = False, *, trip_days: int | None = None
+) -> list[TransportOption]:
+    """Modeled connections. `trip_days` covers one-day trips, which SmartRequest cannot express."""
     data, _ = artifact("transport.json")
     start, end = (hub, body.origin) if reverse else (body.origin, hub)
     trip_date = date.fromisoformat(body.start_date) + timedelta(
-        days=body.days - 1 if reverse else 0
+        days=(trip_days or body.days) - 1 if reverse else 0
     )
     routes = [r for r in data["routes"] if r["origin"] == start and r["destination"] == end]
     if start == end:
@@ -325,10 +327,14 @@ async def compose(
     proposal: ReferenceProposal | None = None,
     *,
     without_transport: bool = False,
+    connection: tuple[TransportOption, TransportOption | None] | None = None,
+    schedule_without_transport: bool = False,
 ) -> ReferenceResult:
     """Compose a reference journey.
 
     `without_transport` leaves the journey unconnected instead of taking the first modeled option.
+    `connection` pins an already chosen round trip (a published template, for example).
+    `schedule_without_transport` still times the visits when the traveler arranges the trip there.
     """
     data = discovery(knowledge)
     identity = hashlib.sha256(
@@ -351,9 +357,8 @@ async def compose(
     area_id, area_label = editorial.AREAS[selected["cluster"]]
     area_reference = knowledge.places.get(area_id)
     if (
-        (area_reference is None or area_reference.cluster != selected["cluster"])
-        and knowledge.catalog_profile == "public_unrestricted"
-    ):
+        area_reference is None or area_reference.cluster != selected["cluster"]
+    ) and knowledge.catalog_profile == "public_unrestricted":
         area_reference = next(
             (
                 p
@@ -369,14 +374,16 @@ async def compose(
         set(body.excluded_ids)
     ) != len(body.excluded_ids):
         raise ValueError("invalid_excluded_identity")
-    filtered = Knowledge(
-        {i: p for i, p in knowledge.places.items() if i not in body.excluded_ids},
-        knowledge.decisions,
+    filtered = replace(
+        knowledge,
+        places={i: p for i, p in knowledge.places.items() if i not in body.excluded_ids},
     )
     result = await plan(filtered, request, authored_proposal=proposal)
     options = transport_options(body, CLUSTER_HUB[selected["cluster"]])
     inbound = (
-        next((o for o in options if o.id == body.transport_id), None)
+        connection[0]
+        if connection
+        else next((o for o in options if o.id == body.transport_id), None)
         if body.transport_id
         else options[0]
         if options and not without_transport
@@ -385,7 +392,13 @@ async def compose(
     if body.transport_id and inbound is None:
         raise ValueError("unmodeled_transport_choice")
     outbound_options = transport_options(body, CLUSTER_HUB[selected["cluster"]], reverse=True)
-    outbound = next((o for o in outbound_options if inbound and o.mode == inbound.mode), None)
+    outbound = (
+        connection[1]
+        if connection
+        else next((o for o in outbound_options if inbound and o.mode == inbound.mode), None)
+    )
+    connected = inbound is not None and outbound is not None
+    timed_visits = connected or schedule_without_transport
     warnings = [
         "Provisional time fit, not operational feasibility: opening hours, "
         "access, traffic, accommodation and seat availability remain unknown.",
@@ -402,58 +415,43 @@ async def compose(
             else "No modeled direct round-trip connection; "
             "no flight or connecting service was invented."
         )
+    windows = scheduling.day_windows(
+        body.start_date,
+        body.days,
+        inbound,
+        outbound,
+        day_start=body.day_start_minute,
+        day_end=body.day_end_minute,
+    )
+    centres = scheduling.area_centres(knowledge.places.values(), selected["cluster"])
+    buckets: list[list[ReferencePlace]] = []
+    timings: list[scheduling.TimedDay] = []
+    areas: list[str] = []
     schedules = []
-    legs = []
-    per_vehicle = 120000 if body.mobility == "car" else 180000
-    vehicles = math.ceil(body.travelers / (4 if body.mobility == "car" else 8))
-    previous_area = None
-    for day in result.days:
-        low, high = body.day_start_minute, body.day_end_minute
-        if day.day == 1 and inbound:
-            arrived = datetime.fromisoformat(inbound.arrival)
-            delta = (arrived.date() - date.fromisoformat(body.start_date)).days
-            low = max(low, delta * 1440 + arrived.hour * 60 + arrived.minute + 135)
-        if day.day == body.days and outbound:
-            high = min(high, 16 * 60)  # Authored 2h departure/airport allowance.
-        if previous_area and day.area != previous_area:
-            low += 90
-            legs.append(
-                LocalLeg(
-                    day=day.day,
-                    kind="inter-area transfer",
-                    from_reference=previous_area,
-                    to_reference=day.area,
-                    estimated_minutes=90,
-                    illustrative_cost_vnd=per_vehicle * 2 * vehicles,
-                )
+    fallback_area = next((d.area for d in result.days if d.visits), "unresolved")
+    for day, window in zip(result.days, windows, strict=True):
+        previous_area = areas[-1] if areas else None
+        inter_area = bool(previous_area and day.visits and day.area != previous_area)
+        retained: list[ReferencePlace] = []
+        timing = scheduling.TimedDay(stops=[], transfers=[])
+        for visit in day.visits if timed_visits else []:
+            attempt = scheduling.time_day(
+                [*retained, visit.place], window, centres.get(day.area), inter_area=inter_area
             )
-        cursor = low
-        slots = []
-        retained: list[ReferenceVisit] = []
-        for visit in day.visits:
-            travel = 35
-            rest = 60 if not retained else 0
-            cursor += travel + rest
-            if cursor + visit.estimated_visit_minutes > high or not inbound or not outbound:
-                break
-            slots.append(
-                TimedStop(reference_id=visit.place.id, start_minute=cursor, end_minute=cursor + 60)
+            if attempt is not None:
+                retained.append(visit.place)
+                timing = attempt
+        day.visits = [
+            ReferenceVisit(
+                place=place,
+                estimated_visit_minutes=scheduling.visit_minutes(place),
+                geodesic_from_previous_km=round(distance(retained[i - 1], place), 3) if i else None,
             )
-            legs.append(
-                LocalLeg(
-                    day=day.day,
-                    kind="accommodation-area to activity"
-                    if not retained
-                    else "between activity references",
-                    from_reference=area_reference.id if not retained else retained[-1].place.id,
-                    to_reference=visit.place.id,
-                    estimated_minutes=travel,
-                    illustrative_cost_vnd=per_vehicle * vehicles,
-                )
-            )
-            retained.append(visit)
-            cursor += 60
-        day.visits = retained
+            for i, place in enumerate(retained)
+        ]
+        areas.append(day.area if retained else previous_area or fallback_area)
+        buckets.append(retained)
+        timings.append(timing)
         schedules.append(
             ScheduleDay(
                 day=day.day,
@@ -461,42 +459,29 @@ async def compose(
                     date.fromisoformat(body.start_date) + timedelta(days=day.day - 1)
                 ).isoformat(),
                 area=day.area,
-                free_from_minute=low,
-                free_until_minute=high,
-                rest_minutes=60,
-                visits=slots,
+                free_from_minute=window.low,
+                free_until_minute=window.high,
+                rest_minutes=scheduling.STOP_BUFFER_MINUTES * max(0, len(retained) - 1),
+                visits=timing.stops,
             )
         )
-        previous_area = day.area
-    if inbound:
-        legs.append(
-            LocalLeg(
-                day=1,
-                kind="arrival transfer",
-                from_reference=inbound.destination_hub,
-                to_reference=area_reference.id,
-                estimated_minutes=75,
-                illustrative_cost_vnd=per_vehicle * 2 * vehicles,
-            )
-        )
-    if outbound:
-        legs.append(
-            LocalLeg(
-                day=body.days,
-                kind="departure transfer",
-                from_reference=area_reference.id,
-                to_reference=outbound.origin_hub,
-                estimated_minutes=75,
-                illustrative_cost_vnd=per_vehicle * 2 * vehicles,
-            )
-        )
+    legs = scheduling.build_legs(
+        buckets,
+        areas,
+        timings,
+        anchor_id=area_reference.id,
+        inbound=inbound,
+        outbound=outbound,
+        travelers=body.travelers,
+        mobility=body.mobility,
+    )
     count = sum(len(d.visits) for d in result.days)
     expected = body.days * {"slow": 2, "balanced": 3, "active": 4}[body.pace]
     status: Literal["complete", "partial", "unsupported"] = (
         "unsupported"
-        if not inbound or not outbound or body.day_end_minute <= body.day_start_minute
+        if not timed_visits or body.day_end_minute <= body.day_start_minute
         else "complete"
-        if count == expected
+        if connected and count == expected
         else "partial"
     )
     if outbound and datetime.fromisoformat(outbound.arrival).date() > (

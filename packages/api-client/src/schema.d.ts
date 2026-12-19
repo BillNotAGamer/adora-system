@@ -411,7 +411,8 @@ export interface paths {
          * @description Explicitly attach an anonymous conversation to the authenticated account.
          *
          *     Requires BOTH authenticated JWT principal AND matching X-Adora-Concierge-Guest token
-         *     to prevent anonymous draft theft and session fixation.
+         *     to prevent anonymous draft theft and session fixation. Repeating the call on a conversation
+         *     the account already owns changes nothing.
          */
         post: operations["attach_conversation_api_v1_concierge_conversations__conversation_id__attach_post"];
         delete?: never;
@@ -433,6 +434,8 @@ export interface paths {
          * Save Journey From Conversation
          * @description Explicit user-confirmed handoff into the existing Saved Journey store
          *     (demo02-reference-journey-v1).
+         *
+         *     The draft keeps a link to what it was saved as, so saving twice never creates a second copy.
          */
         post: operations["save_journey_from_conversation_api_v1_concierge_conversations__conversation_id__save_journey_post"];
         delete?: never;
@@ -4076,6 +4079,8 @@ export interface components {
             destination_name?: string | null;
             /** Days */
             days?: number | null;
+            /** Saved Journey Id */
+            saved_journey_id?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -5090,6 +5095,8 @@ export interface components {
              */
             contract: "demo02-reference-journey-v1";
             result: components["schemas"]["ReferenceResult"] | null;
+            /** Source Conversation Id */
+            source_conversation_id?: string | null;
         };
         /** LocalLeg */
         LocalLeg: {
@@ -5599,6 +5606,26 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "hidden" | "archived";
+        };
+        /**
+         * PlaceImage
+         * @description A licensed photograph of this exact place, with the credit its licence requires.
+         */
+        PlaceImage: {
+            /** Url */
+            url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Alt */
+            alt: string;
+            /** Author */
+            author: string;
+            /** License */
+            license: string;
+            /** License Url */
+            license_url?: string | null;
+            /** Source Url */
+            source_url: string;
         };
         /** PlaceListResponse */
         PlaceListResponse: {
@@ -6113,6 +6140,17 @@ export interface components {
              * @constant
              */
             operationally_eligible: false;
+            /** Category Label */
+            category_label?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Suggested Visit Minutes */
+            suggested_visit_minutes?: number | null;
+            /** Aliases */
+            aliases?: string[];
+            /** Verified On */
+            verified_on?: string | null;
+            image?: components["schemas"]["PlaceImage"] | null;
         };
         /** ReferenceProposal */
         ReferenceProposal: {
@@ -6187,9 +6225,9 @@ export interface components {
             /**
              * Batch
              * @default coverage-20261126-final-v2
-             * @constant
+             * @enum {string}
              */
-            batch: "coverage-20261126-final-v2";
+            batch: "coverage-20261126-final-v2" | "adora-verified-attractions-v1";
             /** Manifest Sha256 */
             manifest_sha256: string;
             /**
@@ -6638,7 +6676,7 @@ export interface components {
              * @default SGN
              * @enum {string}
              */
-            origin: "SGN" | "HAN" | "DAD";
+            origin: "SGN" | "HAN" | "DAD" | "DLI";
             /** Start Date */
             start_date: string;
             /**
@@ -7369,7 +7407,7 @@ export interface components {
             /** Destination Cluster */
             destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
             /** Origin */
-            origin?: ("SGN" | "HAN" | "DAD") | null;
+            origin?: ("SGN" | "HAN" | "DAD" | "DLI") | null;
             /** Start Date */
             start_date?: string | null;
             /** Days */
@@ -7417,7 +7455,7 @@ export interface components {
         /** TravelPreferences */
         app__modules__concierge__schemas__TravelPreferences: {
             /** Origin */
-            origin?: ("SGN" | "HAN" | "DAD") | null;
+            origin?: ("SGN" | "HAN" | "DAD" | "DLI") | null;
             /** Destination Id */
             destination_id?: string | null;
             /** Destination Cluster */
