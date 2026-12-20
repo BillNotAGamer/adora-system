@@ -116,6 +116,14 @@ async def import_photos(args: argparse.Namespace) -> int:
         json.loads(record.read_text(encoding="utf-8"))["assets"] if record.exists() else []
     )
     failed: list[str] = []
+
+    def save_record() -> None:
+        # After every photo, so an interrupted run can still be withdrawn completely.
+        record.write_text(
+            json.dumps({"label": args.label, "assets": done}, ensure_ascii=False, indent=1) + "\n",
+            encoding="utf-8",
+        )
+
     gate = asyncio.Semaphore(PARALLEL)
 
     async def one(entity_type: EntityType, entity_id: str, place_id: str, order: int) -> None:
@@ -166,6 +174,7 @@ async def import_photos(args: argparse.Namespace) -> int:
                 done.append(
                     {"asset_id": str(asset["id"]), "shown_for": entity_id, "place": place_id}
                 )
+                save_record()
             except Exception as error:  # noqa: BLE001 - report every photo, then exit non-zero
                 detail = getattr(error, "detail", None) or str(error)
                 failed.append(f"{entity_id} {place_id}: {type(error).__name__} {detail}")
@@ -176,10 +185,7 @@ async def import_photos(args: argparse.Namespace) -> int:
             for (entity_type, entity_id, place_id), order in todo.items()
         )
     )
-    record.write_text(
-        json.dumps({"label": args.label, "assets": done}, ensure_ascii=False, indent=1) + "\n",
-        encoding="utf-8",
-    )
+    save_record()
     print(f"published {len(todo) - len(failed)}, failed {len(failed)}", *failed, sep="\n  ")
     return 1 if failed else 0
 
