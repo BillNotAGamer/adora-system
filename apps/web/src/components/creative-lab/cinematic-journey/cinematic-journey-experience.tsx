@@ -24,11 +24,13 @@ import {
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import type { HomepageCatalog } from "@/lib/catalog";
+import { ADORA_HOME_TITLE } from "@/lib/site-brand";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 const HIGHLAND_PLATE = "/images/cxp01/highland-world.jpg";
 const HUMAN_PLATE = "/images/cxp01/human-moment.jpg";
+const HOMEPAGE_HUMAN_PLATE = "/images/cxp01/human-moment.7d9faca31b4f.webp";
 const PILLAR_OCCLUDER = "/images/cxp01/stone-pillar-occluder.png";
 
 const DESKTOP_A_X = 356;
@@ -81,6 +83,7 @@ export function CinematicJourneyExperience({
   catalogDisclosure,
 }: Readonly<CinematicJourneyExperienceProps> = {}) {
   const isProduction = mode === "production";
+  const humanPlate = isProduction ? HOMEPAGE_HUMAN_PLATE : HUMAN_PLATE;
   const { setCinematicMovement } = useConcierge();
   const runwayRef = useRef<HTMLDivElement | null>(null);
   const worldLayerRef = useRef<HTMLDivElement | null>(null);
@@ -549,7 +552,7 @@ export function CinematicJourneyExperience({
           <div className="cxp01-reduced-caption">
             <h1 className="sr-only">
               {isProduction
-                ? "ADORA — Đi xa hơn. Hiểu sâu hơn."
+                ? ADORA_HOME_TITLE
                 : "ADORA — Full Cinematic Narrative"}
             </h1>
             <p className="cxp01-opening-subtitle">
@@ -580,7 +583,7 @@ export function CinematicJourneyExperience({
         <section className="cxp01-reduced-section" aria-label="Đi chậm">
           <div className="cxp01-reduced-bg">
             <img
-              src={HUMAN_PLATE}
+              src={humanPlate}
               alt="Khoảnh khắc tĩnh lặng bên tách cà phê ấm dưới vòm đá đón nắng sớm"
               className="cxp01-plate-image cxp01-plate-image--human"
             />
@@ -692,7 +695,7 @@ export function CinematicJourneyExperience({
           >
             <div ref={humanPlateWrapRef} className="cxp01-human-plate-wrap">
               <img
-                src={HUMAN_PLATE}
+                src={humanPlate}
                 alt=""
                 decoding="async"
                 className="cxp01-plate-image cxp01-plate-image--human"
@@ -898,7 +901,7 @@ export function CinematicJourneyExperience({
           <section ref={openingOverlayRef} className="cxp01-opening-overlay" aria-label="ADORA">
             <h1 className="sr-only">
               {isProduction
-                ? "ADORA — Đi xa hơn. Hiểu sâu hơn."
+                ? ADORA_HOME_TITLE
                 : "ADORA — Full Cinematic Narrative"}
             </h1>
             <p className="cxp01-opening-subtitle">

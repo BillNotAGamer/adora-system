@@ -7,14 +7,18 @@ import {
 } from "@/components/discovery/editorial-destination-detail";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-
-export const metadata: Metadata = {
-  title: "Thông tin điểm đến",
-  description:
-    "Thông tin điểm đến, trải nghiệm gợi ý và cách di chuyển tham khảo từ ADORA.",
-};
+import { getDestinationTitle } from "@/lib/destination-metadata";
 
 type PageProps = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+  return {
+    title: await getDestinationTitle(slug),
+    description:
+      "Thông tin điểm đến, trải nghiệm gợi ý và cách di chuyển tham khảo từ ADORA.",
+  };
+}
 
 async function DestinationDetailLoader({ params }: PageProps) {
   const { slug } = await params;

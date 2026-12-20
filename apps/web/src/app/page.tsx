@@ -6,10 +6,11 @@ import { CinematicJourneyExperience } from "@/components/creative-lab/cinematic-
 import { FirstLetterBootScript } from "@/components/entrance/first-letter-boot-script";
 import { EDITORIAL_CATALOG_FALLBACK, getHomepageCatalog } from "@/lib/catalog";
 import { homepageEditorialPresentation } from "@/lib/catalog-contract";
+import { ADORA_HOME_TITLE } from "@/lib/site-brand";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
-  title: "Đi xa hơn. Hiểu sâu hơn.",
+  title: { absolute: ADORA_HOME_TITLE },
   description:
     "Khám phá điểm đến Việt Nam và bắt đầu lập lịch trình theo ngày cùng ADORA.",
 };

@@ -6,7 +6,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/destinations" },
-  title: "Điểm đến Việt Nam",
+  title: "Điểm đến",
   description:
     "Khám phá điểm đến khắp Việt Nam, xem gợi ý chi tiết và lập lịch trình theo ngày cùng ADORA.",
 };

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { Providers } from "@/app/providers";
+import { ADORA_HOME_TITLE } from "@/lib/site-brand";
 import { productionWebOrigin } from "@/lib/site-origin";
 import "@/app/fonts.css";
 import "@/app/globals.css";
@@ -8,13 +9,13 @@ import "@/app/globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(productionWebOrigin),
   title: {
-    default: "ADORA — Lên kế hoạch du lịch Việt Nam",
-    template: "%s · ADORA",
+    default: ADORA_HOME_TITLE,
+    template: "%s | ADORA",
   },
   description:
     "Khám phá điểm đến Việt Nam, chọn trải nghiệm phù hợp và lập lịch trình theo ngày cùng ADORA.",
   openGraph: {
-    title: "ADORA — Lên kế hoạch du lịch Việt Nam",
+    title: ADORA_HOME_TITLE,
     description:
       "Gợi ý điểm đến Việt Nam và lịch trình theo ngày, gọn rõ và dễ chỉnh sửa.",
     siteName: "ADORA",

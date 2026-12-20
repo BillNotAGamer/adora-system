@@ -6,7 +6,7 @@ import { AtelierRouteWorkspace } from "@/components/planner/atelier-route-worksp
 import { ReferencePlanningWorkspace } from "@/components/planner/reference-planning-workspace";
 
 export const metadata: Metadata = {
-  title: "Trợ lý ADORA",
+  title: { absolute: "Trợ lý ADORA" },
   description:
     "Trò chuyện bằng tiếng Việt để tìm điểm đến và lập lịch trình theo ngày cùng ADORA.",
 };

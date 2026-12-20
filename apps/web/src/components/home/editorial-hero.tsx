@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { SiteHeader } from "@/components/layout/site-header";
+import { ADORA_HOME_TITLE } from "@/lib/site-brand";
 
 export function EditorialHero() {
   return (
@@ -26,7 +27,7 @@ export function EditorialHero() {
         <div className="max-w-[58rem]">
           <p className="adora-eyebrow text-white/78 adora-hero-heading-rise">Du lịch, được thiết kế sâu hơn</p>
           <h1 className="font-editorial mt-7 max-w-[13ch] text-[clamp(3.2rem,9.2vw,8.25rem)] leading-[0.89] font-medium tracking-[-0.055em] text-balance adora-hero-heading-rise">
-            Đi xa hơn. <em className="font-normal text-[var(--adora-ivory)]">Hiểu sâu hơn.</em>
+            {ADORA_HOME_TITLE}
           </h1>
           <p
             style={{ "--stagger-index": 1 } as CSSProperties}
