@@ -453,7 +453,7 @@ export interface paths {
         };
         /**
          * List Editorial Destinations
-         * @description Return the 170-entry / 34-province catalog merged with the active published CMS release.
+         * @description Return the national catalog merged with the active published CMS release.
          */
         get: operations["list_editorial_destinations_api_v1_concierge_destinations_get"];
         put?: never;
@@ -4624,11 +4624,8 @@ export interface components {
             province_code: string;
             /** Province Name */
             province_name: string;
-            /**
-             * Cluster
-             * @enum {string}
-             */
-            cluster: "hanoi" | "dalat" | "danang-hoian" | "discovery-only";
+            /** Cluster */
+            cluster: string;
             /**
              * Coverage Tier
              * @enum {string}
@@ -6295,11 +6292,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /**
-             * Cluster
-             * @enum {string}
-             */
-            cluster: "hanoi" | "dalat" | "danang-hoian";
+            /** Cluster */
+            cluster: string;
             /** Area */
             area: string;
             /** Latitude */
@@ -6364,11 +6358,8 @@ export interface components {
         };
         /** ReferenceRequest */
         ReferenceRequest: {
-            /**
-             * Cluster
-             * @enum {string}
-             */
-            cluster: "hanoi" | "dalat" | "danang-hoian";
+            /** Cluster */
+            cluster: string;
             /** Days */
             days: number;
             /** Interests */
@@ -6432,7 +6423,7 @@ export interface components {
              * @default coverage-20261126-final-v2
              * @enum {string}
              */
-            batch: "coverage-20261126-final-v2" | "adora-verified-attractions-v1";
+            batch: "coverage-20261126-final-v2" | "adora-verified-attractions-v1" | "adora-national-attractions-v2";
             /** Manifest Sha256 */
             manifest_sha256: string;
             /**
@@ -6691,11 +6682,8 @@ export interface components {
         SaveJourneyPreview: {
             /** Suggested Title */
             suggested_title: string;
-            /**
-             * Cluster
-             * @enum {string}
-             */
-            cluster: "hanoi" | "dalat" | "danang-hoian";
+            /** Cluster */
+            cluster: string;
             /** Days */
             days: number;
             /** Stop Count */
@@ -7671,7 +7659,7 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
             /** Destination Cluster */
-            destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
+            destination_cluster?: string | null;
             /** Origin */
             origin?: ("SGN" | "HAN" | "DAD" | "DLI") | null;
             /** Start Date */
@@ -7725,7 +7713,7 @@ export interface components {
             /** Destination Id */
             destination_id?: string | null;
             /** Destination Cluster */
-            destination_cluster?: ("hanoi" | "dalat" | "danang-hoian") | null;
+            destination_cluster?: string | null;
             /** Destination Name */
             destination_name?: string | null;
             /** Requested Unsupported Destination */
@@ -10727,7 +10715,7 @@ export interface operations {
     list_pilot_places_api_v1_admin_knowledge_pilot_places_get: {
         parameters: {
             query?: {
-                cluster?: "all" | "hanoi" | "dalat" | "danang-hoian";
+                cluster?: string;
                 q?: string | null;
                 limit?: number;
                 offset?: number;

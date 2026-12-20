@@ -615,7 +615,7 @@ async def get_concierge_status(
         permitted_transfer_fields=list(CONCIERGE_ALLOWED_TRANSFER_FIELDS),
         retention_policy_anonymous_days=ANONYMOUS_RETENTION_DAYS,
         retention_policy_authenticated_days=AUTHENTICATED_RETENTION_DAYS,
-        planning_clusters=["hanoi", "dalat", "danang-hoian"],
+        planning_clusters=knowledge.planning_regions(),
         discovery_entry_count=int(catalog["verified_source_identity_entries"]),
         operational_profile=op_summary,
     )
@@ -1298,7 +1298,7 @@ async def list_editorial_destinations(
     session: SessionDep,
     knowledge: KnowledgeDep,
 ) -> dict[str, Any]:
-    """Return the 170-entry / 34-province catalog merged with the active published CMS release."""
+    """Return the national catalog merged with the active published CMS release."""
     overlay = await load_published_runtime_overlay(session)
     return build_editorial_catalog(knowledge, overlay=overlay)
 

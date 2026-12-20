@@ -10,6 +10,7 @@ from app.modules.concierge.dates import format_date_vi, resolve_vietnamese_date
 from app.modules.concierge.editorial_catalog import (
     OVERLAY_VERSION,
     build_editorial_catalog,
+    entry_slug,
     get_destination_detail,
 )
 from app.modules.concierge.narrative_guard import validate_and_reconcile_narrative
@@ -27,7 +28,9 @@ from app.modules.concierge.workspace import (
     apply_workspace_mutation,
     list_eligible_alternatives,
 )
+from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import load_verified
+from app.modules.demo_planning.regions import REGIONS
 
 
 def _knowledge():
@@ -163,15 +166,17 @@ def test_editorial_catalog_counts_every_place_once():
     knowledge = _knowledge()
     catalog = build_editorial_catalog(knowledge)
     assert catalog["overlay_version"] == OVERLAY_VERSION
-    attractions = len(knowledge.places)
-    assert catalog["total_entries"] == attractions + 155
+    replaced = len(verified_document()["supersedes"])
+    listed = len(knowledge.published) + 155 - replaced
+    assert catalog["total_entries"] == listed
     assert catalog["province_count"] == 34
-    assert catalog["planning_eligible_entries"] == attractions
-    assert catalog["discovery_only_entries"] == 155
+    assert catalog["planning_eligible_entries"] == len(knowledge.places)
+    assert catalog["discovery_only_entries"] == listed - len(knowledge.places)
     assert catalog["settlement_anchor_count"] == 44
-    assert catalog["attraction_reference_count"] == attractions + 155 - 44
-    assert catalog["editorial_labels_refined_count"] >= 10
-    assert len(catalog["featured_clusters"]) == 3
+    assert catalog["attraction_reference_count"] == listed - 44
+    # Most records with a refined label have since been replaced by a checked sight.
+    assert catalog["editorial_labels_refined_count"] >= 5
+    assert len(catalog["featured_clusters"]) == len(REGIONS)
 
     # Refined raw English label keeps original source_name intact
     hp = next(e for e in catalog["entries"] if e["id"] == "geonames:1581298")
@@ -185,9 +190,10 @@ def test_editorial_catalog_counts_every_place_once():
     assert dalat_detail["eligible_activity_count"] > 0
 
     sondoong = get_destination_detail(knowledge, "gn-10281266")
-    assert sondoong is not None and sondoong["planning_eligible"] is False
-    assert sondoong["name"] == "Hang Sơn Đoòng"
-    assert sondoong["source_name"] == "Sơn Đoòng Cave"
+    # The old record's link opens the checked sight that replaced it.
+    assert sondoong is not None
+    assert sondoong["slug"] == entry_slug(verified_document()["supersedes"]["geonames:10281266"])
+    assert "Sơn Đoòng" in sondoong["name"]
 
 
 # ---------------------------------------------------------------------------
@@ -310,10 +316,12 @@ async def test_v2_02_workspace_and_editorial_catalog_http_api(
         cat = await api_client.get("/api/v1/concierge/destinations")
         assert cat.status_code == 200
         cat_data = cat.json()
-        assert cat_data["total_entries"] == len(_knowledge().places) + 155
+        assert cat_data["total_entries"] == (
+            len(_knowledge().published) + 155 - len(verified_document()["supersedes"])
+        )
         assert cat_data["province_count"] == 34
         assert cat_data["settlement_anchor_count"] == 44
-        assert len(cat_data["featured_clusters"]) == 3
+        assert len(cat_data["featured_clusters"]) == len(REGIONS)
 
         # 2. Pilot cluster detail & discovery-only detail
         dalat_detail = await api_client.get("/api/v1/concierge/destinations/da-lat")

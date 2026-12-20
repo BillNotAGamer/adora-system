@@ -8,7 +8,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, cast
+from typing import Any, Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -37,6 +37,7 @@ from app.modules.concierge.privacy import (
     evaluate_live_authorization,
     sanitize_for_external_ai,
 )
+from app.modules.demo_planning import regions
 from app.modules.demo_planning.itinerary import modeled_options, transport_gap_note
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.scheduling import budget_tier_for, typical_local_vnd
@@ -61,17 +62,10 @@ from app.modules.discovery_survey.taxonomy import (
 logger = logging.getLogger("adora.discovery_survey.matching")
 VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 
-CLUSTER_TO_DEST_ID = {
-    "dalat": "cluster:dalat",
-    "hanoi": "cluster:hanoi",
-    "danang-hoian": "cluster:danang-hoian",
-}
-
-CLUSTER_TO_SLUG = {
-    "dalat": "da-lat",
-    "hanoi": "ha-noi",
-    "danang-hoian": "da-nang-hoi-an",
-}
+CLUSTER_TO_DEST_ID = {key: regions.destination_id(key) for key in regions.READY}
+# A short list a person can compare; every other region stays reachable from its own page.
+MAX_CANDIDATES = 8
+MAX_FILTER_REASONS = 8
 
 _TAG_TO_INTENTS: dict[str, tuple[str, ...]] = {
     "need_calm": ("relaxation", "wellness", "nature"),
@@ -626,15 +620,12 @@ async def compute_recommendations(
     media_by_slug = await _load_published_media_by_slug(session)
 
     places = list(knowledge.places.values())
-    places_by_cluster: dict[str, list[Any]] = {"hanoi": [], "dalat": [], "danang-hoian": []}
-    cluster_categories: dict[str, set[str]] = {
-        "hanoi": set(),
-        "dalat": set(),
-        "danang-hoian": set(),
-    }
-    cluster_cat_counts: dict[str, dict[str, int]] = {"hanoi": {}, "dalat": {}, "danang-hoian": {}}
+    published = [*regions.REGIONS]
+    places_by_cluster: dict[str, list[Any]] = {key: [] for key in published}
+    cluster_categories: dict[str, set[str]] = {key: set() for key in published}
+    cluster_cat_counts: dict[str, dict[str, int]] = {key: {} for key in published}
     for p in places:
-        places_by_cluster.setdefault(p.cluster, []).append(p)
+        places_by_cluster[p.cluster].append(p)
         for cat in classify_place_categories(p):
             cluster_categories[p.cluster].add(cat)
             cluster_cat_counts[p.cluster][cat] = cluster_cat_counts[p.cluster].get(cat, 0) + 1
@@ -646,9 +637,9 @@ async def compute_recommendations(
     candidates: list[DestinationCandidate] = []
     filtered_out: list[dict[str, Any]] = []
 
-    for cluster, meta in PILOT_CLUSTER_METADATA.items():
-        dest_id = CLUSTER_TO_DEST_ID[cluster]
-        slug = CLUSTER_TO_SLUG[cluster]
+    for cluster in knowledge.planning_regions():
+        meta, region = PILOT_CLUSTER_METADATA[cluster], regions.REGIONS[cluster]
+        dest_id, slug = CLUSTER_TO_DEST_ID[cluster], region.slug
         c_places = places_by_cluster.get(cluster, [])
         avail_cats = cluster_categories.get(cluster, set())
         matched_cats = [c for c in requested_cats if c in avail_cats]
@@ -665,6 +656,21 @@ async def compute_recommendations(
                     "reason_vi": (
                         f"{meta['name']} không đáp ứng đủ toàn bộ danh mục lọc chặt: "
                         f"{', '.join(missing_labels)}."
+                    ),
+                }
+            )
+            continue
+
+        # A trip is never stretched over more days than the checked sights can fill.
+        if profile.days > region.max_days:
+            filtered_out.append(
+                {
+                    "destination_id": dest_id,
+                    "display_name": meta["name"],
+                    "reason_code": "days_beyond_verified_coverage",
+                    "reason_vi": (
+                        f"{meta['name']} hiện có đủ địa điểm đã kiểm tra cho tối đa "
+                        f"{region.max_days} ngày, ít hơn {profile.days} ngày bạn chọn."
                     ),
                 }
             )
@@ -753,12 +759,7 @@ async def compute_recommendations(
         cluster_intents = set(meta.get("intents") or [])
         if cluster_cat_counts[cluster].get("entertainment", 0) > 0:
             cluster_intents.update({"entertainment", "family"})
-        if cluster == "dalat":
-            cluster_intents.update({"romantic", "wellness", "relaxation", "nature"})
-        elif cluster == "hanoi":
-            cluster_intents.update({"culture", "food", "discovery", "family"})
-        elif cluster == "danang-hoian":
-            cluster_intents.update({"relaxation", "family", "entertainment", "romantic", "nature"})
+        cluster_intents.update(region.text["suits"])
 
         matched_intents = [i for i in requested_intents if i in cluster_intents]
         score += min(22, len(matched_intents) * 7)
@@ -766,9 +767,10 @@ async def compute_recommendations(
             reasons.append(f"Phù hợp định hướng cảm xúc và gu trải nghiệm ({meta['tagline']}).")
 
         # Companion & duration suitability
-        if profile.companions == "couple" and cluster == "dalat":
+        companion_reason = region.text["companions"].get(profile.companions)
+        if companion_reason:
             score += 8
-            reasons.append("Không gian cao nguyên yên tĩnh, phù hợp nhịp đi riêng tư cho cặp đôi.")
+            reasons.append(companion_reason)
         elif (
             profile.companions == "family"
             and cluster_cat_counts[cluster].get("entertainment", 0) >= 2
@@ -778,9 +780,6 @@ async def compute_recommendations(
                 f"Có {cluster_cat_counts[cluster].get('entertainment', 0)} điểm công viên/giải trí "
                 f"phù hợp cho nhóm gia đình."
             )
-        elif profile.companions == "solo" and cluster == "hanoi":
-            score += 8
-            reasons.append("Mật độ di tích và bảo tàng cao, thuận tiện khám phá độc lập.")
 
         # Geographic convenience
         if best_mode == "local":
@@ -813,10 +812,10 @@ async def compute_recommendations(
         else:
             media_ref = CandidateMediaRef(
                 asset_id=None,
-                url=meta["hero_image"] if cluster == "dalat" else None,
+                url=meta["hero_image"],
                 fallback_art_slug=slug,
                 alt_text=f"Hình ảnh biên tập điểm đến {meta['name']}",
-                attribution="ADORA Editorial Reference" if cluster == "dalat" else None,
+                attribution="ADORA Editorial Reference" if meta["hero_image"] else None,
                 storage_provider="editorial_fallback",
             )
 
@@ -830,10 +829,10 @@ async def compute_recommendations(
             limitations.append(
                 "Dữ liệu chưa có điểm đánh giá cộng đồng đã xác thực; ADORA không tự tạo nhận xét."
             )
-        if cluster == "danang-hoian" and profile.days < 2:
+        if len(region.areas) > 1 and profile.days < 2:
             limitations.append(
-                "Chuyến đi 1 ngày chỉ nên tập trung 1 khu vực (Đà Nẵng hoặc Hội An), "
-                "không ghép cả hai."
+                "Chuyến đi 1 ngày chỉ nên tập trung 1 khu vực "
+                f"({' hoặc '.join(a.label for a in region.areas)}), không ghép nhiều nơi."
             )
 
         characteristics = [
@@ -855,7 +854,7 @@ async def compute_recommendations(
                 display_name=meta["name"],
                 province_code=meta["province_code"],
                 province_name=meta["province_name"],
-                cluster=cast(Literal["hanoi", "dalat", "danang-hoian", "discovery-only"], cluster),
+                cluster=cluster,
                 coverage_tier="itinerary_ready",
                 itinerary_ready=True,
                 activity_count=len(c_places),
@@ -878,7 +877,7 @@ async def compute_recommendations(
                 estimated_travel_subtotal_group_vnd=subtotal_vnd,
                 min_door_to_door_minutes=min_door_min,
                 recommended_days_min=1 if best_mode == "local" else 2,
-                recommended_days_max=5 if cluster != "dalat" else 4,
+                recommended_days_max=region.recommended_days,
                 budget_fit=budget_fit,
                 media=media_ref,
                 data_limitations=limitations,
@@ -893,6 +892,7 @@ async def compute_recommendations(
         )
 
     candidates.sort(key=lambda c: (-c.match_score, -c.activity_count, c.destination_id))
+    candidates = candidates[:MAX_CANDIDATES]
 
     # Build Discovery-Only nationwide highlights (155 GeoNames refs across 31 provinces)
     # Clearly distinguished as discovery_only — NEVER fabricated into multi-day itineraries!
@@ -911,7 +911,14 @@ async def compute_recommendations(
             raw_entry = next((e for e in disc["entries"] if e["id"] == item["id"]), None)
             if raw_entry is None:
                 continue
-            item_cats = classify_discovery_entry_categories(raw_entry)
+            checked = knowledge.reading.get(item["id"])
+            if checked is not None and checked.cluster in regions.READY:
+                continue  # its region is already scored above as a whole
+            item_cats = (
+                classify_place_categories(checked)
+                if checked is not None
+                else classify_discovery_entry_categories(raw_entry)
+            )
             matched_c = [c for c in requested_cats if c in item_cats]
             if (
                 prefs.strict_category_match
@@ -968,18 +975,27 @@ async def compute_recommendations(
                         alt_text=item["display_name"],
                         attribution=pub_media.attribution_text
                         if pub_media
+                        else None
+                        if item["id"] in knowledge.reading
                         else "GeoNames CC-BY-4.0",
                         storage_provider=pub_media.storage_provider
                         if pub_media
                         else "editorial_fallback",
                     ),
                     data_limitations=[
-                        "Điểm đến này hiện chỉ có thông tin vị trí (GeoNames CC-BY-4.0), chưa có "
-                        "danh sách hoạt động đủ sâu để ghép lịch trình chi tiết.",
+                        "ADORA đã kiểm tra địa điểm này, nhưng khu vực chưa đủ điểm tham quan để "
+                        "ghép lịch trình chi tiết."
+                        if item["id"] in knowledge.reading
+                        else "Điểm đến này hiện chỉ có thông tin vị trí (GeoNames CC-BY-4.0), "
+                        "chưa có danh sách hoạt động đủ sâu để ghép lịch trình chi tiết.",
                         "ADORA không tự bịa điểm tham quan, khách sạn hay tuyến vận chuyển cho "
                         "vùng chưa hỗ trợ.",
                     ],
-                    provenance_summary="GeoNames CC-BY-4.0 · HDX COD-AB v02",
+                    provenance_summary=(
+                        "Đối chiếu Wikidata & Wikipedia"
+                        if item["id"] in knowledge.reading
+                        else "GeoNames CC-BY-4.0 · HDX COD-AB v02"
+                    ),
                 )
             )
             if len(discovery_highlights) >= 4:
@@ -1033,7 +1049,7 @@ async def compute_recommendations(
             "dataset_manifest_sha256": knowledge.manifest_sha256,
             "national_discovery_refs": len(disc["entries"]),
             "pilot_activity_refs": len(places),
-            "itinerary_ready_clusters": ["dalat", "hanoi", "danang-hoian"],
+            "itinerary_ready_clusters": knowledge.planning_regions(),
         },
         estimated_values={
             "local_mobility_group_vnd": _estimate_local_mobility_vnd(
@@ -1059,7 +1075,7 @@ async def compute_recommendations(
         dataset_manifest_sha256=knowledge.manifest_sha256,
         candidates=candidates,
         discovery_only_highlights=discovery_highlights,
-        filtered_out_reasons=filtered_out,
+        filtered_out_reasons=filtered_out[:MAX_FILTER_REASONS],
         empty_state_message_vi=empty_msg,
         suggested_relaxations=relaxations,
         facts_separation=facts,

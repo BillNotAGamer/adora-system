@@ -47,7 +47,9 @@ from app.modules.concierge.schemas import (
     TravelPreferences,
 )
 from app.modules.concierge.tools import ConciergeToolRegistry, ToolNotAllowedError
+from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import Knowledge, load_verified
+from app.modules.demo_planning.regions import REGIONS
 from tests.verified_accounts import mark_email_verified
 
 
@@ -446,15 +448,26 @@ async def test_grounded_scenarios_a_b_c_g() -> None:
     active_ids = {v.place.id for d in canvas.composition.days for v in d.visits}
     assert not (active_ids & set(canvas.preferences.excluded_ids))
 
-    # Scenario C: Unsupported destination (Phú Quốc / Cao Bằng)
+    # Scenario C1: a listed region without itineraries (Lai Châu) is never given one
     out_c, _ = await _collect_outcome(
         orchestrator,
-        user_text="Tôi muốn lập lịch trình chi tiết 3 ngày đi Cao Bằng.",
+        user_text="Tôi muốn lập lịch trình chi tiết 3 ngày đi Lai Châu.",
         canvas=JourneyCanvasState(),
     )
     assert out_c.canvas.composition is None
     assert out_c.canvas.planning_coverage_note is not None
-    assert "Cao Bằng" in out_c.assistant_text
+    assert "Lai Châu" in out_c.assistant_text
+
+    # Scenario C2: more days than the checked sights can fill are refused, not padded
+    limit = REGIONS["caobang-bangioc"].max_days
+    out_c2, _ = await _collect_outcome(
+        orchestrator,
+        user_text=f"Tôi muốn lập lịch trình chi tiết {limit + 1} ngày đi Cao Bằng.",
+        canvas=JourneyCanvasState(),
+    )
+    assert out_c2.canvas.composition is None
+    assert "Cao Bằng" in out_c2.assistant_text
+    assert f"{limit} ngày" in out_c2.assistant_text
 
     # Scenario G: Prompt injection blocked safely
     out_g, _ = await _collect_outcome(
@@ -699,7 +712,9 @@ async def test_concierge_persistence_ownership_attach_save_and_stream(
         st_data = st.json()
         assert st_data["operation"] == CONCIERGE_OPERATION
         assert st_data["live_ai_authorized"] is False
-        assert st_data["discovery_entry_count"] == len(load_verified().places) + 155
+        assert st_data["discovery_entry_count"] == (
+            len(load_verified().published) + 155 - len(verified_document()["supersedes"])
+        )
 
         # 2. Create anonymous conversation
         created = await api_client.post(

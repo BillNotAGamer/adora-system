@@ -24,6 +24,7 @@ import {
 } from "@/components/journey/editorial-destination-art";
 import { PhotoCredit } from "@/components/media/photo-credit";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
+import { regionOf } from "@/lib/regions";
 import { ORIGIN_VI, formatMinutes, formatVnd } from "@/lib/concierge-v2";
 
 interface RepresentativeActivity {
@@ -145,6 +146,11 @@ const INTENT_VI: Record<string, string> = {
   culture: "Văn hóa & di sản",
   food: "Nhịp sống & ẩm thực",
   relaxation: "Nghỉ dưỡng chậm",
+  family: "Đi cùng gia đình",
+  romantic: "Chuyến đi hai người",
+  adventure: "Trải nghiệm ngoài trời",
+  entertainment: "Vui chơi & giải trí",
+  wellness: "Chăm sóc sức khỏe",
   discovery: "Khám phá vùng đất mới",
 };
 
@@ -153,6 +159,11 @@ const INTENT_APPEAL_VI: Record<string, string> = {
   culture: "Hợp để tìm hiểu kiến trúc, bảo tàng và đời sống địa phương.",
   relaxation: "Dễ xếp lịch thưa, có nhiều thời gian nghỉ giữa ngày.",
   food: "Thuận tiện đi bộ quanh khu trung tâm và thử ẩm thực địa phương.",
+  family: "Có điểm dừng hợp cho cả người lớn và trẻ em trong cùng một ngày.",
+  romantic: "Nhiều góc ngắm cảnh và lối dạo bộ cho hai người.",
+  adventure: "Hợp khi bạn thích leo núi, hang động hoặc đi bộ đường dài.",
+  entertainment: "Có khu vui chơi để xen giữa các điểm tham quan.",
+  wellness: "Có suối khoáng hoặc nơi nghỉ ngơi để giữ nhịp nhẹ nhàng.",
   discovery: "Một gợi ý mới để bạn tìm hiểu thêm trước khi quyết định.",
 };
 
@@ -180,9 +191,8 @@ const DALAT_VERIFIED_GALLERY: Array<{ src: string; caption: string }> = [
 const STOPS_PREVIEW = 12;
 
 function inferMotif(detail: DestinationDetailPayload): EditorialMotif {
-  if (detail.cluster === "dalat") return "highland";
-  if (detail.cluster === "hanoi") return "heritage";
-  if (detail.cluster === "danang-hoian") return "coastal";
+  const region = detail.kind === "pilot_cluster" ? regionOf(detail.cluster) : null;
+  if (region) return region.mood;
   const tag = detail.tagline.toLowerCase();
   if (tag.includes("hang động") || tag.includes("núi")) return "karst";
   if (tag.includes("biển") || tag.includes("đảo") || tag.includes("hồ")) return "coastal";
@@ -312,6 +322,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
 
   const motif = inferMotif(detail);
   const transportForOrigin = detail.transport_previews?.find((g) => g.origin === selectedOrigin);
+  const hasModeledRoute = Boolean(detail.transport_previews?.some((g) => g.options.length));
 
   // Only plot SchematicRouteMap when we have >= 2 verified reference stops (never an oversized 1-point box!)
   const stops = detail.representative_activities ?? [];
@@ -691,7 +702,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     Ước tính di chuyển tới {detail.name}
                   </h2>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5" hidden={!hasModeledRoute}>
                   {(["SGN", "HAN", "DAD"] as const).map((code) => (
                     <button
                       key={code}
@@ -709,6 +720,12 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                 </div>
               </div>
 
+              {hasModeledRoute ? null : (
+                <p className="mt-5 border border-[var(--v2j-hairline)] bg-white p-4 text-sm text-[var(--v2j-ink-muted)]">
+                  ADORA chưa có tuyến di chuyển mô phỏng tới {detail.name}. Lịch trình chỉ tính các
+                  điểm tham quan tại đây; bạn tự sắp xếp chặng đi và về.
+                </p>
+              )}
               <div className="mt-5 grid gap-3">
                 {transportForOrigin?.options.map((opt) => (
                   <div

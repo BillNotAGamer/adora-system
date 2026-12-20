@@ -70,4 +70,5 @@ test("formatters keep unknown prices honest and format VND/durations cleanly", (
   assert.equal(formatMinutes(0), "Nội vùng");
   assert.equal(formatMinutes(130), "2g 10p");
   assert.equal(destinationHeroImage("dalat"), "/images/discover/dalat-lake-dusk.webp");
+  assert.equal(destinationHeroImage("hue"), null, "a Đà Lạt photo must not stand for another place");
 });

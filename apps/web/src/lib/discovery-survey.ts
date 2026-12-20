@@ -99,7 +99,8 @@ export interface DestinationCandidate {
   display_name: string;
   province_code: string;
   province_name: string;
-  cluster: "hanoi" | "dalat" | "danang-hoian" | "discovery-only";
+  /** A region key, or "discovery-only". */
+  cluster: string;
   coverage_tier: "itinerary_ready" | "discovery_only";
   itinerary_ready: boolean;
   activity_count: number;

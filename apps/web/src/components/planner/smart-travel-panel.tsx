@@ -5,7 +5,8 @@ import { useConcierge } from "@/components/concierge/concierge-provider";
 import { parseReferenceResult } from "@/lib/reference-planning";
 import { INITIAL_SMART_REQUEST, INTENT_LABELS, discoveryCategory, discoverySchema, intentResponseSchema, rankedSchema, type Discovery, type Ranking, type SmartRequest } from "@/lib/smart-travel";
 import { formatDemoVnd } from "@/lib/commerce-contract";
-import { CLUSTER_STORIES, travelDate, travelTimestamp } from "@/lib/travel-presentation";
+import { PLANNED_REGIONS, regionOf } from "@/lib/regions";
+import { travelDate, travelTimestamp } from "@/lib/travel-presentation";
 
 export function SmartTravelPanel() {
   const { referenceDraft, setReferenceDraft } = useConcierge();
@@ -117,10 +118,10 @@ export function SmartTravelPanel() {
     </form>
     <div ref={results} id="smart-discovery" tabIndex={-1} className="smart-discovery" data-smart-discovery>
       <p className="cxp04-eyebrow">02 · Điểm đến</p><h2>Một nơi để đến.<br /><em>Một nhịp dành cho bạn.</em></h2>
-      <p data-national-coverage>{catalog ? `${catalog.verified_source_identity_entries} / ${catalog.target} địa điểm · ${catalog.provinces.length} tỉnh, thành · lịch trình chi tiết tại Đà Lạt, Hà Nội, Đà Nẵng – Hội An.` : "Đang tải điểm đến…"}</p>
+      <p data-national-coverage>{catalog ? `${catalog.verified_source_identity_entries} / ${catalog.target} địa điểm · ${catalog.provinces.length} tỉnh, thành · lịch trình chi tiết tại ${PLANNED_REGIONS.length} vùng.` : "Đang tải điểm đến…"}</p>
       <p>Danh sách chưa đầy đủ và không phải xếp hạng. Hãy kiểm tra giờ mở cửa trước khi đi.</p>
       {ranking ? <div className="smart-cards">{recommended.map(r => <article key={r.entry.id} className={input.destination_id === r.entry.id ? "smart-card selected" : "smart-card"}>
-        <button type="button" className="smart-choice" data-recommendation={r.entry.cluster} aria-pressed={input.destination_id === r.entry.id} onClick={() => chooseDestination(r.entry.id)}><span className="cxp04-eyebrow">{provinceName(r.entry.province_code)}</span><h3>{CLUSTER_STORIES[r.entry.cluster]?.name ?? r.entry.name}</h3><p className="smart-editorial-line">{CLUSTER_STORIES[r.entry.cluster]?.line ?? discoveryCategory(r.entry).description}</p><span className="smart-kind">{discoveryCategory(r.entry).label}</span><p>{r.entry.intent_tags.filter(t => input.intents.includes(t as SmartRequest["intents"][number])).map(t => INTENT_LABELS[t as keyof typeof INTENT_LABELS]).join(" · ") || "Khám phá mở"}</p><p>{r.entry.cluster === "discovery-only" ? "Chưa có lịch trình chi tiết" : `${input.days} ngày · có lịch trình và phương tiện mô phỏng`}</p><span className="smart-card-action">{r.entry.cluster === "discovery-only" ? "Xem thông tin ↗" : "So sánh di chuyển →"}</span></button>
+        <button type="button" className="smart-choice" data-recommendation={r.entry.cluster} aria-pressed={input.destination_id === r.entry.id} onClick={() => chooseDestination(r.entry.id)}><span className="cxp04-eyebrow">{provinceName(r.entry.province_code)}</span><h3>{regionOf(r.entry.cluster)?.name ?? r.entry.name}</h3><p className="smart-editorial-line">{regionOf(r.entry.cluster)?.line ?? discoveryCategory(r.entry).description}</p><span className="smart-kind">{discoveryCategory(r.entry).label}</span><p>{r.entry.intent_tags.filter(t => input.intents.includes(t as SmartRequest["intents"][number])).map(t => INTENT_LABELS[t as keyof typeof INTENT_LABELS]).join(" · ") || "Khám phá mở"}</p><p>{r.entry.cluster === "discovery-only" ? "Chưa có lịch trình chi tiết" : `${input.days} ngày · có lịch trình và phương tiện mô phỏng`}</p><span className="smart-card-action">{r.entry.cluster === "discovery-only" ? "Xem thông tin ↗" : "So sánh di chuyển →"}</span></button>
         <details className="smart-ranking-details"><summary>Vì sao có gợi ý này?</summary><p>{r.entry.name} · {discoveryCategory(r.entry).description}</p><p>Phù hợp với sở thích bạn chọn và các tuyến đi hiện có. Đây không phải xếp hạng phổ biến.</p><details><summary>Cách chấm điểm</summary><p>{r.score} điểm · {r.reasons.join(" · ")}</p></details></details>
       </article>)}</div> : <p>Chọn sở thích để nhận gợi ý.</p>}
       <details className="smart-library" open={libraryOpen} onToggle={e => setLibraryOpen(e.currentTarget.open)}><summary>Thư viện điểm đến · {catalog?.verified_source_identity_entries ?? 0} địa điểm</summary>

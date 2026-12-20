@@ -79,6 +79,7 @@ from app.modules.concierge.vietnamese_signals import (
     transport_signals,
 )
 from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.regions import READY, REGIONS, spoken_names, without_lookalikes
 from app.modules.demo_planning.scheduling import budget_tier_for
 from app.modules.demo_planning.smart import discovery as smart_discovery
 from app.modules.demo_planning.smart_schemas import Intent
@@ -174,32 +175,33 @@ def _context_suggestions(canvas: JourneyCanvasState) -> list[str]:
     return suggestions[:4]
 
 
-_KNOWN_PLACES: tuple[tuple[str, str, str], ...] = (  # spelling, display name, province
-    ("phu quoc", "Phú Quốc", "An Giang"),
-    ("sa pa", "Sa Pa", "Lào Cai"),
-    ("sapa", "Sa Pa", "Lào Cai"),
-    ("nha trang", "Nha Trang", "Khánh Hòa"),
-    ("ha giang", "Hà Giang", "Tuyên Quang"),
-    ("hue", "Huế", "Huế"),
-    ("ninh binh", "Ninh Bình", "Ninh Bình"),
-    ("ha long", "Hạ Long", "Quảng Ninh"),
-    ("quy nhon", "Quy Nhơn", "Gia Lai"),
-    ("vung tau", "Vũng Tàu", "TP. Hồ Chí Minh"),
-    ("cao bang", "Cao Bằng", "Cao Bằng"),
-    ("phan thiet", "Phan Thiết", "Lâm Đồng"),
-    ("mui ne", "Mũi Né", "Lâm Đồng"),
-    ("can tho", "Cần Thơ", "Cần Thơ"),
-)
-
-
 def _known_places(knowledge: Knowledge) -> list[tuple[str, str, str]]:
-    """Places ADORA lists but cannot plan for, across the 34 administrative units."""
+    """Places ADORA lists but cannot plan for: (spelling, display name, search term)."""
+    planned = {word for word, key in spoken_names() if key in READY}
+    listed = [
+        (word, REGIONS[key].name, REGIONS[key].name)
+        for word, key in spoken_names()
+        if key not in READY
+    ]
     provinces = [
         (_norm(str(p["name"])), str(p["name"]), str(p["name"]))
         for p in smart_discovery(knowledge)["provinces"]
-        if p["code"] not in {"VN01", "VN48", "VN68"}
+        if _norm(str(p["name"])) not in planned
     ]
-    return [*_KNOWN_PLACES, *provinces]
+    return [*listed, *provinces]
+
+
+def _places_without_routes() -> list[tuple[str, str]]:
+    """Cities someone may leave from although ADORA models no route there."""
+    return [(word, REGIONS[key].name) for word, key in spoken_names() if REGIONS[key].hub is None]
+
+
+def _alternatives(prefs: TravelPreferences, unwanted: list[str]) -> list[str]:
+    """Three regions worth naming: those that suit the stated interests first."""
+    wanted = set(prefs.interests)
+    pool = [key for key in READY if key not in unwanted]
+    pool.sort(key=lambda key: -len(wanted & set(REGIONS[key].text["intents"])))
+    return pool[:3]
 
 
 def _trip_norm(spoken: str) -> str:
@@ -208,7 +210,7 @@ def _trip_norm(spoken: str) -> str:
 
 
 def _destination_norm(spoken: str) -> str:
-    norm = _trip_norm(spoken)
+    norm = _trip_norm(without_lookalikes(spoken))
     return norm if names_a_move(norm) else re.sub(ORIGIN_PHRASE, " ", norm)
 
 
@@ -408,7 +410,11 @@ def _extract_vietnamese_signals(
 
     # Destination, without misreading "từ Hà Nội" or "không đi Đà Lạt" as one
     places = _known_places(knowledge)
-    lacking = unsupported_origin(spoken, trip_norm, [(key, name) for key, name, _ in places])
+    lacking = unsupported_origin(
+        spoken,
+        trip_norm,
+        [*_places_without_routes(), *((key, name) for key, name, _ in places)],
+    )
     if lacking and "origin" not in signals:
         signals["unsupported_origin"] = lacking
     dest_norm = _destination_norm(spoken)
@@ -642,7 +648,7 @@ class ConciergeOrchestrator:
             "current_validated_preferences": minimize_preferences_for_model(canvas.preferences),
             "active_workspace_summary": workspace_summary,
             "has_active_itinerary": canvas.composition is not None,
-            "supported_planning_clusters": ["dalat", "hanoi", "danang-hoian"],
+            "supported_planning_clusters": self.knowledge.planning_regions(),
         }
         contents.append(
             {
@@ -1230,7 +1236,7 @@ class ConciergeOrchestrator:
         date_res = date_resolution or resolve_vietnamese_date(sanitized_text)
         new_date = date_res.iso_date if date_res.status == "resolved" else None
         tools_used: list[ToolExecutionRecord] = []
-        target = cast(Literal["hanoi", "dalat", "danang-hoian"] | None, signals.get("cluster"))
+        target = cast(str | None, signals.get("cluster"))
         refused = cast(list[str], signals.get("refused_clusters", []))
         editing = has_plan and target in {None, prefs.destination_cluster}
         locked = canvas.confirmed_selections_locked
@@ -1316,8 +1322,9 @@ class ConciergeOrchestrator:
         unclear = cast(list[str], signals.get("unclear_clusters", []))
         if unclear and signals.get("intent_action") != "compare":
             if len(unclear) == 1:
+                places = " và ".join(a.label for a in REGIONS[unclear[0]].areas)
                 return answer(
-                    "ADORA ghép Đà Nẵng và Hội An trong cùng một điểm đến. Nếu bạn chỉ muốn đi một "
+                    f"ADORA ghép {places} trong cùng một điểm đến. Nếu bạn chỉ muốn đi một "
                     "nơi, hãy chọn riêng các điểm của nơi đó ở trang Khảo sát hành trình.",
                     f"{kept} Bạn vẫn muốn đi khu vực này chứ?".strip(),
                 )
@@ -1334,7 +1341,7 @@ class ConciergeOrchestrator:
         if target is None and prefs.destination_cluster in refused:
             left = str(prefs.destination_cluster)
             others = " hay ".join(
-                f"**{label}**" for key, label in CLUSTER_LABELS.items() if key not in refused
+                f"**{CLUSTER_LABELS[key]}**" for key in _alternatives(prefs, [*refused, left])
             )
             if not has_plan:
                 prefs.destination_cluster = None
@@ -1350,15 +1357,14 @@ class ConciergeOrchestrator:
                 + (
                     f"Bạn muốn chuyển sang {others}?"
                     if others
-                    else "ADORA chỉ có lịch trình chi tiết cho ba điểm đến này; bạn muốn tìm hiểu "
-                    "nơi nào khác?"
+                    else "Bạn muốn tìm hiểu nơi nào khác?"
                 ),
             )
         if refused and target is None:
             names = ", ".join(CLUSTER_LABELS[c] for c in refused)
             open_points.insert(0, f"ADORA sẽ không gợi ý {names}.")
 
-        # Case 1: Unsupported destination outside the 3 pilot planning clusters
+        # Case 1: a place without an itinerary
         if "unsupported_label" in signals and target is None:
             label = str(signals["unsupported_label"])
             query = str(signals["unsupported_query"])
@@ -1376,14 +1382,12 @@ class ConciergeOrchestrator:
             )
             tools_used.append(rec1)
             return answer(
-                f"{label} hiện mới có trong danh mục khám phá (170 địa điểm "
-                "trên 34 tỉnh, thành), "
-                "chưa đủ hoạt động và tuyến di chuyển để xếp lịch trình "
-                "chi tiết.",
+                f"{label} hiện mới có trong danh mục khám phá, chưa đủ địa điểm đã kiểm tra "
+                "để xếp lịch trình chi tiết.",
                 kept,
                 "Nếu muốn có lịch trình đầy đủ ngay, bạn có thể chọn: "
-                "Đà Lạt (thiên nhiên & nhịp chậm), Hà Nội (văn hóa & phố cổ) hoặc Đà Nẵng – "
-                "Hội An (biển & di sản).",
+                + ", ".join(CLUSTER_LABELS[key] for key in _alternatives(prefs, refused))
+                + ".",
                 cards=canvas.recommendations[:4],
             )
 
@@ -1392,7 +1396,9 @@ class ConciergeOrchestrator:
             _, rec, canvas = await self.tools.execute(
                 "compare_destinations",
                 {
-                    "destination_queries": ["Đà Lạt", "Hà Nội", "Đà Nẵng – Hội An"],
+                    "destination_queries": (
+                        unclear[:4] if len(unclear) > 1 else _alternatives(prefs, refused)
+                    ),
                     "origin": prefs.origin or "SGN",
                     "days": prefs.days or 3,
                     "budget": prefs.budget,
@@ -1406,10 +1412,10 @@ class ConciergeOrchestrator:
                 for c in show_cards
             ]
             return answer(
-                "Dưới đây là so sánh nhanh 3 điểm đến đang hỗ trợ xếp lịch trình:\n"
+                f"Dưới đây là so sánh nhanh {len(show_cards)} điểm đến "
+                "đang hỗ trợ xếp lịch trình:\n"
                 + "\n".join(lines),
-                "Bạn nghiêng về không khí cao nguyên yên tĩnh, lịch sử và văn hóa "
-                "hay kết hợp biển và phố cổ?",
+                "Bạn nghiêng về nơi nào hơn?",
                 cards=show_cards,
             )
 
@@ -1650,9 +1656,7 @@ class ConciergeOrchestrator:
         if prefs.crowd_preference == "quiet":
             pref_bits.append("ưu tiên không gian yên tĩnh, tránh đông đúc")
         pref_summary = (
-            f"Với tiêu chí **{', '.join(pref_bits)}**, "
-            if pref_bits
-            else "Từ danh mục 170 địa điểm của ADORA, "
+            f"Với tiêu chí **{', '.join(pref_bits)}**, " if pref_bits else "Từ danh mục của ADORA, "
         )
         top_names = ", ".join(f"**{c.name}**" for c in show_cards)
         if prefs.refuses_intercity_transport:
@@ -1669,7 +1673,6 @@ class ConciergeOrchestrator:
             f"{pref_summary}bạn có thể xem các điểm đến sau: {top_names}. "
             "Giờ mở cửa và tình trạng phòng cần được xác nhận trực tiếp."
             if show_cards
-            else "ADORA chỉ xếp lịch chi tiết cho Hà Nội, Đà Lạt và Đà Nẵng – Hội An, và bạn đã "
-            "loại cả ba."
+            else "Không còn điểm đến nào khớp sau khi loại những nơi bạn không muốn đi."
         )
         return answer(kept, found, missing_q if show_cards else "", cards=show_cards)

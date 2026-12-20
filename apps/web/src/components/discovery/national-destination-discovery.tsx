@@ -20,6 +20,7 @@ import {
 } from "@/components/journey/editorial-destination-art";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
+import { PLANNED_REGIONS, REGION_PARTS, regionOf } from "@/lib/regions";
 
 interface ProvinceOption {
   code: string;
@@ -28,7 +29,9 @@ interface ProvinceOption {
 }
 
 interface FeaturedCluster {
-  cluster: "dalat" | "hanoi" | "danang-hoian";
+  cluster: string;
+  part: "north" | "central" | "highlands" | "south";
+  max_days: number;
   slug: string;
   name: string;
   province_code: string;
@@ -128,13 +131,18 @@ const INTENT_VI: Record<string, string> = {
   food: "Ẩm thực",
   relaxation: "Thư giãn",
   discovery: "Khám phá",
+  family: "Gia đình",
+  romantic: "Lãng mạn",
+  adventure: "Ngoài trời",
+  entertainment: "Giải trí",
+  wellness: "Cân bằng",
 };
 
-const CLUSTER_MOTIF: Record<string, EditorialMotif> = {
-  dalat: "highland",
-  hanoi: "heritage",
-  "danang-hoian": "coastal",
-};
+const LEAD_REGIONS = ["hanoi", "danang-hoian"];
+
+function motifOf(cluster: string): EditorialMotif {
+  return regionOf(cluster)?.mood ?? "discovery";
+}
 
 const PAGE_SIZE = 6;
 
@@ -144,6 +152,67 @@ function normalizeFold(value: string): string {
     .replace(/\p{Diacritic}/gu, "")
     .replace(/đ/gi, "d")
     .toLowerCase();
+}
+
+/** Compact region cards, grouped from north to south. */
+function RegionShelves({ clusters }: Readonly<{ clusters: FeaturedCluster[] }>) {
+  return REGION_PARTS.map((part) => {
+    const items = clusters.filter((item) => item.part === part.key);
+    if (!items.length) return null;
+    return (
+      <div key={part.key} className="mb-10 last:mb-0" data-v2j-region-part={part.key}>
+        <h3 className="v2j-serif border-b border-[var(--v2j-hairline)] pb-3 text-2xl">{part.name}</h3>
+        <ul className="mt-5 grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((item) => (
+            <li key={item.cluster} className="flex flex-col" data-v2j-region-card={item.slug}>
+              <div className="relative aspect-[4/3] w-full overflow-hidden">
+                <GovernedMediaFrame
+                  src={item.card_image || item.hero_image}
+                  alt={item.media_alt_text || item.name}
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  badge={item.media_attribution ?? null}
+                  testId={`region-${item.slug}`}
+                  fallback={
+                    <EditorialDestinationArt
+                      title={item.name}
+                      regionLabel={item.region_label}
+                      motif={motifOf(item.cluster)}
+                      hideTitle
+                      caption="Ảnh minh họa, không phải ảnh chụp địa điểm"
+                    />
+                  }
+                />
+              </div>
+              <p className="mt-3 text-xs text-[var(--v2j-ink-muted)]">
+                {item.province_name} · {item.eligible_activity_count} điểm tham quan
+                {item.planning_eligible ? ` · tối đa ${item.max_days} ngày` : ""}
+              </p>
+              <h4 className="v2j-serif mt-1 text-2xl leading-snug">
+                <Link
+                  href={`/destinations/${item.slug}`}
+                  className="hover:text-[var(--v2j-forest)] hover:underline"
+                  data-v2j-view-detail={item.slug}
+                >
+                  {item.name}
+                </Link>
+              </h4>
+              <p className="mt-1 mb-3 text-sm leading-6 text-[var(--v2j-ink-muted)]">{item.tagline}</p>
+              {item.planning_eligible ? (
+                <Link
+                  href={`/journey?destination=${item.cluster}`}
+                  className="v2j-btn-primary v2j-btn-sm mt-auto self-start"
+                  data-v2j-start-workspace={item.cluster}
+                >
+                  Mở lịch trình
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  });
 }
 
 export function NationalDestinationDiscovery() {
@@ -210,7 +279,12 @@ export function NationalDestinationDiscovery() {
 
   const primaryCluster = catalog?.featured_clusters.find((c) => c.cluster === "dalat") ?? null;
   const secondaryClusters =
-    catalog?.featured_clusters.filter((c) => c.cluster !== "dalat") ?? [];
+    catalog?.featured_clusters.filter((c) => LEAD_REGIONS.includes(c.cluster)) ?? [];
+  const plannedClusters = catalog?.featured_clusters.filter((c) => c.planning_eligible) ?? [];
+  const otherPlanned = plannedClusters.filter(
+    (c) => c.cluster !== "dalat" && !LEAD_REGIONS.includes(c.cluster),
+  );
+  const readingClusters = catalog?.featured_clusters.filter((c) => !c.planning_eligible) ?? [];
 
   const activeMood = MOOD_COLLECTIONS.find((m) => m.id === intent) ?? MOOD_COLLECTIONS[0];
   const activeFilterCount =
@@ -231,8 +305,8 @@ export function NationalDestinationDiscovery() {
           </div>
           <div className="lg:pb-2">
             <p className="text-sm leading-7 text-[var(--v2j-ink-muted)] sm:text-base">
-              Tìm theo sở thích của bạn. Đà Lạt, Hà Nội và Đà Nẵng – Hội An đã có sẵn lịch trình
-              theo ngày.
+              Tìm theo sở thích của bạn. {PLANNED_REGIONS.length} vùng từ Bắc vào Nam đã có sẵn lịch
+              trình theo ngày.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button
@@ -304,8 +378,8 @@ export function NationalDestinationDiscovery() {
               </h2>
             </div>
             <p className="max-w-md text-sm leading-6 text-[var(--v2j-ink-muted)]">
-              Ba điểm đến đã có gợi ý hoạt động, phương tiện mô phỏng và khu vực lưu trú để bạn
-              lên lịch trình ngay.
+              {PLANNED_REGIONS.length} vùng có đủ điểm tham quan đã kiểm tra để xếp lịch từng ngày. Mỗi
+              vùng ghi rõ số ngày tối đa ADORA xếp được.
             </p>
           </div>
 
@@ -342,7 +416,7 @@ export function NationalDestinationDiscovery() {
                         <EditorialDestinationArt
                           title={primaryCluster.name}
                           regionLabel={primaryCluster.region_label}
-                          motif={CLUSTER_MOTIF[primaryCluster.cluster] ?? "highland"}
+                          motif={motifOf(primaryCluster.cluster)}
                           caption="Ảnh minh họa"
                         />
                       }
@@ -441,7 +515,7 @@ export function NationalDestinationDiscovery() {
                           <EditorialDestinationArt
                             title={item.name}
                             regionLabel={item.region_label}
-                            motif={CLUSTER_MOTIF[item.cluster] ?? "heritage"}
+                            motif={motifOf(item.cluster)}
                             caption="Ảnh minh họa"
                           />
                         }
@@ -511,10 +585,28 @@ export function NationalDestinationDiscovery() {
                   </article>
                 ))}
               </div>
+
+              <RegionShelves clusters={otherPlanned} />
             </div>
           )}
         </div>
       </section>
+
+      {readingClusters.length ? (
+        <section className="v2j-container pt-12 sm:pt-16" data-v2j-reading-regions>
+          <p className="v2j-eyebrow v2j-eyebrow--sage">Để tham khảo</p>
+          <h2 className="v2j-serif mt-2 text-[clamp(1.85rem,3.4vw,2.75rem)] leading-[1.08]">
+            Vùng chưa có lịch trình theo ngày.
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--v2j-ink-muted)]">
+            ADORA đã kiểm tra một số điểm tham quan ở những vùng này, nhưng chưa đủ để xếp trọn từng
+            ngày. Bạn xem ảnh và thông tin trước khi quyết định.
+          </p>
+          <div className="mt-8">
+            <RegionShelves clusters={readingClusters} />
+          </div>
+        </section>
+      ) : null}
 
       {/* Chapter 2: Progressive-Disclosure National Editorial Atlas */}
       <section id="national-atlas" className="v2j-container py-12 sm:py-16">
@@ -780,8 +872,8 @@ export function NationalDestinationDiscovery() {
 
         {/* Coverage disclosure */}
         <p className="mt-8 text-xs leading-6 text-[var(--v2j-ink-muted)]">
-          Ngoài Đà Lạt, Hà Nội và Đà Nẵng – Hội An, các điểm còn lại chỉ là gợi ý khám phá, chưa
-          có lịch trình theo ngày.
+          Điểm đến nằm ngoài {PLANNED_REGIONS.length} vùng có lịch trình chỉ là gợi ý khám phá, chưa có
+          lịch trình theo ngày.
         </p>
       </section>
     </div>

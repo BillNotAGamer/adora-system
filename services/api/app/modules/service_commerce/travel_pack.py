@@ -22,6 +22,7 @@ from app.core.config import get_settings
 from app.domain.models import ServiceOrder, ServiceOrderJourney
 from app.modules.demo_planning.journeys import Principal, Session
 from app.modules.demo_planning.local_safety import local_customer_target
+from app.modules.demo_planning.regions import PLACE_LABELS
 from app.modules.demo_planning.schemas import ReferenceResult
 from app.modules.media.storage import MediaStorageError
 from app.modules.service_commerce.commercial_dossier import commercial_dossier_pdf
@@ -80,13 +81,7 @@ def pack_html(
             + " (UTC+7)"
         )
 
-    area_names = {
-        "hanoi": "Hà Nội",
-        "dalat": "Đà Lạt",
-        "danang": "Đà Nẵng",
-        "hoian": "Hội An",
-        "danang-hoian": "Đà Nẵng – Hội An",
-    }
+    area_names = PLACE_LABELS
     mode_names = {"flight": "Chuyến bay mô phỏng", "coach": "Xe khách mô phỏng", "local": "Tại chỗ"}
     leg_names = {
         "arrival transfer": "Chặng từ điểm đến về khu vực lưu trú",

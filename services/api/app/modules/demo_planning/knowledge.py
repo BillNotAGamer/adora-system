@@ -8,13 +8,18 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import create_engine, text
 
+from app.modules.demo_planning import regions
+from app.modules.demo_planning.dataset import (
+    VERIFIED_BATCH,
+    verified_document,
+)
 from app.modules.demo_planning.schemas import (
     Batch,
     Eligibility,
@@ -26,9 +31,8 @@ from app.modules.demo_planning.schemas import (
 )
 
 BATCH: Batch = "coverage-20261126-final-v2"
-VERIFIED_BATCH: Batch = "adora-verified-attractions-v1"
 MANIFEST_HASH = "fa7551ff3044a8d755aeaf17eb1f103baacfb7581e10dc6cff42b9db31286159"
-AREAS = {"hanoi": {"hanoi"}, "dalat": {"dalat"}, "danang-hoian": {"danang", "hoian"}}
+AREAS = {key: {area.key for area in region.areas} for key, region in regions.REGIONS.items()}
 
 
 def distance(a: ReferencePlace, b: ReferencePlace) -> float:
@@ -61,39 +65,41 @@ def topics(taxonomy: str) -> list[Interest]:
 
 @dataclass
 class Knowledge:
+    # Sights an itinerary may contain.
     places: dict[str, ReferencePlace]
     decisions: list[Eligibility]
     manifest_sha256: str = MANIFEST_HASH
     catalog_profile: str = "academic_preview"
+    # Earlier catalogue versions whose every record this one still holds, unchanged.
+    includes: tuple[str, ...] = ()
+    # Published sights that are only read about: their region has no itinerary yet, or the visit
+    # needs a boat, a permit or a whole expedition that the day planner cannot time.
+    reading: dict[str, ReferencePlace] = field(default_factory=dict)
+
+    @property
+    def published(self) -> dict[str, ReferencePlace]:
+        """Every sight customers can open, whether or not it can be put in an itinerary."""
+        return {**self.places, **self.reading}
 
     @property
     def batch(self) -> Batch:
-        return VERIFIED_BATCH if self.catalog_profile == "verified_attractions" else BATCH
+        return (
+            cast(Batch, VERIFIED_BATCH) if self.catalog_profile == "verified_attractions" else BATCH
+        )
+
+    def accepts(self, manifest_sha256: str) -> bool:
+        """Whether a journey built on that catalogue version can still be edited and ordered."""
+        return manifest_sha256 == self.manifest_sha256 or manifest_sha256 in self.includes
+
+    def planning_regions(self) -> list[str]:
+        """Regions with an itinerary, in catalogue order."""
+        return regions.ready({p.cluster for p in self.places.values()})
+
+    def published_regions(self) -> list[str]:
+        return regions.present({p.cluster for p in self.published.values()})
 
     def rejection_counts(self) -> dict[str, int]:
         return dict(Counter(reason for d in self.decisions for reason in d.reasons))
-
-
-VERIFIED_FILE = (
-    Path(__file__).resolve().parents[5] / "data/verified-attractions/attractions-v1.json"
-)
-
-
-def canonical_sha256(value: Any) -> str:
-    """Digest parsed content, so line endings and formatting never change the identity."""
-    body = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(body.encode()).hexdigest()
-
-
-@lru_cache(maxsize=1)
-def verified_document() -> dict[str, Any]:
-    """Read the committed attraction catalogue and refuse it if its content was altered."""
-    document: dict[str, Any] = json.loads(VERIFIED_FILE.read_text(encoding="utf-8"))
-    expected = document["content_sha256"]
-    content = {k: v for k, v in document.items() if k != "content_sha256"}
-    if document["batch"] != VERIFIED_BATCH or canonical_sha256(content) != expected:
-        raise ValueError("verified_catalog_integrity")
-    return document
 
 
 @lru_cache(maxsize=1)
@@ -101,24 +107,31 @@ def load_verified() -> Knowledge:
     """Reviewed attractions used identically in production, local runs and CI."""
     document = verified_document()
     places: dict[str, ReferencePlace] = {}
+    reading: dict[str, ReferencePlace] = {}
     decisions: list[Eligibility] = []
     for row in document["attractions"]:
         place = ReferencePlace.model_validate(row["place"])
         if (
             place.id in places
+            or place.id in reading
             or place.area not in AREAS[place.cluster]
-            or not set(place.licenses) <= _PUBLIC_UNRESTRICTED_LICENSES
+            or not set(place.licenses) <= _VERIFIED_LICENSES
             or place.source_url != citation(place.id)
         ):
             raise ValueError("verified_catalog_record")
-        places[place.id] = place
+        reasons = []
+        if place.cluster not in regions.READY:
+            reasons.append("discovery_only_region")
+        elif row.get("reading_only"):
+            reasons.append("reading_only_sight")
+        (reading if reasons else places)[place.id] = place
         decisions.append(
             Eligibility(
                 id=place.id,
                 cluster=place.cluster,
                 reference_eligible=True,
-                suggestion_eligible=True,
-                reasons=[],
+                suggestion_eligible=not reasons,
+                reasons=reasons,
             )
         )
     for row in document["excluded"]:
@@ -131,7 +144,14 @@ def load_verified() -> Knowledge:
                 reasons=[row["reason_code"]],
             )
         )
-    return Knowledge(places, decisions, document["content_sha256"], "verified_attractions")
+    return Knowledge(
+        places,
+        decisions,
+        document["content_sha256"],
+        "verified_attractions",
+        tuple(document["includes"]),
+        reading,
+    )
 
 
 def load(workspace: Path) -> Knowledge:
@@ -304,6 +324,8 @@ _DB_KNOWLEDGE_CACHE: dict[tuple[str, str], tuple[float, Knowledge]] = {}
 _DB_KNOWLEDGE_TTL_SECONDS = 300.0
 
 _PUBLIC_UNRESTRICTED_LICENSES = frozenset({"CDLA-Permissive-2.0", "CC-BY-4.0", "CC0-1.0"})
+# Some positions come from Wikipedia articles, which each sight links and credits.
+_VERIFIED_LICENSES = _PUBLIC_UNRESTRICTED_LICENSES | {"CC-BY-SA-4.0"}
 
 
 def clear_database_knowledge_cache() -> None:

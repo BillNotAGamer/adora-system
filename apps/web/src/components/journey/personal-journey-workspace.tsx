@@ -55,6 +55,7 @@ import {
 import type { Customer } from "@/lib/customer-contract";
 import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
 import { clock } from "@/lib/smart-travel";
+import { placeLabel, regionOf } from "@/lib/regions";
 import { travelLegTime } from "@/lib/travel-presentation";
 
 type WorkspaceTab = "overview" | "itinerary" | "transport" | "accommodation" | "budget";
@@ -94,30 +95,6 @@ const COACH_CITY_HUB_VI: Record<string, string> = {
   "hub:dli": "Điểm đón/trả trung tâm Đà Lạt (mô phỏng)",
 };
 
-const CLUSTER_STORY_VI: Record<string, string> = {
-  dalat:
-    "Lịch trình thong thả ở cao nguyên: rừng thông, hồ nước, kiến trúc và nhiều thời gian nghỉ.",
-  hanoi:
-    "Phố cổ, bảo tàng và kiến trúc Hà Nội, xếp theo khu vực để bớt đi lại.",
-  "danang-hoian":
-    "Biển Đà Nẵng và phố cổ Hội An, mỗi nơi có ngày riêng.",
-};
-
-const CLUSTER_ACCOMMODATION_ALTS: Record<string, string[]> = {
-  dalat: [
-    "Khu vực trung tâm quanh Công viên Ánh Sáng & Hồ Xuân Hương — di chuyển ngắn tới đa số điểm trong ngày.",
-    "Vùng ven đồi thông hướng Hồ Tuyền Lâm — không gian tĩnh hơn, cần cộng thêm thời gian xe vào trung tâm.",
-  ],
-  hanoi: [
-    "Khu vực Phố cổ & quanh Hồ Hoàn Kiếm — thuận tiện đi bộ và kết nối các bảo tàng di sản trung tâm.",
-    "Khu vực Ba Đình / Tây Hồ — yên tĩnh hơn, di chuyển ngắn bằng ô tô tới trung tâm phố cổ.",
-  ],
-  "danang-hoian": [
-    "Khu vực ven biển Đà Nẵng — thuận tiện cho ngày đến/đi qua sân bay DAD và các điểm trong thành phố.",
-    "Cân nhắc đêm riêng tại khu vực phố cổ Hội An — giảm thời gian di chuyển khứ hồi giữa hai khu vực.",
-  ],
-};
-
 // Approved Da Lat photography ONLY — never reused for other destinations
 const DALAT_CHAPTER_IMAGES: Array<{ src: string; caption: string }> = [
   { src: "/images/home/dalat-pine-trail.webp", caption: "Ảnh tư liệu Đà Lạt · Rừng thông cao nguyên" },
@@ -140,14 +117,8 @@ function formatUnambiguousViDate(isoDate?: string | null): string {
 }
 
 function customerAreaLabel(area: string, dayNum: number, hasVisits: boolean): string {
-  const mapped: Record<string, string> = {
-    hanoi: "Hà Nội",
-    dalat: "Đà Lạt",
-    danang: "Đà Nẵng",
-    hoian: "Hội An",
-    "danang-hoian": "Đà Nẵng – Hội An",
-  };
-  if (mapped[area]) return mapped[area];
+  const known = placeLabel(area);
+  if (known) return known;
   if (area === "unresolved" || !hasVisits) {
     return dayNum === 1 ? "Ngày đến" : "Ngày tự do";
   }
@@ -424,8 +395,15 @@ export function PersonalJourneyWorkspace({
     : cluster === "dalat"
       ? "Ảnh tư liệu Đà Lạt · ADORA"
       : null;
-  const motif: EditorialMotif =
-    cluster === "hanoi" ? "heritage" : cluster === "danang-hoian" ? "coastal" : "highland";
+  const region = regionOf(cluster);
+  // Regions without a modeled route have sightseeing days only; nothing to compare or select.
+  const sightseeingOnly = Boolean(smartComp) && canvas.transport_options.length === 0;
+  const fullDay = { slow: 2, balanced: 3, active: 4 }[prefs.pace ?? "balanced"] ?? 3;
+  const hasLightDay = Boolean(smartComp?.days.some((day) => day.visits.length < fullDay));
+  const dayChoices = [1, 2, 3, 4, 5, 6, 7].filter(
+    (d) => d === prefs.days || (d > 1 && d <= (region?.maxDays || 7)),
+  );
+  const motif: EditorialMotif = region?.mood ?? "highland";
 
   const stopCount = comp ? comp.days.reduce((acc, d) => acc + d.visits.length, 0) : 0;
   const travelers = prefs.travelers ?? 2;
@@ -456,7 +434,7 @@ export function PersonalJourneyWorkspace({
               <div className="h-full w-full opacity-85">
                 <EditorialDestinationArt
                   title={destName}
-                  regionLabel={cluster === "hanoi" ? "Đồng bằng sông Hồng" : "Duyên hải miền Trung"}
+                  regionLabel={region?.regionLabel ?? "Việt Nam"}
                   motif={motif}
                   hideTitle
                   caption="Ảnh minh họa, không phải ảnh chụp địa điểm"
@@ -486,7 +464,7 @@ export function PersonalJourneyWorkspace({
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-7 text-[#e0d8c8] sm:text-base">
               {cluster
-                ? CLUSTER_STORY_VI[cluster]
+                ? region?.journeyLine
                 : "Chọn điểm đến hoặc trò chuyện cùng Trợ lý ADORA để bắt đầu lịch trình."}
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#cfc6b6]">
@@ -667,7 +645,9 @@ export function PersonalJourneyWorkspace({
                     <Plane className="size-4 text-[var(--v2j-gold)]" aria-hidden="true" />
                     {canvas.selected_transport
                       ? `${MODE_VI[canvas.selected_transport.mode] ?? canvas.selected_transport.mode}`
-                      : "Chưa chọn phương tiện"}
+                      : sightseeingOnly
+                        ? "Tự sắp xếp chặng đi và về"
+                        : "Chưa chọn phương tiện"}
                   </span>
                 </div>
 
@@ -763,13 +743,15 @@ export function PersonalJourneyWorkspace({
                     Xem &amp; chỉnh lịch trình
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </button>
-                  <button
-                    type="button"
-                    className="v2j-btn-secondary"
-                    onClick={() => setActiveTab("transport")}
-                  >
-                    So sánh phương tiện
-                  </button>
+                  {sightseeingOnly ? null : (
+                    <button
+                      type="button"
+                      className="v2j-btn-secondary"
+                      onClick={() => setActiveTab("transport")}
+                    >
+                      So sánh phương tiện
+                    </button>
+                  )}
                 </div>
               </article>
 
@@ -858,7 +840,7 @@ export function PersonalJourneyWorkspace({
                       className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
                       data-v2j-days-select
                     >
-                      {(prefs.days === 1 ? [1, 2, 3, 4, 5, 6, 7] : [2, 3, 4, 5, 6, 7]).map((d) => (
+                      {dayChoices.map((d) => (
                         <option key={d} value={d}>
                           {d} ngày
                         </option>
@@ -1557,13 +1539,13 @@ export function PersonalJourneyWorkspace({
                   </div>
                 ) : null}
 
-                {cluster && CLUSTER_ACCOMMODATION_ALTS[cluster]?.length ? (
+                {region?.stay.length ? (
                   <div className="mt-6">
                     <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
                       Các khu vực để cân nhắc
                     </p>
                     <ul className="mt-3 grid gap-3">
-                      {CLUSTER_ACCOMMODATION_ALTS[cluster].map((note) => (
+                      {region.stay.map((note) => (
                         <li
                           key={note}
                           className="flex gap-3 border-b border-[var(--v2j-hairline)] pb-3 text-sm leading-6 text-[var(--v2j-ink-muted)]"
@@ -1953,10 +1935,12 @@ export function PersonalJourneyWorkspace({
             <div className="v2j-alert">
               <p className="m-0 flex items-center gap-1.5 text-xs font-semibold">
                 <AlertTriangle className="size-3.5 text-[var(--v2j-gold)]" aria-hidden="true" />
-                Lịch trình một phần
+                {sightseeingOnly && !hasLightDay ? "Chưa gồm chặng đi và về" : "Lịch trình một phần"}
               </p>
               <p className="mt-1 m-0 text-xs leading-5 text-[var(--v2j-ink-muted)]">
-                Một số ngày ít điểm hơn vì thời gian di chuyển hoặc chưa đủ địa điểm hợp sở thích.
+                {sightseeingOnly && !hasLightDay
+                  ? "Các ngày đã đủ điểm tham quan. Bạn cần tự sắp xếp giờ đến và giờ về."
+                  : "Một số ngày ít điểm hơn vì thời gian di chuyển hoặc chưa đủ địa điểm hợp sở thích."}
               </p>
             </div>
           ) : null}

@@ -15,6 +15,7 @@ import {
   formatAdminDate,
   hasPermission,
 } from "@/lib/admin-client";
+import { TRAVEL_REGIONS } from "@/lib/travel-regions";
 
 interface BaselineCluster {
   source_entry_id: string;
@@ -92,7 +93,7 @@ interface PublicationRow {
 }
 
 const SCOPE_LABELS: Record<string, string> = {
-  pilot_cluster: "Cụm thí điểm",
+  pilot_cluster: "Vùng du lịch",
   discovery_entry: "Điểm đến",
   poi: "Địa điểm",
 };
@@ -130,7 +131,7 @@ function KnowledgeCmsWorkspace() {
   const [coverage, setCoverage] = useState<CoverageSummary | null>(null);
   const [pilotPlaces, setPilotPlaces] = useState<PilotPlaceEntry[]>([]);
   const [pilotTotal, setPilotTotal] = useState(0);
-  const [pilotCluster, setPilotCluster] = useState<"all" | "hanoi" | "dalat" | "danang-hoian">("all");
+  const [pilotCluster, setPilotCluster] = useState<string>("all");
   const [pilotSearchQ, setPilotSearchQ] = useState("");
   const [pilotOffset, setPilotOffset] = useState(0);
   const [revisions, setRevisions] = useState<EditorialRevision[]>([]);
@@ -707,7 +708,7 @@ function KnowledgeCmsWorkspace() {
           <div className="ops-card-header">
             <div>
               <h2 className="ops-card-title">
-                Kho {coverage?.pilot_eligible_activity_total ?? "—"} hoạt động thí điểm
+                Kho {coverage?.pilot_eligible_activity_total ?? "—"} điểm tham quan đã kiểm tra
               </h2>
               <div className="ops-kpi-meta">
                 Hiển thị {pilotPlaces.length} / {pilotTotal} hoạt động khớp bộ lọc · Chỉnh sửa được lưu riêng, nguồn ODbL gốc giữ nguyên.
@@ -715,19 +716,21 @@ function KnowledgeCmsWorkspace() {
             </div>
             <div className="ops-actions-row">
               <select
-                aria-label="Lọc theo cụm thí điểm"
+                aria-label="Lọc theo vùng du lịch"
                 className="ops-select"
                 style={{ width: 190 }}
                 value={pilotCluster}
                 onChange={(e) => {
-                  setPilotCluster(e.target.value as "all" | "hanoi" | "dalat" | "danang-hoian");
+                  setPilotCluster(e.target.value);
                   setPilotOffset(0);
                 }}
               >
                 <option value="all">Tất cả cụm</option>
-                <option value="hanoi">Hà Nội</option>
-                <option value="dalat">Đà Lạt</option>
-                <option value="danang-hoian">Đà Nẵng – Hội An</option>
+                {TRAVEL_REGIONS.map(({ key, name }) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
               </select>
               <input
                 type="search"

@@ -1,6 +1,7 @@
 "use client";
 
-import { travelTimestamp, CLUSTER_STORIES } from "@/lib/travel-presentation";
+import { regionOf } from "@/lib/regions";
+import { travelTimestamp } from "@/lib/travel-presentation";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useConcierge } from "@/components/concierge/concierge-provider";
@@ -203,7 +204,7 @@ export function CustomerJourneys() {
         <h2>Hành trình đã lưu</h2>
         <button type="button" className="reference-text-button" data-my-orders onClick={() => setCommerce(null)}>Đơn hàng</button>
         {!rows.length ? <p data-journeys-empty>Chưa có hành trình đã lưu.</p> : <ul className="reference-saved-list">{rows.map(row => <li key={row.id} data-saved-journey={row.id}>
-          <h3>{row.title}</h3><p>{CLUSTER_STORIES[row.request.cluster]?.name ?? row.request.cluster} · {row.request.days} ngày · phiên bản {row.revision} · {row.mode === "live-ai" ? "Gợi ý từ Trợ lý ADORA" : "Lịch trình gợi ý"}</p>
+          <h3>{row.title}</h3><p>{regionOf(row.request.cluster)?.name ?? row.request.cluster} · {row.request.days} ngày · phiên bản {row.revision} · {row.mode === "live-ai" ? "Gợi ý từ Trợ lý ADORA" : "Lịch trình gợi ý"}</p>
           <p className="reference-note">{row.source_status === "available" ? "Dữ liệu địa điểm sẵn sàng" : "Một số địa điểm cần cập nhật"}. Cập nhật {travelTimestamp(row.updated_at)}.</p>
           <button type="button" disabled={busy} className="reference-text-button" onClick={() => open(row.id)}>Mở hành trình</button>
           <button type="button" disabled={busy} className="reference-text-button" data-service-entry onClick={() => setCommerce(row)}>Dịch vụ lập kế hoạch</button>

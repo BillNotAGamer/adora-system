@@ -10,15 +10,9 @@ import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
 import type { Journey } from "@/lib/customer-contract";
 import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
+import { placeLabel, regionOf } from "@/lib/regions";
 import { clock } from "@/lib/smart-travel";
-import { CLUSTER_STORIES, travelDate, travelLegTime } from "@/lib/travel-presentation";
-
-const AREA_VI: Record<string, string> = {
-  hanoi: "Hà Nội",
-  dalat: "Đà Lạt",
-  danang: "Đà Nẵng",
-  hoian: "Hội An",
-};
+import { travelDate, travelLegTime } from "@/lib/travel-presentation";
 
 const MODE_VI: Record<string, string> = {
   flight: "Máy bay mô phỏng",
@@ -146,7 +140,7 @@ export function SavedJourneyView({ journeyId }: Readonly<{ journeyId: string }>)
             {journey.title}
           </h1>
           <p className="mt-3 text-sm leading-7 text-[var(--v2j-ink-muted)]">
-            {CLUSTER_STORIES[request.cluster]?.name ?? request.cluster} · {request.days} ngày ·{" "}
+            {regionOf(request.cluster)?.name ?? request.cluster} · {request.days} ngày ·{" "}
             {request.travelers} người
             {plan ? ` · Khởi hành ${travelDate(plan.request.start_date)}` : ""}
             {` · Lưu ngày ${formatViDate(journey.updated_at)}, giữ tới ${formatViDate(journey.retention_until)}`}
@@ -207,7 +201,7 @@ export function SavedJourneyView({ journeyId }: Readonly<{ journeyId: string }>)
                     {timed ? ` · ${travelDate(timed.date)}` : ""}
                   </p>
                   <h2 className="v2j-serif mt-1 text-3xl">
-                    {AREA_VI[day.area] ?? (day.day === 1 ? "Ngày đến" : "Ngày tự do")}
+                    {placeLabel(day.area) ?? (day.day === 1 ? "Ngày đến" : "Ngày tự do")}
                   </h2>
                   {day.visits.length ? (
                     <ol className="mt-5 grid gap-3">

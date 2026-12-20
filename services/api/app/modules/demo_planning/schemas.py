@@ -1,15 +1,21 @@
 """Source-reference contracts, deliberately separate from operational UUID itineraries."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import AfterValidator, ConfigDict, Field
 
 from app.modules.atelier.schemas import DTO
+from app.modules.demo_planning.regions import check_cluster
 from app.modules.demo_planning.smart_schemas import Composition
 
-Cluster = Literal["hanoi", "dalat", "danang-hoian"]
+# Any region in the published catalogue; the registry, not the schema, lists them.
+Cluster = Annotated[str, AfterValidator(check_cluster)]
 Interest = Literal["culture", "nature", "discovery"]
-Batch = Literal["coverage-20261126-final-v2", "adora-verified-attractions-v1"]
+Batch = Literal[
+    "coverage-20261126-final-v2",
+    "adora-verified-attractions-v1",
+    "adora-national-attractions-v2",
+]
 
 
 class DemoDTO(DTO):

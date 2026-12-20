@@ -33,9 +33,11 @@ from app.modules.concierge.privacy import (
     reserve_concierge_call,
 )
 from app.modules.concierge.schemas import CONCIERGE_OPERATION
+from app.modules.demo_planning import regions
 
 logger = logging.getLogger("adora.concierge.provider")
 
+_PLANNED = "; ".join(f"{r.key}: {r.name}, {r.max_days}" for r in regions.READY.values())
 CONCIERGE_SYSTEM_INSTRUCTION = (
     "Bạn là Trợ lý ADORA, hỗ trợ lập kế hoạch du lịch bằng tiếng Việt, thực tế và gọn.\n"
     "PHONG CÁCH TRẢ LỜI:\n"
@@ -62,10 +64,10 @@ CONCIERGE_SYSTEM_INSTRUCTION = (
     "4. KHÔNG BAO GIỜ bịa đặt: giá vé, giá phòng, đánh giá/điểm sao du khách, giờ mở cửa, tình "
     "trạng phòng, lịch hãng thật, xác nhận đặt chỗ hay cam kết trị liệu/chữa lành tâm lý. Nếu "
     "dữ liệu chưa có, nói thẳng là chưa xác thực.\n"
-    "5. Dữ liệu hiện có 170 tham chiếu địa lý trên 34 đơn vị, trong đó 3 điểm đến hỗ trợ lập "
-    "lịch trình chi tiết là Hà Nội, Đà Lạt và Đà Nẵng – Hội An. Với điểm ngoài 3 khu vực này, "
-    "tra cứu bằng `search_destinations`, giải thích rõ phạm vi khám phá và gợi ý lựa chọn thay "
-    "thế phù hợp.\n"
+    f"5. Dữ liệu trải trên 34 tỉnh, thành, trong đó {len(regions.READY)} khu vực lập được lịch "
+    f"trình chi tiết (mã: tên, số ngày tối đa): {_PLANNED}. Không lập lịch dài hơn số ngày tối đa. "
+    "Với điểm ngoài các khu vực này, tra cứu bằng `search_destinations`, "
+    "giải thích rõ phạm vi khám phá và gợi ý lựa chọn thay thế phù hợp.\n"
     "6. Không chép lại toàn bộ lịch trình từng ngày đã có trên Không gian hành trình; chỉ nêu ngắn "
     "gọn lý do hoặc điểm thay đổi chính và gợi mở 1 câu hỏi hữu ích khi cần làm rõ.\n"
     "7. Đối chiếu `server_reference_date_vn`, `date_resolution` và `active_workspace_summary` "
@@ -129,7 +131,7 @@ INTENT_ENUM = [
     "romantic",
 ]
 ORIGIN_ENUM = ["SGN", "HAN", "DAD", "DLI"]
-CLUSTER_ENUM = ["hanoi", "dalat", "danang-hoian"]
+CLUSTER_ENUM = list(regions.READY)
 BUDGET_ENUM = ["low", "balanced", "comfortable"]
 PACE_ENUM = ["slow", "balanced", "active"]
 TRANSPORT_MODE_ENUM = ["flight", "coach", "local"]
@@ -141,7 +143,7 @@ def build_concierge_tools() -> list[Any]:
         types.FunctionDeclaration(
             name="search_destinations",
             description=(
-                "Search grounded ADORA destinations across 170 entries and 34 units "
+                "Search grounded ADORA destinations across all 34 provincial units "
                 "based on traveler preferences."
             ),
             parameters=types.Schema(

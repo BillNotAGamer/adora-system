@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from app.modules.demo_planning import editorial as core_editorial
+from app.modules.demo_planning import regions
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.schemas import ReferencePlace
 from app.modules.demo_planning.smart import discovery as smart_discovery
@@ -65,7 +66,6 @@ class CategorySpec:
     place_taxonomies: tuple[str, ...]
     editorial_cats: tuple[str, ...]
     discovery_types: tuple[str, ...]
-    cluster_affinities: tuple[str, ...]
     disclosure_vi: str
 
 
@@ -75,12 +75,11 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         label_vi="Núi & Cao nguyên",
         description_vi="Không gian cao nguyên thông xanh, điểm ngắm cảnh và địa hình núi non.",
         mapped_intents=("nature", "relaxation", "discovery"),
-        place_taxonomies=("viewpoint",),
-        editorial_cats=("landscape", "viewpoint", "mountain"),
+        place_taxonomies=("viewpoint", "mountain", "cave"),
+        editorial_cats=("landscape", "viewpoint", "mountain", "cave"),
         discovery_types=("PK", "MT", "viewpoint", "CAVE"),
-        cluster_affinities=("dalat",),
         disclosure_vi=(
-            "Có lịch trình chi tiết tại Đà Lạt và thông tin khám phá vùng núi toàn quốc."
+            "Có ở nhiều vùng núi trên cả nước; thời tiết và đường đi cần kiểm tra trước ngày đi."
         ),
     ),
     CategorySpec(
@@ -88,13 +87,12 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         label_vi="Biển & Đảo",
         description_vi="Bờ biển, điểm ngắm ven biển và đảo thuộc các vùng duyên hải Việt Nam.",
         mapped_intents=("nature", "relaxation", "discovery"),
-        place_taxonomies=("beach",),
-        editorial_cats=("beach", "coastal"),
+        place_taxonomies=("beach", "island"),
+        editorial_cats=("beach", "coastal", "island"),
         discovery_types=("BCH", "ISL"),
-        cluster_affinities=("danang-hoian",),
         disclosure_vi=(
-            "Có lịch trình chi tiết tại cụm Đà Nẵng – Hội An; các đảo khác hiện ở mức "
-            "mức khám phá, chưa có thông tin chỗ tàu hay khách sạn."
+            "Có ở các vùng biển từ Bắc vào Nam; lịch tàu ra đảo và tình trạng biển "
+            "cần kiểm tra trước ngày đi."
         ),
     ),
     CategorySpec(
@@ -102,10 +100,9 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         label_vi="Rừng, Công viên & Khu bảo tồn",
         description_vi="Công viên xanh, vườn cảnh quan, hồ nước và khu bảo tồn thiên nhiên.",
         mapped_intents=("nature", "relaxation"),
-        place_taxonomies=("park",),
-        editorial_cats=("park", "garden", "landscape", "lake"),
+        place_taxonomies=("park", "nature_reserve", "lake"),
+        editorial_cats=("park", "garden", "landscape", "lake", "nature_reserve"),
         discovery_types=("PRK", "RESN", "LK"),
-        cluster_affinities=("dalat", "danang-hoian", "hanoi"),
         disclosure_vi=(
             "Có thông tin mảng xanh & khu bảo tồn; quy định vào cửa "
             "cần xác minh trực tiếp."
@@ -114,28 +111,23 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
     CategorySpec(
         code="waterfalls",
         label_vi="Thác nước & Suối",
-        description_vi="Thác nước tự nhiên giữa rừng thông và cao nguyên.",
+        description_vi="Thác nước và suối tự nhiên ở vùng núi, cao nguyên.",
         mapped_intents=("nature", "discovery"),
         place_taxonomies=("waterfall",),
         editorial_cats=("waterfall",),
         discovery_types=("FLLS",),
-        cluster_affinities=("dalat",),
         disclosure_vi=(
-            "Các thác nước nằm quanh Đà Lạt; "
-            "lưu lượng nước theo mùa và giá vé cần kiểm tra trước khi đi."
+            "Lượng nước thay đổi theo mùa; giá vé và lối xuống thác cần kiểm tra trước khi đi."
         ),
     ),
     CategorySpec(
         code="traditional_villages",
         label_vi="Làng nghề & Làng truyền thống",
-        description_vi=(
-            "Làng gốm Bát Tràng, lụa Vạn Phúc, gốm Thanh Hà, mộc Kim Bồng và rau Trà Quế."
-        ),
+        description_vi="Làng nghề thủ công, làng cổ và bản làng của các dân tộc.",
         mapped_intents=("culture", "discovery"),
-        place_taxonomies=(),
-        editorial_cats=("craft",),
+        place_taxonomies=("village",),
+        editorial_cats=("craft", "village"),
         discovery_types=(),
-        cluster_affinities=("danang-hoian", "hanoi"),
         disclosure_vi=(
             "Có các làng nghề và không gian thủ công; giờ mở cửa xưởng "
             "và lịch trải nghiệm trực tiếp cần xác nhận trước."
@@ -149,10 +141,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         place_taxonomies=("historic_site", "monument", "history_museum"),
         editorial_cats=("historic_site", "history", "monument", "history_museum"),
         discovery_types=("HSTS", "MNMT"),
-        cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Tập trung nhiều tại Hà Nội và Đà Nẵng – Hội An; "
-            "giờ mở cửa và giá vé cần kiểm tra trước khi đi."
+            "Có ở hầu hết các khu vực; giờ mở cửa và giá vé cần kiểm tra trước khi đi."
         ),
     ),
     CategorySpec(
@@ -163,7 +153,6 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         place_taxonomies=("historic_site", "monument"),
         editorial_cats=("architecture", "historic_site", "monument"),
         discovery_types=("PGDA", "TMPL", "MNMT"),
-        cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
             "Gồm các công trình kiến trúc & di sản; giá vé vào cửa chưa được xác minh."
         ),
@@ -176,9 +165,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         place_taxonomies=("museum", "history_museum"),
         editorial_cats=("museum", "art", "public-art", "literature", "performance-reference"),
         discovery_types=("MUS", "museum"),
-        cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Có bảo tàng và điểm văn hóa ở cả ba khu vực; "
+            "Có bảo tàng và điểm văn hóa ở nhiều tỉnh, thành; "
             "giờ mở cửa cần kiểm tra trước khi đi."
         ),
     ),
@@ -190,7 +178,6 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         place_taxonomies=("attraction",),
         editorial_cats=("streetscape", "attraction"),
         discovery_types=("PPLA", "PPLA2"),
-        cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
             "Có thông tin khu đô thị & phố cổ; lịch chợ đêm và quầy ẩm thực thực tế "
             "chưa có dữ liệu vận hành."
@@ -204,9 +191,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         place_taxonomies=("amusement_park", "theme_park", "zoo"),
         editorial_cats=("amusement_park", "theme_park", "zoo"),
         discovery_types=(),
-        cluster_affinities=("hanoi", "danang-hoian", "dalat"),
         disclosure_vi=(
-            "Có công viên giải trí/chủ đề tại 3 khu vực đang hỗ trợ; lịch biểu diễn, "
+            "Có công viên giải trí/chủ đề ở một số khu vực; lịch biểu diễn, "
             "giá vé và mức độ phù hợp trẻ nhỏ chưa được xác minh."
         ),
     ),
@@ -218,7 +204,6 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         place_taxonomies=(),
         editorial_cats=(),
         discovery_types=(),
-        cluster_affinities=(),
         disclosure_vi=(
             "Chưa có điểm cắm trại xác thực trong tập dữ liệu hiện tại (0 bản ghi). "
             "ADORA không tự bịa điểm cắm trại hay điều kiện an toàn."
@@ -229,10 +214,9 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         label_vi="Nghỉ dưỡng & Thư giãn",
         description_vi="Nhịp đi chậm bên hồ, đồi thông hoặc ven biển có khoảng nghỉ giữa ngày.",
         mapped_intents=("relaxation", "wellness"),
-        place_taxonomies=("viewpoint", "park", "beach"),
+        place_taxonomies=("viewpoint", "park", "beach", "lake", "island"),
         editorial_cats=("landscape", "lake", "garden", "park", "coastal", "beach", "viewpoint"),
         discovery_types=("LK", "BCH", "ISL", "PRK"),
-        cluster_affinities=("dalat", "danang-hoian"),
         disclosure_vi=(
             "Hỗ trợ thiết kế nhịp nghỉ dưỡng nhẹ nhàng; hiện chưa có tồn kho phòng resort, "
             "spa hay giá lưu trú trực tiếp."
@@ -257,13 +241,7 @@ TAXONOMY_LABEL_VI: dict[str, str] = {
     "osm_explicit_tag_policy_v1": "Điểm tham quan",
 }
 
-AREA_LABEL_VI: dict[str, str] = {
-    "dalat": "Đà Lạt",
-    "hanoi": "Hà Nội",
-    "danang": "Đà Nẵng",
-    "hoian": "Hội An",
-    "danang-hoian": "Đà Nẵng – Hội An",
-}
+AREA_LABEL_VI: dict[str, str] = regions.PLACE_LABELS
 
 _WATERFALL_NAME_TOKENS = ("thác ", "waterfall", "suối mơ")
 _COASTAL_NAME_TOKENS = (
@@ -350,7 +328,8 @@ def classify_place_categories(place: ReferencePlace) -> list[str]:
             or (spec.code == "traditional_villages" and _is_verified_village(place))
             or (
                 spec.code == "mountains_highlands"
-                and place.cluster == "dalat"
+                and place.area in regions.AREAS
+                and regions.AREAS[place.area].mountain
                 and place.taxonomy in {"viewpoint", "park"}
             )
             or (
@@ -378,17 +357,24 @@ def classify_discovery_entry_categories(entry: dict[str, Any]) -> list[str]:
 
 
 def audit_taxonomy(knowledge: Knowledge) -> SurveyTaxonomyResponse:
-    """Compute real-time audited coverage across all 407 pilot activities and 170 discovery refs."""
+    """Compute real-time audited coverage across every sight and discovery entry."""
     disc = smart_discovery(knowledge)
     entries = disc["entries"]
     places = list(knowledge.places.values())
 
-    place_cats = {p.id: classify_place_categories(p) for p in places}
-    entry_cats = {e["id"]: classify_discovery_entry_categories(e) for e in entries}
+    place_cats = {p.id: classify_place_categories(p) for p in knowledge.published.values()}
+    entry_cats = {
+        e["id"]: place_cats.get(e["id"]) or classify_discovery_entry_categories(e)
+        if knowledge.catalog_profile == "verified_attractions"
+        else classify_discovery_entry_categories(e)
+        for e in entries
+    }
 
     audits: list[TaxonomyCategoryAudit] = []
     for spec in CATEGORY_SPECS:
-        matched_places = [p for p in places if spec.code in place_cats[p.id]]
+        matched_places = [
+            p for p in places if p.cluster in regions.READY and spec.code in place_cats[p.id]
+        ]
         matched_entries = [e for e in entries if spec.code in entry_cats[e["id"]]]
         clusters = sorted({p.cluster for p in matched_places})
 
@@ -431,7 +417,7 @@ def audit_taxonomy(knowledge: Knowledge) -> SurveyTaxonomyResponse:
         dataset_manifest_sha256=knowledge.manifest_sha256,
         total_national_discovery_refs=len(entries),
         total_activity_refs=len(places),
-        itinerary_ready_clusters=["dalat", "hanoi", "danang-hoian"],
+        itinerary_ready_clusters=knowledge.planning_regions(),
         categories=audits,
         emotional_suggestions=EMOTIONAL_SUGGESTIONS,
         review_data_notice_vi=REVIEW_DATA_NOTICE_VI,

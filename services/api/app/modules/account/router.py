@@ -44,6 +44,7 @@ from app.modules.account.schemas import (
 from app.modules.concierge.schemas import CONCIERGE_CONTRACT
 from app.modules.demo_planning.journeys import CONTRACT as SAVED_JOURNEY_CONTRACT
 from app.modules.demo_planning.local_safety import local_customer_target
+from app.modules.demo_planning.regions import CLUSTER_LABELS
 from app.modules.identity.dependencies import CurrentPrincipal, get_verified_principal
 from app.modules.identity.repository import IdentityRepository
 from app.modules.identity.security import create_access_token
@@ -59,11 +60,7 @@ SessionDep = Annotated[AsyncSession, Depends(get_session)]
 PrincipalDep = Annotated[CurrentPrincipal, Depends(get_verified_principal)]
 CurrentSessionHashHeader = Annotated[str | None, Header(alias="X-Adora-Current-Session-Hash")]
 
-CLUSTER_LABELS_VI: dict[str, str] = {
-    "hanoi": "Hà Nội",
-    "dalat": "Đà Lạt",
-    "danang-hoian": "Đà Nẵng – Hội An",
-}
+CLUSTER_LABELS_VI = CLUSTER_LABELS
 
 ORDER_DISCLAIMER_VI = (
     "Đơn mô phỏng, KHÔNG THU TIỀN THẬT. "

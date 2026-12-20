@@ -53,7 +53,9 @@ from app.modules.admin.runtime_catalog import (
     invalidate_runtime_overlay_cache,
     load_published_runtime_overlay,
 )
+from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import load_verified
+from app.modules.demo_planning.regions import REGIONS
 from app.modules.demo_planning.schemas import ReferenceResult
 from app.modules.identity.security import create_access_token, hash_password
 from app.modules.service_commerce.travel_pack import pack_html
@@ -628,7 +630,9 @@ async def test_v2_05_full_catalog_coverage_and_cms_concurrency(
     db_session: AsyncSession,
 ) -> None:
     """Verify CMS coverage totals, attraction editing, and optimistic lock 409."""
-    attractions = len(load_verified().places)
+    knowledge = load_verified()
+    # Sights that took over from an older place-name record replace it instead of adding to it.
+    listed = len(knowledge.published) + 155 - len(verified_document()["supersedes"])
     tag = uuid4().hex[:8]
     pw = "AdoraV205!Secure#2026"
     ed_id = await _mk_staff(
@@ -644,11 +648,11 @@ async def test_v2_05_full_catalog_coverage_and_cms_concurrency(
     assert r_cov.status_code == 200, r_cov.text
     cov = r_cov.json()
     assert cov["province_count"] == 34
-    assert cov["national_discovery_total"] == attractions + 155
+    assert cov["national_discovery_total"] == listed
     assert cov["settlement_anchor_count"] == 44
-    assert cov["attraction_reference_count"] == attractions + 155 - 44
-    assert cov["pilot_cluster_count"] == 3
-    assert cov["pilot_eligible_activity_total"] == attractions
+    assert cov["attraction_reference_count"] == listed - 44
+    assert cov["pilot_cluster_count"] == len(REGIONS)
+    assert cov["pilot_eligible_activity_total"] == len(knowledge.published)
 
     # Browse pilot places & create a POI draft against a baseline activity ID.
     r_pilot = await api_client.get(

@@ -10,18 +10,18 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from app.modules.concierge.vietnamese_signals import mentions_place
+from app.modules.demo_planning import regions
 
-Cluster = Literal["hanoi", "dalat", "danang-hoian"]
-
-_CLUSTER_NAMES: dict[Cluster, str] = {
-    "dalat": r"(?:da lat|dalat)",
-    "danang-hoian": r"(?:da nang|danang|hoi an|hoian)",
-    "hanoi": r"(?:ha noi|hanoi)",
-}
-_ANY_CLUSTER = rf"(?:{'|'.join(_CLUSTER_NAMES.values())})"
+# Every spelling of a planning region, longest first so "Hà Giang" never hides inside another name.
+_NAMES: dict[str, str] = {word: key for word, key in regions.spoken_names() if key in regions.READY}
+# Words that mean something else without their accents: "hoa huệ", "trí huệ" are not Huế.
+_NOT_AFTER = {"hue": r"(?<!hoa )(?<!tri )"}
+_ANY_CLUSTER = "(?:" + "|".join(_NOT_AFTER.get(word, "") + re.escape(word) for word in _NAMES) + ")"
+# The largest departure city: named beside another place, it is where the trip starts.
+_HOME_CITY = "hochiminh"
 
 # --- Negation -------------------------------------------------------------------------------
 
@@ -58,9 +58,9 @@ def is_refused(norm: str, start: int) -> bool:
 
 @dataclass
 class DestinationReading:
-    chosen: Cluster | None = None
-    refused: list[Cluster] = field(default_factory=list)
-    unclear: list[Cluster] = field(default_factory=list)  # several places, no stated preference
+    chosen: str | None = None
+    refused: list[str] = field(default_factory=list)
+    unclear: list[str] = field(default_factory=list)  # several places, no stated preference
 
 
 # "chuyến bay từ Hà Nội sang Đà Nẵng" typed without accents names a flight, not a change.
@@ -83,11 +83,13 @@ _LIVING_THERE = re.compile(
     r"\b(?:minh|toi|em|bon minh|tui minh|chung toi|nha|gia dinh|song|dang)\s+o\s+"
     r"(?:tp\.?\s*|thanh pho\s+)?$"
 )
+# "như Sài Gòn", "đông hơn Hà Nội" compare with a place nobody asked to visit.
+_COMPARED_WITH = re.compile(r"\b(?:nhu|giong|hon)\s+(?:o\s+)?$")
 _STAY_LENGTH = re.compile(r"^\s*(?:khoang\s+|trong\s+)?\d+\s*(?:ngay|dem)\b")
 
 
-def _cluster_of(name: str) -> Cluster:
-    return next(c for c, pattern in _CLUSTER_NAMES.items() if re.fullmatch(pattern, name))
+def _cluster_of(name: str) -> str:
+    return _NAMES[name]
 
 
 def names_a_move(norm: str) -> bool:
@@ -109,8 +111,8 @@ def read_destination(dest_norm: str) -> DestinationReading:
         reading.refused = [left] if left != reading.chosen else []
         return reading
 
-    wanted: list[tuple[Cluster, bool]] = []  # cluster, and whether it may only be "home"
-    refused: list[Cluster] = []
+    wanted: list[tuple[str, bool]] = []  # cluster, and whether it may only be "home"
+    refused: list[str] = []
     previous: tuple[int, bool] | None = None
     for match in re.finditer(rf"\b{_ANY_CLUSTER}\b", dest_norm):
         cluster = _cluster_of(match.group(0))
@@ -122,6 +124,8 @@ def read_destination(dest_norm: str) -> DestinationReading:
             no = _SAME_LIST.match(dest_norm[previous[0] : match.start()]) is not None
         previous = (match.end(), no)
         before = dest_norm[: match.start()]
+        if _COMPARED_WITH.search(before):
+            continue
         if no:
             refused.append(cluster)
         else:
@@ -136,6 +140,9 @@ def read_destination(dest_norm: str) -> DestinationReading:
         reading.chosen = _cluster_of(moved.group(1))
     else:
         places = list(dict.fromkeys(c for c, _ in wanted))
+        if len(places) > 1 and _HOME_CITY in places:
+            places.remove(_HOME_CITY)
+            wanted = [(c, home) for c, home in wanted if c != _HOME_CITY]
         if len(places) > 1:
             places = list(dict.fromkeys(c for c, home in wanted if not home)) or places
         if len(places) == 1:
@@ -149,9 +156,9 @@ def read_destination(dest_norm: str) -> DestinationReading:
     return reading
 
 
-def refused_earlier(dest_norms: Iterable[str]) -> list[Cluster]:
+def refused_earlier(dest_norms: Iterable[str]) -> list[str]:
     """Destinations turned down in earlier messages and not chosen again since."""
-    refused: list[Cluster] = []
+    refused: list[str] = []
     for norm in dest_norms:
         reading = read_destination(norm)
         refused = [c for c in refused if c != reading.chosen and c not in reading.unclear]

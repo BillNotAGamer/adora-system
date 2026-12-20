@@ -14,12 +14,6 @@ export function travelLegTime(value: string): string {
   if (/^\d{2}:\d{2}\b/.test(value)) return value;
   return travelDate(value);
 }
-export const CLUSTER_STORIES: Record<string, { name: string; line: string }> = {
-  hanoi: { name: "Hà Nội", line: "Phố cổ, kiến trúc và bảo tàng, theo nhịp đi của bạn." },
-  dalat: { name: "Đà Lạt", line: "Rừng thông, hồ nước và vườn cây cho những ngày thong thả." },
-  "danang-hoian": { name: "Đà Nẵng – Hội An", line: "Biển và phố cổ, mỗi nơi có ngày riêng." },
-};
-
 const NOTICES: [string, string][] = [
   ["Provisional time fit", "Khung giờ chỉ là dự kiến. Chưa xác minh giờ mở cửa, lối vào, giao thông, phòng và ghế trống."],
   ["All travel durations", "Thời gian và giá di chuyển là ước tính. Đường chim bay không phải đường bộ."],
@@ -35,6 +29,8 @@ const NOTICES: [string, string][] = [
   ["Verified access", "Chưa thể bảo đảm lối vào hoặc ngân sách như bạn yêu cầu."],
   ["Insufficient matching", "Chưa đủ địa điểm hợp sở thích hoặc vị trí, nên lịch có khoảng trống."],
   ["One day cannot", "Một ngày chưa đủ để đi cả hai khu vực."],
+  ["These days cannot", "Số ngày này chưa đủ để đi hết các khu vực trong vùng."],
+  ["Areas stay", "Mỗi khu vực được xếp vào ngày riêng; chưa xác minh đường đi giữa các khu vực."],
   ["Da Nang and Hoi An", "Đà Nẵng và Hội An được xếp vào ngày riêng; chưa xác minh đường đi giữa hai nơi."],
 ];
 export function planningNotice(value: string): string {

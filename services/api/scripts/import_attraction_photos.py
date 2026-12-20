@@ -76,7 +76,7 @@ async def import_photos(args: argparse.Namespace) -> int:
     knowledge = load_verified()
     by_place = {
         place.id: photo
-        for place in knowledge.places.values()
+        for place in knowledge.published.values()
         if (photo := photos.get(place.id.split(":", 1)[1]) or photos.get(place.id)) is not None
     }
     # (entity type, entity id, place shown, display order)
@@ -119,7 +119,7 @@ async def import_photos(args: argparse.Namespace) -> int:
     gate = asyncio.Semaphore(PARALLEL)
 
     async def one(entity_type: EntityType, entity_id: str, place_id: str, order: int) -> None:
-        place, photo = knowledge.places[place_id], by_place[place_id]
+        place, photo = knowledge.published[place_id], by_place[place_id]
         async with gate:
             try:
                 async with AsyncSessionFactory() as session:

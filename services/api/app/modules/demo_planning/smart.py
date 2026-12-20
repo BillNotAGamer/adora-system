@@ -11,8 +11,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.modules.demo_planning import editorial, scheduling
-from app.modules.demo_planning.knowledge import Knowledge, canonical_sha256, distance
+from app.modules.demo_planning import editorial, regions, scheduling
+from app.modules.demo_planning.dataset import canonical_sha256, verified_document
+from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.router import get_knowledge
 from app.modules.demo_planning.schemas import (
     Interest,
@@ -35,7 +36,7 @@ from app.modules.demo_planning.smart_schemas import (
 
 FOLDER = Path(__file__).resolve().parents[5] / "data/demo05"
 ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
-CLUSTER_HUB = {"hanoi": "HAN", "dalat": "DLI", "danang-hoian": "DAD"}
+CLUSTER_HUB = regions.CLUSTER_HUB  # planning regions; None means no modeled intercity route
 INTENTS = {
     "relaxation": "Unhurried places and rest; editorial nature affinity",
     "nature": "Outdoor/natural landscape references",
@@ -77,7 +78,7 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
     if len(units) != 34 or len({p["id"] for p in entries}) != len(entries):
         raise ValueError("discovery_identity_or_province")
 
-    province_by_cluster = {"hanoi": "VN01", "dalat": "VN68", "danang-hoian": "VN48"}
+    province_by_cluster = {key: r.province_code for key, r in regions.REGIONS.items()}
     geonames_entries: list[dict[str, Any]] = []
     for entry in entries:
         if entry["id"].startswith("geonames:"):
@@ -122,7 +123,7 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
                 "id": place.id,
                 "name": place.name,
                 "cluster": place.cluster,
-                "province_code": province_by_cluster[place.cluster],
+                "province_code": regions.AREAS[place.area].province_code,
                 "latitude": place.latitude,
                 "longitude": place.longitude,
                 "source_url": place.source_url,
@@ -137,17 +138,19 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
                     "ADORA đã đối chiếu tên, vị trí và loại hình. "
                     "Giờ mở cửa và giá vé bạn nên xem lại trước khi đi."
                 ),
-                "planning_eligible": True,
+                "planning_eligible": place.id in knowledge.places,
                 "independent_entity_verification": True,
                 "internal_only": False,
                 "public_publication_eligible": True,
             }
             for place in sorted(
-                knowledge.places.values(),
+                knowledge.published.values(),
                 key=lambda p: (p.cluster, -editorial.SELECTION[p.id][2], p.id),
             )
         ]
-        verified_entries = attractions + geonames_entries
+        # A checked sight replaces the bare place-name record of the same thing.
+        replaced = verified_document()["supersedes"]
+        verified_entries = attractions + [e for e in geonames_entries if e["id"] not in replaced]
         counts = Counter(entry["province_code"] for entry in verified_entries)
         verified_payload = {
             **data,
@@ -176,7 +179,7 @@ def discovery(knowledge: Knowledge) -> dict[str, Any]:
 
     if knowledge.catalog_profile == "public_unrestricted":
         public_cluster_entries: list[dict[str, Any]] = []
-        for cluster_key in ("hanoi", "dalat", "danang-hoian"):
+        for cluster_key in regions.ORIGINAL:
             cluster_pool = sorted(
                 (
                     p
@@ -277,13 +280,18 @@ def reference_request(body: SmartRequest, cluster: str) -> ReferenceRequest:
         interests=interests,
         pace=body.pace,
         travelers=body.travelers,
+        max_daily_geodesic_km=(
+            15 if cluster in regions.ORIGINAL else scheduling.MAX_DAILY_GEODESIC_KM
+        ),
     )
 
 
 def transport_options(
-    body: SmartRequest, hub: str, reverse: bool = False, *, trip_days: int | None = None
+    body: SmartRequest, hub: str | None, reverse: bool = False, *, trip_days: int | None = None
 ) -> list[TransportOption]:
     """Modeled connections. `trip_days` covers one-day trips, which SmartRequest cannot express."""
+    if hub is None:
+        return []
     data, _ = artifact("transport.json")
     start, end = (hub, body.origin) if reverse else (body.origin, hub)
     trip_date = date.fromisoformat(body.start_date) + timedelta(
@@ -345,14 +353,16 @@ def recommendations(
     body: SmartRequest, knowledge: Knowledge, *, weights: dict[str, int] | None = None
 ) -> dict[str, Any]:
     data = discovery(knowledge)
+    sights = Counter(p.cluster for p in knowledge.places.values())
     ranked = []
     for entry in data["entries"]:
         matched = sorted(set(entry["intent_tags"]) & set(body.intents))
         hub = CLUSTER_HUB.get(entry["cluster"])
-        options = transport_options(body, hub) if hub else []
-        depth = sum(p.cluster == entry["cluster"] for p in knowledge.places.values())
+        planned = entry["cluster"] in CLUSTER_HUB
+        options = transport_options(body, hub)
+        depth = sights[entry["cluster"]]
         affinity = sum(weights.get(i, 0) * 0.4 for i in matched) if weights else len(matched) * 40
-        score = affinity + min(depth, 30) + (20 if options else -100)
+        score = affinity + min(depth, 30) + (20 if options else 0 if planned else -100)
         score -= (
             15
             if body.days == 2 and options and options[0].estimated_door_to_door_minutes > 480
@@ -369,7 +379,7 @@ def recommendations(
                     "Khớp sở thích: "
                     + (", ".join(INTENT_LABELS[i] for i in matched) or "chỉ để khám phá"),
                     f"{depth} địa điểm tham chiếu trong khu vực"
-                    if hub
+                    if planned
                     else "Chỉ để khám phá; chưa có lịch trình hay tuyến đi",
                     "Có tuyến đi mô phỏng" if options else "Chưa có tuyến trực tiếp mô phỏng",
                     "Ngân sách chỉ so chi phí di chuyển minh họa; chi phí khác chưa xác định",
@@ -483,7 +493,11 @@ async def compose(
     fallback_area = next((d.area for d in result.days if d.visits), "unresolved")
     for day, window in zip(result.days, windows, strict=True):
         previous_area = areas[-1] if areas else None
-        inter_area = bool(previous_area and day.visits and day.area != previous_area)
+        inter_area = (
+            scheduling.area_change_minutes(previous_area, day.area, centres)
+            if previous_area and day.visits
+            else 0
+        )
         retained: list[ReferencePlace] = []
         timing = scheduling.TimedDay(stops=[], transfers=[])
         for visit in day.visits if timed_visits else []:
@@ -526,6 +540,7 @@ async def compose(
         outbound=outbound,
         travelers=body.travelers,
         mobility=body.mobility,
+        centres=centres,
     )
     count = sum(len(d.visits) for d in result.days)
     expected = body.days * {"slow": 2, "balanced": 3, "active": 4}[body.pace]

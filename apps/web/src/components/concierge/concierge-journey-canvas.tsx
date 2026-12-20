@@ -18,6 +18,7 @@ import {
 } from "@/lib/concierge-v2";
 import type { Customer } from "@/lib/customer-contract";
 import { clock } from "@/lib/smart-travel";
+import { placeLabel } from "@/lib/regions";
 import { travelDate } from "@/lib/travel-presentation";
 
 export interface ConciergeJourneyCanvasProps {
@@ -38,13 +39,6 @@ const MODE_VI: Record<string, string> = {
   flight: "Máy bay (mô phỏng)",
   coach: "Xe khách (mô phỏng)",
   local: "Di chuyển nội vùng",
-};
-
-const AREA_VI: Record<string, string> = {
-  hanoi: "Hà Nội",
-  dalat: "Đà Lạt",
-  danang: "Đà Nẵng",
-  hoian: "Hội An",
 };
 
 export function ConciergeJourneyCanvas({
@@ -107,6 +101,8 @@ export function ConciergeJourneyCanvas({
     }
   };
 
+  const heroImage = destinationHeroImage(heroCluster);
+
   return (
     <aside
       className="v2-canvas-col"
@@ -115,13 +111,15 @@ export function ConciergeJourneyCanvas({
     >
       {/* Editorial Destination Hero */}
       <div className="v2-canvas-hero" data-updated={updated.has("destination")}>
-        <Image
-          src={destinationHeroImage(heroCluster)}
-          alt=""
-          fill
-          sizes="(max-width: 1024px) 100vw, 45vw"
-          style={{ objectFit: "cover" }}
-        />
+        {heroImage ? (
+          <Image
+            src={heroImage}
+            alt=""
+            fill
+            sizes="(max-width: 1024px) 100vw, 45vw"
+            style={{ objectFit: "cover" }}
+          />
+        ) : null}
         <div className="v2-canvas-hero-scrim" aria-hidden="true" />
         <div className="v2-canvas-hero-inner">
           <span className="v2-canvas-eyebrow">
@@ -323,7 +321,7 @@ export function ConciergeJourneyCanvas({
                   <div className="v2-day-header">
                     <h4>
                       Ngày {String(day.day).padStart(2, "0")} ·{" "}
-                      {AREA_VI[day.area] ??
+                      {placeLabel(day.area) ??
                         (day.area === "unresolved"
                           ? day.day === 1
                             ? "Ngày đến · chưa xếp hoạt động"
@@ -551,7 +549,7 @@ export function ConciergeJourneyCanvas({
               </>
             ) : (
               <p className="v2-canvas-note" style={{ marginTop: 0 }}>
-                Chọn Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An để lưu hành trình.
+                Chọn một vùng có lịch trình theo ngày để lưu hành trình.
               </p>
             )}
           </div>

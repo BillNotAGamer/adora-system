@@ -8,7 +8,9 @@ import hashlib
 import json
 from collections import Counter
 
-from app.modules.demo_planning.knowledge import Knowledge, distance, verified_document
+from app.modules.demo_planning import regions
+from app.modules.demo_planning.dataset import verified_document
+from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.schemas import ReferencePlace
 
 VERSION = "adora-editorial-reference-v1"
@@ -49,19 +51,13 @@ SELECTION.update(
         for row in verified_document()["attractions"]
     }
 )
-AREAS = {
-    "hanoi": ("wikidata:Q1151254", "Khu vực phố cổ Hà Nội"),
-    "dalat": ("wikidata:Q10772055", "Khu vực trung tâm Đà Lạt, quanh hồ Xuân Hương"),
-    "danang-hoian": (
-        "wikidata:Q10796763",
-        "Khu vực ven biển Đà Nẵng; cân nhắc đêm riêng tại Hội An",
-    ),
-}
+# Region: (sight the suggested stay area is measured from, description of that area).
+AREAS = {key: (r.stay_anchor, r.stay_note) for key, r in regions.REGIONS.items()}
 
 
 def area_reference(cluster: str, knowledge: Knowledge) -> ReferencePlace | None:
     """Anchor for the suggested stay area, or the best-ranked place of an older catalogue."""
-    anchor = knowledge.places.get(AREAS[cluster][0])
+    anchor = knowledge.published.get(AREAS[cluster][0])
     if anchor is not None and anchor.cluster == cluster:
         return anchor
     pool = [p for p in knowledge.places.values() if p.cluster == cluster]

@@ -22,12 +22,17 @@ from app.modules.demo_planning.service import PreviewError, candidates, plan, va
 
 CONTRACT = "demo02-reference-plan-v1"
 FIELDS = ["id", "area", "topics", "latitude", "longitude"]
-SHAREABLE_DATASETS = {"osm", "Wikidata", "Wikimedia Commons"}
+SHAREABLE_DATASETS = {"osm", "Wikidata", "Wikimedia Commons", "Overture Maps"}
 
 
 class TransferCandidate(DemoDTO):
-    id: str = Field(pattern=r"^(osm:(node|way|relation)/[0-9]+|wikidata:Q[0-9]+|commons:[0-9]+)$")
-    area: Literal["hanoi", "dalat", "danang", "hoian"]
+    id: str = Field(
+        pattern=(
+            r"^(osm:(node|way|relation)/[0-9]+|wikidata:Q[0-9]+|commons:[0-9]+"
+            r"|overture:[a-f0-9-]{36})$"
+        )
+    )
+    area: str = Field(pattern=r"^[a-z0-9-]{2,40}$")
     topics: list[Literal["culture", "nature", "discovery"]] = Field(max_length=3)
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)

@@ -12,6 +12,7 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import type { ConciergeConversationSummary } from "@/lib/concierge-v2";
 import { customerFetch, readCustomerSession, responseMessage } from "@/lib/customer-session";
+import { PLANNED_REGIONS, plannedRegion, type TravelRegion } from "@/lib/regions";
 import { travelDate } from "@/lib/travel-presentation";
 
 interface SavedJourneyItem {
@@ -22,23 +23,8 @@ interface SavedJourneyItem {
   request?: { cluster?: string; days?: number };
 }
 
-const PILOT_QUICK_STARTS = [
-  {
-    cluster: "dalat",
-    name: "Đà Lạt",
-    subtitle: "Rừng thông và hồ · 3 ngày · Nhịp chậm",
-  },
-  {
-    cluster: "hanoi",
-    name: "Hà Nội",
-    subtitle: "Phố cổ & bảo tàng · 3 ngày · Cân bằng",
-  },
-  {
-    cluster: "danang-hoian",
-    name: "Đà Nẵng – Hội An",
-    subtitle: "Biển & phố cổ · 3 ngày · Cân bằng",
-  },
-] as const;
+const firstDays = (region: TravelRegion) => Math.min(3, region.maxDays);
+const firstPace = (region: TravelRegion) => (region.key === "dalat" ? "slow" : "balanced");
 
 function JourneyHubInner() {
   const router = useRouter();
@@ -51,8 +37,8 @@ function JourneyHubInner() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const startClusterWorkspace = async (cluster: "dalat" | "hanoi" | "danang-hoian") => {
-    setCreating(cluster);
+  const startClusterWorkspace = async (region: TravelRegion) => {
+    setCreating(region.key);
     setError("");
     try {
       const createResp = await customerFetch("/api/customer/concierge?action=create", {
@@ -72,10 +58,10 @@ function JourneyHubInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           expected_revision: created.revision,
-          destination_cluster: cluster,
+          destination_cluster: region.key,
           origin: "SGN",
-          days: 3,
-          pace: cluster === "dalat" ? "slow" : "balanced",
+          days: firstDays(region),
+          pace: firstPace(region),
           travelers: 2,
         }),
       });
@@ -97,10 +83,10 @@ function JourneyHubInner() {
   };
 
   useEffect(() => {
-    const destParam = params.get("destination");
-    if (destParam === "dalat" || destParam === "hanoi" || destParam === "danang-hoian") {
+    const requested = plannedRegion(params.get("destination"));
+    if (requested) {
       const timer = window.setTimeout(() => {
-        void startClusterWorkspace(destParam);
+        void startClusterWorkspace(requested);
       }, 0);
       return () => window.clearTimeout(timer);
     }
@@ -139,9 +125,7 @@ function JourneyHubInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
-  const destParam = params.get("destination");
-  const isAutoLaunchingCluster =
-    destParam === "dalat" || destParam === "hanoi" || destParam === "danang-hoian";
+  const isAutoLaunchingCluster = plannedRegion(params.get("destination")) !== null;
 
   if ((isAutoLaunchingCluster || creating) && !error) {
     return (
@@ -273,24 +257,26 @@ function JourneyHubInner() {
             <section aria-labelledby="quickstart-heading">
               <p className="v2j-eyebrow v2j-eyebrow--sage">Bắt đầu nhanh</p>
               <h2 id="quickstart-heading" className="v2j-serif mt-2 text-3xl">
-                {PILOT_QUICK_STARTS.length} khu vực có sẵn lịch trình
+                {PLANNED_REGIONS.length} khu vực có sẵn lịch trình
               </h2>
               <p className="mt-2 text-sm text-[var(--v2j-ink-muted)]">
                 Bản đầu tiên tính cho 2 người đi từ TP. Hồ Chí Minh. Bạn đổi được sau khi mở.
               </p>
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                {PILOT_QUICK_STARTS.map((item) => (
-                  <div key={item.cluster} className="v2j-catalog-row">
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {PLANNED_REGIONS.map((item) => (
+                  <div key={item.key} className="v2j-catalog-row">
                     <div>
                       <span className="v2j-pill v2j-pill--pilot">Có sẵn lịch trình</span>
                       <h3 className="v2j-serif mt-3 text-2xl">{item.name}</h3>
-                      <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">{item.subtitle}</p>
+                      <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
+                        {item.line} {firstDays(item)} ngày · {firstPace(item) === "slow" ? "Nhịp chậm" : "Cân bằng"}
+                      </p>
                     </div>
                     <button
                       type="button"
                       className="v2j-btn-primary v2j-btn-sm w-full"
-                      data-v2j-quickstart={item.cluster}
-                      onClick={() => void startClusterWorkspace(item.cluster)}
+                      data-v2j-quickstart={item.key}
+                      onClick={() => void startClusterWorkspace(item)}
                     >
                       <Compass className="size-3.5" aria-hidden="true" />
                       Mở lịch trình {item.name}

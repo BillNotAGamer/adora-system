@@ -3,8 +3,9 @@ import { compositionSchema } from "./smart-travel.ts";
 import type { ReferenceResult } from "./reference-session.ts";
 export type { ReferenceRequest, ReferenceResult } from "./reference-session.ts";
 
+const regionKey = z.string().regex(/^[a-z0-9-]{2,40}$/);
 export const referenceRequestSchema = z.strictObject({
-  cluster: z.enum(["hanoi", "dalat", "danang-hoian"]), days: z.number().int().min(1).max(7),
+  cluster: regionKey, days: z.number().int().min(1).max(7),
   interests: z.array(z.enum(["culture", "nature", "discovery"])).min(1).max(3),
   pace: z.enum(["slow", "balanced", "active"]).default("balanced"),
   travelers: z.number().int().min(1).max(12).default(2),
@@ -14,8 +15,8 @@ export const referenceRequestSchema = z.strictObject({
 });
 const placeSchema = z.strictObject({
   id: z.string().regex(/^(osm:(node|way|relation)\/[0-9]+|overture:[a-f0-9-]{36}|wikidata:Q[0-9]+|commons:[0-9]+)$/),
-  name: z.string().min(1).max(300), cluster: z.enum(["hanoi", "dalat", "danang-hoian"]),
-  area: z.enum(["hanoi", "dalat", "danang", "hoian"]),
+  name: z.string().min(1).max(300), cluster: regionKey,
+  area: regionKey,
   latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180),
   taxonomy: z.string(), topics: z.array(z.enum(["culture", "nature", "discovery"])),
   quality: z.enum(["R1", "R2"]), evidence_fields: z.array(z.string()), geometry_method: z.string(),

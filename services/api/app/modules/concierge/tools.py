@@ -31,7 +31,7 @@ from app.modules.concierge.schemas import (
     ToolExecutionRecord,
     TravelPreferences,
 )
-from app.modules.concierge.vietnamese_signals import mentions
+from app.modules.demo_planning import regions
 from app.modules.demo_planning.itinerary import (
     ZONE,
     choose_connection,
@@ -62,24 +62,16 @@ from app.modules.demo_planning.smart_schemas import Intent, SmartRequest, Transp
 # A published template has no timetable, so its simulated departure is 08:00 on the trip date.
 CMS_DEPARTURE = clock_time(8, 0)
 
-CLUSTER_LABELS: dict[str, str] = {
-    "hanoi": "Hà Nội",
-    "dalat": "Đà Lạt",
-    "danang-hoian": "Đà Nẵng – Hội An",
-}
-
-CLUSTER_STORIES: dict[str, str] = {
-    "hanoi": "Phố cổ, kiến trúc và bảo tàng, theo nhịp đi của bạn.",
-    "dalat": "Cao nguyên thông xanh, không gian yên tĩnh và nhịp đi thong thả.",
-    "danang-hoian": "Biển Đà Nẵng và phố cổ Hội An, mỗi nơi một ngày riêng.",
-}
-
-# Primary grounded anchor ID for each pilot planning cluster in data/demo05/discovery.json
+CLUSTER_LABELS = regions.CLUSTER_LABELS
+CLUSTER_STORIES: dict[str, str] = {key: r.text["tagline"] for key, r in regions.REGIONS.items()}
+# Sight that stands for the whole region when a tool needs one grounded ID.
 CLUSTER_ANCHOR_PREFERENCE: dict[str, str] = {
-    "hanoi": "wikidata:Q1151254",
-    "dalat": "wikidata:Q10772055",
-    "danang-hoian": "wikidata:Q10796763",
+    key: r.stay_anchor for key, r in regions.REGIONS.items()
 }
+DISCOVERY_NOTE = (
+    "{place} hiện mới có trong danh mục khám phá, chưa đủ địa điểm đã kiểm tra để xếp lịch trình "
+    "chi tiết. Bạn có thể chọn một khu vực khác mà ADORA đã lên được lịch trình."
+)
 
 ORIGIN_LABELS: dict[str, str] = {
     "SGN": "TP. Hồ Chí Minh (SGN)",
@@ -108,15 +100,33 @@ def default_start_date() -> str:
     return candidate.isoformat()
 
 
-def _cluster_from_text(text: str) -> Literal["hanoi", "dalat", "danang-hoian"] | None:
-    norm = _normalize(text)
-    if mentions(norm, "da lat", "dalat", "lam dong"):
-        return "dalat"
-    if mentions(norm, "ha noi", "hanoi"):
-        return "hanoi"
-    if mentions(norm, "da nang", "danang", "hoi an", "hoian"):
-        return "danang-hoian"
-    return None
+def _cluster_from_text(text: str) -> str | None:
+    """Planning region a tool argument names, by key, name, province or well-known sight."""
+    key = text.strip().removeprefix("cluster:")
+    if key in regions.READY:
+        return key
+    return next((c for c in regions.mentioned(text) if c in regions.READY), None)
+
+
+def too_many_days(
+    tool_name: AllowedToolName, region: regions.Region, days: int
+) -> ToolExecutionOutput:
+    """A longer trip than the checked sights can fill is refused, never padded."""
+    return ToolExecutionOutput(
+        ok=False,
+        tool_name=tool_name,
+        summary=(
+            f"{region.name} hiện có đủ địa điểm đã kiểm tra cho tối đa {region.max_days} ngày, "
+            f"ít hơn {days} ngày bạn muốn đi. Hãy chọn từ {region.max_days} ngày trở xuống, hoặc "
+            "lên thêm một hành trình riêng cho khu vực khác."
+        ),
+        error_code="days_beyond_verified_coverage",
+        model_signal={
+            "ok": False,
+            "error": "days_beyond_verified_coverage",
+            "max_days": region.max_days,
+        },
+    )
 
 
 def _province_lookup(catalog: dict[str, Any]) -> dict[str, str]:
@@ -281,13 +291,15 @@ def _compute_unresolved_decisions(canvas: JourneyCanvasState) -> list[str]:
         open_items.append("Điểm xuất phát (TP.HCM, Hà Nội, Đà Nẵng hoặc Đà Lạt)")
     if not prefs.destination_cluster:
         open_items.append(
-            "Chọn một điểm đến hỗ trợ ghép lịch trình (Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An)"
+            "Chọn một điểm đến hỗ trợ ghép lịch trình"
         )
     if not prefs.days:
         open_items.append("Số ngày dự kiến (từ 2 đến 7 ngày)")
     if not prefs.interests:
         open_items.append("Gu trải nghiệm ưu tiên (thiên nhiên, văn hóa, thư giãn…)")
-    if prefs.destination_cluster and not canvas.selected_transport:
+    region = regions.REGIONS.get(prefs.destination_cluster or "")
+    # There is nothing to choose between where no route is modeled.
+    if region is not None and region.hub and not canvas.selected_transport:
         open_items.append("Chọn phương tiện di chuyển khứ hồi mô phỏng")
     if not prefs.start_date:
         open_items.append("Ngày khởi hành dự kiến (đang tạm dùng ngày mặc định khi ghép)")
@@ -591,13 +603,8 @@ class ConciergeToolRegistry:
         # Note unsupported request honestly if query matched only discovery-only entries
         if discovery_matches and not _cluster_from_text(query_norm):
             prefs.requested_unsupported_destination = discovery_matches[0].province_name
-            canvas.planning_coverage_note = (
-                f"{discovery_matches[0].province_name} hiện mới có trong "
-                "danh mục khám phá "
-                "170 địa điểm trên 34 tỉnh, thành; chưa đủ hoạt động "
-                "để xếp "
-                "lịch trình chi tiết. ADORA hiện hỗ trợ ghép lịch trình đầy đủ cho Hà Nội, "
-                "Đà Lạt và Đà Nẵng – Hội An."
+            canvas.planning_coverage_note = DISCOVERY_NOTE.format(
+                place=discovery_matches[0].province_name
             )
             updated.add("coverage")
 
@@ -612,7 +619,7 @@ class ConciergeToolRegistry:
                     card.cluster in CLUSTER_HUB
                     and any(
                         o.mode != "flight"
-                        for o in smart_transport_options(req, CLUSTER_HUB[card.cluster])
+                        for o in smart_transport_options(req, CLUSTER_HUB.get(card.cluster))
                     )
                 ),
                 "min_fare_vnd": card.min_fare_vnd,
@@ -624,12 +631,12 @@ class ConciergeToolRegistry:
         return ToolExecutionOutput(
             ok=True,
             tool_name="search_destinations",
-            summary=f"Đã đối chiếu {len(combined)} gợi ý điểm đến từ danh mục 170 địa điểm.",
+            summary=f"Đã đối chiếu {len(combined)} gợi ý điểm đến từ danh mục của ADORA.",
             grounded_refs=[c.id for c in combined],
             model_signal={
                 "ok": True,
                 "total_discovery_entries": catalog["verified_source_identity_entries"],
-                "planning_clusters": ["dalat", "hanoi", "danang-hoian"],
+                "planning_clusters": self.knowledge.planning_regions(),
                 "matches": opaque_results,
                 "discovery_only_requested": bool(
                     discovery_matches and not _cluster_from_text(query_norm)
@@ -720,7 +727,7 @@ class ConciergeToolRegistry:
             return ToolExecutionOutput(
                 ok=False,
                 tool_name="get_destination_details",
-                summary="Không tìm thấy điểm đến khớp trong danh mục 170 địa điểm.",
+                summary="Không tìm thấy điểm đến khớp trong danh mục của ADORA.",
                 error_code="destination_not_found",
                 model_signal={"ok": False, "error": "destination_not_found"},
             )
@@ -753,21 +760,14 @@ class ConciergeToolRegistry:
         if eligible:
             canvas.selected_destination = card
             prefs.destination_id = card.id
-            prefs.destination_cluster = cast(
-                Literal["hanoi", "dalat", "danang-hoian"], resolved_cluster
-            )
+            prefs.destination_cluster = resolved_cluster
             prefs.destination_name = card.name
             prefs.requested_unsupported_destination = None
             canvas.planning_coverage_note = None
             updated.add("destination")
         else:
             prefs.requested_unsupported_destination = card.province_name
-            canvas.planning_coverage_note = (
-                f"{card.province_name} hiện mới có trong danh mục khám phá (170 "
-                "địa điểm trên 34 tỉnh, thành), "
-                "chưa hỗ trợ ghép lịch trình chi tiết. Bạn có thể chọn Hà Nội, Đà Lạt hoặc "
-                "Đà Nẵng – Hội An để ghép lịch trình đầy đủ."
-            )
+            canvas.planning_coverage_note = DISCOVERY_NOTE.format(place=card.province_name)
             updated.add("coverage")
         activity_count = sum(
             1 for p in self.knowledge.places.values() if p.cluster == resolved_cluster
@@ -873,18 +873,13 @@ class ConciergeToolRegistry:
                 )
                 if direct is not None and direct["cluster"] in CLUSTER_HUB:
                     prefs.destination_id = str(direct["id"])
-                    prefs.destination_cluster = cast(
-                        Literal["hanoi", "dalat", "danang-hoian"], direct["cluster"]
-                    )
+                    prefs.destination_cluster = str(direct["cluster"])
                     prefs.destination_name = CLUSTER_LABELS[prefs.destination_cluster]
                     prefs.requested_unsupported_destination = None
                 else:
                     prefs.requested_unsupported_destination = args.destination_id_or_cluster
-                    canvas.planning_coverage_note = (
-                        f"'{args.destination_id_or_cluster}' chưa thuộc 3 cụm hỗ trợ ghép "
-                        "lịch trình thí điểm "
-                        "(Hà Nội, Đà Lạt, Đà Nẵng – Hội An). ADORA chưa xếp lịch trình "
-                        "cho điểm đến chưa đủ dữ liệu."
+                    canvas.planning_coverage_note = DISCOVERY_NOTE.format(
+                        place=f"'{args.destination_id_or_cluster}'"
                     )
                     updated.add("coverage")
                     return ToolExecutionOutput(
@@ -898,7 +893,7 @@ class ConciergeToolRegistry:
                         model_signal={
                             "ok": False,
                             "error": "discovery_only_destination_no_planning_coverage",
-                            "supported_clusters": ["dalat", "hanoi", "danang-hoian"],
+                            "supported_clusters": self.knowledge.planning_regions(),
                         },
                     )
 
@@ -929,13 +924,14 @@ class ConciergeToolRegistry:
             return ToolExecutionOutput(
                 ok=False,
                 tool_name="compose_itinerary",
-                summary=(
-                    "Cần chọn một trong ba điểm đến hỗ trợ (Hà Nội, Đà Lạt hoặc Đà Nẵng "
-                    "– Hội An) trước khi ghép lịch trình."
-                ),
+                summary="Cần chọn một khu vực ADORA đã hỗ trợ trước khi ghép lịch trình.",
                 error_code="destination_required",
                 model_signal={"ok": False, "error": "destination_required"},
             )
+
+        region = regions.REGIONS[prefs.destination_cluster]
+        if prefs.days and prefs.days > region.max_days:
+            return too_many_days("compose_itinerary", region, prefs.days)
 
         anchor = _anchor_entry_for_cluster(catalog, prefs.destination_cluster)
         if anchor is None:
@@ -1063,6 +1059,10 @@ class ConciergeToolRegistry:
                 error_code="no_active_itinerary",
                 model_signal={"ok": False, "error": "no_active_itinerary"},
             )
+
+        region = regions.REGIONS[prefs.destination_cluster]
+        if args.days and args.days > region.max_days:
+            return too_many_days("modify_itinerary", region, args.days)
 
         # J-01 Minimal-change principle: an existing itinerary keeps its exact activity set unless
         # the customer moves to another destination or explicitly asks for a new one.

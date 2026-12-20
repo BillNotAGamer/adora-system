@@ -43,10 +43,12 @@ export function AuthHandoffCard({
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const [saveTitle, setSaveTitle] = useState(
+  // Until the traveler types a name, follow the suggestion so it always states the current length.
+  const [typedTitle, setSaveTitle] = useState<string | null>(null);
+  const saveTitle =
+    typedTitle ??
     conversation.canvas.save_preview?.suggested_title ??
-      `Hành trình ${conversation.canvas.selected_destination?.name ?? "ADORA"}`,
-  );
+    `Hành trình ${conversation.canvas.selected_destination?.name ?? "ADORA"}`;
   const [confirmSave, setConfirmSave] = useState(false);
   const [catalogChanged, setCatalogChanged] = useState(false);
   const [savedJourneyId, setSavedJourneyId] = useState<string | null>(null);
@@ -264,7 +266,7 @@ export function AuthHandoffCard({
             </div>
           ) : (
             <p className="text-xs leading-5 text-[#cfc8ba]">
-              Hoàn thiện lịch trình ở Đà Lạt, Hà Nội hoặc Đà Nẵng – Hội An để lưu.
+              Hoàn thiện lịch trình ở một vùng có lịch theo ngày để lưu.
             </p>
           )}
 

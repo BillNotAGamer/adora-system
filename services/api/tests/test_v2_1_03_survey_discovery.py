@@ -31,7 +31,9 @@ from app.modules.concierge.operational_budget import (
     reconcile_operational_budget,
     reserve_operational_budget,
 )
+from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import load_verified
+from app.modules.demo_planning.regions import READY
 from tests.verified_accounts import mark_email_verified
 
 pytestmark = pytest.mark.asyncio
@@ -57,9 +59,10 @@ async def test_v2_1_03_taxonomy_audit_and_honest_coverage(
     assert resp.status_code == 200, resp.text
     data = resp.json()
     attractions = load_verified().places.values()
-    assert data["total_national_discovery_refs"] == len(attractions) + 155
+    listed = len(load_verified().published) + 155 - len(verified_document()["supersedes"])
+    assert data["total_national_discovery_refs"] == listed
     assert data["total_activity_refs"] == len(attractions)
-    assert set(data["itinerary_ready_clusters"]) == {"dalat", "hanoi", "danang-hoian"}
+    assert set(data["itinerary_ready_clusters"]) == set(READY)
 
     by_code = {c["code"]: c for c in data["categories"]}
     assert by_code["historical_sites"]["coverage_status"] == "itinerary_ready"
@@ -202,7 +205,9 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         },
     )
     cands_b = sv_b["recommendation_snapshot"]["candidates"]
-    assert cands_b and cands_b[0]["destination_id"] == "cluster:danang-hoian"
+    # The whole country competes now: first comes a place with both fun parks and beaches.
+    assert cands_b
+    assert set(cands_b[0]["matched_categories"]) == {"entertainment", "beaches_islands"}
     evidence["B_family_entertainment"] = {
         "survey_id": sv_b["id"],
         "top_destination_id": cands_b[0]["destination_id"],
@@ -240,7 +245,9 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         },
     )
     cands_c = sv_c["recommendation_snapshot"]["candidates"]
-    assert cands_c and cands_c[0]["destination_id"] == "cluster:hanoi"
+    # Saigon's own museums win on distance from SGN; the capital is still among the suggestions.
+    assert cands_c and set(cands_c[0]["matched_categories"]) >= {"historical_sites", "art_culture"}
+    assert "cluster:hanoi" in {c["destination_id"] for c in cands_c}
     evidence["C_solo_culture_discovery"] = {
         "survey_id": sv_c["id"],
         "top_destination_id": cands_c[0]["destination_id"],
@@ -268,7 +275,9 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
         },
     )
     cands_d = sv_d["recommendation_snapshot"]["candidates"]
-    assert [c["destination_id"] for c in cands_d] == ["cluster:hanoi"]
+    # Half a day from Hà Nội only reaches the city itself and its nearby countryside.
+    assert cands_d[0]["destination_id"] == "cluster:hanoi"
+    assert {c["destination_id"] for c in cands_d} <= {"cluster:hanoi", "cluster:hanoi-ngoaithanh"}
     assert len(sv_d["recommendation_snapshot"]["filtered_out_reasons"]) >= 2
     r_sel_d = await api_client.post(
         f"/api/v1/discovery-surveys/{sv_d['id']}/select-destination",
@@ -360,7 +369,8 @@ async def test_v2_1_03_mandatory_acceptance_scenarios_a_to_l(
     )
     assert sv_f["recommendation_snapshot"]["candidates"] == []
     assert sv_f["recommendation_snapshot"]["empty_state_message_vi"]
-    assert len(sv_f["recommendation_snapshot"]["filtered_out_reasons"]) == 3
+    why = sv_f["recommendation_snapshot"]["filtered_out_reasons"]
+    assert why and {r["reason_code"] for r in why} == {"strict_category_unmatched"}
     evidence["F_no_matching_results"] = {
         "survey_id": sv_f["id"],
         "candidate_count": 0,

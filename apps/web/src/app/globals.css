@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* The browser default serif lacks some Vietnamese letters ("ế" falls apart); use our own font. */
+@theme inline {
+  --font-serif: var(--font-display), Georgia, serif;
+}
+
 :root {
   color-scheme: light;
   --adora-ink: #171a19;

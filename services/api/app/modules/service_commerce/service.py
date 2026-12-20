@@ -162,9 +162,8 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
             if customer is None or customer.email_verified_at is None:
                 raise HTTPException(403, "Verified customer required")
         journey = await owned(db, body.journey_id, owner)
-        if (
-            not journey.preferences["proposal"]["stops"]
-            or journey.preferences["manifest_sha256"] != get_cached_knowledge().manifest_sha256
+        if not journey.preferences["proposal"]["stops"] or not get_cached_knowledge().accepts(
+            journey.preferences["manifest_sha256"]
         ):
             raise HTTPException(409, "A saved grounded journey is required")
         if commercial and not journey.preferences.get("composition_snapshot"):

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from app.modules.concierge.dates import format_date_vi
 from app.modules.concierge.schemas import JourneyCanvasState, TripSpanSemantics
+from app.modules.demo_planning.regions import PLACE_LABELS
 from app.modules.demo_planning.smart_schemas import Composition
 
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -75,13 +76,7 @@ def format_transport_hub_label(
 
 def customer_day_area_label(area: str, day_number: int, has_visits: bool) -> str:
     """Replace raw technical `unresolved` state with natural Vietnamese explanation."""
-    mapped = {
-        "hanoi": "Hà Nội",
-        "dalat": "Đà Lạt",
-        "danang": "Đà Nẵng",
-        "hoian": "Hội An",
-        "danang-hoian": "Đà Nẵng – Hội An",
-    }.get(area)
+    mapped = PLACE_LABELS.get(area)
     if mapped:
         return mapped
     if area == "unresolved" or not has_visits:

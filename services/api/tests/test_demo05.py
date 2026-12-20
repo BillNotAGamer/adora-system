@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models import ServiceOrderJourney
 from app.modules.demo_planning import smart
+from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import Knowledge, load_verified
 from app.modules.demo_planning.schemas import ReferenceProposal, ReferenceStop
 from app.modules.demo_planning.smart_schemas import SmartRequest
@@ -41,14 +42,14 @@ def request(**patch: Any) -> SmartRequest:
 
 def test_catalog_34_units_truthful_partial_and_grounding(knowledge: Knowledge) -> None:
     data = smart.discovery(knowledge)
-    expected = len(knowledge.places) + 155
+    expected = len(knowledge.published) + 155 - len(verified_document()["supersedes"])
     assert data["target"] == data["verified_source_identity_entries"] == expected
     assert len(data["provinces"]) == len({p["code"] for p in data["provinces"]}) == 34
     assert sum(p["shortfall"] for p in data["provinces"]) == 0
     assert sum(p["entry_count"] == 0 for p in data["provinces"]) == 0
     assert all(
-        (e["id"] in knowledge.places or e["cluster"] == "discovery-only")
-        and e["public_publication_eligible"] is (e["id"] in knowledge.places)
+        (e["id"] in knowledge.published or e["cluster"] == "discovery-only")
+        and e["public_publication_eligible"] is (e["id"] in knowledge.published)
         for e in data["entries"]
     )
     assert all(e["licenses"] and e["provider_lineage"] and e["snapshot"] for e in data["entries"])
@@ -112,9 +113,9 @@ async def test_changed_configuration_cannot_adopt_old_composition(
 @pytest.mark.parametrize(
     "identifier,intent,pace,expected",
     [
-        ("wikidata:Q1359941", "culture", "balanced", 9),
+        ("wikidata:Q1359941", "culture", "balanced", 8),
         ("wikidata:Q10772031", "nature", "slow", 6),
-        ("wikidata:Q6940790", "culture", "balanced", 8),
+        ("wikidata:Q6940790", "culture", "balanced", 9),
     ],
 )
 async def test_three_grounded_time_compositions(

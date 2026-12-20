@@ -124,7 +124,7 @@ CANONICAL_SOURCES: tuple[dict[str, Any], ...] = (
         "allow_public_redistribution": False,
         "allow_external_ai_transmission": False,
         "field_provenance": {
-            "entries": "170 verified national references across 34 administrative units",
+            "entries": "Verified national references across 34 administrative units",
             "settlement_anchors": "44 PPLA/PPLA2 anchors kept distinct from attractions",
         },
     },
@@ -401,7 +401,7 @@ async def get_knowledge_catalog(
         "province_count": catalog["province_count"],
         "settlement_anchor_count": catalog["settlement_anchor_count"],
         "attraction_reference_count": catalog["attraction_reference_count"],
-        "pilot_eligible_activity_count": len(knowledge.places),
+        "pilot_eligible_activity_count": len(knowledge.published),
         "featured_clusters": catalog["featured_clusters"],
         "provinces": catalog["provinces"],
         "items": entries[offset : offset + limit],
@@ -422,7 +422,7 @@ async def get_knowledge_coverage(
     overlay = await load_published_runtime_overlay(session)
     catalog = build_editorial_catalog(knowledge, overlay=overlay)
     places_by_cluster: dict[str, int] = {}
-    for place in knowledge.places.values():
+    for place in knowledge.published.values():
         places_by_cluster[place.cluster] = places_by_cluster.get(place.cluster, 0) + 1
     async with session.begin():
         total_revisions = int(
@@ -437,11 +437,11 @@ async def get_knowledge_coverage(
         "settlement_anchor_count": catalog["settlement_anchor_count"],
         "attraction_reference_count": catalog["attraction_reference_count"],
         "pilot_cluster_count": len(PILOT_CLUSTER_METADATA),
-        "pilot_eligible_activity_total": len(knowledge.places),
+        "pilot_eligible_activity_total": len(knowledge.published),
         "pilot_activities_by_cluster": places_by_cluster,
         "cms_manageable_discovery_entries": catalog["total_entries"],
         "cms_manageable_pilot_clusters": len(PILOT_CLUSTER_METADATA),
-        "cms_manageable_pilot_activities": len(knowledge.places),
+        "cms_manageable_pilot_activities": len(knowledge.published),
         "active_publication_version": overlay.publication_version,
         "active_publication_sha256": overlay.publication_sha256,
         "runtime_watermark": overlay.watermark,
@@ -456,7 +456,7 @@ async def list_pilot_places(
     admin: Annotated[AdminPrincipal, Depends(require_admin_permission("knowledge.read"))],
     session: SessionDep,
     knowledge: KnowledgeDep,
-    cluster: Literal["all", "hanoi", "dalat", "danang-hoian"] = Query(default="all"),
+    cluster: str = Query(default="all", max_length=40),
     q: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=40, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -464,7 +464,7 @@ async def list_pilot_places(
     """Browse every catalogue attraction with its published CMS overlay status."""
     del admin
     overlay = await load_published_runtime_overlay(session)
-    places = list(knowledge.places.values())
+    places = list(knowledge.published.values())
     if cluster != "all":
         places = [p for p in places if p.cluster == cluster]
     if q and q.strip():
@@ -501,7 +501,7 @@ async def list_pilot_places(
     return {
         "items": items,
         "total": total,
-        "total_pilot_places": len(knowledge.places),
+        "total_pilot_places": len(knowledge.published),
         "limit": limit,
         "offset": offset,
     }
@@ -556,7 +556,7 @@ async def create_editorial_draft(
                 status_code=422,
                 detail=(
                     "pilot_cluster source_entry_id must be one of "
-                    "cluster:dalat, cluster:hanoi, cluster:danang-hoian"
+                    "cluster:<region>, for example cluster:dalat"
                 ),
             )
     elif payload.entity_scope == "discovery_entry":
@@ -571,7 +571,7 @@ async def create_editorial_draft(
         # Allow overlaying any catalogue place (inheriting its own source and licence),
         # while brand-new editorial POI records still require explicit source_name & license_code.
         prov = dict(payload.source_provenance)
-        baseline_place = knowledge.places.get(payload.source_entry_id)
+        baseline_place = knowledge.published.get(payload.source_entry_id)
         if baseline_place is not None:
             open_street_map = "ODbL-1.0" in baseline_place.licenses
             prov.setdefault(

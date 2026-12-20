@@ -3,6 +3,8 @@
  * Communicates strictly with dedicated HttpOnly-cookie Admin BFF routes (/api/admin/auth & /api/admin).
  */
 
+import { AREA_NAMES, TRAVEL_REGIONS } from "./travel-regions.ts";
+
 export interface AdminStaffIdentity {
   id: string;
   email: string;
@@ -222,17 +224,9 @@ export const ENTITY_LABELS: Record<string, string> = {
 };
 
 export const CLUSTER_LABELS: Record<string, string> = {
-  dalat: "Đà Lạt",
-  "da-lat": "Đà Lạt",
-  hanoi: "Hà Nội",
-  "ha-noi": "Hà Nội",
-  danang: "Đà Nẵng",
-  hoian: "Hội An",
+  ...AREA_NAMES,
+  ...Object.fromEntries(TRAVEL_REGIONS.flatMap(({ key, slug, name }) => [[key, name], [slug, name]])),
   "hoi-an": "Hội An",
-  "danang-hoian": "Đà Nẵng – Hội An",
-  "da-nang-hoi-an": "Đà Nẵng – Hội An",
-  "sa-pa": "Sa Pa",
-  "phu-quoc": "Phú Quốc",
 };
 
 export const SETTING_LABELS: Record<string, { name: string; description: string }> = {

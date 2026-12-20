@@ -22,6 +22,11 @@ from app.modules.concierge.router import optional_principal
 from app.modules.concierge.schemas import CONCIERGE_CONTRACT
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.local_safety import local_customer_target
+from app.modules.demo_planning.regions import (
+    DISCOVERY_ONLY,
+    ORIGINAL,
+    cluster_of_destination,
+)
 from app.modules.discovery_survey.composer import (
     DEST_ID_TO_CLUSTER,
     compose_confirmed_itinerary,
@@ -132,7 +137,9 @@ def _to_view(row: DiscoverySurvey, *, issued_guest_token: str | None = None) -> 
         ai_interpreted_profile=interpreted,
         recommendation_snapshot=recs,
         selected_destination_id=row.selected_destination_id,
-        selected_destination_cluster=row.selected_destination_cluster,
+        # The column only admits the first three regions, so the destination ID decides.
+        selected_destination_cluster=cluster_of_destination(row.selected_destination_id)
+        or row.selected_destination_cluster,
         selected_activity_ids=list(row.selected_activity_ids or []),
         confirmed_selections_at=row.confirmed_selections_at,
         composed_conversation_id=row.composed_conversation_id,
@@ -308,8 +315,8 @@ async def select_survey_destination(
                 status_code=409,
                 detail="Vui lòng hoàn tất khảo sát trước khi chọn điểm đến.",
             )
-        cluster = DEST_ID_TO_CLUSTER.get(body.destination_id, "discovery-only")
-        if cluster == "discovery-only":
+        cluster = DEST_ID_TO_CLUSTER.get(body.destination_id, DISCOVERY_ONLY)
+        if cluster == DISCOVERY_ONLY:
             # Verify destination_id exists in recommendation snapshot's discovery highlights
             snap = RecommendationSnapshot.model_validate(row.recommendation_snapshot)
             valid_ids = {c.destination_id for c in snap.discovery_only_highlights}
@@ -324,7 +331,9 @@ async def select_survey_destination(
             row.selected_activity_ids = []
             row.confirmed_selections_at = None
         row.selected_destination_id = body.destination_id
-        row.selected_destination_cluster = cluster
+        row.selected_destination_cluster = (
+            cluster if cluster in (*ORIGINAL, DISCOVERY_ONLY) else None
+        )
         row.status = "destination_selected"
         row.stage = "activities"
         row.updated_at = now

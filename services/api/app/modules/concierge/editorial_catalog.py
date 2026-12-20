@@ -21,8 +21,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from app.modules.demo_planning import editorial as core_editorial
+from app.modules.demo_planning import regions
+from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import BATCH as PILOT_BATCH
 from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.schemas import ReferencePlace
 
 if TYPE_CHECKING:
     from app.modules.admin.runtime_catalog import PublishedRuntimeOverlay
@@ -39,6 +42,7 @@ from app.modules.demo_planning.smart_schemas import SmartRequest
 from app.modules.discovery_survey.taxonomy import taxonomy_label_vi
 
 OVERLAY_VERSION = "adora-v2-02-editorial-overlay-v1"
+REGION_GALLERY_SIZE = 6
 
 # Editorial label refinements for raw/English/administrative source names.
 # Raw source name is ALWAYS retained in `source_name` for full provenance transparency.
@@ -180,94 +184,24 @@ _ENTITY_TYPE_VI: dict[str, tuple[str, str]] = {
     ),
 }
 
+# Presentation data of every published region, from the catalogue file.
 PILOT_CLUSTER_METADATA: dict[str, dict[str, Any]] = {
-    "dalat": {
-        "slug": "da-lat",
-        "name": "Đà Lạt",
-        "province_code": "VN68",
-        "province_name": "Lâm Đồng",
-        "region_label": "Cao nguyên Lâm Viên",
-        "tagline": "Cao nguyên thông xanh, sương sớm và nhịp đi thong thả.",
-        "story": (
-            "Đà Lạt phù hợp cho những chuyến đi ưu tiên không gian yên tĩnh, "
-            "cảnh quan hồ – đồi thông và lịch trình không vội vã."
-        ),
-        "exploration_style": (
-            "Nhịp chậm đến cân bằng · 2–3 điểm/ngày, kết hợp khoảng nghỉ giữa ngày."
-        ),
-        "intents": ["nature", "relaxation", "culture", "discovery"],
-        "hero_image": "/images/home/dalat-pine-trail.webp",
-        "accommodation_area_note": core_editorial.AREAS["dalat"][1],
-        "accommodation_alternatives": [
-            (
-                "Khu vực trung tâm quanh Hồ Xuân Hương & chợ Đà Lạt — "
-                "thuận tiện di chuyển tới đa số điểm trong ngày."
-            ),
-            (
-                "Vùng ven đồi thông hướng Hồ Tuyền Lâm — yên tĩnh hơn, "
-                "cần thời gian di chuyển bằng ô tô vào trung tâm."
-            ),
-        ],
-    },
-    "hanoi": {
-        "slug": "ha-noi",
-        "name": "Hà Nội",
-        "province_code": "VN01",
-        "province_name": "Hà Nội",
-        "region_label": "Đồng bằng sông Hồng",
-        "tagline": "Phố cổ, kiến trúc di sản và đời sống văn hóa lâu đời.",
-        "story": (
-            "Hà Nội hợp để tìm hiểu lịch sử, thăm bảo tàng, "
-            "ngắm kiến trúc phố cổ và cảm nhận nhịp sống đô thị."
-        ),
-        "exploration_style": (
-            "Nhịp cân bằng · xen kẽ không gian đi bộ phố cổ và các bảo tàng di sản."
-        ),
-        "intents": ["culture", "discovery", "food", "relaxation"],
-        # Deliberate editorial SVG composition — never mislabel another city's photo
-        "hero_image": None,
-        "accommodation_area_note": core_editorial.AREAS["hanoi"][1],
-        "accommodation_alternatives": [
-            (
-                "Khu vực Phố cổ & quanh Hồ Hoàn Kiếm — thuận tiện tiếp cận "
-                "các điểm kiến trúc và bảo tàng trung tâm."
-            ),
-            (
-                "Khu vực Ba Đình / Tây Hồ — không gian thoáng và yên tĩnh hơn, "
-                "di chuyển ngắn bằng xe vào trung tâm."
-            ),
-        ],
-    },
-    "danang-hoian": {
-        "slug": "da-nang-hoi-an",
-        "name": "Đà Nẵng – Hội An",
-        "province_code": "VN48",
-        "province_name": "Đà Nẵng",
-        "region_label": "Duyên hải miền Trung",
-        "tagline": "Biển Đà Nẵng và phố cổ Hội An, mỗi nơi một ngày riêng.",
-        "story": (
-            "Lịch trình Đà Nẵng – Hội An xếp riêng ngày đi biển ở Đà Nẵng "
-            "và ngày thăm di sản, làng nghề ở Hội An để bạn đỡ phải đi đi về về."
-        ),
-        "exploration_style": (
-            "Nhịp cân bằng · tách riêng ngày Đà Nẵng và ngày Hội An; ADORA báo rõ "
-            "khi khung giờ chỉ đủ xếp một phần lịch."
-        ),
-        "intents": ["culture", "discovery", "nature", "relaxation"],
-        # Deliberate editorial SVG composition — never mislabel another city's photo
-        "hero_image": None,
-        "accommodation_area_note": core_editorial.AREAS["danang-hoian"][1],
-        "accommodation_alternatives": [
-            (
-                "Khu vực ven biển Đà Nẵng — thuận tiện cho ngày đến/đi qua sân bay DAD "
-                "và các điểm trong thành phố."
-            ),
-            (
-                "Cân nhắc đêm riêng tại khu vực phố cổ Hội An — giảm thời gian di chuyển "
-                "khứ hồi khi khám phá Hội An."
-            ),
-        ],
-    },
+    key: {
+        "slug": region.slug,
+        "name": region.name,
+        "province_code": region.province_code,
+        "province_name": region.province_name,
+        "region_label": region.text["region_label"],
+        "tagline": region.text["tagline"],
+        "story": region.text["story"],
+        "exploration_style": region.text["exploration_style"],
+        "intents": region.text["intents"],
+        # Only a photo of the region itself; otherwise the page shows its own neutral artwork.
+        "hero_image": region.text["hero_image"],
+        "accommodation_area_note": region.stay_note,
+        "accommodation_alternatives": region.text["stay_alternatives"],
+    }
+    for key, region in regions.REGIONS.items()
 }
 
 SLUG_TO_CLUSTER: dict[str, str] = {
@@ -423,6 +357,27 @@ def get_cached_knowledge() -> Knowledge:
     return loaded
 
 
+def _by_prominence(knowledge: Knowledge, cluster: str) -> list[ReferencePlace]:
+    """Sights of one region, the ones worth seeing first at the top."""
+    return sorted(
+        (p for p in knowledge.published.values() if p.cluster == cluster),
+        key=lambda p: (
+            -core_editorial.SELECTION.get(p.id, ("", (), 0))[2],
+            0 if p.quality == "R2" else 1,
+            p.name,
+        ),
+    )
+
+
+def _region_media(
+    places: list[ReferencePlace],
+    own: list[dict[str, Any]],
+    by_sight: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Photos of the region itself, or else of its best-known sights, each with its own credit."""
+    return own or [by_sight[p.id][0] for p in places if by_sight.get(p.id)][:REGION_GALLERY_SIZE]
+
+
 def build_editorial_catalog(
     knowledge: Knowledge,
     *,
@@ -521,7 +476,7 @@ def build_editorial_catalog(
                 "reference_kind": ref_kind,
                 "entity_type": etype,
                 "type_label_vi": type_label_vi,
-                "planning_eligible": is_pilot,
+                "planning_eligible": eid in knowledge.places,
                 "intent_tags": intent_tags,
                 "editorial_summary": editorial_summary,
                 "hero_image": media_list[0]["hero_url"] if media_list else None,
@@ -541,11 +496,12 @@ def build_editorial_catalog(
             }
         )
 
-    # Build featured 3 pilot collections with real eligible counts & modeled transport
+    # One collection per published region, with real sight counts & modeled transport
     featured_clusters: list[dict[str, Any]] = []
-    for cluster_key, meta in PILOT_CLUSTER_METADATA.items():
+    for cluster_key in knowledge.published_regions():
+        meta, region = PILOT_CLUSTER_METADATA[cluster_key], regions.REGIONS[cluster_key]
         c_ov = cms_clusters.get(cluster_key) or {}
-        eligible_places = [p for p in knowledge.places.values() if p.cluster == cluster_key]
+        eligible_places = _by_prominence(knowledge, cluster_key)
         sample_origin: Literal["SGN", "HAN", "DAD"] = "SGN"
         sample_dest_id = (
             eligible_places[0].id if eligible_places else core_editorial.AREAS[cluster_key][0]
@@ -560,7 +516,7 @@ def build_editorial_catalog(
             pace="balanced",
             travelers=2,
         )
-        t_opts = smart_transport_options(sample_req, CLUSTER_HUB[cluster_key])
+        t_opts = smart_transport_options(sample_req, CLUSTER_HUB.get(cluster_key))
         cms_t = cms_transport.get((sample_origin, cluster_key), [])
         all_fares = [o.illustrative_fare_vnd for o in t_opts] + [
             int(t["illustrative_fare_vnd"]) for t in cms_t
@@ -569,7 +525,9 @@ def build_editorial_catalog(
             int(t["estimated_door_to_door_minutes"]) for t in cms_t
         ]
         all_modes = {o.mode for o in t_opts} | {str(t["mode"]) for t in cms_t}
-        cluster_media = cms_media.get(meta["slug"], [])
+        cluster_media = _region_media(
+            eligible_places, cms_media.get(meta["slug"], []), cms_activity_media
+        )
         cluster_accom = cms_accom.get(cluster_key, [])
         accom_note = (
             f"{cluster_accom[0]['area_name']} — {cluster_accom[0]['editorial_rationale']}"
@@ -600,7 +558,10 @@ def build_editorial_catalog(
                 "media_attribution": (
                     cluster_media[0]["attribution_text"] if cluster_media else None
                 ),
-                "planning_eligible": True,
+                "planning_eligible": region.journey_ready,
+                "part": region.part,
+                "areas": [area.label for area in region.areas],
+                "max_days": region.max_days if region.journey_ready else 0,
                 "eligible_activity_count": len(eligible_places),
                 "accommodation_area_note": accom_note,
                 "min_fare_vnd": min(all_fares, default=None),
@@ -663,20 +624,18 @@ def get_destination_detail(
     cms_accom = overlay.accommodation_by_cluster if overlay else {}
     cms_transport = overlay.transport_by_route if overlay else {}
 
-    # Case 1: Pilot planning cluster (da-lat, ha-noi, da-nang-hoi-an)
-    if normalized in SLUG_TO_CLUSTER:
-        cluster_key = SLUG_TO_CLUSTER[normalized]
-        meta = PILOT_CLUSTER_METADATA[cluster_key]
+    if knowledge.catalog_profile == "verified_attractions" and normalized.startswith("gn-"):
+        # Old links to a bare place-name record open the checked sight that replaced it.
+        newer = verified_document()["supersedes"].get(f"geonames:{normalized[3:]}")
+        normalized = entry_slug(newer) if newer else normalized
+
+    # Case 1: a published region (da-lat, ha-noi, ninh-binh, ...)
+    cluster_key = SLUG_TO_CLUSTER.get(normalized, "")
+    if cluster_key in knowledge.published_regions():
+        meta, region = PILOT_CLUSTER_METADATA[cluster_key], regions.REGIONS[cluster_key]
         c_ov = cms_clusters.get(cluster_key) or {}
-        places = [p for p in knowledge.places.values() if p.cluster == cluster_key]
-        ranked_places = sorted(
-            places,
-            key=lambda p: (
-                -core_editorial.SELECTION.get(p.id, ("", (), 0))[2],
-                0 if p.quality == "R2" else 1,
-                p.name,
-            ),
-        )
+        places = _by_prominence(knowledge, cluster_key)
+        plannable = sum(1 for p in places if p.id in knowledge.places)
         representative = [
             {
                 "id": p.id,
@@ -707,7 +666,7 @@ def get_destination_detail(
                     else None
                 ),
             }
-            for p in ranked_places
+            for p in places
         ]
         transport_previews: list[dict[str, Any]] = []
         origins: tuple[Literal["SGN", "HAN", "DAD"], ...] = ("SGN", "HAN", "DAD")
@@ -725,7 +684,7 @@ def get_destination_detail(
             )
             opts = [
                 o.model_dump(mode="json")
-                for o in smart_transport_options(req, CLUSTER_HUB[cluster_key])
+                for o in smart_transport_options(req, CLUSTER_HUB.get(cluster_key))
             ]
             for extra_t in cms_transport.get((origin, cluster_key), []):
                 opts.append(dict(extra_t))
@@ -764,7 +723,7 @@ def get_destination_detail(
             else None
         )
 
-        cluster_media = cms_media.get(meta["slug"], [])
+        cluster_media = _region_media(places, cms_media.get(meta["slug"], []), cms_activity_media)
         cluster_accom = cms_accom.get(cluster_key, [])
         accom_media = (
             cms_accom_media.get(f"cluster:{cluster_key}") or cms_accom_media.get(meta["slug"]) or []
@@ -792,7 +751,10 @@ def get_destination_detail(
             "tagline": str(c_ov.get("tagline") or meta["tagline"]),
             "story": str(c_ov.get("story") or c_ov.get("editorial_summary") or meta["story"]),
             "exploration_style": str(c_ov.get("exploration_style") or meta["exploration_style"]),
-            "planning_eligible": True,
+            "planning_eligible": region.journey_ready,
+            "part": region.part,
+            "areas": [area.label for area in region.areas],
+            "max_days": region.max_days if region.journey_ready else 0,
             "reference_kind": "cluster",
             "intents": list(c_ov.get("intent_tags") or meta["intents"]),
             "hero_image": cluster_media[0]["hero_url"] if cluster_media else meta["hero_image"],
@@ -814,8 +776,11 @@ def get_destination_detail(
                     "cần được xác nhận trực tiếp trước chuyến đi."
                 ),
                 (
-                    f"ADORA hiện có {len(places)} địa điểm dùng được "
-                    "để lên lịch trình tại đây."
+                    f"ADORA hiện có {plannable} địa điểm dùng được để lên lịch trình tại đây, "
+                    f"đủ cho tối đa {region.max_days} ngày."
+                    if region.journey_ready
+                    else f"ADORA mới kiểm tra {len(places)} địa điểm tại đây, chưa đủ để lên lịch "
+                    "trình theo ngày."
                 ),
             ],
             "overlay_version": catalog["overlay_version"],
@@ -887,7 +852,7 @@ def get_destination_detail(
             (
                 "Giờ mở cửa và giá vé do nơi quản lý công bố, có thể thay đổi theo mùa."
                 if match["planning_eligible"]
-                else "Ngoài 3 khu vực đang hỗ trợ, ADORA chưa cung cấp lịch trình theo ngày, "
+                else "Với địa điểm này, ADORA chưa cung cấp lịch trình theo ngày, "
                 "xếp hạng, thời tiết, giờ mở cửa hay giá vé."
             ),
         ],

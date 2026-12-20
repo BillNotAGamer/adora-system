@@ -139,10 +139,7 @@ def validate_save(body: SaveJourney, knowledge: Knowledge) -> None:
         expected = signature(
             body.request, body.proposal, body.mode, body.manifest_sha256, expires, body.composition
         )
-        if (
-            not hmac.compare_digest(digest, expected)
-            or body.manifest_sha256 != knowledge.manifest_sha256
-        ):
+        if not hmac.compare_digest(digest, expected) or not knowledge.accepts(body.manifest_sha256):
             raise ValueError
         validate_proposal(body.proposal, candidates(knowledge, body.request), body.request)
         if (
@@ -175,7 +172,7 @@ def snapshot_document(
     The receipt only proves that a browser sent back an untouched preview. This composition never
     left the server, so an expired receipt does not matter; the catalogue it was built from does.
     """
-    if result.manifest_sha256 != knowledge.manifest_sha256:
+    if not knowledge.accepts(result.manifest_sha256):
         raise HTTPException(
             409,
             "Danh mục điểm tham quan đã được cập nhật sau khi bạn tạo lịch trình này. "
@@ -244,7 +241,7 @@ async def view(row: AtelierSession, knowledge: Knowledge | None) -> JourneyView:
     # something new orders or edits can start from, so it carries no receipt.
     result = snapshot
     current = False
-    if knowledge is not None and data["manifest_sha256"] == knowledge.manifest_sha256:
+    if knowledge is not None and knowledge.accepts(data["manifest_sha256"]):
         try:
             if snapshot is not None:
                 validate_proposal(proposal_from(snapshot), candidates(knowledge, request), request)

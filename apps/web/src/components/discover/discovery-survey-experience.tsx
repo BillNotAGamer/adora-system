@@ -49,6 +49,7 @@ import {
   type SurveyTaxonomyResponse,
   type TravelProfile,
 } from "@/lib/discovery-survey";
+import { regionOf } from "@/lib/regions";
 import { customerFetch } from "@/lib/customer-session";
 
 const STORAGE_KEY = "adora_active_discovery_survey_id";
@@ -127,10 +128,7 @@ const ORIGIN_OPTIONS: Array<{ value: OriginHub; label: string }> = [
 ];
 
 function motifForCluster(cluster: string): EditorialMotif {
-  if (cluster === "dalat") return "highland";
-  if (cluster === "hanoi") return "heritage";
-  if (cluster === "danang-hoian") return "coastal";
-  return "coastal";
+  return regionOf(cluster)?.mood ?? "coastal";
 }
 
 export function DiscoverySurveyExperience() {

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
-from app.modules.demo_planning import scheduling
+from app.modules.demo_planning import regions, scheduling
 from app.modules.demo_planning.journeys import receipt
 from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.schemas import (
@@ -36,7 +36,7 @@ from app.modules.demo_planning.smart_schemas import (
 ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 HUB_ICAO = {"HAN": "VVNB", "SGN": "VVTS", "DAD": "VVDN", "DLI": "VVDL"}
 CITY_VI = {"SGN": "TP. Hồ Chí Minh", "HAN": "Hà Nội", "DAD": "Đà Nẵng", "DLI": "Đà Lạt"}
-CLUSTER_VI = {"hanoi": "Hà Nội", "dalat": "Đà Lạt", "danang-hoian": "Đà Nẵng – Hội An"}
+CLUSTER_VI = regions.CLUSTER_LABELS
 MODE_VI = {"flight": "máy bay", "coach": "xe khách", "local": "di chuyển tại chỗ"}
 
 
@@ -67,7 +67,7 @@ def modeled_options(
     request: SmartRequest, cluster: str, *, trip_days: int, reverse: bool = False
 ) -> list[TransportOption]:
     hub = CLUSTER_HUB[cluster]
-    if request.origin == hub:
+    if hub is not None and request.origin == hub:
         return [local_connection(hub, request.start_date)]
     return transport_options(request, hub, reverse, trip_days=trip_days)
 
@@ -302,7 +302,11 @@ def plan_stops(
             bucket,
             windows[index],
             centres.get(areas[index]),
-            inter_area=bool(bucket) and index > 0 and areas[index - 1] != areas[index],
+            inter_area=(
+                scheduling.area_change_minutes(areas[index - 1], areas[index], centres)
+                if bucket and index > 0
+                else 0
+            ),
         )
         assert day is not None  # both branches above only return plans that fit
         timed.append(day)
@@ -375,7 +379,7 @@ def _conflict(
         option["label_vi"] = adjustment_label(option, total=len(places))
 
     reason = (
-        "các điểm nằm ở hai khu vực cần đi vào hai ngày khác nhau"
+        "các điểm nằm ở những khu vực cần đi vào các ngày khác nhau"
         if codes[0] == "combined_area_requires_two_days"
         else f"cần khoảng {needed} phút gồm tham quan, di chuyển và nghỉ, trong khi lịch hiện "
         f"tại còn khoảng {available} phút cho tối đa {max_stops} điểm"
@@ -457,6 +461,7 @@ def build_result(
         travelers=request.travelers,
         mobility=request.mobility,
         half_day=plan.half_day,
+        centres=scheduling.area_centres(knowledge.places.values(), cluster),
     )
     hubs, _ = artifact("hubs.json")
     _, transport_hash = artifact("transport.json")

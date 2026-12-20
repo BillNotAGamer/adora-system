@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.modules.demo_planning.schemas import ReferenceResult
+from app.modules.demo_planning.schemas import Cluster, ReferenceResult
 from app.modules.demo_planning.smart_schemas import AccommodationArea, Intent, TransportOption
 
 CONCIERGE_OPERATION: Literal["adora-concierge-v1"] = "adora-concierge-v1"
@@ -46,7 +46,7 @@ class ConciergeDTO(BaseModel):
 class TravelPreferences(ConciergeDTO):
     origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     destination_id: str | None = Field(default=None, max_length=100)
-    destination_cluster: Literal["hanoi", "dalat", "danang-hoian"] | None = None
+    destination_cluster: Cluster | None = None
     destination_name: str | None = Field(default=None, max_length=140)
     requested_unsupported_destination: str | None = Field(default=None, max_length=140)
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
@@ -136,7 +136,7 @@ class BudgetEstimate(ConciergeDTO):
 
 class SaveJourneyPreview(ConciergeDTO):
     suggested_title: str
-    cluster: Literal["hanoi", "dalat", "danang-hoian"]
+    cluster: Cluster
     days: int
     stop_count: int
     has_valid_receipt: bool
@@ -405,7 +405,7 @@ class GetDestinationDetailsInput(ConciergeDTO):
 
 
 class FindTransportOptionsInput(ConciergeDTO):
-    destination_cluster: Literal["hanoi", "dalat", "danang-hoian"]
+    destination_cluster: Cluster
     origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=2, le=7)
@@ -484,7 +484,7 @@ class ReorderDayInput(ConciergeDTO):
 
 class WorkspaceMutationRequest(ConciergeDTO):
     expected_revision: int = Field(ge=0)
-    destination_cluster: Literal["hanoi", "dalat", "danang-hoian"] | None = None
+    destination_cluster: Cluster | None = None
     origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=2, le=7)

@@ -9,11 +9,13 @@ traffic or supplier price is implied.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from itertools import permutations
 from typing import Literal
 
+from app.modules.demo_planning import regions
 from app.modules.demo_planning.knowledge import distance
 from app.modules.demo_planning.schemas import ReferencePlace
 from app.modules.demo_planning.smart_schemas import LocalLeg, TimedStop, TransportOption
@@ -31,7 +33,9 @@ DEPARTURE_BUFFER_MINUTES = 120  # reach the terminal before the return leg
 HALF_DAY_MINUTES = 240
 STOP_BUFFER_MINUTES = 15
 TERMINAL_TRANSFER_MINUTES = 75
-INTER_AREA_MINUTES = 90
+INTER_AREA_MINUTES = 90  # shortest allowance for changing area with luggage
+# Straight-line distance becomes driving time through a detour factor and an average speed.
+ROAD_ESTIMATE = {"plain": (1.5, 45.0), "mountain": (1.9, 30.0)}
 MIN_TRANSFER_MINUTES = 20
 MAX_TRANSFER_MINUTES = 90
 CITY_SPEED_KMH = 25.0
@@ -74,14 +78,29 @@ def transfer_minutes(km: float) -> int:
 
 
 def km_between(point: Point, place: ReferencePlace) -> float:
-    lat_a, lon_a, lat_b, lon_b = map(
-        math.radians, (point[0], point[1], place.latitude, place.longitude)
-    )
+    return _km(point, (place.latitude, place.longitude))
+
+
+def _km(a: Point, b: Point) -> float:
+    lat_a, lon_a, lat_b, lon_b = map(math.radians, (*a, *b))
     half = (
         math.sin((lat_b - lat_a) / 2) ** 2
         + math.cos(lat_a) * math.cos(lat_b) * math.sin((lon_b - lon_a) / 2) ** 2
     )
     return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(half)))
+
+
+def area_change_minutes(origin: str, target: str, centres: dict[str, Point]) -> int:
+    """Planning allowance for moving on to the next area, never a road or driving-time claim."""
+    if origin == target:
+        return 0
+    start, end = centres.get(origin), centres.get(target)
+    if start is None or end is None:
+        return INTER_AREA_MINUTES
+    mountain = any(a in regions.AREAS and regions.AREAS[a].mountain for a in (origin, target))
+    detour, speed = ROAD_ESTIMATE["mountain" if mountain else "plain"]
+    km = _km(start, end) * detour
+    return max(INTER_AREA_MINUTES, math.ceil((km / speed * 60 + 10) / 5) * 5)
 
 
 def day_length_km(places: Sequence[ReferencePlace]) -> float:
@@ -211,11 +230,14 @@ def time_day(
     window: DayWindow,
     centre: Point | None,
     *,
-    inter_area: bool = False,
+    inter_area: int = 0,
     visits: dict[str, int] | None = None,
 ) -> TimedDay | None:
-    """Give every stop of one day its hours, or None when the day cannot hold them all."""
-    cursor = window.low + (INTER_AREA_MINUTES if inter_area else 0)
+    """Give every stop of one day its hours, or None when the day cannot hold them all.
+
+    `inter_area` is the time spent coming from another area first.
+    """
+    cursor = window.low + inter_area
     stops: list[TimedStop] = []
     transfers: list[int] = []
     previous: ReferencePlace | None = None
@@ -298,7 +320,9 @@ def check_buckets(
                 bucket,
                 windows[index],
                 centres.get(areas[index]),
-                inter_area=index > 0 and areas[index - 1] != areas[index],
+                inter_area=(
+                    area_change_minutes(areas[index - 1], areas[index], centres) if index else 0
+                ),
             )
             is None
         ):
@@ -323,7 +347,7 @@ def _fill(
     windows: Sequence[DayWindow],
     cap: int,
     centre: Point | None,
-    inter_area_first: bool,
+    inter_area_first: int,
 ) -> tuple[list[list[ReferencePlace]], list[ReferencePlace]]:
     buckets: list[list[ReferencePlace]] = [[] for _ in windows]
     unplaced: list[ReferencePlace] = []
@@ -335,7 +359,7 @@ def _fill(
             candidate = nearest_first([*bucket, place])
             if (
                 day_length_km(candidate) <= MAX_DAILY_GEODESIC_KM
-                and time_day(candidate, window, centre, inter_area=inter_area_first and index == 0)
+                and time_day(candidate, window, centre, inter_area=0 if index else inter_area_first)
                 is not None
             ):
                 buckets[index] = candidate
@@ -343,6 +367,16 @@ def _fill(
         else:
             unplaced.append(place)
     return buckets, unplaced
+
+
+def _runs(days: int, parts: int) -> Iterator[tuple[int, ...]]:
+    """Every way to split the days into that many consecutive runs; a run may be empty."""
+    if parts == 1:
+        yield (days,)
+        return
+    for first in range(days, -1, -1):
+        for rest in _runs(days - first, parts - 1):
+            yield (first, *rest)
 
 
 def allocate(
@@ -367,6 +401,12 @@ def allocate(
     plans: list[list[tuple[str, int]]] = []
     if len(areas) == 1:
         plans.append([(areas[0], day_count)])
+    elif len(areas) > 2:
+        plans.extend(
+            list(zip(order, runs, strict=True))
+            for order in permutations(areas)
+            for runs in _runs(day_count, len(areas))
+        )
     else:
         first, second = areas[0], areas[1]
         share = round(
@@ -377,11 +417,15 @@ def allocate(
             plans.append([(second, day_count - days_first), (first, days_first)])
 
     best: tuple[tuple[int, int], Allocation] | None = None
+    tried: dict[
+        tuple[str, int, int, int], tuple[list[list[ReferencePlace]], list[ReferencePlace]]
+    ] = {}
     for plan in plans:
         buckets: list[list[ReferencePlace]] = []
         day_areas: list[str] = []
         unplaced: list[ReferencePlace] = []
         position = 0
+        came_from = ""
         for area, run in plan:
             chosen = by_area[area]
             if run == 0:
@@ -389,17 +433,25 @@ def allocate(
                 continue
             slots = windows[position : position + run]
             centre = centres.get(area)
-            orders = [
-                nearest_first(chosen),
-                sorted(chosen, key=lambda p: -visit_minutes(p)),
-                nearest_first(list(reversed(chosen))),
-            ]
-            options = [
-                _fill(order, slots, cap, centre, position > 0)
-                for cap in range(min(per_day, max(1, math.ceil(len(chosen) / run))), per_day + 1)
-                for order in orders
-            ]
-            area_buckets, area_unplaced = min(options, key=lambda option: len(option[1]))
+            change = area_change_minutes(came_from, area, centres) if came_from else 0
+            case = (area, position, run, change)
+            if case not in tried:
+                orders = [
+                    nearest_first(chosen),
+                    sorted(chosen, key=lambda p: -visit_minutes(p)),
+                    nearest_first(list(reversed(chosen))),
+                ]
+                fewest = min(per_day, max(1, math.ceil(len(chosen) / run)))
+                tried[case] = min(
+                    (
+                        _fill(order, slots, cap, centre, change)
+                        for cap in range(fewest, per_day + 1)
+                        for order in orders
+                    ),
+                    key=lambda option: len(option[1]),
+                )
+            area_buckets, area_unplaced = tried[case]
+            came_from = area
             buckets.extend(area_buckets)
             day_areas.extend([area] * run)
             unplaced.extend(area_unplaced)
@@ -463,6 +515,7 @@ def build_legs(
     travelers: int,
     mobility: Mobility,
     half_day: bool = False,
+    centres: dict[str, Point] | None = None,
 ) -> list[LocalLeg]:
     """Every local ride of the trip, priced by the one local cost table."""
 
@@ -483,7 +536,13 @@ def build_legs(
         day = index + 1
         if index and areas[index - 1] != areas[index]:
             legs.append(
-                leg(day, "inter-area transfer", areas[index - 1], areas[index], INTER_AREA_MINUTES)
+                leg(
+                    day,
+                    "inter-area transfer",
+                    areas[index - 1],
+                    areas[index],
+                    area_change_minutes(areas[index - 1], areas[index], centres or {}),
+                )
             )
         for position, place in enumerate(bucket):
             legs.append(

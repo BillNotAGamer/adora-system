@@ -9,11 +9,11 @@ import "./reference-planning.css";
 import { CustomerJourneys } from "./customer-journeys";
 import { SmartTravelPanel } from "./smart-travel-panel";
 import { CompositionSummary } from "./composition-summary";
+import { PLANNED_REGIONS, placeLabel, regionOf } from "@/lib/regions";
 import { clock } from "@/lib/smart-travel";
 import { travelDate, planningNotice } from "@/lib/travel-presentation";
 
-const CLUSTERS = { hanoi: "Hà Nội", dalat: "Đà Lạt", "danang-hoian": "Đà Nẵng – Hội An" };
-const AREAS: Record<string, string> = { hanoi: "Hà Nội", dalat: "Đà Lạt", danang: "Đà Nẵng", hoian: "Hội An", unresolved: "Chưa đủ địa điểm" };
+const areaName = (key: string) => (key === "unresolved" ? "Chưa đủ địa điểm" : (placeLabel(key) ?? key));
 const INTERESTS = { culture: "Văn hóa & bảo tàng", nature: "Thiên nhiên & thư giãn", discovery: "Khám phá tự do" };
 
 export function ReferencePlanningWorkspace({ unified = false }: { unified?: boolean }) {
@@ -65,7 +65,7 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
     <div className="reference-intro">
       <p className="cxp04-eyebrow">Lịch trình từ địa điểm thật</p>
       <h1>Chọn cảm hứng,<br /><em>nhận lịch trình.</em></h1>
-      <p>Gợi ý lịch trình cho Đà Lạt, Hà Nội và Đà Nẵng – Hội An, mỗi điểm dừng kèm nguồn tham khảo.</p>
+      <p>Gợi ý lịch trình cho {PLANNED_REGIONS.length} vùng, mỗi điểm dừng kèm nguồn tham khảo.</p>
       <p className="reference-disclosure">{result?.mode === "live-ai" ? "Gợi ý từ Trợ lý ADORA, chưa xác minh giờ mở cửa hay lối vào." : "Lịch trình gợi ý theo lựa chọn của bạn."} Đây không phải dịch vụ đặt chỗ.</p>
     </div>
     {!unified ? <CustomerJourneys /> : null}
@@ -75,7 +75,7 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
         <p className="cxp04-eyebrow">01 · Chọn nhịp hành trình</p>
         <label htmlFor="ref-cluster">Nơi muốn khám phá</label>
         <select id="ref-cluster" value={input.cluster} onChange={e => change({ cluster: e.target.value as ReferenceRequest["cluster"] })}>
-          {Object.entries(CLUSTERS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {PLANNED_REGIONS.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
         </select>
         <div className="reference-fields">
           <div><label htmlFor="ref-days">Số ngày</label><input id="ref-days" type="number" min={1} max={7} required value={input.days} onChange={e => change({ days: Number(e.target.value) })} /></div>
@@ -111,10 +111,10 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
         <h2 ref={heading} tabIndex={-1}>Lịch trình<br /><em>của bạn.</em></h2>
         {!result ? <div className="reference-empty"><span aria-hidden="true">↗</span><p>Chọn nơi đến, sở thích và nhịp đi để xem lịch trình.</p><p>Giờ mở cửa · Chi phí · Chỗ còn trống<br /><strong>Chưa biết — cần xác nhận trực tiếp.</strong></p></div> : <>
           {result.composition ? <CompositionSummary value={result.composition} /> : null}
-          <p data-reference-summary role="status">{CLUSTERS[result.request.cluster]} · {result.request.days} ngày · {result.days.reduce((n, d) => n + d.visits.length, 0)} tham chiếu<br />{result.status === "complete" ? "Đủ điểm gợi ý — chưa xác minh giờ mở cửa" : result.status === "partial" ? "Lịch trình một phần — chưa đủ địa điểm phù hợp" : "Không thể đáp ứng yêu cầu bắt buộc đã chọn"}</p>
+          <p data-reference-summary role="status">{regionOf(result.request.cluster)?.name ?? result.request.cluster} · {result.request.days} ngày · {result.days.reduce((n, d) => n + d.visits.length, 0)} tham chiếu<br />{result.status === "complete" ? "Đủ điểm gợi ý — chưa xác minh giờ mở cửa" : result.status === "partial" ? "Lịch trình một phần — chưa đủ địa điểm phù hợp" : "Không thể đáp ứng yêu cầu bắt buộc đã chọn"}</p>
           <aside className="reference-warning"><strong>Đọc trước khi lên đường</strong><p>Chưa xác minh giờ mở cửa, lối vào, lối đi hỗ trợ vận động, giá và chỗ trống. Hãy hỏi nơi tham quan trước khi đi.</p></aside>
           {result.days.map(day => <article key={day.day} className="reference-day" data-reference-day={day.day}>
-            <div className="reference-day-heading"><span>NGÀY {String(day.day).padStart(2, "0")}{result.composition ? ` / ${travelDate(result.composition.days[day.day - 1]!.date)}` : ""}</span><h3>{AREAS[day.area] ?? day.area}</h3></div>
+            <div className="reference-day-heading"><span>NGÀY {String(day.day).padStart(2, "0")}{result.composition ? ` / ${travelDate(result.composition.days[day.day - 1]!.date)}` : ""}</span><h3>{areaName(day.area)}</h3></div>
             {result.composition ? <p className="day-allowance">Đã chừa 60 phút nghỉ trưa và 35 phút giữa các điểm. {day.day === 1 ? "Ngày đến có thêm thời gian ổn định chỗ ở." : ""} Đây là ước tính, chưa theo đường thực tế.</p> : null}
             {!day.visits.length ? <p>Chưa đủ địa điểm phù hợp cho ngày này.</p> : <ol>{day.visits.map(({ place, estimated_visit_minutes, geodesic_from_previous_km }) => <li key={place.id} data-reference-id={place.id}>
               <h4>{place.name}</h4><p>Tham quan khoảng {estimated_visit_minutes} phút (ước tính)</p>

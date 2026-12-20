@@ -22,6 +22,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.modules.demo_planning.regions import PLACE_LABELS
 from app.modules.demo_planning.schemas import ReferencePlace, ReferenceResult
 from app.modules.demo_planning.smart_schemas import TransportOption
 from app.modules.service_commerce.document_pdf import branded_pdf
@@ -30,13 +31,7 @@ VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
 INK, FOREST, SAGE, GOLD, LINE, PAPER = (
     HexColor(value) for value in ("#28332D", "#182D26", "#5C6D62", "#8A6D2F", "#D8D0BD", "#F6F1E4")
 )
-AREAS = {
-    "hanoi": "Hà Nội",
-    "dalat": "Đà Lạt",
-    "danang": "Đà Nẵng",
-    "hoian": "Hội An",
-    "danang-hoian": "Đà Nẵng – Hội An",
-}
+AREAS = PLACE_LABELS
 AIRPORTS = {
     "SGN": "Sân bay Tân Sơn Nhất (SGN)",
     "HAN": "Sân bay Nội Bài (HAN)",

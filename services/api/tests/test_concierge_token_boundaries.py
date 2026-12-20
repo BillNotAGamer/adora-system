@@ -21,6 +21,7 @@ from app.modules.concierge.provider import (
 from app.modules.concierge.schemas import JourneyCanvasState, TravelPreferences
 from app.modules.concierge.tools import _cluster_from_text
 from app.modules.demo_planning.knowledge import Knowledge, load_verified
+from app.modules.demo_planning.regions import mentioned
 from app.modules.discovery_survey.matching import _VN_KEYWORD_INTENTS
 
 
@@ -185,10 +186,30 @@ def test_lookalike_words_name_no_destination(knowledge: Knowledge, text: str) ->
 
 
 @pytest.mark.parametrize(
-    ("text", "label"), [("Đi Huế", "Huế"), ("di hue", "Huế"), ("Đi Gia Lai", "Gia Lai")]
+    ("text", "cluster"),
+    [("Đi Huế", "hue"), ("di hue", "hue"), ("Đi Gia Lai", "pleiku"), ("di gia lai", "pleiku")],
 )
-def test_real_place_names_still_resolve(knowledge: Knowledge, text: str, label: str) -> None:
-    assert read(knowledge, text)["unsupported_label"] == label
+def test_real_place_names_still_resolve(knowledge: Knowledge, text: str, cluster: str) -> None:
+    signals = read(knowledge, text)
+    assert signals["cluster"] == cluster
+    assert "unsupported_label" not in signals
+
+
+def test_a_region_without_itineraries_is_named_as_unsupported(knowledge: Knowledge) -> None:
+    assert read(knowledge, "Đi Lai Châu")["unsupported_label"] == "Lai Châu"
+
+
+@pytest.mark.parametrize("text", ["Cần thở một chút", "Ba bé nhỏ đi cùng", "Muốn hội ăn uống"])
+def test_typed_accents_rule_out_similar_names(text: str) -> None:
+    assert mentioned(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "cluster"),
+    [("Đà Nẳng", "danang-hoian"), ("Vũng Tầu", "vungtau"), ("sa pa", "sapa-bacha")],
+)
+def test_common_spelling_slips_still_name_the_region(text: str, cluster: str) -> None:
+    assert mentioned(text) == [cluster]
 
 
 def test_tool_destination_matching_uses_whole_words() -> None:

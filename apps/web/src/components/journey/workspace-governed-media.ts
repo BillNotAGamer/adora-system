@@ -1,3 +1,5 @@
+import { regionOf } from "../../lib/regions.ts";
+
 export interface GovernedThumbnailMedia {
   thumbnail_url: string;
   alt_text?: string;
@@ -64,15 +66,8 @@ export interface DestinationDetailMediaResponse {
   }>;
 }
 
-export const CLUSTER_TO_DESTINATION_SLUG: Record<string, string> = {
-  dalat: "da-lat",
-  hanoi: "ha-noi",
-  "danang-hoian": "da-nang-hoi-an",
-};
-
 export function resolveDestinationSlug(clusterKey?: string | null): string | null {
-  if (!clusterKey) return null;
-  return CLUSTER_TO_DESTINATION_SLUG[clusterKey] ?? null;
+  return regionOf(clusterKey)?.slug ?? null;
 }
 
 export function selectGovernedMediaForSlug(

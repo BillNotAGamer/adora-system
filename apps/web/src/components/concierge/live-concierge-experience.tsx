@@ -72,7 +72,7 @@ const EMPTY_CANVAS: JourneyCanvasState = {
   budget_estimate: null,
   unresolved_decisions: [
     "Điểm xuất phát (TP.HCM, Hà Nội, Đà Nẵng hoặc Đà Lạt)",
-    "Chọn điểm đến: Hà Nội, Đà Lạt hoặc Đà Nẵng – Hội An",
+    "Chọn một vùng có lịch trình theo ngày",
   ],
   planning_coverage_note: null,
   can_save_journey: false,

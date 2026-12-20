@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.demo_planning.regions import check_cluster_or_discovery
 from app.modules.service_commerce.selection_contract import CommercialSelectionContract
 
 
@@ -130,7 +131,7 @@ class DestinationCandidate(SurveyDTO):
     display_name: str
     province_code: str
     province_name: str
-    cluster: Literal["hanoi", "dalat", "danang-hoian", "discovery-only"]
+    cluster: Annotated[str, AfterValidator(check_cluster_or_discovery)]
     coverage_tier: Literal["itinerary_ready", "discovery_only"]
     itinerary_ready: bool
     activity_count: int = Field(ge=0)

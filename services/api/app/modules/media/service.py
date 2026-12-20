@@ -220,7 +220,7 @@ async def list_associable_entities(
                 "cluster": cluster_key,
             }
         )
-    for entry in catalog["entries"][:170]:
+    for entry in catalog["entries"]:
         destinations.append(
             {
                 "entity_type": "destination",
@@ -233,8 +233,8 @@ async def list_associable_entities(
         )
 
     activities: list[dict[str, Any]] = []
-    sorted_places = sorted(knowledge.places.values(), key=lambda p: (p.cluster, p.name))
-    for place in sorted_places[:200]:
+    sorted_places = sorted(knowledge.published.values(), key=lambda p: (p.cluster, p.name))
+    for place in sorted_places:
         cluster_meta = PILOT_CLUSTER_METADATA.get(place.cluster)
         cluster_slug = cluster_meta["slug"] if cluster_meta else place.cluster
         activities.append(
@@ -367,8 +367,8 @@ async def validate_entity_association(
         raise HTTPException(status_code=422, detail="Unknown destination entity_id")
 
     if entity_type == "activity":
-        if norm_entity in knowledge.places:
-            place = knowledge.places[norm_entity]
+        if norm_entity in knowledge.published:
+            place = knowledge.published[norm_entity]
             cmeta = PILOT_CLUSTER_METADATA.get(place.cluster)
             return (cmeta["slug"] if cmeta else norm_slug), place.id, place.id
         raise HTTPException(

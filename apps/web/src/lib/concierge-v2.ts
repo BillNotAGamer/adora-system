@@ -9,7 +9,7 @@ export type ConciergeMode = "live-ai" | "fallback";
 export interface TravelPreferences {
   origin: "SGN" | "HAN" | "DAD" | "DLI" | null;
   destination_id: string | null;
-  destination_cluster: "hanoi" | "dalat" | "danang-hoian" | null;
+  destination_cluster: string | null;
   destination_name: string | null;
   requested_unsupported_destination: string | null;
   start_date: string | null;
@@ -69,7 +69,7 @@ export interface BudgetEstimate {
 
 export interface SaveJourneyPreview {
   suggested_title: string;
-  cluster: "hanoi" | "dalat" | "danang-hoian";
+  cluster: string;
   days: number;
   stop_count: number;
   has_valid_receipt: boolean;
@@ -375,11 +375,10 @@ export const STARTER_PROMPTS: readonly string[] = [
   "So sánh Đà Lạt và Đà Nẵng – Hội An cho chuyến đi 3 ngày.",
 ];
 
-export function destinationHeroImage(cluster: string | null | undefined): string {
+/** Stock header photo. Every one was taken around Đà Lạt, so no other destination gets one. */
+export function destinationHeroImage(cluster: string | null | undefined): string | null {
   if (cluster === "dalat") return "/images/discover/dalat-lake-dusk.webp";
-  if (cluster === "hanoi") return "/images/home/highland-coffee-ritual.webp";
-  if (cluster === "danang-hoian") return "/images/home/dalat-pine-trail.webp";
-  return "/images/home/adora-highlands-hero.webp";
+  return cluster ? null : "/images/home/adora-highlands-hero.webp";
 }
 
 export function modeBadgeCopy(

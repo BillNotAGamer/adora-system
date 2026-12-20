@@ -38,6 +38,7 @@ from app.modules.demo_planning.itinerary import (
     transport_gap_note,
 )
 from app.modules.demo_planning.knowledge import Knowledge
+from app.modules.demo_planning.regions import REGIONS
 from app.modules.demo_planning.scheduling import HALF_DAY_MINUTES as HALF_DAY_TIME_BUDGET_MINUTES
 from app.modules.demo_planning.scheduling import visit_minutes as _visit_minutes
 from app.modules.demo_planning.schemas import ReferencePlace, ReferenceResult
@@ -125,6 +126,7 @@ async def list_eligible_activities_for_destination(
 
     meta = PILOT_CLUSTER_METADATA[cluster]
     _days, _per_day, max_slots, avail_mins = _capacity_for_profile(profile)
+    max_days = REGIONS[cluster].max_days
 
     photos = (await load_published_runtime_overlay(session)).media_by_activity
 
@@ -184,6 +186,14 @@ async def list_eligible_activities_for_destination(
         activities=items,
         selected_activity_ids=[aid for aid in selected_activity_ids if aid in knowledge.places],
         data_limitations=[
+            *(
+                [
+                    f"Khu vực này hiện có đủ địa điểm đã kiểm tra cho tối đa {max_days} ngày; "
+                    "những ngày còn lại sẽ để trống."
+                ]
+                if _days > max_days
+                else []
+            ),
             "Thời lượng tham quan là ước tính lập kế hoạch, không phải lịch mở cửa thực tế.",
             "Giá vé vào cửa và tình trạng hoạt động tại từng điểm chưa được xác thực.",
         ],
@@ -301,10 +311,8 @@ def validate_confirmed_selection(
         raise HTTPException(
             status_code=422,
             detail=(
-                "Điểm đến này chỉ thuộc phạm vi khám phá địa lý toàn quốc và chưa đủ dữ "
-                "liệu hoạt động"
-                "để ghép lịch trình chi tiết. Vui lòng chọn một trong 3 cụm hỗ trợ (Hà "
-                "Nội, Đà Lạt, Đà Nẵng – Hội An)."
+                "Điểm đến này mới ở phạm vi khám phá và chưa đủ dữ liệu hoạt động để ghép lịch "
+                "trình chi tiết. Vui lòng chọn một khu vực ADORA đã hỗ trợ lịch trình."
             ),
         )
     if not selected_activity_ids:
@@ -474,7 +482,7 @@ def compose_confirmed_itinerary(
 
     prefs = TravelPreferences(
         origin=request.origin,
-        destination_cluster=cast(Literal["hanoi", "dalat", "danang-hoian"], cluster),
+        destination_cluster=cluster,
         destination_name=meta["name"],
         days=effective_days,
         duration_kind=effective_duration_kind,
@@ -568,7 +576,7 @@ def compose_confirmed_itinerary(
         can_save_journey=True,
         save_preview=SaveJourneyPreview(
             suggested_title=f"Hành trình {meta['name']} {duration_title_suffix}",
-            cluster=cast(Literal["hanoi", "dalat", "danang-hoian"], cluster),
+            cluster=cluster,
             days=effective_days,
             stop_count=len(confirmed_places),
             has_valid_receipt=True,
