@@ -20,6 +20,7 @@ import {
 } from "@/components/journey/editorial-destination-art";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
+import { readJson } from "@/lib/read-json";
 import { PLANNED_REGIONS, REGION_PARTS, regionOf } from "@/lib/regions";
 
 interface ProvinceOption {
@@ -233,11 +234,10 @@ export function NationalDestinationDiscovery() {
     let active = true;
     (async () => {
       try {
-        const resp = await fetch("/api/customer/concierge?action=destinations", {
-          cache: "no-store",
-        });
-        if (!resp.ok) throw new Error("Không tải được danh mục điểm đến.");
-        const data = (await resp.json()) as EditorialCatalogResponse;
+        const { data } = await readJson<EditorialCatalogResponse>(
+          "/api/customer/concierge?action=destinations",
+        );
+        if (!data) throw new Error("Không tải được danh mục điểm đến.");
         if (active) setCatalog(data);
       } catch {
         if (active) {

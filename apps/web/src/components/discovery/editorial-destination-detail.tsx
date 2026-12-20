@@ -27,6 +27,7 @@ import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { regionOf } from "@/lib/regions";
 import { VisitingFacts } from "@/components/journey/visiting-info";
 import { ORIGIN_VI, formatMinutes, formatVnd } from "@/lib/concierge-v2";
+import { readJson } from "@/lib/read-json";
 import type { VisitingInfo } from "@/lib/visiting-info";
 
 interface RepresentativeActivity {
@@ -252,16 +253,14 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
     let active = true;
     (async () => {
       try {
-        const resp = await fetch(
+        const { status, data } = await readJson<DestinationDetailPayload>(
           `/api/customer/concierge?action=destination-detail&slug=${encodeURIComponent(slug)}`,
-          { cache: "no-store" },
         );
-        if (resp.status === 404) {
+        if (status === 404) {
           if (active) setNotFound(true);
           return;
         }
-        if (!resp.ok) throw new Error("fetch_failed");
-        const data = (await resp.json()) as DestinationDetailPayload;
+        if (!data) throw new Error("fetch_failed");
         if (active) setDetail(data);
       } catch {
         if (active) setLoadFailed(true);
