@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
 import { JourneyWorkspaceSkeleton } from "@/components/journey/personal-journey-workspace";
+import { TicketCosts, TicketStopNote } from "@/components/journey/ticket-costs";
 import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { formatMinutes, formatVnd } from "@/lib/concierge-v2";
 import type { Journey } from "@/lib/customer-contract";
@@ -223,6 +224,11 @@ export function SavedJourneyView({ journeyId }: Readonly<{ journeyId: string }>)
                                 {visit.place.summary}
                               </p>
                             ) : null}
+                            <TicketStopNote
+                              stop={plan?.tickets?.stops.find(
+                                (item) => item.reference_id === visit.place.id,
+                              )}
+                            />
                           </li>
                         );
                       })}
@@ -273,7 +279,18 @@ export function SavedJourneyView({ journeyId }: Readonly<{ journeyId: string }>)
                   </div>
                 </dl>
                 <p className="mt-3 text-xs leading-5 text-[var(--v2j-ink-muted)]">
-                  Chỉ là ước tính mô phỏng. Chưa gồm lưu trú, vé tham quan và ăn uống.
+                  Chỉ là ước tính mô phỏng. Chưa gồm lưu trú và ăn uống.
+                  {plan.tickets ? " Vé tham quan được tính riêng ở dưới." : " Cũng chưa gồm vé tham quan."}
+                </p>
+              </section>
+            ) : null}
+            {plan?.tickets ? (
+              <section className="v2j-dossier-card v2j-dossier-card--ivory" data-v2j-saved-tickets>
+                <h2 className="v2j-serif text-2xl">Vé tham quan</h2>
+                <TicketCosts tickets={plan.tickets} />
+                <p className="mt-2 text-xs leading-5 text-[var(--v2j-ink-muted)]">
+                  Giá và giờ mở cửa theo dữ liệu lúc bạn lưu, kiểm tra ngày{" "}
+                  {travelDate(plan.tickets.checked_on)}.
                 </p>
               </section>
             ) : null}

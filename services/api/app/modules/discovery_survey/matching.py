@@ -1064,7 +1064,7 @@ async def compute_recommendations(
         },
         unknown_information=[
             "Giá phòng lưu trú thực tế và tình trạng còn phòng.",
-            "Giá vé tham quan, giờ mở cửa và chi phí ăn uống thực tế.",
+            "Giá vé và giờ mở cửa của những điểm ADORA chưa xác nhận được; chi phí ăn uống.",
             "Điểm xếp hạng và nhận xét du khách đã xác thực.",
             "Điều kiện tiếp cận thực tế tại hiện trường cho nhu cầu di chuyển đặc biệt.",
         ],

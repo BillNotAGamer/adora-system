@@ -42,6 +42,7 @@ import {
   selectGovernedMediaForSlug,
   type WorkspaceGovernedMediaEntry,
 } from "@/components/journey/workspace-governed-media";
+import { TicketCosts, TicketStopNote } from "@/components/journey/ticket-costs";
 import { PhotoCredit } from "@/components/media/photo-credit";
 import {
   INTEREST_VI,
@@ -57,6 +58,7 @@ import { customerFetch, readCustomerSession, responseMessage } from "@/lib/custo
 import { clock } from "@/lib/smart-travel";
 import { placeLabel, regionOf } from "@/lib/regions";
 import { travelLegTime } from "@/lib/travel-presentation";
+import { missingTickets, ticketHeadline } from "@/lib/visiting-info";
 
 type WorkspaceTab = "overview" | "itinerary" | "transport" | "accommodation" | "budget";
 
@@ -72,6 +74,8 @@ interface EligibleAlternative {
   latitude: number;
   longitude: number;
   editorial_note: string | null;
+  price_vi?: string;
+  hours_vi?: string;
 }
 
 const TAB_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
@@ -407,6 +411,8 @@ export function PersonalJourneyWorkspace({
 
   const stopCount = comp ? comp.days.reduce((acc, d) => acc + d.visits.length, 0) : 0;
   const travelers = prefs.travelers ?? 2;
+  const childAges = prefs.child_ages ?? [];
+  const tickets = smartComp?.tickets ?? null;
   const startIso = smartComp?.request.start_date ?? prefs.start_date ?? null;
   const startDateVi = tripSpan?.departure_date_vi ?? formatUnambiguousViDate(startIso);
   const transportPerPersonOneWay = canvas.selected_transport?.illustrative_fare_vnd ?? null;
@@ -682,12 +688,22 @@ export function PersonalJourneyWorkspace({
                           <strong className="text-[var(--v2j-ink)]">
                             {formatVnd(transportSubtotal)}
                           </strong>{" "}
-                          cho {travelers} người. Lưu trú, ăn uống và vé tham quan:{" "}
+                          cho {travelers} người. Lưu trú và ăn uống:{" "}
                           <strong className="text-[var(--v2j-ink)]">Chưa biết</strong>.
                         </>
                       ) : (
                         "Chọn phương tiện mô phỏng để xem chi phí di chuyển."
                       )}
+                    </p>
+                    <p
+                      className="mt-1 text-sm leading-7 text-[var(--v2j-ink-muted)]"
+                      data-v2j-overview-tickets
+                    >
+                      Vé tham quan:{" "}
+                      <strong className="text-[var(--v2j-ink)]">
+                        {tickets ? ticketHeadline(tickets) : "Chưa biết"}
+                      </strong>
+                      .{tickets && missingTickets(tickets) ? " Còn điểm chưa rõ giá vé." : ""}
                     </p>
                   </div>
                 </div>
@@ -825,8 +841,8 @@ export function PersonalJourneyWorkspace({
                 <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#466057]">
                   Chỉnh chuyến đi
                 </p>
-                <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="grid min-w-0 content-start gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
                     Số ngày tại điểm đến
                     <select
                       value={prefs.days ?? 3}
@@ -837,7 +853,7 @@ export function PersonalJourneyWorkspace({
                           `Đã cập nhật hành trình sang ${e.target.value} ngày tại điểm đến.`,
                         )
                       }
-                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      className="min-h-10 w-full min-w-0 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
                       data-v2j-days-select
                     >
                       {dayChoices.map((d) => (
@@ -848,7 +864,7 @@ export function PersonalJourneyWorkspace({
                     </select>
                   </label>
 
-                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                  <label className="grid min-w-0 content-start gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
                     Nhịp tham quan
                     <select
                       value={prefs.pace ?? "balanced"}
@@ -859,7 +875,7 @@ export function PersonalJourneyWorkspace({
                           "Đã điều chỉnh nhịp tham quan và tính lại khung giờ.",
                         )
                       }
-                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      className="min-h-10 w-full min-w-0 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
                       data-v2j-pace-select
                     >
                       <option value="slow">Chậm · tối đa 2 điểm/ngày</option>
@@ -868,7 +884,7 @@ export function PersonalJourneyWorkspace({
                     </select>
                   </label>
 
-                  <label className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                  <label className="grid min-w-0 content-start gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
                     Số người
                     <select
                       value={travelers}
@@ -879,7 +895,7 @@ export function PersonalJourneyWorkspace({
                           `Đã cập nhật nhóm ${e.target.value} người và tính lại di chuyển.`,
                         )
                       }
-                      className="min-h-10 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      className="min-h-10 w-full min-w-0 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
                       data-v2j-travelers-select
                     >
                       {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
@@ -890,8 +906,62 @@ export function PersonalJourneyWorkspace({
                     </select>
                   </label>
 
+                  <div
+                    className="grid min-w-0 content-start gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]"
+                    data-v2j-children
+                  >
+                    <label htmlFor="v2j-add-child">Trẻ em trong nhóm (để tính giá vé)</label>
+                    <select
+                      id="v2j-add-child"
+                      value=""
+                      disabled={mutating || childAges.length >= travelers - 1}
+                      onChange={(e) => {
+                        const age = Number(e.target.value);
+                        void mutateWorkspace(
+                          { child_ages: [...childAges, age].sort((a, b) => a - b) },
+                          `Đã thêm trẻ ${age ? `${age} tuổi` : "dưới 1 tuổi"} và tính lại giá vé.`,
+                        );
+                      }}
+                      className="min-h-10 w-full min-w-0 border border-[var(--v2j-hairline)] bg-white px-2.5 text-sm text-[var(--v2j-ink)]"
+                      data-v2j-child-add
+                    >
+                      <option value="" disabled>
+                        {childAges.length >= travelers - 1
+                          ? "Nhóm cần ít nhất 1 người lớn"
+                          : "Thêm trẻ, chọn tuổi"}
+                      </option>
+                      {Array.from({ length: 18 }, (_, age) => (
+                        <option key={age} value={age}>
+                          {age ? `${age} tuổi` : "Dưới 1 tuổi"}
+                        </option>
+                      ))}
+                    </select>
+                    {childAges.length ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {childAges.map((age, index) => (
+                          <button
+                            key={`${age}-${index}`}
+                            type="button"
+                            disabled={mutating}
+                            className="min-h-8 border border-[var(--v2j-hairline)] bg-white px-2 text-xs text-[var(--v2j-ink)]"
+                            aria-label={`Bỏ trẻ ${age} tuổi khỏi nhóm`}
+                            data-v2j-child-remove={age}
+                            onClick={() =>
+                              void mutateWorkspace(
+                                { child_ages: childAges.filter((_, i) => i !== index) },
+                                "Đã cập nhật nhóm và tính lại giá vé.",
+                              )
+                            }
+                          >
+                            {age ? `${age} tuổi` : "Dưới 1 tuổi"} ×
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+
                   {/* Unambiguous Vietnamese Date Selector (5A) */}
-                  <div className="grid gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
+                  <div className="grid min-w-0 content-start gap-1 text-xs font-medium text-[var(--v2j-ink-muted)]">
                     <span>Ngày khởi hành (Ngày/Tháng/Năm)</span>
                     <label className="v2j-vi-date-control" data-v2j-vi-date-display>
                       <span className="truncate font-medium text-[var(--v2j-ink)]">
@@ -997,6 +1067,7 @@ export function PersonalJourneyWorkspace({
                               const isEditing = editingStopId === stopId;
                               const isReplacing = replacingStopId === stopId;
                               const transferLeg = dayLegs[vIdx];
+                              const ticket = tickets?.stops.find((s) => s.reference_id === stopId);
 
                               return (
                                 <div key={`${day.day}-${stopId}`} className="grid gap-2.5">
@@ -1013,8 +1084,8 @@ export function PersonalJourneyWorkspace({
                                   ) : null}
 
                                   <article className="v2j-moment-card" data-v2j-stop={stopId}>
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                      <div>
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--v2j-ink-muted)]">
                                           <span className="font-semibold text-[#87652c]">
                                             {timed
@@ -1028,9 +1099,13 @@ export function PersonalJourneyWorkspace({
                                         <h4 className="v2j-serif mt-1 text-2xl text-[var(--v2j-ink)]">
                                           {visit.place.name}
                                         </h4>
-                                        <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink-muted)]">
-                                          Hãy kiểm tra giờ mở cửa, giá vé và lối vào trước khi đi.
-                                        </p>
+                                        {ticket ? (
+                                          <TicketStopNote stop={ticket} />
+                                        ) : (
+                                          <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink-muted)]">
+                                            Hãy kiểm tra giờ mở cửa, giá vé và lối vào trước khi đi.
+                                          </p>
+                                        )}
                                         {governedMedia?.activityMediaById[stopId] ? (
                                           <>
                                           <div className="relative mt-2.5 h-20 w-32 overflow-hidden bg-[#131f1a]">
@@ -1060,7 +1135,7 @@ export function PersonalJourneyWorkspace({
                                       {/* Contextual Edit Trigger (reveals reorder / replace / remove cleanly on demand) */}
                                       <button
                                         type="button"
-                                        className="inline-flex min-h-8 items-center gap-1.5 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-3 text-xs font-semibold text-[var(--v2j-forest)] hover:border-[var(--v2j-forest)]"
+                                        className="inline-flex shrink-0 min-h-8 items-center gap-1.5 border border-[var(--v2j-hairline)] bg-[var(--v2j-paper)] px-3 text-xs font-semibold text-[var(--v2j-forest)] hover:border-[var(--v2j-forest)]"
                                         aria-expanded={isEditing || isReplacing}
                                         data-v2j-edit-stop-toggle={stopId}
                                         onClick={() => {
@@ -1209,6 +1284,8 @@ export function PersonalJourneyWorkspace({
                                                 </strong>
                                                 <span className="text-[var(--v2j-ink-muted)]">
                                                   ~{alt.estimated_visit_minutes} phút
+                                                  {alt.price_vi ? ` · Vé: ${alt.price_vi}` : ""}
+                                                  {alt.hours_vi ? ` · Giờ: ${alt.hours_vi}` : ""}
                                                 </span>
                                               </span>
                                               <Check
@@ -1656,17 +1733,32 @@ export function PersonalJourneyWorkspace({
                     </div>
                   </div>
 
-                  <div className="v2j-budget-row">
+                  <div className="v2j-budget-row" data-v2j-budget-tickets>
                     <div>
-                      <p className="font-semibold">4. Vé tham quan &amp; hoạt động</p>
+                      <p className="font-semibold">4. Vé tham quan</p>
                       <p className="mt-0.5 text-xs text-[var(--v2j-ink-muted)]">
-                        Hãy kiểm tra giá vé và giờ mở cửa tại điểm đến.
+                        {tickets
+                          ? "Theo giá đã công bố. Xem từng điểm ở dưới."
+                          : "Hãy kiểm tra giá vé và giờ mở cửa tại điểm đến."}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-semibold text-[var(--v2j-ink-muted)]">Chưa biết</p>
+                      <p className={tickets ? "font-bold" : "font-semibold text-[var(--v2j-ink-muted)]"}>
+                        {tickets ? ticketHeadline(tickets) : "Chưa biết"}
+                      </p>
+                      {tickets && !tickets.complete ? (
+                        <span className="v2j-pill v2j-pill--discovery mt-1">Chưa đủ</span>
+                      ) : null}
                     </div>
                   </div>
+                  {tickets ? (
+                    <details className="border-b border-[var(--v2j-hairline)] py-3" open>
+                      <summary className="cursor-pointer text-xs font-semibold text-[var(--v2j-forest)]">
+                        Vé từng điểm tham quan
+                      </summary>
+                      <TicketCosts tickets={tickets} />
+                    </details>
+                  ) : null}
 
                   <div className="v2j-budget-row">
                     <div>
@@ -1710,6 +1802,9 @@ export function PersonalJourneyWorkspace({
                     {transportSubtotal !== null ? formatVnd(transportSubtotal) : "Chưa tính"}
                   </span>
                 </div>
+                <p className="mt-2 text-xs leading-6 text-[var(--v2j-ink-muted)]">
+                  Di chuyển, vé tham quan và phí ADORA là ba khoản riêng, không cộng chung.
+                </p>
 
                 {conversation.canvas.commercial_selection?.contract_version ? (
                   <div className="v2j-alert mt-4" data-v2j-commercial-contract>

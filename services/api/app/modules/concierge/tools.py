@@ -31,6 +31,12 @@ from app.modules.concierge.schemas import (
     ToolExecutionRecord,
     TravelPreferences,
 )
+from app.modules.concierge.ticket_facts import (
+    cost_disclaimer,
+    cost_items,
+    plan_tickets,
+    tickets_sentence,
+)
 from app.modules.demo_planning import regions
 from app.modules.demo_planning.itinerary import (
     ZONE,
@@ -133,6 +139,11 @@ def _province_lookup(catalog: dict[str, Any]) -> dict[str, str]:
     return {p["code"]: p["name"] for p in catalog["provinces"]}
 
 
+def children_within(child_ages: list[int], travelers: int) -> list[int]:
+    """Children are part of the party and never travel without an adult."""
+    return child_ages[: max(0, travelers - 1)]
+
+
 def _build_smart_request(
     prefs: TravelPreferences, destination_id: str, *, include_transport: bool = True
 ) -> SmartRequest:
@@ -146,6 +157,7 @@ def _build_smart_request(
         budget=prefs.budget or "balanced",
         pace=prefs.pace or "balanced",
         travelers=prefs.travelers or 2,
+        child_ages=children_within(prefs.child_ages, prefs.travelers or 2),
         transport_id=prefs.transport_id if include_transport else None,
         mobility=prefs.mobility,
         excluded_ids=list(prefs.excluded_ids),
@@ -345,21 +357,11 @@ def _build_budget_estimate(result: ReferenceResult | None) -> BudgetEstimate | N
             status="estimated",
         )
     )
-    items.append(
-        BudgetEstimateItem(
-            label="Lưu trú, ăn uống & vé tham quan",
-            amount_vnd=None,
-            basis="Chưa có giá xác minh từ nhà cung cấp — giữ nguyên là chưa biết",
-            status="unknown",
-        )
-    )
+    items.extend(cost_items(comp.tickets))
     return BudgetEstimate(
         estimated_transport_subtotal_vnd=comp.estimated_transport_subtotal_vnd,
         total_trip_price_vnd=None,
-        disclaimer=(
-            "Chỉ tạm tính phần di chuyển mô phỏng (₫), chưa phải báo giá. Lưu trú, ăn uống "
-            "và vé tham quan chưa có giá xác minh nên chưa tính tổng chi phí chuyến đi."
-        ),
+        disclaimer=cost_disclaimer(comp.tickets),
         items=items,
     )
 
@@ -911,6 +913,8 @@ class ConciergeToolRegistry:
             prefs.pace = args.pace
         if args.travelers:
             prefs.travelers = args.travelers
+        if args.child_ages is not None:
+            prefs.child_ages = args.child_ages
         if args.avoid_flight is not None:
             prefs.avoid_flight = args.avoid_flight
         if args.preferred_transport_mode:
@@ -1101,6 +1105,8 @@ class ConciergeToolRegistry:
             prefs.pace = args.pace
         if args.travelers is not None:
             prefs.travelers = args.travelers
+        if args.child_ages is not None:
+            prefs.child_ages = args.child_ages
         if args.origin is not None:
             prefs.origin = args.origin
             prefs.transport_id = None
@@ -1196,12 +1202,13 @@ class ConciergeToolRegistry:
                 model_signal={"ok": False, "error": "itinerary_required_for_budget"},
             )
         updated.add("budget")
+        tickets = plan_tickets(canvas)
         return ToolExecutionOutput(
             ok=True,
             tool_name="estimate_trip_budget",
             summary=(
-                "Đã tạm tính chi phí di chuyển mô phỏng (lưu trú, ăn uống và vé giữ "
-                "nguyên là chưa biết)."
+                "Đã tạm tính chi phí di chuyển mô phỏng và vé tham quan đã có giá "
+                "(lưu trú và ăn uống giữ nguyên là chưa biết)."
             ),
             grounded_refs=[],
             model_signal={
@@ -1209,6 +1216,7 @@ class ConciergeToolRegistry:
                 "estimated_transport_subtotal_vnd": estimate.estimated_transport_subtotal_vnd,
                 "total_trip_price_vnd": None,
                 "accommodation_and_food_known": False,
+                "entry_tickets_vi": tickets_sentence(tickets) if tickets else None,
             },
         )
 

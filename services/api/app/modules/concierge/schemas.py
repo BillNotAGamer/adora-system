@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -13,6 +13,9 @@ from app.modules.demo_planning.smart_schemas import AccommodationArea, Intent, T
 
 CONCIERGE_OPERATION: Literal["adora-concierge-v1"] = "adora-concierge-v1"
 CONCIERGE_CONTRACT = "adora-concierge-v1"
+
+# Ages of the children already counted among the travelers; tickets are priced by age.
+ChildAges = Annotated[list[Annotated[int, Field(ge=0, le=17)]], Field(max_length=11)]
 
 AllowedToolName = Literal[
     "search_destinations",
@@ -57,6 +60,7 @@ class TravelPreferences(ConciergeDTO):
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
     travelers: int | None = Field(default=None, ge=1, le=12)
+    child_ages: ChildAges = Field(default_factory=list)
     avoid_flight: bool = False
     preferred_transport_mode: Literal["flight", "coach", "local"] | None = None
     transport_id: str | None = Field(default=None, max_length=80)
@@ -123,7 +127,7 @@ class BudgetEstimateItem(ConciergeDTO):
     label: str
     amount_vnd: int | None = None
     basis: str
-    status: Literal["simulated", "estimated", "unknown"]
+    status: Literal["simulated", "estimated", "verified", "reported", "unknown"]
 
 
 class BudgetEstimate(ConciergeDTO):
@@ -194,8 +198,8 @@ class ProposalBeforeAfterDiff(ConciergeDTO):
     estimated_cost_after_vnd: int | None = None
     estimated_cost_delta_vnd: int | None = None
     cost_basis_note_vi: str = (
-        "Chỉ phản ánh chênh lệch ước tính di chuyển mô phỏng; chi phí lưu trú, "
-        "vé tham quan và ăn uống chưa có báo giá xác thực."
+        "Chỉ phản ánh chênh lệch ước tính di chuyển mô phỏng; chưa gồm vé tham quan, "
+        "lưu trú và ăn uống."
     )
     budget_implications_vi: list[str] = Field(default_factory=list)
     unresolved_constraints_vi: list[str] = Field(default_factory=list)
@@ -423,6 +427,7 @@ class ComposeItineraryInput(ConciergeDTO):
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
     travelers: int | None = Field(default=None, ge=1, le=12)
+    child_ages: ChildAges | None = None
     transport_id: str | None = Field(default=None, max_length=80)
     preferred_transport_mode: Literal["flight", "coach", "local"] | None = None
     avoid_flight: bool | None = None
@@ -435,6 +440,7 @@ class ModifyItineraryInput(ConciergeDTO):
     budget: Literal["low", "balanced", "comfortable"] | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
     travelers: int | None = Field(default=None, ge=1, le=12)
+    child_ages: ChildAges | None = None
     origin: Literal["SGN", "HAN", "DAD", "DLI"] | None = None
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     preferred_transport_mode: Literal["flight", "coach", "local"] | None = None
@@ -489,6 +495,7 @@ class WorkspaceMutationRequest(ConciergeDTO):
     start_date: str | None = Field(default=None, pattern=r"^20[23][0-9]-[01][0-9]-[0-3][0-9]$")
     days: int | None = Field(default=None, ge=2, le=7)
     travelers: int | None = Field(default=None, ge=1, le=12)
+    child_ages: ChildAges | None = None
     pace: Literal["slow", "balanced", "active"] | None = None
     budget: Literal["low", "balanced", "comfortable"] | None = None
     transport_id: str | None = Field(default=None, max_length=80)
@@ -513,6 +520,8 @@ class EligibleAlternativePlace(ConciergeDTO):
     latitude: float
     longitude: float
     editorial_note: str | None = None
+    price_vi: str | None = None
+    hours_vi: str | None = None
 
 
 class WorkspaceAlternativesResponse(ConciergeDTO):

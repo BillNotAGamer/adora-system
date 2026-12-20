@@ -234,7 +234,23 @@ _CHILDREN = re.compile(
     rf"\b{_NUMBER}\s*(?:em\s+be|be|tre(?:\s+(?:em|nho))?|chau|dua(?:\s+(?:tre|nho|con))?"
     r"|con(?:\s+nho)?)\b(?!\s+(?:duong|song|so|suoi|pho)\b)"
 )
+_CHILD_AGES = re.compile(
+    r"\b(?:em\s+be|be|tre(?:\s+(?:em|nho))?|chau|con(?:\s+nho)?)\b\D{0,12}?"
+    r"(\d{1,2}(?:\s*(?:tuoi)?\s*(?:,|va)\s*(?:(?:\d\s+)?be\s+)?\d{1,2})*)\s*tuoi\b"
+)
 _PEOPLE = re.compile(rf"\b{_NUMBER}\s*(?:nguoi|khach|ban)\b(?!\s+(?:do|bay)\b)")
+
+
+def child_ages(norm: str) -> list[int]:
+    """Ages the traveller gave: "1 bé 6 tuổi", "2 bé 5 và 8 tuổi", "2 bé 5 tuổi" (both five)."""
+    ages: list[int] = []
+    for match in _CHILD_AGES.finditer(norm):
+        told = [int(n) for n in re.findall(r"\d{1,2}(?!\s*be\b)", match.group(1))]
+        count = re.search(r"(\d{1,2})\s*$", norm[: match.start()])
+        if len(told) == 1 and count and 1 < int(count.group(1)) <= MAX_PARTY:
+            told *= int(count.group(1))
+        ages.extend(told)
+    return ages if all(age <= 17 for age in ages) else []
 
 
 def party_signals(norm: str, current: int | None) -> dict[str, Any]:

@@ -43,7 +43,7 @@ const resultSchema = z.strictObject({
   composition: compositionSchema.nullable().default(null),
   mode: z.enum(["deterministic-preview", "live-ai"]), status: z.enum(["complete", "partial", "unsupported"]),
   provider_status: z.string().default("not-requested"), generation_receipt: z.string().nullable().default(null),
-  request: referenceRequestSchema, batch: z.enum(["coverage-20261126-final-v2", "adora-verified-attractions-v1"]),
+  request: referenceRequestSchema, batch: z.enum(["coverage-20261126-final-v2", "adora-verified-attractions-v1", "adora-national-attractions-v2"]),
   manifest_sha256: z.string().regex(/^[a-f0-9]{64}$/),
   eligibility_version: z.literal("demo01-reference-v1"), considered: z.number().int().nonnegative(),
   eligible: z.number().int().nonnegative(), rejection_counts: z.record(z.string(), z.number().int().nonnegative()),
@@ -83,6 +83,12 @@ export function parseReferenceResult(value: unknown): ReferenceResult {
       + [composition.inbound, composition.outbound].reduce((n, option) => n + (option?.illustrative_fare_vnd ?? 0) * composition.request.travelers, 0);
     if (transport !== composition.estimated_transport_subtotal_vnd)
       throw new Error("Inconsistent illustrative transport subtotal");
+    const tickets = composition.tickets;
+    if (tickets) {
+      const sum = (basis: string) => tickets.stops.reduce((n, stop) => n + (stop.basis === basis ? stop.total_vnd ?? 0 : 0), 0);
+      if (tickets.stops.some(stop => !ids.has(stop.reference_id)) || sum("official") !== tickets.official_vnd || sum("reported") !== tickets.reported_vnd)
+        throw new Error("Inconsistent ticket estimate");
+    }
   }
   return result;
 }

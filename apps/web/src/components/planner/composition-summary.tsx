@@ -5,6 +5,7 @@ import type { Composition } from "@/lib/smart-travel";
 import { clock } from "@/lib/smart-travel";
 import { placeLabel } from "@/lib/regions";
 import { formatDemoVnd } from "@/lib/commerce-contract";
+import { ticketHeadline } from "@/lib/visiting-info";
 
 const LEG_LABELS: Record<string, string> = { "arrival transfer": "Chặng đón về khu lưu trú", "departure transfer": "Chặng ra điểm khởi hành", "inter-area transfer": "Chuyển giữa các khu vực", "accommodation-area to activity": "Từ khu lưu trú đến điểm tham quan", "between activity references": "Giữa các điểm tham quan" };
 
@@ -18,7 +19,7 @@ export function CompositionSummary({ value }: { value: Composition }) {
     <details><summary>Sân bay tham khảo</summary><ul>{value.hubs.map(h => <li key={h.id}><a href={h.source_url} target="_blank" rel="noreferrer">{h.name} · {h.code}</a><p>Dữ liệu vị trí: {h.license}, ngày {h.observed}. Không xác nhận lịch khai thác hay tuyến bay.</p></li>)}</ul></details>
     <details><summary>Lưu trú và di chuyển tại chỗ</summary><p>{value.accommodation.label}</p><p>Chưa có giá phòng hay tình trạng phòng trống.</p><ul>{value.local_legs.map((leg, i) => <li key={i}>Ngày {leg.day} · {LEG_LABELS[leg.kind] ?? leg.kind} · {leg.estimated_minutes} phút · {formatDemoVnd(leg.illustrative_cost_vnd)} / nhóm · ước tính, chưa đo theo đường thực tế.</li>)}</ul></details>
     <div className="smart-time-summary">{value.days.map(day => <p key={day.day}>Ngày {day.day} · {travelDate(day.date)} · {placeLabel(day.area) ?? day.area}<br />Khung tham quan {clock(day.free_from_minute)}–{clock(day.free_until_minute)} · nghỉ khoảng {day.rest_minutes} phút · {day.visits.length} điểm</p>)}</div>
-    <p><strong>{formatDemoVnd(value.estimated_transport_subtotal_vnd)}</strong> · di chuyển mô phỏng cho cả nhóm.</p><p>Chưa gồm phòng ở, ăn uống, vé tham quan và phí dịch vụ ADORA.</p>
+    <p><strong>{formatDemoVnd(value.estimated_transport_subtotal_vnd)}</strong> · di chuyển mô phỏng cho cả nhóm.</p><p>Vé tham quan: {value.tickets ? ticketHeadline(value.tickets) : "chưa biết"}. Chưa gồm phòng ở, ăn uống và phí dịch vụ ADORA.</p>
     <details><summary>Lưu ý về lịch trình</summary><ul>{value.warnings.map(w => <li key={w}>{planningNotice(w)}</li>)}</ul><time hidden aria-hidden="true" dateTime={value.request.start_date}>{value.request.start_date}</time></details>
     <a className="cxp04-dark-btn" href="#customer-journeys" onClick={() => {
       const account = document.querySelector<HTMLDetailsElement>("#customer-journeys > details");

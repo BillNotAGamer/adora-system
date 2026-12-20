@@ -9,6 +9,7 @@ import "./reference-planning.css";
 import { CustomerJourneys } from "./customer-journeys";
 import { SmartTravelPanel } from "./smart-travel-panel";
 import { CompositionSummary } from "./composition-summary";
+import { TicketStopNote } from "@/components/journey/ticket-costs";
 import { PLANNED_REGIONS, placeLabel, regionOf } from "@/lib/regions";
 import { clock } from "@/lib/smart-travel";
 import { travelDate, planningNotice } from "@/lib/travel-presentation";
@@ -111,14 +112,15 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
         <h2 ref={heading} tabIndex={-1}>Lịch trình<br /><em>của bạn.</em></h2>
         {!result ? <div className="reference-empty"><span aria-hidden="true">↗</span><p>Chọn nơi đến, sở thích và nhịp đi để xem lịch trình.</p><p>Giờ mở cửa · Chi phí · Chỗ còn trống<br /><strong>Chưa biết — cần xác nhận trực tiếp.</strong></p></div> : <>
           {result.composition ? <CompositionSummary value={result.composition} /> : null}
-          <p data-reference-summary role="status">{regionOf(result.request.cluster)?.name ?? result.request.cluster} · {result.request.days} ngày · {result.days.reduce((n, d) => n + d.visits.length, 0)} tham chiếu<br />{result.status === "complete" ? "Đủ điểm gợi ý — chưa xác minh giờ mở cửa" : result.status === "partial" ? "Lịch trình một phần — chưa đủ địa điểm phù hợp" : "Không thể đáp ứng yêu cầu bắt buộc đã chọn"}</p>
-          <aside className="reference-warning"><strong>Đọc trước khi lên đường</strong><p>Chưa xác minh giờ mở cửa, lối vào, lối đi hỗ trợ vận động, giá và chỗ trống. Hãy hỏi nơi tham quan trước khi đi.</p></aside>
+          <p data-reference-summary role="status">{regionOf(result.request.cluster)?.name ?? result.request.cluster} · {result.request.days} ngày · {result.days.reduce((n, d) => n + d.visits.length, 0)} tham chiếu<br />{result.status === "complete" ? "Đủ điểm gợi ý" : result.status === "partial" ? "Lịch trình một phần — chưa đủ địa điểm phù hợp" : "Không thể đáp ứng yêu cầu bắt buộc đã chọn"}</p>
+          <aside className="reference-warning"><strong>Đọc trước khi lên đường</strong><p>Giá vé và giờ mở cửa có thể thay đổi. Lối vào, lối đi hỗ trợ vận động và chỗ trống chưa được xác minh. Hãy hỏi nơi tham quan trước khi đi.</p></aside>
           {result.days.map(day => <article key={day.day} className="reference-day" data-reference-day={day.day}>
             <div className="reference-day-heading"><span>NGÀY {String(day.day).padStart(2, "0")}{result.composition ? ` / ${travelDate(result.composition.days[day.day - 1]!.date)}` : ""}</span><h3>{areaName(day.area)}</h3></div>
             {result.composition ? <p className="day-allowance">Đã chừa 60 phút nghỉ trưa và 35 phút giữa các điểm. {day.day === 1 ? "Ngày đến có thêm thời gian ổn định chỗ ở." : ""} Đây là ước tính, chưa theo đường thực tế.</p> : null}
             {!day.visits.length ? <p>Chưa đủ địa điểm phù hợp cho ngày này.</p> : <ol>{day.visits.map(({ place, estimated_visit_minutes, geodesic_from_previous_km }) => <li key={place.id} data-reference-id={place.id}>
               <h4>{place.name}</h4><p>Tham quan khoảng {estimated_visit_minutes} phút (ước tính)</p>
               {result.composition ? <><p>{result.composition.days[day.day - 1]?.visits.filter(v => v.reference_id === place.id).map(v => `${clock(v.start_minute)}–${clock(v.end_minute)} · khung dự kiến`).join("")}</p><button type="button" className="reference-text-button" data-exclude-activity onClick={() => setReferenceDraft(previous => ({ ...previous, compositionInput: { ...result.composition!.request, excluded_ids: [...(result.composition!.request.excluded_ids ?? []), place.id] }, result: null }))}>Bỏ điểm này</button></> : null}
+              <TicketStopNote stop={result.composition?.tickets?.stops.find(stop => stop.day === day.day && stop.reference_id === place.id)} />
               {geodesic_from_previous_km !== null ? <p>{geodesic_from_previous_km} km đường chim bay từ điểm trước, không phải quãng đường bộ</p> : null}
               <details><summary>Nguồn và lưu ý</summary>
                 <p>{place.latitude.toFixed(5)}, {place.longitude.toFixed(5)}</p>
@@ -128,7 +130,7 @@ export function ReferencePlanningWorkspace({ unified = false }: { unified?: bool
                 {place.verification.map(item => <p key={item.artifact_sha256}>Đã đối chiếu thêm ngày {item.reviewed_at}. {item.uncertainty} <a href={item.url} target="_blank" rel="noreferrer">Xem bằng chứng ↗</a></p>)}
                 <p>Giấy phép dữ liệu: {place.licenses.join("; ")}.</p>
                 <a href={place.source_url} target="_blank" rel="noreferrer">Xem nguồn ↗</a>
-                <p>Giá: chưa biết · Giờ mở cửa: chưa biết · Chỗ còn trống: chưa biết.</p>
+                <p>{result.composition?.tickets ? "" : "Giá vé và giờ mở cửa: chưa có trong lịch trình này. "}Chỗ còn trống: chưa biết.</p>
               </details>
             </li>)}</ol>}
           </article>)}

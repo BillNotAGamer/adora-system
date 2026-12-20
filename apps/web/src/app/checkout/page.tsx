@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import "@/components/journey/v2-journey.css";
+import { TicketCosts } from "@/components/journey/ticket-costs";
 import { useCountdown } from "@/components/planner/vietqr-payment";
 import { VietqrPreview } from "@/components/planner/vietqr-preview";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -13,8 +14,9 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref, formatViDate } from "@/lib/account-client";
 import { orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
-import type { Customer } from "@/lib/customer-contract";
+import type { Customer, Journey } from "@/lib/customer-contract";
 import { customerFetch, readCustomerSession } from "@/lib/customer-session";
+import type { TicketEstimate } from "@/lib/visiting-info";
 
 interface SavedJourneySummary {
   id: string;
@@ -36,18 +38,29 @@ function CheckoutStartInner() {
   const [savedJourneys, setSavedJourneys] = useState<SavedJourneySummary[]>([]);
   const [selectedJourneyId, setSelectedJourneyId] = useState<string | null>(validJourneyId);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [tickets, setTickets] = useState<TicketEstimate | null>(null);
   const [confirmOrder, setConfirmOrder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [quoting, setQuoting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const submission = useRef(false);
+  const latestJourney = useRef<string | null>(null);
 
   const fetchQuoteFor = async (cust: Customer, jId: string) => {
     setQuoting(true);
     setErrorMsg("");
+    latestJourney.current = jId;
     setQuote(null);
+    setTickets(null);
     setConfirmOrder(false);
+    // Ticket costs come with the saved journey. They are information only: the fee is in the quote.
+    void customerFetch(`/api/customer?resource=journeys&id=${encodeURIComponent(jId)}`, {}, cust.id)
+      .then(async (resp) => (resp.ok ? ((await resp.json()) as Journey) : null))
+      .then((journey) => {
+        if (latestJourney.current === jId) setTickets(journey?.result?.composition?.tickets ?? null);
+      })
+      .catch(() => undefined);
     try {
       const resp = await customerFetch("/api/customer?resource=commerce&action=quotes", {
         method: "POST",
@@ -319,8 +332,15 @@ function CheckoutStartInner() {
                     <section className="mt-5 rounded-lg border border-[var(--v2j-hairline)] p-4 text-sm leading-6" aria-labelledby="co-trip-cost" data-v2j-trip-estimate>
                       <h3 id="co-trip-cost" className="font-semibold">Chi phí chuyến đi, bạn tự trả cho nơi cung cấp</h3>
                       <p className="mt-1">
-                        Di chuyển ước tính: {pricing.estimated_travel_subtotal_vnd == null ? "chưa xác định" : `khoảng ${formatVnd(pricing.estimated_travel_subtotal_vnd)}`}. Lưu trú, vé tham quan và ăn uống chưa tính.
+                        Di chuyển ước tính: {pricing.estimated_travel_subtotal_vnd == null ? "chưa xác định" : `khoảng ${formatVnd(pricing.estimated_travel_subtotal_vnd)}`}. Lưu trú và ăn uống chưa tính.
+                        {tickets ? "" : " Vé tham quan chưa tính."}
                       </p>
+                      {tickets ? (
+                        <div className="mt-3" data-v2j-quote-tickets>
+                          <p className="font-semibold">Vé tham quan (trả tại điểm)</p>
+                          <TicketCosts tickets={tickets} />
+                        </div>
+                      ) : null}
                       <p className="mt-1 text-[var(--v2j-ink-muted)]">ADORA không thu hay giữ hộ các khoản này. Chúng không nằm trong phí dịch vụ ở trên.</p>
                     </section>
                   ) : null}

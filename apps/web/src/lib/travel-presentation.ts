@@ -15,7 +15,7 @@ export function travelLegTime(value: string): string {
   return travelDate(value);
 }
 const NOTICES: [string, string][] = [
-  ["Provisional time fit", "Khung giờ chỉ là dự kiến. Chưa xác minh giờ mở cửa, lối vào, giao thông, phòng và ghế trống."],
+  ["Provisional time fit", "Khung giờ là dự kiến, đã xếp theo giờ mở cửa ở nơi có thông tin. Chưa xác minh lối vào, giao thông, phòng và ghế trống."],
   ["All travel durations", "Thời gian và giá di chuyển là ước tính. Đường chim bay không phải đường bộ."],
   ["Internal reference research", "Thông tin địa điểm chỉ để tham khảo. Lịch trình này được xếp theo quy tắc."],
   ["Flight/coach cards", "Chuyến bay và xe khách đều là mô phỏng, không dùng để đi thật."],

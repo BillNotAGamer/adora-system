@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 from app.modules.concierge.dates import format_date_vi
 from app.modules.concierge.schemas import JourneyCanvasState
+from app.modules.concierge.ticket_facts import grounded_amounts, remove_false_claims
+from app.modules.demo_planning.knowledge import Knowledge
 
 _VND_AMOUNT_RE = re.compile(
     r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(?:triệu|tr\b|k\b|nghìn|ngàn|vnđ|vnd|đ\b|₫)",
@@ -17,6 +19,14 @@ _DAYS_CLAIM_RE = re.compile(r"\b([2-9])\s*ngày\b", re.IGNORECASE)
 _HOTEL_OR_TICKET_PRICE_RE = re.compile(
     r"(?:giá\s*phòng|khách\s*sạn|resort|vé\s*vào\s*cổng|vé\s*tham\s*quan|giá\s*vé\s*vào\s*cửa)"
     r"[^.\n]{0,45}?\d",
+    re.IGNORECASE,
+)
+_HOTEL_PRICE_RE = re.compile(r"(?:giá\s*phòng|khách\s*sạn|resort)[^.\n]{0,45}?\d", re.IGNORECASE)
+_UNVERIFIED_AVAILABILITY_RE = re.compile(
+    r"(?:còn\s*trống\s*\d+\s*(?:phòng|ghế|vé)|"
+    r"đã\s*đặt\s*(?:chỗ|vé|phòng)\s*thành\s*công|"
+    r"xác\s*nhận\s*đặt\s*chỗ\s*thật|"
+    r"bảo\s*đảm\s*còn\s*chỗ)",
     re.IGNORECASE,
 )
 _UNVERIFIED_AVAILABILITY_OR_HOURS_RE = re.compile(
@@ -100,14 +110,21 @@ class NarrativeAuditResult:
 def validate_and_reconcile_narrative(
     assistant_text: str,
     canvas: JourneyCanvasState,
+    knowledge: Knowledge | None = None,
 ) -> NarrativeAuditResult:
     """Audit model narrative against authoritative JourneyCanvasState and reconcile mismatches.
 
     Prevents unverified model-generated prices, wrong day counts, wrong transport mode claims,
     or fabricated itineraries for unsupported destinations from appearing as authoritative advice.
+    With `knowledge`, ticket prices and opening hours are compared with the checked data: true ones
+    stay, and a sentence with a wrong one is replaced by what ADORA really knows.
     """
     issues: list[str] = []
     cleaned = assistant_text.strip()
+    ticket_amounts = grounded_amounts(canvas)
+    if knowledge is not None:
+        cleaned, ticket_issues, ticket_amounts = remove_false_claims(cleaned, canvas, knowledge)
+        issues.extend(ticket_issues)
     norm = _norm(cleaned)
 
     # 1. Unsupported destination must NEVER contain a fabricated day-by-day schedule
@@ -119,13 +136,17 @@ def validate_and_reconcile_narrative(
         issues.append("fabricated_itinerary_for_unsupported_destination")
 
     # 2. Unverified hotel / entrance ticket price or live availability / operating-hours claim
-    if _HOTEL_OR_TICKET_PRICE_RE.search(cleaned):
+    price_claim = _HOTEL_OR_TICKET_PRICE_RE if knowledge is None else _HOTEL_PRICE_RE
+    other_claim = (
+        _UNVERIFIED_AVAILABILITY_OR_HOURS_RE if knowledge is None else _UNVERIFIED_AVAILABILITY_RE
+    )
+    if price_claim.search(cleaned):
         issues.append("unverified_accommodation_or_ticket_price_claim")
-    if _UNVERIFIED_AVAILABILITY_OR_HOURS_RE.search(cleaned):
+    if other_claim.search(cleaned):
         issues.append("unverified_availability_or_opening_hours_claim")
 
     # 3. Contradictory VND amount not grounded in modeled transport/budget/service fee
-    allowed_amounts = _allowed_vnd_amounts(canvas)
+    allowed_amounts = _allowed_vnd_amounts(canvas) | ticket_amounts
     for match in _VND_AMOUNT_RE.finditer(cleaned):
         amount = _parse_vnd_match(match.group(1), match.group(0))
         if amount is None:
@@ -206,7 +227,7 @@ def validate_and_reconcile_narrative(
         sub = f"{canvas.budget_estimate.estimated_transport_subtotal_vnd:,}".replace(",", ".")
         summary_bits.append(
             f"Tạm tính di chuyển mô phỏng: **{sub}\u00a0₫** "
-            "(lưu trú, vé tham quan và ăn uống chưa có giá xác minh)"
+            "(chưa gồm vé tham quan, lưu trú và ăn uống)"
         )
 
     reconciled_note = (

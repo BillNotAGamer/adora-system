@@ -1,7 +1,7 @@
 """Versioned reference composition, independent of operational ModelPlan/R3."""
 
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, field_validator
 
@@ -40,6 +40,8 @@ class SmartRequest(SmartDTO):
     excluded_ids: list[str] = Field(default=[], max_length=28)
     day_start_minute: int = Field(default=540, ge=420, le=840)
     day_end_minute: int = Field(default=1080, ge=720, le=1260)
+    # Ages of the children already counted in `travelers`; tickets are priced by age.
+    child_ages: list[Annotated[int, Field(ge=0, le=17)]] = Field(default=[], max_length=11)
 
     @field_validator("start_date")
     @classmethod
@@ -130,6 +132,47 @@ class HubReference(SmartDTO):
     uncertainty: str
 
 
+class TicketLine(SmartDTO):
+    label_vi: str
+    quantity: int
+    unit_vnd: int
+    total_vnd: int
+
+
+class TicketStop(SmartDTO):
+    """Entry cost and hours of one planned sight. `total_vnd` is None when nobody confirmed it."""
+
+    reference_id: str
+    name: str
+    day: int
+    status: Literal["free", "counted", "included", "partly", "unknown"]
+    basis: Literal["official", "reported", "historical"] | None
+    price_vi: str
+    hours_vi: str
+    as_of_vi: str | None = None
+    lines: list[TicketLine] = []
+    total_vnd: int | None
+    note_vi: str | None = None
+    hours_warning_vi: str | None = None
+
+
+class TicketEstimate(SmartDTO):
+    """Entry tickets of an itinerary, frozen with the dataset version they were read from."""
+
+    dataset_version: str
+    dataset_sha256: str
+    checked_on: str
+    adults: int
+    child_ages: list[int] = []
+    stops: list[TicketStop]
+    official_vnd: int
+    reported_vnd: int
+    unknown_count: int
+    partial_count: int
+    complete: bool
+    note_vi: str
+
+
 class Composition(SmartDTO):
     hubs: list[HubReference]
     version: Literal["demo05-composition-v1"] = "demo05-composition-v1"
@@ -148,3 +191,5 @@ class Composition(SmartDTO):
     estimated_transport_subtotal_vnd: int
     total_trip_price_vnd: None = None
     warnings: list[str]
+    # Absent on journeys saved before ticket data existed; those keep reading as they were saved.
+    tickets: TicketEstimate | None = None

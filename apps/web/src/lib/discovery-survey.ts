@@ -1,3 +1,5 @@
+import type { VisitingInfo } from "./visiting-info";
+
 export type DurationKind = "half_day" | "one_day" | "multi_day";
 export type CompanionType = "solo" | "couple" | "family" | "friends";
 export type BudgetScope = "total_group" | "per_person";
@@ -175,6 +177,7 @@ export interface EligibleActivity {
   media_license_url?: string | null;
   price_vnd: null;
   opening_hours: null;
+  visiting?: VisitingInfo | null;
 }
 
 export interface ActivityListResponse {

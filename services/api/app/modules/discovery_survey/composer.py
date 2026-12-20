@@ -23,9 +23,10 @@ from app.modules.concierge.schemas import (
     SaveJourneyPreview,
     TravelPreferences,
 )
+from app.modules.concierge.ticket_facts import cost_disclaimer, cost_items
 from app.modules.concierge.trip_semantics import compute_trip_span_semantics
 from app.modules.demo_planning import editorial as core_editorial
-from app.modules.demo_planning import scheduling
+from app.modules.demo_planning import scheduling, visiting
 from app.modules.demo_planning.itinerary import (
     ItineraryConflict,
     StopPlan,
@@ -133,12 +134,12 @@ async def list_eligible_activities_for_destination(
     pool = [p for p in knowledge.places.values() if p.cluster == cluster]
     pref_cat_set = set(preferred_categories)
 
-    def _sort_key(p: ReferencePlace) -> tuple[int, int, int, str]:
+    def _sort_key(p: ReferencePlace) -> tuple[bool, int, int, int, str]:
         cats = classify_place_categories(p)
         cat_hits = len(set(cats) & pref_cat_set)
         has_editorial = 1 if p.id in core_editorial.SELECTION else 0
         is_r2 = 1 if p.quality == "R2" else 0
-        return (-cat_hits, -has_editorial, -is_r2, p.name)
+        return (visiting.off_limits(p.id), -cat_hits, -has_editorial, -is_r2, p.name)
 
     pool.sort(key=_sort_key)
 
@@ -172,6 +173,7 @@ async def list_eligible_activities_for_destination(
                 media_credit=photo["attribution_text"] if photo else None,
                 media_source_url=photo["source_url"] if photo else None,
                 media_license_url=photo["license_url"] if photo else None,
+                visiting=visiting.public_view(p.id),
             )
         )
 
@@ -194,8 +196,9 @@ async def list_eligible_activities_for_destination(
                 if _days > max_days
                 else []
             ),
-            "Thời lượng tham quan là ước tính lập kế hoạch, không phải lịch mở cửa thực tế.",
-            "Giá vé vào cửa và tình trạng hoạt động tại từng điểm chưa được xác thực.",
+            "Thời lượng tham quan là ước tính lập kế hoạch.",
+            "Giá vé và giờ mở cửa lấy từ nguồn công bố, có thể thay đổi; nơi chưa xác nhận được "
+            "thì ADORA ghi rõ.",
         ],
     )
 
@@ -453,8 +456,8 @@ def compose_confirmed_itinerary(
             *([gap_note] if gap_note else []),
             "Lịch trình được tạo sau khi bạn xác nhận điểm đến và danh sách hoạt động "
             "từ cơ sở dữ liệu ADORA.",
-            "Chi phí vận chuyển và di chuyển nội vùng là ước tính mô phỏng; giá "
-            "phòng, vé vào cửa và ăn uống chưa xác thực.",
+            "Chi phí vận chuyển và di chuyển nội vùng là ước tính mô phỏng; giá phòng và ăn uống "
+            "chưa xác thực.",
         ],
     )
     comp = ref_result.composition
@@ -500,10 +503,7 @@ def compose_confirmed_itinerary(
 
     budget_est = BudgetEstimate(
         estimated_transport_subtotal_vnd=est_subtotal,
-        disclaimer=(
-            "Chỉ gồm ước tính mô phỏng vận chuyển liên tỉnh và di chuyển nội vùng. "
-            "Lưu trú, vé tham quan và ăn uống chưa có báo giá xác thực."
-        ),
+        disclaimer=cost_disclaimer(comp.tickets),
         items=[
             BudgetEstimateItem(
                 label=f"Vận chuyển liên tỉnh khứ hồi ({profile.travelers} khách)",
@@ -527,12 +527,7 @@ def compose_confirmed_itinerary(
                 ),
                 status="estimated",
             ),
-            BudgetEstimateItem(
-                label="Lưu trú, vé vào cửa & ăn uống",
-                amount_vnd=None,
-                basis="Chưa có giá xác minh",
-                status="unknown",
-            ),
+            *cost_items(comp.tickets),
         ],
     )
 
@@ -561,10 +556,10 @@ def compose_confirmed_itinerary(
         trip_span=trip_span,
         budget_estimate=budget_est,
         unresolved_decisions=(
-            ["Kiểm tra giờ mở cửa và giá vé thực tế của từng điểm trước khi khởi hành."]
+            ["Kiểm tra lại giờ mở cửa và giá vé của từng điểm trước khi khởi hành."]
             if is_half_day
             else [
-                "Kiểm tra giờ mở cửa và giá vé thực tế của từng điểm trước khi khởi hành.",
+                "Kiểm tra lại giờ mở cửa và giá vé của từng điểm trước khi khởi hành.",
                 "Tự chọn cơ sở lưu trú phù hợp tại khu vực gợi ý.",
             ]
         ),

@@ -25,7 +25,7 @@ from app.modules.concierge.tools import (
     _build_smart_request,
     _transport_options_with_overlay,
 )
-from app.modules.demo_planning import editorial
+from app.modules.demo_planning import editorial, visiting
 from app.modules.demo_planning.itinerary import ItineraryConflict
 from app.modules.demo_planning.knowledge import Knowledge
 from app.modules.demo_planning.scheduling import visit_minutes
@@ -160,6 +160,7 @@ def list_eligible_alternatives(
     out: list[EligibleAlternativePlace] = []
     for place in candidates[:limit]:
         refined = EDITORIAL_LABEL_REFINEMENTS.get(place.id)
+        record = visiting.info(place.id)
         out.append(
             EligibleAlternativePlace(
                 id=place.id,
@@ -173,6 +174,8 @@ def list_eligible_alternatives(
                 latitude=place.latitude,
                 longitude=place.longitude,
                 editorial_note=refined[1] if refined else None,
+                price_vi=record and visiting.price_headline(record),
+                hours_vi=record and visiting.hours_headline(record),
             )
         )
     return out
@@ -232,6 +235,16 @@ async def apply_workspace_mutation(
         prefs.travelers = body.travelers
         updated_sections.extend(["preferences", "budget"])
         summary_parts.append(f"đổi số khách thành {body.travelers} người")
+
+    if body.child_ages is not None and body.child_ages != prefs.child_ages:
+        if len(body.child_ages) >= (prefs.travelers or 2):
+            raise WorkspaceValidationError(
+                "invalid_child_ages",
+                "Số trẻ em phải ít hơn tổng số khách, vì đoàn cần ít nhất một người lớn.",
+            )
+        prefs.child_ages = body.child_ages
+        updated_sections.extend(["preferences", "budget"])
+        summary_parts.append(f"cập nhật {len(body.child_ages)} trẻ em đi cùng")
 
     if body.pace is not None and body.pace != prefs.pace:
         prefs.pace = body.pace

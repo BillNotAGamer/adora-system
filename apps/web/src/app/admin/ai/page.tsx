@@ -153,6 +153,7 @@ const PROVIDER_STATUS_LABELS: Record<string, string> = {
   "source-transmission-not-approved": "Nguồn chưa cho phép",
   "insufficient-approved-candidates": "Thiếu dữ liệu đã duyệt",
   "saved-generation-no-new-inference": "Dùng bản đã lưu",
+  "checked-data-answer": "Trả lời từ dữ liệu đã kiểm tra",
   "security-guard-blocked": "Bị chặn bảo mật",
   "stream-cancelled-or-disconnected": "Đã ngắt kết nối",
   "admin-kill-switch-active": "Đang tắt khẩn cấp",

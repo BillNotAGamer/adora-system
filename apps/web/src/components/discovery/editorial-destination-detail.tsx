@@ -25,7 +25,9 @@ import {
 import { PhotoCredit } from "@/components/media/photo-credit";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
 import { regionOf } from "@/lib/regions";
+import { VisitingFacts } from "@/components/journey/visiting-info";
 import { ORIGIN_VI, formatMinutes, formatVnd } from "@/lib/concierge-v2";
+import type { VisitingInfo } from "@/lib/visiting-info";
 
 interface RepresentativeActivity {
   id: string;
@@ -40,6 +42,7 @@ interface RepresentativeActivity {
   quality: string;
   latitude: number;
   longitude: number;
+  visiting?: VisitingInfo | null;
   media?: {
     id: string;
     thumbnail_url: string;
@@ -138,6 +141,7 @@ interface DestinationDetailPayload {
   } | null;
   transport_previews?: TransportPreviewGroup[];
   sibling_references?: SiblingReference[];
+  visiting?: VisitingInfo | null;
   disclosures: string[];
 }
 
@@ -560,6 +564,17 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
             </div>
           </article>
 
+          {detail.visiting ? (
+            <section
+              className="v2j-editorial-enter v2j-stagger-1 border-t border-[var(--v2j-hairline)] pt-7"
+              data-v2j-detail-visiting
+            >
+              <p className="v2j-eyebrow v2j-eyebrow--sage">Trước khi đi</p>
+              <h2 className="v2j-serif mt-1.5 text-3xl">Giá vé &amp; giờ mở cửa</h2>
+              <VisitingFacts info={detail.visiting} detailed />
+            </section>
+          ) : null}
+
           {/* 2. Representative stops (Pilot Clusters) */}
           {detail.representative_activities?.length ? (
             <section className="v2j-editorial-enter v2j-stagger-1">
@@ -572,7 +587,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                     Nên ghé ở {detail.name}
                   </h2>
                   <p className="mt-1 text-xs text-[var(--v2j-ink-muted)]">
-                    Kiểm tra giờ mở cửa và giá vé trước khi đi.
+                    Giá vé và giờ mở cửa có thể thay đổi. Hãy hỏi lại trước khi đi.
                   </p>
                 </div>
                 <span className="text-xs text-[var(--v2j-ink-muted)]">
@@ -615,6 +630,7 @@ export function EditorialDestinationDetail({ slug }: Readonly<{ slug: string }>)
                       {act.summary ? (
                         <p className="mt-1 text-xs leading-5 text-[var(--v2j-ink)]">{act.summary}</p>
                       ) : null}
+                      <VisitingFacts info={act.visiting} />
                       <PhotoCredit
                         text={act.media?.attribution_text}
                         sourceUrl={act.media?.source_url}

@@ -154,7 +154,7 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         editorial_cats=("architecture", "historic_site", "monument"),
         discovery_types=("PGDA", "TMPL", "MNMT"),
         disclosure_vi=(
-            "Gồm các công trình kiến trúc & di sản; giá vé vào cửa chưa được xác minh."
+            "Gồm các công trình kiến trúc & di sản; giá vé vào cửa cần kiểm tra trước khi đi."
         ),
     ),
     CategorySpec(
@@ -192,8 +192,8 @@ CATEGORY_SPECS: tuple[CategorySpec, ...] = (
         editorial_cats=("amusement_park", "theme_park", "zoo"),
         discovery_types=(),
         disclosure_vi=(
-            "Có công viên giải trí/chủ đề ở một số khu vực; lịch biểu diễn, "
-            "giá vé và mức độ phù hợp trẻ nhỏ chưa được xác minh."
+            "Có công viên giải trí/chủ đề ở một số khu vực; giá vé cần kiểm tra "
+            "trước khi đi; lịch biểu diễn và mức độ phù hợp trẻ nhỏ chưa được xác minh."
         ),
     ),
     CategorySpec(

@@ -20,6 +20,7 @@ import type { Customer } from "@/lib/customer-contract";
 import { clock } from "@/lib/smart-travel";
 import { placeLabel } from "@/lib/regions";
 import { travelDate } from "@/lib/travel-presentation";
+import { ticketHeadline } from "@/lib/visiting-info";
 
 export interface ConciergeJourneyCanvasProps {
   conversation: ConciergeConversation | null;
@@ -344,6 +345,9 @@ export function ConciergeJourneyCanvas({
                         const slot = scheduleDay?.visits.find(
                           (s) => s.reference_id === visit.place.id,
                         );
+                        const ticket = canvas.composition?.composition?.tickets?.stops.find(
+                          (s) => s.reference_id === visit.place.id,
+                        );
                         return (
                           <li
                             key={visit.place.id}
@@ -355,8 +359,21 @@ export function ConciergeJourneyCanvas({
                                 <div className="v2-stop-name">{visit.place.name}</div>
                                 <p className="v2-stop-meta">
                                   {slot ? `${clock(slot.start_minute)}–${clock(slot.end_minute)} · ` : ""}
-                                  Ước tính {visit.estimated_visit_minutes} phút · giờ mở cửa & vé cần xác nhận
+                                  Ước tính {visit.estimated_visit_minutes} phút
+                                  {ticket ? "" : " · giờ mở cửa & vé cần xác nhận"}
                                 </p>
+                                {ticket ? (
+                                  <p className="v2-stop-meta" data-v2-stop-ticket={ticket.status}>
+                                    Vé: {ticket.price_vi}
+                                    {ticket.basis === "reported" ? " (tham khảo)" : ""} · Giờ:{" "}
+                                    {ticket.hours_vi}
+                                  </p>
+                                ) : null}
+                                {ticket?.hours_warning_vi ? (
+                                  <p className="v2-stop-meta" style={{ color: "#e8cf97" }}>
+                                    {ticket.hours_warning_vi}
+                                  </p>
+                                ) : null}
                               </div>
                               <button
                                 type="button"
@@ -392,18 +409,21 @@ export function ConciergeJourneyCanvas({
       {canvas.budget_estimate ? (
         <section
           className="v2-section"
-          aria-label="Ước tính chi phí di chuyển"
+          aria-label="Ước tính chi phí"
           data-v2-canvas-budget
           data-updated={updated.has("budget")}
         >
           <div className="v2-section-head">
-            <h3>Tạm tính di chuyển</h3>
+            <h3>Chi phí ước tính</h3>
             <span className="v2-brief-label">Tổng chi phí: chưa rõ</span>
           </div>
           <div className="v2-budget-rows">
             {canvas.budget_estimate.items.map((item) => (
               <div key={item.label} className="v2-budget-row">
-                <span>{item.label}</span>
+                <span>
+                  {item.label}
+                  <small style={{ display: "block", opacity: 0.75 }}>{item.basis}</small>
+                </span>
                 <span>{formatVnd(item.amount_vnd)}</span>
               </div>
             ))}
@@ -412,6 +432,12 @@ export function ConciergeJourneyCanvas({
             <span>Tạm tính phần di chuyển mô phỏng</span>
             <span>{formatVnd(canvas.budget_estimate.estimated_transport_subtotal_vnd)}</span>
           </div>
+          {canvas.composition?.composition?.tickets ? (
+            <div className="v2-budget-total" data-v2-canvas-tickets>
+              <span>Vé tham quan, tính riêng</span>
+              <span>{ticketHeadline(canvas.composition.composition.tickets)}</span>
+            </div>
+          ) : null}
           <p className="v2-canvas-note">{canvas.budget_estimate.disclaimer}</p>
         </section>
       ) : null}

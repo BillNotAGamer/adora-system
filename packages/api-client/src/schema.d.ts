@@ -3822,7 +3822,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "simulated" | "estimated" | "unknown";
+            status: "simulated" | "estimated" | "verified" | "reported" | "unknown";
         };
         /** CancelOrderRequest */
         CancelOrderRequest: {
@@ -4104,6 +4104,7 @@ export interface components {
             total_trip_price_vnd?: null;
             /** Warnings */
             warnings: string[];
+            tickets?: components["schemas"]["TicketEstimate"] | null;
         };
         /** CompositionConflictReport */
         CompositionConflictReport: {
@@ -4905,6 +4906,10 @@ export interface components {
             price_vnd?: null;
             /** Opening Hours */
             opening_hours?: null;
+            /** Visiting */
+            visiting?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** EligibleAlternativePlace */
         EligibleAlternativePlace: {
@@ -4930,6 +4935,10 @@ export interface components {
             longitude: number;
             /** Editorial Note */
             editorial_note?: string | null;
+            /** Price Vi */
+            price_vi?: string | null;
+            /** Hours Vi */
+            hours_vi?: string | null;
         };
         /** EmailDeliveryStatusResponse */
         EmailDeliveryStatusResponse: {
@@ -6073,7 +6082,7 @@ export interface components {
             estimated_cost_delta_vnd?: number | null;
             /**
              * Cost Basis Note Vi
-             * @default Chỉ phản ánh chênh lệch ước tính di chuyển mô phỏng; chi phí lưu trú, vé tham quan và ăn uống chưa có báo giá xác thực.
+             * @default Chỉ phản ánh chênh lệch ước tính di chuyển mô phỏng; chưa gồm vé tham quan, lưu trú và ăn uống.
              */
             cost_basis_note_vi: string;
             /** Budget Implications Vi */
@@ -6941,6 +6950,11 @@ export interface components {
              * @default 1080
              */
             day_end_minute: number;
+            /**
+             * Child Ages
+             * @default []
+             */
+            child_ages: number[];
         };
         /** Stop */
         Stop: {
@@ -7002,6 +7016,86 @@ export interface components {
             supported_clusters?: string[];
             /** Disclosure Vi */
             disclosure_vi: string;
+        };
+        /**
+         * TicketEstimate
+         * @description Entry tickets of an itinerary, frozen with the dataset version they were read from.
+         */
+        TicketEstimate: {
+            /** Dataset Version */
+            dataset_version: string;
+            /** Dataset Sha256 */
+            dataset_sha256: string;
+            /** Checked On */
+            checked_on: string;
+            /** Adults */
+            adults: number;
+            /**
+             * Child Ages
+             * @default []
+             */
+            child_ages: number[];
+            /** Stops */
+            stops: components["schemas"]["TicketStop"][];
+            /** Official Vnd */
+            official_vnd: number;
+            /** Reported Vnd */
+            reported_vnd: number;
+            /** Unknown Count */
+            unknown_count: number;
+            /** Partial Count */
+            partial_count: number;
+            /** Complete */
+            complete: boolean;
+            /** Note Vi */
+            note_vi: string;
+        };
+        /** TicketLine */
+        TicketLine: {
+            /** Label Vi */
+            label_vi: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Vnd */
+            unit_vnd: number;
+            /** Total Vnd */
+            total_vnd: number;
+        };
+        /**
+         * TicketStop
+         * @description Entry cost and hours of one planned sight. `total_vnd` is None when nobody confirmed it.
+         */
+        TicketStop: {
+            /** Reference Id */
+            reference_id: string;
+            /** Name */
+            name: string;
+            /** Day */
+            day: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "free" | "counted" | "included" | "partly" | "unknown";
+            /** Basis */
+            basis: ("official" | "reported" | "historical") | null;
+            /** Price Vi */
+            price_vi: string;
+            /** Hours Vi */
+            hours_vi: string;
+            /** As Of Vi */
+            as_of_vi?: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["TicketLine"][];
+            /** Total Vnd */
+            total_vnd: number | null;
+            /** Note Vi */
+            note_vi?: string | null;
+            /** Hours Warning Vi */
+            hours_warning_vi?: string | null;
         };
         /** TimedStop */
         TimedStop: {
@@ -7668,6 +7762,8 @@ export interface components {
             days?: number | null;
             /** Travelers */
             travelers?: number | null;
+            /** Child Ages */
+            child_ages?: number[] | null;
             /** Pace */
             pace?: ("slow" | "balanced" | "active") | null;
             /** Budget */
@@ -7734,6 +7830,8 @@ export interface components {
             pace?: ("slow" | "balanced" | "active") | null;
             /** Travelers */
             travelers?: number | null;
+            /** Child Ages */
+            child_ages?: number[];
             /**
              * Avoid Flight
              * @default false

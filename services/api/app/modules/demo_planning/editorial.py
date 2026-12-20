@@ -8,7 +8,7 @@ import hashlib
 import json
 from collections import Counter
 
-from app.modules.demo_planning import regions
+from app.modules.demo_planning import regions, visiting
 from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.schemas import ReferencePlace
@@ -83,7 +83,8 @@ def ordered(
         category, _, priority = SELECTION.get(place.id, (place.taxonomy, (), 0))
         penalty = used[category] * 16
         nearby = distance(chosen[-1], place) * 6 if chosen else 0
-        return (-(priority - penalty - nearby), place.id)
+        closed = 10_000 if visiting.off_limits(place.id) else 0
+        return (-(priority - penalty - nearby - closed), place.id)
 
     # Unknown/synthetic fixtures retain the original stable ID/nearest policy.
     if not any(p.id in SELECTION for p in options):

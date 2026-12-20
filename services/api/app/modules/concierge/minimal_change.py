@@ -32,6 +32,7 @@ from app.modules.concierge.schemas import (
     ToolExecutionOutput,
     TravelPreferences,
 )
+from app.modules.concierge.ticket_facts import cost_disclaimer, cost_items
 from app.modules.concierge.trip_semantics import compute_trip_span_semantics
 from app.modules.demo_planning.itinerary import (
     CITY_VI,
@@ -350,6 +351,7 @@ def itinerary_state(canvas: JourneyCanvasState) -> tuple[object, ...] | None:
         [[v.place.id for v in day.visits] for day in canvas.composition.days],
         [day.model_dump(mode="json") for day in composition.days],
         (request.origin, request.start_date, request.travelers, request.pace, request.mobility),
+        request.child_ages,
         composition.inbound.id if composition.inbound else None,
         composition.outbound.id if composition.outbound else None,
         canvas.preferences.budget,
@@ -366,6 +368,9 @@ def describe_changes(before: JourneyCanvasState, after: JourneyCanvasState) -> l
         was, now = old.request, new.request
         if was.travelers != now.travelers:
             lines.append(f"Số người: {was.travelers} → {now.travelers}")
+        if was.child_ages != now.child_ages:
+            ages = ", ".join(str(age) for age in now.child_ages)
+            lines.append(f"Trẻ em đi cùng: {f'{ages} tuổi' if ages else 'không có'}")
         if was.start_date != now.start_date:
             lines.append(
                 f"Ngày đi: {format_date_vi(was.start_date)} → {format_date_vi(now.start_date)}"
@@ -399,6 +404,7 @@ def replan_canvas(
     from app.modules.concierge.tools import (
         _compute_unresolved_decisions,
         _transport_options_with_overlay,
+        children_within,
     )
 
     assert canvas.composition is not None and canvas.composition.composition is not None
@@ -426,6 +432,7 @@ def replan_canvas(
         budget=prefs.budget or old_comp.request.budget,
         pace=prefs.pace or old_comp.request.pace,
         travelers=prefs.travelers or old_comp.request.travelers,
+        child_ages=children_within(prefs.child_ages, prefs.travelers or old_comp.request.travelers),
         mobility=prefs.mobility,
         day_start_minute=old_comp.request.day_start_minute,
         day_end_minute=old_comp.request.day_end_minute,
@@ -458,6 +465,7 @@ def replan_canvas(
         if days >= len(buckets)
         else None,
         added=added,
+        dates_moved=request.start_date != old_comp.request.start_date,
     )
 
     gap_note = (
@@ -481,8 +489,7 @@ def replan_canvas(
         warnings=[
             *([gap_note] if gap_note else []),
             "Điều chỉnh này giữ nguyên các hoạt động bạn đã chọn từ dữ liệu ADORA.",
-            "Chi phí di chuyển là ước tính mô phỏng; "
-            "giá phòng, vé vào cửa và ăn uống chưa xác minh.",
+            "Chi phí di chuyển là ước tính mô phỏng; giá phòng và ăn uống chưa xác minh.",
         ],
     )
     composition = result.composition
@@ -503,10 +510,7 @@ def replan_canvas(
     )
     canvas.budget_estimate = BudgetEstimate(
         estimated_transport_subtotal_vnd=costs.total_vnd,
-        disclaimer=(
-            "Chỉ gồm ước tính mô phỏng vận chuyển và di chuyển nội vùng. "
-            "Lưu trú, vé tham quan và ăn uống chưa có báo giá."
-        ),
+        disclaimer=cost_disclaimer(composition.tickets),
         items=[
             BudgetEstimateItem(
                 label=f"Di chuyển liên tỉnh khứ hồi ({request.travelers} khách)",
@@ -522,12 +526,7 @@ def replan_canvas(
                 basis="Ước tính nội vùng theo số chặng",
                 status="estimated",
             ),
-            BudgetEstimateItem(
-                label="Lưu trú, vé vào cửa & ăn uống",
-                amount_vnd=None,
-                basis="Chưa có giá xác minh",
-                status="unknown",
-            ),
+            *cost_items(composition.tickets),
         ],
     )
     canvas.can_save_journey = bool(plan.stops)
@@ -835,6 +834,8 @@ def apply_minimal_change_modification(
         prefs.pace = args.pace
     if args.travelers is not None:
         prefs.travelers = args.travelers
+    if args.child_ages is not None:
+        prefs.child_ages = args.child_ages
     if args.origin is not None:
         prefs.origin = args.origin
         prefs.transport_id = None

@@ -1,0 +1,87 @@
+/* Admission prices and visiting hours */
+.v2j-visiting,
+.v2j-ticket-costs {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.45rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  color: var(--v2j-ink-muted, #5c6561);
+}
+
+.v2j-visiting p,
+.v2j-ticket-costs p {
+  margin: 0;
+}
+
+.v2j-visiting > p:has(> svg),
+.v2j-visiting-warning {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+
+.v2j-visiting svg,
+.v2j-ticket-costs svg {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  color: var(--v2j-gold, #b89456);
+}
+
+.v2j-visiting strong,
+.v2j-ticket-costs strong {
+  color: var(--v2j-ink, #14201b);
+}
+
+.v2j-visiting-warning {
+  color: #7a4a12;
+}
+
+.v2j-visiting summary {
+  min-height: 1.75rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--v2j-forest, #1d3a30);
+}
+
+.v2j-visiting details > * + * {
+  margin-top: 0.4rem;
+}
+
+.v2j-visiting ul,
+.v2j-ticket-costs ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2j-visiting a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.v2j-visiting-row {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--v2j-hairline, #ddd6c8);
+}
+
+.v2j-visiting-row > :last-child {
+  flex-shrink: 0;
+  margin: 0;
+  text-align: right;
+}
+
+.v2j-visiting-row small {
+  display: block;
+  font-size: 0.72rem;
+}
+
+.v2j-ticket-costs dl {
+  margin: 0.4rem 0 0;
+}

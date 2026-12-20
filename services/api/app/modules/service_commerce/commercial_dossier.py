@@ -136,6 +136,11 @@ class _Dossier:
         self.receipt = receipt
         self.places = {visit.place.id: visit.place for day in result.days for visit in day.visits}
         self.hubs = {hub.id: hub.name for hub in self.composition.hubs}
+        # Orders placed before ticket data existed have none and keep their original wording.
+        self.tickets = self.composition.tickets
+        self.entries = (
+            {(s.day, s.reference_id): s for s in self.tickets.stops} if self.tickets else {}
+        )
         self.styles = _styles()
         self.flow: list[Flowable] = []
 
@@ -307,7 +312,7 @@ class _Dossier:
                     Spacer(1, 16),
                 ]
                 continue
-            blocks = [self.stop(stop) for stop in day.visits]
+            blocks = [self.stop(stop, day.day) for stop in day.visits]
             self.flow.append(KeepTogether([*heading, blocks[0]]))
             self.flow += blocks[1:]
             if day.rest_minutes:
@@ -319,7 +324,7 @@ class _Dossier:
                 ]
             self.flow.append(Spacer(1, 16))
 
-    def stop(self, stop: Any) -> Table:
+    def stop(self, stop: Any, day: int) -> Table:
         place = self.places[stop.reference_id]
         detail: list[Flowable] = [self.text(self.place_name(place), "h3")]
         if place.category_label:
@@ -327,6 +332,14 @@ class _Dossier:
         if place.summary:
             detail.append(self.text(place.summary))
         detail.append(self.text(f"Dự kiến {stop.end_minute - stop.start_minute} phút", "muted"))
+        entry = self.entries.get((day, stop.reference_id))
+        if entry is not None:
+            source = " (tham khảo)" if entry.basis == "reported" else ""
+            detail.append(self.text(f"Vé: {entry.price_vi}{source}"))
+            detail.append(self.text(f"Giờ mở cửa: {entry.hours_vi}"))
+            for note in (entry.hours_warning_vi, entry.note_vi):
+                if note:
+                    detail.append(self.text(note, "muted"))
         table = Table(
             [
                 [
@@ -374,7 +387,7 @@ class _Dossier:
                 "Cộng chi phí di chuyển",
                 f"Khoảng {vnd(composition.estimated_transport_subtotal_vnd)}",
             ),
-            ("Lưu trú, ăn uống, vé tham quan", "Chưa tính. Hãy hỏi giá trực tiếp nơi cung cấp."),
+            *self.ticket_rows(),
         ]
         self.rows(rows, (205, 278))
         self.add(
@@ -382,6 +395,30 @@ class _Dossier:
             "ADORA.",
             "muted",
         )
+
+    def ticket_rows(self) -> list[tuple[str, str]]:
+        """Entry tickets stay apart from the transport estimate and from the ADORA service fee."""
+        tickets = self.tickets
+        if tickets is None:
+            return [
+                ("Lưu trú, ăn uống, vé tham quan", "Chưa tính. Hãy hỏi giá trực tiếp nơi cung cấp.")
+            ]
+        party = f"{tickets.adults} người lớn" + (
+            f", {len(tickets.child_ages)} trẻ em" if tickets.child_ages else ""
+        )
+        rows = []
+        for basis, amount, label in (
+            ("official", tickets.official_vnd, "Vé tham quan đã xác nhận"),
+            ("reported", tickets.reported_vnd, "Vé tham quan tham khảo"),
+        ):
+            stops = [s for s in tickets.stops if s.basis == basis and s.total_vnd is not None]
+            if stops:
+                rows.append((label, f"{vnd(amount)} cho {party}, {len(stops)} điểm"))
+        gaps = [s.name for s in tickets.stops if s.status in {"unknown", "partly"}]
+        if gaps:
+            rows.append(("Vé chưa đủ giá", f"Chưa tính hoặc mới tính một phần: {', '.join(gaps)}"))
+        rows.append(("Lưu trú, ăn uống", "Chưa tính. Hãy hỏi giá trực tiếp nơi cung cấp."))
+        return rows
 
     def checklist(self) -> None:
         self.section("TRƯỚC KHI ĐI", "Những việc cần xác nhận")
@@ -439,6 +476,14 @@ class _Dossier:
                 f"{place.source_url}",
                 "small",
                 2,
+            )
+        if self.tickets is not None:
+            checked = "/".join(reversed(self.tickets.checked_on.split("-")))
+            self.add(
+                f"Giá vé và giờ mở cửa tra cứu ngày {checked} từ nguồn công bố, giữ nguyên theo "
+                "thời điểm bạn lưu hành trình. Nơi quản lý có thể đã thay đổi; hãy hỏi lại trước "
+                "khi đi.",
+                "small",
             )
         self.add(
             f"Hành trình {self.receipt['journey_id']} · phiên bản "

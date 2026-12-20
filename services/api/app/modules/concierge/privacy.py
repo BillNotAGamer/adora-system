@@ -40,6 +40,7 @@ CONCIERGE_ALLOWED_TRANSFER_FIELDS: tuple[str, ...] = (
     "tool_opaque_signals",
     "active_workspace_summary",
     "date_resolution",
+    "checked_visiting_info",
 )
 
 PROPOSED_MAX_CALLS_CEILING = 40

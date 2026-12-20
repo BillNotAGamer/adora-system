@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
-from app.modules.demo_planning import regions, scheduling
+from app.modules.demo_planning import regions, scheduling, visiting
 from app.modules.demo_planning.journeys import receipt
 from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.schemas import (
@@ -220,7 +220,9 @@ def _kept_buckets(
     if not scheduling.check_buckets(buckets, windows, per_day, centres):
         return None
     for place in added:
-        for index in sorted(range(len(buckets)), key=lambda i: (len(buckets[i]), i)):
+        # The emptiest day first, after the days on which the sight is known to be closed.
+        closed = [visiting.openings(place.id, window.date) == [] for window in windows]
+        for index in sorted(range(len(buckets)), key=lambda i: (closed[i], len(buckets[i]), i)):
             trial = [[*b, place] if i == index else b for i, b in enumerate(buckets)]
             if scheduling.check_buckets(trial, windows, per_day, centres):
                 buckets = trial
@@ -228,6 +230,19 @@ def _kept_buckets(
         else:
             return None
     return buckets
+
+
+def _misses_hours(
+    buckets: Sequence[Sequence[ReferencePlace]],
+    windows: Sequence[scheduling.DayWindow],
+    centres: dict[str, scheduling.Point],
+) -> bool:
+    for bucket, window in zip(buckets, windows, strict=True):
+        if bucket:
+            day = scheduling.time_day_by_hours(bucket, window, centres.get(bucket[0].area))
+            if day is not None and scheduling.outside_hours(day.stops, window):
+                return True
+    return False
 
 
 def plan_stops(
@@ -243,11 +258,13 @@ def plan_stops(
     max_per_day: int | None = None,
     keep_buckets: Sequence[Sequence[ReferencePlace]] | None = None,
     added: Sequence[ReferencePlace] = (),
+    dates_moved: bool = False,
 ) -> StopPlan:
     """Place every chosen stop, keeping the current day-by-day plan whenever it still works.
 
     `places` is the whole selection. `added` names the ones that are not in `keep_buckets` yet;
-    each goes to the emptiest day that can hold it before anything else is moved.
+    each goes to the emptiest day that can hold it before anything else is moved. `dates_moved`
+    lets the days be rearranged when the new dates meet closed doors and another order does not.
     """
     per_day = scheduling.stops_per_day(request.pace)
     if half_day:
@@ -273,11 +290,14 @@ def plan_stops(
         if keep_buckets is not None
         else None
     )
+    if kept is not None and dates_moved and _misses_hours(kept, windows, centres):
+        moved = scheduling.allocate(places, windows, per_day, centres, hours="require")
+        kept = moved.buckets if moved.feasible else kept
     if kept is not None:
         buckets = kept
         areas = scheduling.bucket_areas(buckets, places[0].area if places else cluster)
     else:
-        allocation = scheduling.allocate(places, windows, per_day, centres)
+        allocation = scheduling.allocate_by_hours(places, windows, per_day, centres)
         if not allocation.feasible:
             raise ItineraryConflict(
                 _conflict(
@@ -298,7 +318,7 @@ def plan_stops(
         areas = scheduling.bucket_areas(buckets, allocation.areas[0] or cluster)
     timed = []
     for index, bucket in enumerate(buckets):
-        day = scheduling.time_day(
+        day = scheduling.time_day_by_hours(
             bucket,
             windows[index],
             centres.get(areas[index]),
@@ -417,6 +437,8 @@ def _conflict(
 
 @dataclass
 class CostSummary:
+    """Simulated transport only. Entry tickets are real prices and stay in `composition.tickets`."""
+
     intercity_vnd: int
     local_vnd: int
 
@@ -537,5 +559,6 @@ def build_result(
         warnings=list(warnings),
         composition=composition,
     )
+    composition.tickets = visiting.tickets_for(result)
     result.generation_receipt = receipt(result)
     return result

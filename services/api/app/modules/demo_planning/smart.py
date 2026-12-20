@@ -3,7 +3,7 @@
 import hashlib
 import json
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -11,12 +11,13 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.modules.demo_planning import editorial, regions, scheduling
+from app.modules.demo_planning import editorial, regions, scheduling, visiting
 from app.modules.demo_planning.dataset import canonical_sha256, verified_document
 from app.modules.demo_planning.knowledge import Knowledge, distance
 from app.modules.demo_planning.router import get_knowledge
 from app.modules.demo_planning.schemas import (
     Interest,
+    ReferenceDay,
     ReferencePlace,
     ReferenceProposal,
     ReferenceRequest,
@@ -393,6 +394,86 @@ def recommendations(
     }
 
 
+@dataclass
+class _Layout:
+    """Timed stops of every day. `labels` are the areas shown, `areas` where the night is spent."""
+
+    buckets: list[list[ReferencePlace]]
+    timings: list[scheduling.TimedDay]
+    areas: list[str]
+    labels: list[str]
+
+    @property
+    def stop_count(self) -> int:
+        return sum(len(bucket) for bucket in self.buckets)
+
+    def outside_hours(self, windows: list[scheduling.DayWindow]) -> list[str]:
+        return [
+            place_id
+            for timing, window in zip(self.timings, windows, strict=True)
+            for place_id in scheduling.outside_hours(timing.stops, window)
+        ]
+
+    def rearranged(
+        self,
+        buckets: list[list[ReferencePlace]],
+        windows: list[scheduling.DayWindow],
+        centres: dict[str, scheduling.Point],
+    ) -> "_Layout":
+        """The same stops on other days; the buckets are already known to fit."""
+        areas = scheduling.bucket_areas(buckets, self.areas[0])
+        timings = []
+        for index, bucket in enumerate(buckets):
+            day = scheduling.time_day_by_hours(
+                bucket,
+                windows[index],
+                centres.get(areas[index]),
+                inter_area=(
+                    scheduling.area_change_minutes(areas[index - 1], areas[index], centres)
+                    if index and bucket
+                    else 0
+                ),
+            )
+            if day is None:
+                return self
+            timings.append(day)
+        labels = [
+            area if bucket else "unresolved" for area, bucket in zip(areas, buckets, strict=True)
+        ]
+        return _Layout(buckets=buckets, timings=timings, areas=areas, labels=labels)
+
+
+def _lay_out(
+    result: ReferenceResult,
+    windows: list[scheduling.DayWindow],
+    centres: dict[str, scheduling.Point],
+    timed_visits: bool,
+) -> _Layout:
+    """Give the proposed stops their hours; the ones that do not fit their day are left out."""
+    layout = _Layout(buckets=[], timings=[], areas=[], labels=[d.area for d in result.days])
+    fallback_area = next((d.area for d in result.days if d.visits), "unresolved")
+    for day, window in zip(result.days, windows, strict=True):
+        previous_area = layout.areas[-1] if layout.areas else None
+        inter_area = (
+            scheduling.area_change_minutes(previous_area, day.area, centres)
+            if previous_area and day.visits
+            else 0
+        )
+        retained: list[ReferencePlace] = []
+        timing = scheduling.TimedDay(stops=[], transfers=[])
+        for visit in day.visits if timed_visits else []:
+            attempt = scheduling.time_day_by_hours(
+                [*retained, visit.place], window, centres.get(day.area), inter_area=inter_area
+            )
+            if attempt is not None:
+                retained.append(visit.place)
+                timing = attempt
+        layout.areas.append(day.area if retained else previous_area or fallback_area)
+        layout.buckets.append(retained)
+        layout.timings.append(timing)
+    return layout
+
+
 async def compose(
     body: SmartRequest,
     knowledge: Knowledge,
@@ -462,8 +543,8 @@ async def compose(
     connected = inbound is not None and outbound is not None
     timed_visits = connected or schedule_without_transport
     warnings = [
-        "Provisional time fit, not operational feasibility: opening hours, "
-        "access, traffic, accommodation and seat availability remain unknown.",
+        "Provisional time fit, not operational feasibility: access, traffic, accommodation and "
+        "seat availability remain unknown; opening hours apply only where they could be confirmed.",
         "All travel durations/fares are authored assumptions; geodesic grouping "
         "is not a road route or driving time.",
         "Internal reference research only; no R3 promotion, live AI or public "
@@ -486,51 +567,65 @@ async def compose(
         day_end=body.day_end_minute,
     )
     centres = scheduling.area_centres(knowledge.places.values(), selected["cluster"])
-    buckets: list[list[ReferencePlace]] = []
-    timings: list[scheduling.TimedDay] = []
-    areas: list[str] = []
-    schedules = []
-    fallback_area = next((d.area for d in result.days if d.visits), "unresolved")
-    for day, window in zip(result.days, windows, strict=True):
-        previous_area = areas[-1] if areas else None
-        inter_area = (
-            scheduling.area_change_minutes(previous_area, day.area, centres)
-            if previous_area and day.visits
-            else 0
+    layout = _lay_out(result, windows, centres, timed_visits)
+    if proposal is None:
+        # ADORA picked these stops itself, so it may swap the ones that are closed on their day.
+        closed: set[str] = set()
+        for _ in range(3):
+            missed = layout.outside_hours(windows)
+            if not missed:
+                break
+            moved = scheduling.allocate(
+                [p for bucket in layout.buckets for p in bucket],
+                windows,
+                scheduling.stops_per_day(body.pace),
+                centres,
+                hours="require",
+            )
+            if moved.feasible:
+                layout = layout.rearranged(moved.buckets, windows, centres)
+                break
+            closed |= set(missed)
+            other = await plan(
+                replace(
+                    filtered, places={i: p for i, p in filtered.places.items() if i not in closed}
+                ),
+                request,
+            )
+            retry = _lay_out(other, windows, centres, timed_visits)
+            if retry.stop_count < layout.stop_count:
+                break
+            layout = retry
+    buckets, timings, areas = layout.buckets, layout.timings, layout.areas
+    result.days = [
+        ReferenceDay(
+            day=index + 1,
+            area=layout.labels[index],
+            visits=[
+                ReferenceVisit(
+                    place=place,
+                    estimated_visit_minutes=scheduling.visit_minutes(place),
+                    geodesic_from_previous_km=(
+                        round(distance(bucket[i - 1], place), 3) if i else None
+                    ),
+                )
+                for i, place in enumerate(bucket)
+            ],
         )
-        retained: list[ReferencePlace] = []
-        timing = scheduling.TimedDay(stops=[], transfers=[])
-        for visit in day.visits if timed_visits else []:
-            attempt = scheduling.time_day(
-                [*retained, visit.place], window, centres.get(day.area), inter_area=inter_area
-            )
-            if attempt is not None:
-                retained.append(visit.place)
-                timing = attempt
-        day.visits = [
-            ReferenceVisit(
-                place=place,
-                estimated_visit_minutes=scheduling.visit_minutes(place),
-                geodesic_from_previous_km=round(distance(retained[i - 1], place), 3) if i else None,
-            )
-            for i, place in enumerate(retained)
-        ]
-        areas.append(day.area if retained else previous_area or fallback_area)
-        buckets.append(retained)
-        timings.append(timing)
-        schedules.append(
-            ScheduleDay(
-                day=day.day,
-                date=(
-                    date.fromisoformat(body.start_date) + timedelta(days=day.day - 1)
-                ).isoformat(),
-                area=day.area,
-                free_from_minute=window.low,
-                free_until_minute=window.high,
-                rest_minutes=scheduling.STOP_BUFFER_MINUTES * max(0, len(retained) - 1),
-                visits=timing.stops,
-            )
+        for index, bucket in enumerate(buckets)
+    ]
+    schedules = [
+        ScheduleDay(
+            day=index + 1,
+            date=(date.fromisoformat(body.start_date) + timedelta(days=index)).isoformat(),
+            area=layout.labels[index],
+            free_from_minute=window.low,
+            free_until_minute=window.high,
+            rest_minutes=scheduling.STOP_BUFFER_MINUTES * max(0, len(buckets[index]) - 1),
+            visits=timings[index].stops,
         )
+        for index, window in enumerate(windows)
+    ]
     legs = scheduling.build_legs(
         buckets,
         areas,
@@ -605,6 +700,7 @@ async def compose(
         + sum(x.illustrative_fare_vnd * body.travelers for x in [inbound, outbound] if x),
         warnings=warnings,
     )
+    result.composition.tickets = visiting.tickets_for(result)
     result.warnings = warnings + result.warnings
     return result
 

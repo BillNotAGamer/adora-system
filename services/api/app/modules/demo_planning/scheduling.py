@@ -2,8 +2,8 @@
 
 The Survey composer, the assistant, Workspace edits and the reference planner all time and cost a
 day through this module, so the same stops never get different hours or a different local estimate
-depending on which screen produced them. Everything here is a planning estimate: no opening hours,
-traffic or supplier price is implied.
+depending on which screen produced them. Visits follow the opening hours ADORA could confirm; where
+none are known the time is only a planning estimate. No traffic or supplier price is implied.
 """
 
 from __future__ import annotations
@@ -11,11 +11,11 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from itertools import permutations
 from typing import Literal
 
-from app.modules.demo_planning import regions
+from app.modules.demo_planning import regions, visiting
 from app.modules.demo_planning.knowledge import distance
 from app.modules.demo_planning.schemas import ReferencePlace
 from app.modules.demo_planning.smart_schemas import LocalLeg, TimedStop, TransportOption
@@ -168,6 +168,7 @@ class DayWindow:
     day: int
     low: int
     high: int
+    date: str | None = None  # without a date no opening hours can apply
 
     @property
     def open_minutes(self) -> int:
@@ -215,7 +216,14 @@ def day_windows(
             high = min(high, low + HALF_DAY_MINUTES)
         # A day spent travelling becomes an empty window, never a time past midnight.
         low = min(max(low, 0), day_end)
-        windows.append(DayWindow(day=day, low=low, high=max(low, high)))
+        windows.append(
+            DayWindow(
+                day=day,
+                low=low,
+                high=max(low, high),
+                date=(start + timedelta(days=day - 1)).isoformat(),
+            )
+        )
     return windows
 
 
@@ -225,6 +233,11 @@ class TimedDay:
     transfers: list[int]
 
 
+# "ignore": time of day only; "prefer": wait for the doors to open when that helps;
+# "require": refuse a day on which a sight with known hours could not be visited.
+HoursRule = Literal["ignore", "prefer", "require"]
+
+
 def time_day(
     places: Sequence[ReferencePlace],
     window: DayWindow,
@@ -232,10 +245,13 @@ def time_day(
     *,
     inter_area: int = 0,
     visits: dict[str, int] | None = None,
+    hours: HoursRule = "ignore",
+    exempt: frozenset[str] = frozenset(),
 ) -> TimedDay | None:
     """Give every stop of one day its hours, or None when the day cannot hold them all.
 
-    `inter_area` is the time spent coming from another area first.
+    `inter_area` is the time spent coming from another area first. `exempt` sights are timed
+    without their opening hours.
     """
     cursor = window.low + inter_area
     stops: list[TimedStop] = []
@@ -249,6 +265,11 @@ def time_day(
             cursor += STOP_BUFFER_MINUTES
         cursor += travel
         stay = (visits or {}).get(place.id) or visit_minutes(place)
+        if hours != "ignore" and place.id not in exempt:
+            begin = visiting.opening_start(place.id, window.date, cursor, stay)
+            if begin is None and hours == "require":
+                return None
+            cursor = cursor if begin is None else begin
         if cursor + stay > window.high:
             return None
         stops.append(
@@ -258,6 +279,34 @@ def time_day(
         cursor += stay
         previous = place
     return TimedDay(stops=stops, transfers=transfers)
+
+
+def time_day_by_hours(
+    places: Sequence[ReferencePlace],
+    window: DayWindow,
+    centre: Point | None,
+    *,
+    inter_area: int = 0,
+) -> TimedDay | None:
+    """Hours of a settled day: wait for doors to open if the day allows it, else keep it going."""
+    return time_day(places, window, centre, inter_area=inter_area, hours="prefer") or time_day(
+        places, window, centre, inter_area=inter_area
+    )
+
+
+def outside_hours(stops: Iterable[TimedStop], window: DayWindow) -> list[str]:
+    """Sights whose planned visit does not match the hours ADORA knows."""
+    return [
+        stop.reference_id
+        for stop in stops
+        if visiting.opening_start(
+            stop.reference_id,
+            window.date,
+            stop.start_minute,
+            stop.end_minute - stop.start_minute,
+        )
+        != stop.start_minute
+    ]
 
 
 def minutes_needed(places: Sequence[ReferencePlace], centres: dict[str, Point]) -> int:
@@ -348,7 +397,29 @@ def _fill(
     cap: int,
     centre: Point | None,
     inter_area_first: int,
+    hours: HoursRule,
+    exempt: frozenset[str],
 ) -> tuple[list[list[ReferencePlace]], list[ReferencePlace]]:
+    def arranged(
+        stops: list[ReferencePlace], window: DayWindow, inter_area: int
+    ) -> list[ReferencePlace] | None:
+        """An order in which the day holds these stops; opening hours may ask for another one."""
+        orders = [nearest_first(stops)]
+        if hours != "ignore" and any(
+            visiting.openings(p.id, window.date) is not None for p in stops
+        ):
+            spans = {p.id: visiting.openings(p.id, window.date) or [(0, 1440, 1440)] for p in stops}
+            orders.append(sorted(orders[0], key=lambda p: spans[p.id][-1][1]))
+            orders.append(sorted(orders[0], key=lambda p: spans[p.id][0][0]))
+        best: tuple[int, list[ReferencePlace]] | None = None
+        for order in orders:
+            if day_length_km(order) > MAX_DAILY_GEODESIC_KM:
+                continue
+            day = time_day(order, window, centre, inter_area=inter_area, hours=hours, exempt=exempt)
+            if day is not None and (best is None or day.stops[-1].end_minute < best[0]):
+                best = (day.stops[-1].end_minute, order)
+        return best[1] if best else None
+
     buckets: list[list[ReferencePlace]] = [[] for _ in windows]
     unplaced: list[ReferencePlace] = []
     for place in queue:
@@ -356,12 +427,8 @@ def _fill(
             bucket = buckets[index]
             if len(bucket) >= cap:
                 continue
-            candidate = nearest_first([*bucket, place])
-            if (
-                day_length_km(candidate) <= MAX_DAILY_GEODESIC_KM
-                and time_day(candidate, window, centre, inter_area=0 if index else inter_area_first)
-                is not None
-            ):
+            candidate = arranged([*bucket, place], window, 0 if index else inter_area_first)
+            if candidate is not None:
                 buckets[index] = candidate
                 break
         else:
@@ -384,6 +451,9 @@ def allocate(
     windows: Sequence[DayWindow],
     per_day: int,
     centres: dict[str, Point],
+    *,
+    hours: HoursRule = "ignore",
+    exempt: frozenset[str] = frozenset(),
 ) -> Allocation:
     """Spread the chosen stops over the trip: one area per day, inside the free time of the day.
 
@@ -444,7 +514,7 @@ def allocate(
                 fewest = min(per_day, max(1, math.ceil(len(chosen) / run)))
                 tried[case] = min(
                     (
-                        _fill(order, slots, cap, centre, change)
+                        _fill(order, slots, cap, centre, change, hours, exempt)
                         for cap in range(fewest, per_day + 1)
                         for order in orders
                     ),
@@ -462,6 +532,30 @@ def allocate(
             best = (score, candidate)
     assert best is not None
     return best[1]
+
+
+def allocate_by_hours(
+    places: Sequence[ReferencePlace],
+    windows: Sequence[DayWindow],
+    per_day: int,
+    centres: dict[str, Point],
+) -> Allocation:
+    """`allocate`, on days and at times the sights are open whenever that is possible.
+
+    A sight that cannot be matched with its opening hours stays in the plan; the caller warns
+    about it. Opening hours never make a trip "too full".
+    """
+    exempt: frozenset[str] = frozenset()
+    if any(visiting.openings(p.id, w.date) is not None for p in places for w in windows):
+        for _ in range(3):
+            found = allocate(places, windows, per_day, centres, hours="require", exempt=exempt)
+            if found.feasible:
+                return found
+            stuck = {p.id for p in found.unplaced} - exempt
+            if not stuck:
+                break
+            exempt |= stuck
+    return allocate(places, windows, per_day, centres)
 
 
 Adjustment = dict[str, object]

@@ -20,6 +20,7 @@ export interface TravelPreferences {
   budget: "low" | "balanced" | "comfortable" | null;
   pace: "slow" | "balanced" | "active" | null;
   travelers: number | null;
+  child_ages?: number[];
   avoid_flight: boolean;
   preferred_transport_mode: "flight" | "coach" | "local" | null;
   transport_id: string | null;
@@ -56,7 +57,7 @@ export interface BudgetEstimateItem {
   label: string;
   amount_vnd: number | null;
   basis: string;
-  status: "simulated" | "estimated" | "unknown";
+  status: "simulated" | "estimated" | "verified" | "reported" | "unknown";
 }
 
 export interface BudgetEstimate {
@@ -393,6 +394,9 @@ export function modeBadgeCopy(
       shortLabel: "AI sẵn sàng",
       tone: "live",
     };
+  }
+  if (providerStatus === "checked-data-answer") {
+    return { label: "Trả lời từ dữ liệu ADORA đã kiểm tra", shortLabel: "Dữ liệu đã kiểm tra", tone: "live" };
   }
   if (
     providerStatus === "security-guard-blocked" ||

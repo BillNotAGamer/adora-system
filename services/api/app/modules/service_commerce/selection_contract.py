@@ -242,8 +242,8 @@ def build_commercial_selection(
         chargeable_service_total_vnd=chargeable.service_fee_vnd,
         unverified_cost_categories=unverified,
         disclaimer_vi=(
-            "Chi phí vận chuyển và di chuyển tại chỗ chỉ là ước tính mô phỏng; lưu trú, vé tham "
-            "quan và ăn uống chưa có báo giá. Đơn hàng chỉ gồm phí dịch vụ lập kế hoạch "
+            "Chi phí vận chuyển và di chuyển tại chỗ chỉ là ước tính mô phỏng, chưa gồm lưu trú, "
+            "vé tham quan và ăn uống. Đơn hàng chỉ gồm phí dịch vụ lập kế hoạch "
             "ADORA (100.000\u00a0₫), không gồm chi phí chuyến đi."
         ),
     )

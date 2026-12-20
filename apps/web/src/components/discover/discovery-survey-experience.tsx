@@ -24,6 +24,7 @@ import {
   type EditorialMotif,
 } from "@/components/journey/editorial-destination-art";
 import { GovernedMediaFrame } from "@/components/journey/governed-media-frame";
+import { VisitingFacts } from "@/components/journey/visiting-info";
 import {
   INITIAL_DESTINATION_PREFERENCES,
   INITIAL_EMOTIONAL_ANSWERS,
@@ -1541,8 +1542,8 @@ export function DiscoverySurveyExperience() {
                 </div>
 
                 <div className="mb-3 text-xs text-[var(--adora-text-secondary)]">
-                  Thời lượng tham quan là ước tính lập lịch; giờ mở cửa và giá vé tại điểm cần kiểm
-                  tra trước khi đi.
+                  Thời lượng tham quan là ước tính. Giá vé và giờ mở cửa có thể thay đổi, hãy hỏi lại
+                  trước khi đi.
                 </div>
 
                 <div className="grid gap-3" data-eligible-activities-list>
@@ -1591,6 +1592,7 @@ export function DiscoverySurveyExperience() {
                               {act.area_label_vi || act.area}
                             </span>
                           </div>
+                          <VisitingFacts info={act.visiting} />
                           <PhotoCredit
                             text={act.media_credit}
                             sourceUrl={act.media_source_url}

@@ -192,6 +192,8 @@ class EligibleActivity(SurveyDTO):
     media_license_url: str | None = None
     price_vnd: None = None
     opening_hours: None = None
+    # Full price and opening-hours card, already worded for travellers.
+    visiting: dict[str, Any] | None = None
 
 
 class ActivityListResponse(SurveyDTO):

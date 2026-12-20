@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from app.modules.demo_planning import editorial as core_editorial
-from app.modules.demo_planning import regions
+from app.modules.demo_planning import regions, visiting
 from app.modules.demo_planning.dataset import verified_document
 from app.modules.demo_planning.knowledge import BATCH as PILOT_BATCH
 from app.modules.demo_planning.knowledge import Knowledge
@@ -651,6 +651,7 @@ def get_destination_detail(
                 "latitude": p.latitude,
                 "longitude": p.longitude,
                 "licenses": list(p.licenses),
+                "visiting": visiting.public_view(p.id),
                 "media": (
                     {
                         "id": cms_activity_media[p.id][0]["id"],
@@ -772,8 +773,8 @@ def get_destination_detail(
                     "chưa phải báo giá hay lịch chạy thực tế."
                 ),
                 (
-                    "Giờ mở cửa, giá vé tham quan, điều kiện tiếp cận và chỗ lưu trú "
-                    "cần được xác nhận trực tiếp trước chuyến đi."
+                    "Giá vé và giờ mở cửa lấy từ nguồn công bố, có thể thay đổi. Nơi chưa xác nhận "
+                    "được thì ADORA ghi rõ; hãy hỏi lại nơi quản lý trước chuyến đi."
                 ),
                 (
                     f"ADORA hiện có {plannable} địa điểm dùng được để lên lịch trình tại đây, "
@@ -847,11 +848,12 @@ def get_destination_detail(
         "licenses": match["licenses"],
         "source_url": match["source_url"],
         "sibling_references": siblings,
+        "visiting": visiting.public_view(match["id"]),
         "disclosures": [
             match["uncertainty"],
             (
-                "Giờ mở cửa và giá vé do nơi quản lý công bố, có thể thay đổi theo mùa."
-                if match["planning_eligible"]
+                "Giá vé và giờ mở cửa có thể thay đổi; hãy hỏi lại nơi quản lý trước khi đi."
+                if visiting.info(match["id"])
                 else "Với địa điểm này, ADORA chưa cung cấp lịch trình theo ngày, "
                 "xếp hạng, thời tiết, giờ mở cửa hay giá vé."
             ),

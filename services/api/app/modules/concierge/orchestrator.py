@@ -51,6 +51,14 @@ from app.modules.concierge.schemas import (
     ToolExecutionRecord,
     TravelPreferences,
 )
+from app.modules.concierge.ticket_facts import (
+    asks_about_visiting,
+    grounding_for_model,
+    known_tickets_vnd,
+    plan_tickets,
+    tickets_sentence,
+    visiting_answer,
+)
 from app.modules.concierge.tools import (
     CLUSTER_LABELS,
     ORIGIN_LABELS,
@@ -59,6 +67,7 @@ from app.modules.concierge.tools import (
 )
 from app.modules.concierge.trip_signals import (
     MAX_PARTY,
+    child_ages,
     duration_signals,
     is_refused,
     money_signals,
@@ -214,6 +223,16 @@ def _destination_norm(spoken: str) -> str:
     return norm if names_a_move(norm) else re.sub(ORIGIN_PHRASE, " ", norm)
 
 
+# Anything here means the message also asks for a different trip, not only for a price or hours.
+_TRIP_CHANGES = frozenset(
+    {
+        "days", "days_out_of_range", "short_trip", "budget", "budget_vnd", "budget_per_person_vnd",
+        "pace", "origin", "avoid_flight", "preferred_transport_mode", "mobility",
+        "full_regeneration", "remove_activity", "refused_clusters", "unsupported_origin",
+    }
+)  # fmt: skip
+
+
 def _has_plan(canvas: JourneyCanvasState) -> bool:
     return (
         canvas.composition is not None
@@ -291,6 +310,9 @@ def _extract_vietnamese_signals(
 
     signals.update(duration_signals(trip_norm, current.days))
     signals.update(party_signals(trip_norm, current.travelers))
+    ages = child_ages(trip_norm)
+    if ages and len(ages) < (signals.get("travelers") or current.travelers or 2):
+        signals["child_ages"] = ages
 
     # Interests
     interests: list[Intent] = []
@@ -460,7 +482,10 @@ def _extract_vietnamese_signals(
 
 
 def _owed_changes(
-    canvas: JourneyCanvasState, new_date: str | None, refuses_both: bool
+    canvas: JourneyCanvasState,
+    new_date: str | None,
+    refuses_both: bool,
+    ages: list[int] | None = None,
 ) -> dict[str, Any]:
     """What the traveler stated in this message and the current itinerary still ignores."""
     if not _has_plan(canvas) or canvas.composition is None:
@@ -469,6 +494,8 @@ def _owed_changes(
     if composition is None:
         return {}
     owed: dict[str, Any] = {}
+    if ages and composition.request.child_ages != ages[: composition.request.travelers - 1]:
+        owed["child_ages"] = ages
     if new_date and composition.request.start_date != new_date:
         owed["start_date"] = new_date
     if refuses_both and composition.inbound is not None and composition.inbound.mode != "local":
@@ -518,10 +545,17 @@ def _budget_line(amount_vnd: int, canvas: JourneyCanvasState) -> str:
             f"{line}. Riêng phần di chuyển tạm tính {format_vnd(moving)} đã vượt "
             f"{format_vnd(moving - amount_vnd)}."
         )
-    return (
-        f"{line}. Di chuyển tạm tính {format_vnd(moving)}, còn khoảng "
-        f"{format_vnd(amount_vnd - moving)} cho lưu trú, ăn uống và vé (chưa có giá xác minh)."
-    )
+    tickets = known_tickets_vnd(plan_tickets(canvas))
+    if not tickets:
+        return (
+            f"{line}. Di chuyển tạm tính {format_vnd(moving)}, còn khoảng "
+            f"{format_vnd(amount_vnd - moving)} cho lưu trú, ăn uống và vé tham quan."
+        )
+    left = amount_vnd - moving - tickets
+    spent = f"Di chuyển tạm tính {format_vnd(moving)}, vé tham quan đã có giá {format_vnd(tickets)}"
+    if left < 0:
+        return f"{line}. {spent}: đã vượt {format_vnd(-left)}."
+    return f"{line}. {spent}, còn khoảng {format_vnd(left)} cho lưu trú, ăn uống."
 
 
 def _injection_refusal_message(categories: list[str]) -> str:
@@ -641,12 +675,14 @@ class ConciergeOrchestrator:
         if res.clarification_vi:
             date_ctx["clarification_needed"] = res.clarification_vi
 
+        checked = grounding_for_model(sanitized_user_text, canvas, self.knowledge)
         envelope = {
             "untrusted_user_message": sanitized_user_text,
             "server_reference_date_vn": server_today_vn().isoformat(),
             "date_resolution": date_ctx,
             "current_validated_preferences": minimize_preferences_for_model(canvas.preferences),
             "active_workspace_summary": workspace_summary,
+            **({"checked_visiting_info": checked} if checked else {}),
             "has_active_itinerary": canvas.composition is not None,
             "supported_planning_clusters": self.knowledge.planning_regions(),
         }
@@ -665,6 +701,25 @@ class ConciergeOrchestrator:
             }
         )
         return contents
+
+    def _checked_answer(
+        self, text: str, canvas: JourneyCanvasState, on: str | None
+    ) -> str | None:
+        """Answer for a message that only asks what a ticket costs or when a sight opens."""
+        if not asks_about_visiting(text, self.knowledge):
+            return None
+        signals = _extract_vietnamese_signals(text, self.knowledge, canvas.preferences)
+        if _TRIP_CHANGES & signals.keys():
+            return None
+        return visiting_answer(
+            text,
+            canvas,
+            self.knowledge,
+            cluster=cast(str | None, signals.get("cluster")),
+            travelers=cast(int | None, signals.get("travelers")),
+            child_ages=cast(list[int], signals.get("child_ages", [])),
+            on=on,
+        )
 
     async def run_turn_stream(
         self,
@@ -699,6 +754,39 @@ class ConciergeOrchestrator:
             )
         date_resolution = resolve_vietnamese_date(sanitized_text)
         new_date = date_resolution.iso_date if date_resolution.status == "resolved" else None
+        checked = (
+            None
+            if detect_prompt_injection(user_text)
+            else self._checked_answer(sanitized_text, working_canvas, new_date)
+        )
+        if checked is not None:
+            # Prices and hours are read from the checked data, never written by a model.
+            yield OrchestratorEvent(
+                "status",
+                {
+                    "mode": "fallback",
+                    "provider_status": "checked-data-answer",
+                    "streaming_active": False,
+                },
+            )
+            yield OrchestratorEvent(
+                "done",
+                {
+                    "outcome": TurnOutcome(
+                        assistant_text=checked,
+                        provenance="deterministic",
+                        mode="fallback",
+                        provider_status="checked-data-answer",
+                        quick_suggestions=_context_suggestions(working_canvas),
+                        redaction_notices=redaction_notices,
+                        canvas=working_canvas,
+                        correlation_id=turn_correlation_id,
+                        published_catalog_revision=pub_rev,
+                        journey_revision=journey_revision,
+                    )
+                },
+            )
+            return
         if new_date and not _has_plan(working_canvas):
             # With an itinerary in place a new date has to re-time it; see below.
             working_canvas.preferences.start_date = new_date
@@ -1061,7 +1149,9 @@ class ConciergeOrchestrator:
                     raise AIError("ai_invalid_output")
 
                 # A stated date or refusal is applied here if the model did not do it itself.
-                owed = _owed_changes(working_canvas, new_date, refuses_both_now)
+                owed = _owed_changes(
+                    working_canvas, new_date, refuses_both_now, child_ages(_trip_norm(spoken))
+                )
                 if owed and not any(
                     t.tool_name == "modify_itinerary" and t.status == "error" for t in tools_used
                 ):
@@ -1077,7 +1167,9 @@ class ConciergeOrchestrator:
                     yield OrchestratorEvent("canvas_update", working_canvas.model_dump(mode="json"))
                 _align_preferences(working_canvas)
 
-                narrative_audit = validate_and_reconcile_narrative(assistant_text, working_canvas)
+                narrative_audit = validate_and_reconcile_narrative(
+                    assistant_text, working_canvas, self.knowledge
+                )
                 assistant_text = narrative_audit.text
                 truth_note = _truth_note(canvas, working_canvas, tools_used, assistant_text)
                 if truth_note:
@@ -1241,6 +1333,9 @@ class ConciergeOrchestrator:
         editing = has_plan and target in {None, prefs.destination_cluster}
         locked = canvas.confirmed_selections_locked
         open_points = _open_points(signals, editing=editing)
+        asked = visiting_answer(sanitized_text, canvas, self.knowledge, cluster=target)
+        if asked is not None:
+            open_points.append(asked)
 
         status_notice = {
             "admin-kill-switch-active": (
@@ -1295,7 +1390,15 @@ class ConciergeOrchestrator:
             prefs.crowd_preference = signals["crowd_preference"]
 
         def remember(into: TravelPreferences) -> None:
-            for name in ("origin", "days", "travelers", "pace", "budget", "mobility"):
+            for name in (
+                "origin",
+                "days",
+                "travelers",
+                "child_ages",
+                "pace",
+                "budget",
+                "mobility",
+            ):
                 if name in signals:
                     setattr(into, name, signals[name])
             if "avoid_flight" in signals:
@@ -1461,6 +1564,7 @@ class ConciergeOrchestrator:
                     "pace": wanted.pace
                     or ("slow" if wanted.crowd_preference == "quiet" else "balanced"),
                     "travelers": wanted.travelers or 2,
+                    "child_ages": wanted.child_ages,
                     "avoid_flight": wanted.avoid_flight,
                     "preferred_transport_mode": wanted.preferred_transport_mode,
                     "mobility": wanted.mobility,
@@ -1489,9 +1593,11 @@ class ConciergeOrchestrator:
             no_transport = prefs.refuses_intercity_transport and canvas.selected_transport is None
             facts = [
                 f"• Phương tiện: {tr_label}.",
-                f"• Lịch trình có **{stop_count} điểm tham quan** (giờ mở "
-                "cửa, vé và phòng lưu trú cần xác nhận trực tiếp).",
+                f"• Lịch trình có **{stop_count} điểm tham quan**.",
             ]
+            tickets = plan_tickets(canvas)
+            if tickets is not None:
+                facts.append(f"• {tickets_sentence(tickets)}")
             if canvas.planning_coverage_note and not no_transport:
                 facts.append(f"• {canvas.planning_coverage_note}")
             if "budget_vnd" in signals:
@@ -1524,6 +1630,7 @@ class ConciergeOrchestrator:
                 "budget",
                 "pace",
                 "travelers",
+                "child_ages",
                 "origin",
                 "avoid_flight",
                 "preferred_transport_mode",
@@ -1555,8 +1662,9 @@ class ConciergeOrchestrator:
                     f"Phần di chuyển mô phỏng cho hành trình **{prefs.destination_name}** "
                     f"tạm tính là **{sub}** "
                     "(gồm chặng khứ hồi mô phỏng và dự trù di chuyển nội vùng).",
-                    "Lưu trú, ăn uống và vé tham quan chưa có giá xác minh nên tổng chi phí "
-                    "chuyến đi được giữ là **chưa biết**.",
+                    tickets_sentence(tickets) if (tickets := plan_tickets(canvas)) else "",
+                    "Lưu trú và ăn uống chưa có giá xác minh nên tổng chi phí chuyến đi được giữ "
+                    "là **chưa biết**.",
                 )
             if signals.get("intent_action") == "prepare":
                 ready, rec_p, canvas = await self.tools.execute("prepare_journey", {}, canvas)
@@ -1671,7 +1779,7 @@ class ConciergeOrchestrator:
             )
         found = (
             f"{pref_summary}bạn có thể xem các điểm đến sau: {top_names}. "
-            "Giờ mở cửa và tình trạng phòng cần được xác nhận trực tiếp."
+            "Tình trạng phòng cần được xác nhận trực tiếp."
             if show_cards
             else "Không còn điểm đến nào khớp sau khi loại những nơi bạn không muốn đi."
         )
