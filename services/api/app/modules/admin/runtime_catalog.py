@@ -187,7 +187,6 @@ async def load_published_runtime_overlay(
                     CmsMediaAsset.display_order.asc(),
                     CmsMediaAsset.created_at.desc(),
                 )
-                .limit(300)
             )
         ).all()
         media_by_slug: dict[str, list[dict[str, Any]]] = {}

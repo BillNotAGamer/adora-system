@@ -13,7 +13,7 @@ from botocore.exceptions import ClientError, EndpointConnectionError, ReadTimeou
 from httpx import AsyncClient
 from PIL import Image
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -741,3 +741,55 @@ async def test_f_to_n_end_to_end_media_lifecycle_rbac_concurrency_and_legacy(
         rev_count = len((await db_session.scalars(select(CmsMediaRevision))).all())
         var_count = len((await db_session.scalars(select(CmsMediaVariant))).all())
         assert rev_count >= 5 and var_count >= 6
+
+
+@pytest.mark.asyncio
+async def test_every_published_photo_reaches_customers_past_the_old_row_limit(
+    api_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """The nationwide catalogue has over 500 photos; a fixed cut-off hid whole regions."""
+    marker = uuid4().hex[:8]
+    password = "AdoraMediaTest!2026"
+    uid, email = await _bootstrap_staff(
+        db_session, f"many-{marker}@adora-media.dev", password, "operations_manager"
+    )
+    count = 620
+    async with db_session.begin():
+        db_session.add_all(
+            CmsMediaAsset(
+                target_slug=f"many-{marker}-{n}",
+                entity_type="activity",
+                entity_id=f"many-{marker}-{n}",
+                storage_rel_path=f"many/{marker}/{n}.jpg",
+                mime_type="image/jpeg",
+                byte_size=1000,
+                sha256=hashlib.sha256(f"{marker}{n}".encode()).hexdigest(),
+                alt_text="Ảnh kiểm thử",
+                caption="Ảnh kiểm thử",
+                source_creator="Kiểm thử",
+                license_code="CC0",
+                attribution_text="Kiểm thử",
+                allowed_scope="customer_presentation",
+                status="published",
+                uploaded_by=uid,
+            )
+            for n in range(count)
+        )
+    try:
+        overlay = await load_published_runtime_overlay(db_session, force_refresh=True)
+        shown = [key for key in overlay.media_by_activity if key.startswith(f"many-{marker}-")]
+        assert len(shown) == count
+
+        headers = await _login_admin(api_client, email, password)
+        listed = await api_client.get(
+            "/api/v1/admin/media", headers=headers, params={"q": f"many-{marker}"}
+        )
+        assert listed.status_code == 200, listed.text
+        assert listed.json()["total"] == count
+        assert len(listed.json()["items"]) == 200
+    finally:
+        async with db_session.begin():
+            await db_session.execute(
+                delete(CmsMediaAsset).where(CmsMediaAsset.target_slug.like(f"many-{marker}-%"))
+            )
+        invalidate_runtime_overlay_cache()

@@ -79,6 +79,8 @@ router = APIRouter(
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 KnowledgeDep = Annotated[Knowledge, Depends(get_cached_knowledge)]
 
+MEDIA_LIST_PAGE_SIZE = 200
+
 ALLOWED_INTENTS = frozenset(
     {
         "culture",
@@ -1130,7 +1132,7 @@ async def list_media_assets(
             stmt = stmt.where(CmsMediaAsset.category == category)
         if media_status and media_status != "all":
             stmt = stmt.where(CmsMediaAsset.status == media_status)
-        rows = list((await session.scalars(stmt.limit(200))).all())
+        rows = list((await session.scalars(stmt)).all())
         if q and q.strip():
             needle = q.strip().lower()
             rows = [
@@ -1143,6 +1145,9 @@ async def list_media_assets(
                 or needle in r.source_creator.lower()
                 or needle in r.license_code.lower()
             ]
+        # Search and count cover the whole library; only the page itself is bounded.
+        total = len(rows)
+        rows = rows[:MEDIA_LIST_PAGE_SIZE]
         asset_ids = [r.id for r in rows]
         variants_by_asset: dict[UUID, list[CmsMediaVariant]] = {}
         if asset_ids:
@@ -1158,7 +1163,7 @@ async def list_media_assets(
                 variants_by_asset.setdefault(vr.asset_id, []).append(vr)
     return {
         "items": [serialize_media_asset(r, variants_by_asset.get(r.id, [])) for r in rows],
-        "total": len(rows),
+        "total": total,
         "storage": sanitized_storage_status(),
     }
 

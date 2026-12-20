@@ -180,6 +180,7 @@ function MediaWorkspace() {
   const canPublish = hasPermission(staff, "knowledge.publish");
 
   const [items, setItems] = useState<MediaRow[]>([]);
+  const [total, setTotal] = useState(0);
   const [storage, setStorage] = useState<StorageStatusSummary | null>(null);
   const [entities, setEntities] = useState<AssociableEntitiesResponse | null>(null);
   const [selected, setSelected] = useState<MediaRow | null>(null);
@@ -230,7 +231,7 @@ function MediaWorkspace() {
   const load = useCallback(async () => {
     try {
       const [res, ent] = await Promise.all([
-        adminFetch<{ items: MediaRow[]; storage?: StorageStatusSummary }>("media", {
+        adminFetch<{ items: MediaRow[]; total?: number; storage?: StorageStatusSummary }>("media", {
           query: {
             status: filterStatus !== "all" ? filterStatus : undefined,
             entity_type: filterEntityType !== "all" ? filterEntityType : undefined,
@@ -241,6 +242,7 @@ function MediaWorkspace() {
         adminFetch<AssociableEntitiesResponse>("media/entities"),
       ]);
       setItems(res.items);
+      setTotal(res.total ?? res.items.length);
       if (res.storage) setStorage(res.storage);
       setEntities(ent);
     } catch (err) {
@@ -782,7 +784,8 @@ function MediaWorkspace() {
           }}
         >
           <h2 className="ops-card-title" style={{ margin: 0 }}>
-            Ảnh trong thư viện ({items.length})
+            Ảnh trong thư viện (
+            {total > items.length ? `hiển thị ${items.length} trong ${total}` : items.length})
           </h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <input
