@@ -138,9 +138,10 @@ async function handle(request: Request) {
         "Content-Type": mime,
         "X-Content-Type-Options": "nosniff",
         // Published photos are the same for everyone and change address with each version.
-        // One hour keeps pages fast and still lets a withdrawn photo disappear the same hour.
+        // After an hour the edge still answers at once while it checks for a withdrawn photo:
+        // fetching one from storage takes seconds, too long for a page with many photos.
         "Cache-Control": versionParam
-          ? "public, max-age=600, s-maxage=3600"
+          ? "public, max-age=600, s-maxage=3600, stale-while-revalidate=604800"
           : "private, no-store, must-revalidate",
       };
       for (const h of [
