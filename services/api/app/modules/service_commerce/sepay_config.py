@@ -15,6 +15,7 @@ DEMO_AMOUNT: Literal[2000] = 2_000
 TTL_MINUTES = 15
 REFERENCE = re.compile(r"(?<![A-Za-z0-9])ADORA[A-Z0-9]{16}(?![A-Za-z0-9])", re.IGNORECASE)
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+COMMERCIAL_BANK_CODES = frozenset({"ICB", "STB"})
 # VietQR codes and BINs for the banks documented by SePay's webhook product.
 BANKS = (
     ("ACB", "970416", "ACB"),
@@ -133,7 +134,7 @@ def commercial_account(settings: Settings) -> ReceivingAccount | None:
     ):
         return None
     receiver = account(settings)
-    if receiver is not None and receiver.bank == "ICB":
+    if receiver is not None and receiver.bank in COMMERCIAL_BANK_CODES:
         return receiver
     return None
 

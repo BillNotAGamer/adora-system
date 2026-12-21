@@ -40,11 +40,12 @@ from app.modules.identity.security import create_access_token
 from app.modules.service_commerce import service
 from app.modules.service_commerce.pricing import pricing, round_basis_points
 from app.modules.service_commerce.sepay import VIETNAM
-from app.modules.service_commerce.sepay_config import WEBHOOK_PATH, demo_account
+from app.modules.service_commerce.sepay_config import WEBHOOK_PATH, commercial_account, demo_account
 from app.modules.service_commerce.travel_pack import render_pdf_lightweight
 
 COMMERCE = "/api/v1/service-commerce"
 HOOK = "/api/v1" + WEBHOOK_PATH
+SACOMBANK_FIXTURE_ACCOUNT = "00STBTEST"
 ACCOUNT = "0000000000"
 
 
@@ -703,10 +704,41 @@ async def enable_commercial(scenario: Scenario, monkeypatch: pytest.MonkeyPatch)
         }
 
 
-async def test_commercial_checkout_exact_amount_and_resume(
-    scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+def set_sacombank_receiver(scenario: Scenario, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(scenario.settings, "sepay_bank_code", "970403")
+    monkeypatch.setattr(scenario.settings, "sepay_gateway", "sacom-bank")
+    monkeypatch.setattr(scenario.settings, "sepay_account_number", SACOMBANK_FIXTURE_ACCOUNT)
+    monkeypatch.setattr(scenario.settings, "sepay_account_name", "ADORA SACOMBANK TEST")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("sepay_bank_code", "ACB"),
+        ("sepay_gateway", "unknown"),
+        ("sepay_gateway", "VietinBank"),
+        ("sepay_account_number", "00-123"),
+        ("sepay_account_name", " name "),
+    ],
+)
+async def test_commercial_receiver_rejects_invalid_configuration(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch, key: str, value: str
 ) -> None:
     await enable_commercial(scenario, monkeypatch)
+    set_sacombank_receiver(scenario, monkeypatch)
+    if key == "sepay_bank_code":
+        monkeypatch.setattr(scenario.settings, "sepay_gateway", "ACB")
+    monkeypatch.setattr(scenario.settings, key, value)
+    assert commercial_account(scenario.settings) is None
+
+
+@pytest.mark.parametrize(("bank", "gateway"), [("ICB", "VietinBank"), ("STB", "Sacombank")])
+async def test_commercial_checkout_exact_amount_and_resume(
+    scenario: Scenario, monkeypatch: pytest.MonkeyPatch, bank: str, gateway: str
+) -> None:
+    await enable_commercial(scenario, monkeypatch)
+    if bank == "STB":
+        set_sacombank_receiver(scenario, monkeypatch)
     headers = scenario.headers()
     quotes = COMMERCE + "/quotes"
     orders = COMMERCE + "/orders"
@@ -745,15 +777,70 @@ async def test_commercial_checkout_exact_amount_and_resume(
     ).status_code == 404
     view = (await scenario.client.get(payment, headers=headers)).json()
     reference = view["payment_reference"]
-    assert parse_qs(urlsplit(view["qr_url"]).query)["amount"] == [str(amount)]
-    assert view["transfer_description"] == f"SEVQR {reference}"
-    payload = transfer(order, reference, amount=amount)
-    payload["gateway"] = "VietinBank"
-    payload["content"] = f"SEVQR {reference}"
+    assert re.fullmatch(r"ADORA[A-Z0-9]{16}", reference)
+    memo = f"SEVQR {reference}" if bank == "ICB" else reference
+    number = SACOMBANK_FIXTURE_ACCOUNT if bank == "STB" else ACCOUNT
+    name = "ADORA SACOMBANK TEST" if bank == "STB" else "ADORA TEST"
+    qr = urlsplit(view["qr_url"])
+    assert (qr.scheme, qr.netloc) == ("https", "vietqr.app")
+    assert parse_qs(qr.query) == {
+        "bank": [bank],
+        "acc": [number],
+        "amount": [str(amount)],
+        "des": [memo],
+        "template": ["qronly"],
+    }
+    assert view["transfer_description"] == memo
+    assert (view["bank"], view["account_number"], view["account_name"]) == (bank, number, name)
+
+    payload = transfer(order, reference, amount=amount) | {
+        "gateway": gateway,
+        "accountNumber": number,
+        "code": None,
+        "content": memo,
+    }
     assert (await scenario.webhook(payload, key="wrong")).status_code == 401
+    for bad in [
+        {"accountNumber": "00WRONG"},
+        {"gateway": "ACB"},
+        {"subAccount": "TEST"},
+        {"transferType": "out"},
+        {"transferAmount": 0},
+        {"transactionDate": "invalid"},
+    ]:
+        assert (await scenario.webhook(payload | bad)).status_code == 422
+    missing_amount = {key: value for key, value in payload.items() if key != "transferAmount"}
+    assert (await scenario.webhook(missing_amount)).status_code == 422
+    async with AsyncSessionFactory() as db:
+        assert await db.get(ServiceBankTransfer, payload["id"]) is None
+
+    unknown = transfer(order, "ADORA" + "Z" * 16, amount=amount) | {
+        "gateway": gateway,
+        "accountNumber": number,
+    }
+    assert (await scenario.webhook(unknown)).status_code == 200
+    await assert_ledger(order["id"], unknown, "unmatched", "pending_payment", 0)
+
+    response = await scenario.webhook(payload)
+    assert response.status_code == 200 and response.json() == {"success": True}
     assert (await scenario.webhook(payload)).json() == {"success": True}
-    assert (await scenario.webhook(payload)).json() == {"success": True}
+    assert (await scenario.webhook(payload | {"transferAmount": amount - 1})).status_code == 200
     await assert_ledger(order["id"], payload, "confirmed", "paid", amount)
+    async with AsyncSessionFactory() as db:
+        settled = await db.get(ServiceBankTransfer, payload["id"])
+        assert settled is not None and settled.conflict_count == 1
+        before_fingerprint = settled.receiving_account_sha256
+        paid_order = await db.get(ServiceOrder, UUID(order["id"]))
+        assert paid_order is not None
+        before_terms = paid_order.payment_terms
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(EmailOutboxMessage)
+                .where(EmailOutboxMessage.logical_key == f"commerce:fulfillment:{order['id']}")
+            )
+            == 1
+        )
 
     receipt = await scenario.client.get(payment + "/receipt", headers=headers)
     repeat = await scenario.client.get(payment + "/receipt", headers=headers)
@@ -762,6 +849,20 @@ async def test_commercial_checkout_exact_amount_and_resume(
     text = PdfReader(io.BytesIO(receipt.content)).pages[0].extract_text()
     shown = f"{amount:,}".replace(",", ".")
     assert reference in text and re.search(rf"{re.escape(shown)}\s₫", text)
+    if bank == "ICB":
+        set_sacombank_receiver(scenario, monkeypatch)
+        assert (await scenario.client.get(payment, headers=headers)).json()["status"] == "paid"
+        historical_receipt = await scenario.client.get(payment + "/receipt", headers=headers)
+        assert historical_receipt.status_code == 200
+        assert historical_receipt.content == receipt.content
+        async with AsyncSessionFactory() as db:
+            historical_order = await db.get(ServiceOrder, UUID(order["id"]))
+            historical_transfer = await db.get(ServiceBankTransfer, payload["id"])
+            assert historical_order and historical_order.payment_terms == before_terms
+            assert (
+                historical_transfer
+                and historical_transfer.receiving_account_sha256 == before_fingerprint
+            )
 
     dossier = await scenario.client.get(f"{orders}/{order['id']}/travel-pack", headers=headers)
     assert dossier.status_code == 200 and dossier.content.startswith(b"%PDF-")

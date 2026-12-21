@@ -20,7 +20,7 @@ from app.domain.models import AtelierSession, AuditLog, ServiceBankTransfer, Ser
 from app.infrastructure.database import AsyncSessionFactory
 from app.modules.admin import payment_router
 from app.modules.demo_planning.schemas import ReferenceResult
-from app.modules.service_commerce import controlled_payment, service
+from app.modules.service_commerce import controlled_payment, order_state, service
 from app.modules.service_commerce.commercial_dossier import commercial_dossier_pdf
 from app.modules.service_commerce.sepay_history import (
     HistoryTransaction,
@@ -32,10 +32,12 @@ from app.modules.service_commerce.vietqr_preview import crc16, preview_payload, 
 from tests.test_sepay_demo import (  # noqa: F401
     ACCOUNT,
     COMMERCE,
+    SACOMBANK_FIXTURE_ACCOUNT,
     Scenario,
     assert_ledger,
     enable_commercial,
     scenario,
+    set_sacombank_receiver,
     transfer,
 )
 
@@ -335,7 +337,14 @@ async def test_only_one_successful_payment_even_after_a_refund(shop: Shop) -> No
     await assert_ledger(order["id"], {"id": provider_id}, "confirmed", "paid", amount)
 
 
-async def test_expired_order_gives_way_to_a_new_one_and_late_money_is_reviewed(shop: Shop) -> None:
+@pytest.mark.parametrize("bank", ["ICB", "STB"])
+async def test_expired_order_gives_way_to_a_new_one_and_late_money_is_reviewed(
+    shop: Shop, bank: str
+) -> None:
+    destination = {}
+    if bank == "STB":
+        set_sacombank_receiver(shop.base, shop.monkeypatch)
+        destination = {"gateway": "Sacombank", "accountNumber": SACOMBANK_FIXTURE_ACCOUNT}
     old = await shop.order(expired=True)
     view = await shop.payment(old)
     assert view["status"] == "expired" and view["qr_url"] is None
@@ -365,7 +374,7 @@ async def test_expired_order_gives_way_to_a_new_one_and_late_money_is_reviewed(s
         assert before.status == "pending_payment"
         assert before.payment_reference != after.payment_reference
 
-    late = await shop.pay(old, late=True)
+    late = await shop.pay(old, late=True, **destination)
     amount = old["charge_amount"]
     await assert_ledger(old["id"], {"id": late}, "late", "manual_review", 0)
     await assert_ledger(new["id"], {"id": late}, "late", "pending_payment", 0)
@@ -373,7 +382,7 @@ async def test_expired_order_gives_way_to_a_new_one_and_late_money_is_reviewed(s
     assert (view["status"], view["received_amount"]) == ("manual_review", 0)
     assert (view["transferred_amount"], view["review_reason"]) == (amount, "late")
 
-    await shop.pay(new)
+    await shop.pay(new, **destination)
     assert (await shop.payment(new))["status"] == "paid"
     assert (await shop.summary())["unresolved_transfers"] >= 1
 
@@ -386,6 +395,57 @@ async def test_expired_order_gives_way_to_a_new_one_and_late_money_is_reviewed(s
     assert refunded.status_code == 200
     view = await shop.payment(old)
     assert (view["status"], view["refunded_amount"]) == ("refunded", amount)
+
+
+async def test_sacombank_inexact_transfer_requires_review(shop: Shop) -> None:
+    set_sacombank_receiver(shop.base, shop.monkeypatch)
+    order = await shop.order()
+    view = await shop.payment(order)
+    payload = transfer(order, view["payment_reference"], amount=view["charge_amount"] - 1) | {
+        "gateway": "Sacombank",
+        "accountNumber": SACOMBANK_FIXTURE_ACCOUNT,
+    }
+    assert (await shop.base.webhook(payload)).status_code == 200
+    await assert_ledger(order["id"], payload, "underpaid", "manual_review", 0)
+    assert (await shop.payment(order))["qr_url"] is None
+
+
+async def test_receiver_migration_keeps_pending_orders_bound_to_the_original_account(
+    shop: Shop,
+) -> None:
+    old = await shop.order(expired=True)
+    async with AsyncSessionFactory() as db:
+        old_order = await db.get(ServiceOrder, UUID(old["id"]))
+        assert old_order is not None and old_order.payment_expires_at is not None
+        terms = old_order.payment_terms
+        created, expires = old_order.created_at, old_order.payment_expires_at
+    # Show the old order inside its payment window, then simulate a configuration-only cutover.
+    with shop.monkeypatch.context() as clock:
+        clock.setattr(order_state, "datetime", PastClock)
+        old_view = await shop.payment(old)
+        assert old_view["account_number"] == ACCOUNT and old_view["qr_url"]
+        set_sacombank_receiver(shop.base, shop.monkeypatch)
+        current_view = await shop.payment(old)
+        assert current_view["payment_reference"] == old_view["payment_reference"]
+        for field in ("bank", "account_number", "account_name", "qr_url", "transfer_description"):
+            assert current_view[field] is None
+
+    new = await shop.order()
+    new_view = await shop.payment(new)
+    assert new_view["account_number"] == SACOMBANK_FIXTURE_ACCOUNT and new_view["qr_url"]
+    old_transfer = transfer(new, new_view["payment_reference"], amount=new_view["charge_amount"])
+    assert (await shop.base.webhook(old_transfer | {"gateway": "VietinBank"})).status_code == 422
+    new_transfer = transfer(
+        old, old_view["payment_reference"], amount=old_view["charge_amount"], timestamp=created
+    ) | {"gateway": "Sacombank", "accountNumber": SACOMBANK_FIXTURE_ACCOUNT}
+    assert (await shop.base.webhook(new_transfer)).status_code == 200
+    await assert_ledger(old["id"], new_transfer, "unmatched", "pending_payment", 0)
+    assert (await shop.payment(new))["status"] == "pending"
+    async with AsyncSessionFactory() as db:
+        old_order = await db.get(ServiceOrder, UUID(old["id"]))
+        assert old_order is not None and old_order.payment_terms == terms
+        assert old_order.payment_expires_at == expires
+        assert await db.get(ServiceBankTransfer, old_transfer["id"]) is None
 
 
 async def test_late_money_blocks_a_new_order_until_staff_decide(shop: Shop) -> None:
