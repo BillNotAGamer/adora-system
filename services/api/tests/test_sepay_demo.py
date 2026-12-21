@@ -661,7 +661,6 @@ async def enable_commercial(scenario: Scenario, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(scenario.settings, "sepay_demo_enabled", False)
     monkeypatch.setattr(scenario.settings, "sepay_demo_customer_ids", frozenset())
     monkeypatch.setattr(scenario.settings, "commercial_payment_enabled", True)
-    monkeypatch.setattr(scenario.settings, "controlled_payment_customer_id", scenario.owner)
     async with AsyncSessionFactory.begin() as db:
         owner = await db.get(User, scenario.owner)
         journey = await db.get(AtelierSession, scenario.journey)

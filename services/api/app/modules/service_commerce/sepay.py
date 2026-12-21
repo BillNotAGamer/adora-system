@@ -289,8 +289,7 @@ async def persist_transfer(db: AsyncSession, payload: SepayTransfer, settings: S
         transfer.order_id = order.id
         disposition = classify(order, transfer)
         # Decide before assigning: an autoflushed "confirmed" can never be taken back.
-        if disposition == "confirmed" and await settlement_blocker(db, order):
-            # The money is real but the owner's one-payment limit is used up: staff must decide.
+        if disposition == "confirmed" and settlement_blocker(order):
             disposition = "review"
         transfer.disposition = disposition
         if transfer.disposition == "confirmed":

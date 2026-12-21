@@ -41,7 +41,6 @@ from app.modules.service_commerce.sepay_config import (
     new_reference,
     quote_key,
 )
-from app.modules.service_commerce.vietqr_preview import vietqr_preview
 
 OPERATION = "adora-demo-service-checkout-v1"
 
@@ -217,11 +216,6 @@ async def quote(db: AsyncSession, owner: UUID, body: QuoteRequest) -> QuoteView:
             ),
             journey_title=journey.preferences["title"],
             payment_access=access,
-            vietqr_preview=(
-                vietqr_preview(claims.amount_vnd)
-                if access is not None and access.mode == "preview"
-                else None
-            ),
         )
 
 

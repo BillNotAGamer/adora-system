@@ -8,11 +8,10 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import "@/components/journey/v2-journey.css";
 import { TicketCosts } from "@/components/journey/ticket-costs";
 import { useCountdown } from "@/components/planner/vietqr-payment";
-import { VietqrPreview } from "@/components/planner/vietqr-preview";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { buildAuthHref, formatViDate } from "@/lib/account-client";
-import { orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
+import { commercialCheckoutAccess, orderSchema, quoteSchema, type Quote } from "@/lib/commerce-contract";
 import { formatVnd } from "@/lib/concierge-v2";
 import type { Customer, Journey } from "@/lib/customer-contract";
 import { customerFetch, readCustomerSession } from "@/lib/customer-session";
@@ -87,11 +86,13 @@ function CheckoutStartInner() {
       if (value.claims.owner_id !== cust.id || value.claims.journey_id !== jId) {
         throw new Error("Báo giá không khớp tài khoản hoặc hành trình.");
       }
-      setQuote(value);
+      if (latestJourney.current === jId) setQuote(value);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Chưa tạo được báo giá.");
+      if (latestJourney.current === jId) {
+        setErrorMsg(err instanceof Error ? err.message : "Chưa tạo được báo giá.");
+      }
     } finally {
-      setQuoting(false);
+      if (latestJourney.current === jId) setQuoting(false);
     }
   };
 
@@ -131,8 +132,8 @@ function CheckoutStartInner() {
   const { clock, expired } = useCountdown(quote ? quote.claims.expires_unix * 1000 : null);
   const pricing = quote?.claims.pricing;
   // The server decides whether this customer may pay; the page only shows its answer.
-  const access = quote?.payment_access ?? null;
-  const payable = access?.mode === "payable";
+  const access = quote ? commercialCheckoutAccess(quote) : null;
+  const payable = access?.payable === true && quote?.claims.journey_id === selectedJourneyId;
 
   const handleCreateOrder = async () => {
     if (!customer || !quote || !confirmOrder || !payable || expired || submission.current) return;
@@ -351,9 +352,8 @@ function CheckoutStartInner() {
 
                   {access && !payable ? (
                     <div className="mt-5" data-v2j-payment-access={access.reason}>
-                      <p className="v2j-alert" role="status">{access.message_vi}</p>
-                      {access.order_id ? <Link className="v2j-btn-primary mt-3" href={`/checkout/${access.order_id}`}>Mở đơn hiện có</Link> : null}
-                      {quote.vietqr_preview && !access.order_id ? <VietqrPreview preview={quote.vietqr_preview} /> : null}
+                      <p className="v2j-alert" role="status">{access.blockedMessage}</p>
+                      {access.orderId ? <Link className="v2j-btn-primary mt-3" href={`/checkout/${access.orderId}`}>Mở đơn hiện có</Link> : null}
                     </div>
                   ) : null}
 

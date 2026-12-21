@@ -3,6 +3,25 @@ import { z } from "zod";
 
 export type Catalog = ApiComponents["schemas"]["CatalogView"];
 export type Quote = ApiComponents["schemas"]["QuoteView"];
+
+export function commercialCheckoutAccess(quote: {
+  claims: Pick<Quote["claims"], "payment_mode">;
+  service: Pick<Quote["service"], "commercial_payment_available">;
+  payment_access?: Quote["payment_access"];
+  vietqr_preview?: Quote["vietqr_preview"];
+}) {
+  const access = quote.payment_access;
+  const payable = quote.claims.payment_mode === "sepay_commercial"
+    && quote.service.commercial_payment_available
+    && access?.mode === "payable"
+    && access.reason === "eligible"
+    && quote.vietqr_preview == null;
+  const blockedMessage = access && access.reason !== "preview_account"
+    && access.reason !== "already_paid" && access.reason !== "eligible"
+    ? access.message_vi
+    : "Chưa thể tạo đơn thanh toán. Hãy làm mới báo giá hoặc thử lại sau.";
+  return { payable, blockedMessage, orderId: access?.order_id, reason: access?.reason ?? "unavailable" };
+}
 export type Order = ApiComponents["schemas"]["OrderView"];
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const amount = z.number().int().min(1).max(1e12);
@@ -102,7 +121,7 @@ export const orderLabel = (
   : orderStatusLabel(order.status);
 
 /** Customers look for the bank's public name; the stored payment terms keep the interbank code. */
-const BANK_NAMES: Record<string, string> = { ICB: "VietinBank" };
+const BANK_NAMES: Record<string, string> = { ICB: "VietinBank", STB: "Sacombank" };
 
 export function bankDisplayName(bank: string | null | undefined): string {
   return bank ? (BANK_NAMES[bank] ?? bank) : "—";

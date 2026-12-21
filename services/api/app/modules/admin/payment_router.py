@@ -349,15 +349,9 @@ async def reconcile(
         if await transfer_resolutions(db, [provider_id]):
             raise HTTPException(409, "Transfer already refunded or closed")
         settings = get_settings()
-        if order.payment_mode == "sepay_commercial" and (
-            settings.controlled_payment_customer_id is None
-        ):
-            raise HTTPException(409, "Controlled payment customer is not configured")
-        blocker = await settlement_blocker(
-            db, order, authorized_customer=settings.controlled_payment_customer_id
-        )
+        blocker = settlement_blocker(order)
         if blocker is not None:
-            raise HTTPException(409, f"Controlled payment policy: {blocker}")
+            raise HTTPException(409, f"Commercial payment policy: {blocker}")
         before = {"disposition": transfer.disposition, "order_status": order.status}
         transfer.order_id = order.id
         await confirm(db, order, transfer, settings)
