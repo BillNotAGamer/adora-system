@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -20,11 +21,13 @@ from app.modules.email.outbox import enqueue_outbox_message
 from app.modules.service_commerce.controlled_payment import lock_customer, settlement_blocker
 from app.modules.service_commerce.sepay_config import (
     REFERENCE,
+    SPACED_REFERENCE,
     ReceivingAccount,
     account_fingerprint,
     bank_identifier,
 )
 
+logger = logging.getLogger(__name__)
 VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
 MAX_BODY = 16_384
 Disposition = Literal[
@@ -46,7 +49,7 @@ class SepayTransfer(DemoDTO):
     gateway: str = Field(min_length=2, max_length=64)
     transactionDate: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$")
     accountNumber: str = Field(pattern=r"^[A-Za-z0-9]{4,34}$")
-    subAccount: str = Field(max_length=100)
+    subAccount: str | None = Field(default=None, max_length=100)
     code: str | None = Field(default=None, max_length=100)
     content: str = Field(max_length=4096)
     transferType: Literal["in"]
@@ -66,7 +69,10 @@ class SepayTransfer(DemoDTO):
         return datetime.fromisoformat(self.transactionDate).replace(tzinfo=VIETNAM).astimezone(UTC)
 
     def match(self) -> tuple[str | None, Disposition]:
-        matches = {candidate.group().upper() for candidate in REFERENCE.finditer(self.content)}
+        matches = {
+            candidate.group().replace(" ", "").upper()
+            for candidate in SPACED_REFERENCE.finditer(self.content)
+        }
         if len(matches) > 1:
             return None, "ambiguous"
         candidate = next(iter(matches), None)
@@ -83,7 +89,7 @@ class SepayTransfer(DemoDTO):
         material = {
             "gateway": self.gateway.casefold(),
             "account": self.accountNumber,
-            "sub_account": self.subAccount,
+            "sub_account": self.subAccount or "",
             "timestamp": self.transactionDate,
             "amount": self.transferAmount,
             "bank_reference": self.referenceCode,
@@ -126,13 +132,26 @@ async def read_transfer(
         )
         if payload.temporal_evidence > datetime.now(UTC) + timedelta(minutes=5):
             raise ValueError("Future bank transaction")
-    except (ValueError, RecursionError, ValidationError):
+    except ValidationError as exc:
+        fields = [
+            f"{'.'.join(str(p) for p in err['loc'])}:{err['type']}" for err in exc.errors()[:10]
+        ]
+        logger.warning("Invalid SePay payload rejected: %s", ", ".join(fields))
+        raise HTTPException(422, "Invalid SePay transaction") from None
+    except (ValueError, RecursionError) as exc:
+        logger.warning("Invalid SePay transaction rejected: %s", type(exc).__name__)
         raise HTTPException(422, "Invalid SePay transaction") from None
     if (
         bank_identifier(payload.gateway) != bank_identifier(expected.gateway)
         or payload.accountNumber != expected.number
-        or payload.subAccount != ""
+        or (payload.subAccount or "") != ""
     ):
+        logger.warning(
+            "SePay receiving account rejected (gateway_match=%s, account_match=%s, has_sub=%s)",
+            bank_identifier(payload.gateway) == bank_identifier(expected.gateway),
+            payload.accountNumber == expected.number,
+            bool(payload.subAccount),
+        )
         raise HTTPException(422, "Transfer receiving account rejected")
     return payload
 

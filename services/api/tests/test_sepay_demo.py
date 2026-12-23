@@ -866,3 +866,105 @@ async def test_commercial_checkout_exact_amount_and_resume(
     dossier = await scenario.client.get(f"{orders}/{order['id']}/travel-pack", headers=headers)
     assert dossier.status_code == 200 and dossier.content.startswith(b"%PDF-")
     assert quote["claims"]["pricing"]["estimated_travel_subtotal_vnd"] == 500_000
+
+
+def test_sepay_null_subaccount_and_spaced_sacombank_reference() -> None:
+    from app.modules.service_commerce.sepay import SepayTransfer
+
+    ref = "ADORATESTAB12CD34EF56"
+    base = {
+        "id": 999000111,
+        "gateway": "Sacombank",
+        "transactionDate": "2026-12-23 08:25:34",
+        "accountNumber": SACOMBANK_FIXTURE_ACCOUNT,
+        "subAccount": None,
+        "code": None,
+        "content": (
+            "100000000001-0900000000-ADORATEST AB12CD34EF56 CKN 000001 TESTREF1 "
+            "- CONG TY TEST - Ngan hang TMCP TEST"
+        ),
+        "transferType": "in",
+        "description": "BankAPINotify 100000000001-0900000000-ADORATEST AB12CD34EF56",
+        "transferAmount": 133500,
+        "accumulated": 0,
+        "referenceCode": "FT000000000000TEST01",
+    }
+    null_sub = SepayTransfer.model_validate(base)
+    empty_sub = SepayTransfer.model_validate(base | {"subAccount": ""})
+    assert null_sub.fingerprint() == empty_sub.fingerprint()
+    assert null_sub.match() == (ref, "unmatched")
+
+    # Ambiguous when both a contiguous reference and a different space-split reference appear.
+    ambiguous = SepayTransfer.model_validate(
+        base | {"content": f"ADORATEST AB12CD34EF56 ADORA{'Z' * 16}"}
+    )
+    assert ambiguous.match() == (None, "ambiguous")
+
+    # Conflicting provider-parsed code still marks ambiguous.
+    conflicting = SepayTransfer.model_validate(base | {"code": f"ADORA{'Z' * 16}"})
+    assert conflicting.match() == (None, "ambiguous")
+
+    # 17-character tail must not match.
+    too_long = SepayTransfer.model_validate(
+        base | {"content": f"PAY {ref[:9]} {ref[9:]}X DONE"}
+    )
+    assert too_long.match() == (None, "unmatched")
+
+
+async def test_sepay_read_transfer_accepts_null_subaccount_and_rejects_va() -> None:
+    import json
+
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from app.modules.service_commerce.sepay import read_transfer
+    from app.modules.service_commerce.sepay_config import ReceivingAccount
+
+    key = "k" * 32
+    settings = Settings(
+        _env_file=None,
+        sepay_webhook_api_key=SecretStr(key),
+    )
+    expected = ReceivingAccount("STB", "Sacombank", SACOMBANK_FIXTURE_ACCOUNT, "TEST RECEIVER")
+
+    def make_request(body: dict[str, Any]) -> Request:
+        encoded = json.dumps(body).encode("utf-8")
+
+        async def receive() -> dict[str, Any]:
+            return {"type": "http.request", "body": encoded, "more_body": False}
+
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": HOOK,
+                "headers": [
+                    (b"authorization", f"Apikey {key}".encode()),
+                    (b"content-type", b"application/json"),
+                ],
+            },
+            receive,
+        )
+
+    valid_body = {
+        "id": 999000111,
+        "gateway": "Sacombank",
+        "transactionDate": "2026-12-23 08:25:34",
+        "accountNumber": SACOMBANK_FIXTURE_ACCOUNT,
+        "subAccount": None,
+        "code": None,
+        "content": "100000000001-0900000000-ADORATEST AB12CD34EF56 CKN 000001",
+        "transferType": "in",
+        "description": "BankAPINotify",
+        "transferAmount": 133500,
+        "accumulated": 0,
+        "referenceCode": "FT000000000000TEST01",
+    }
+    parsed = await read_transfer(make_request(valid_body), settings, expected)
+    assert parsed.subAccount is None
+    assert parsed.match() == ("ADORATESTAB12CD34EF56", "unmatched")
+
+    with pytest.raises(HTTPException) as exc:
+        await read_transfer(make_request(valid_body | {"subAccount": "VA123"}), settings, expected)
+    assert exc.value.status_code == 422
+    assert exc.value.detail == "Transfer receiving account rejected"

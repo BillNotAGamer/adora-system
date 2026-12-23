@@ -14,6 +14,10 @@ WEBHOOK_PATH = "/service-commerce/webhooks/sepay"
 DEMO_AMOUNT: Literal[2000] = 2_000
 TTL_MINUTES = 15
 REFERENCE = re.compile(r"(?<![A-Za-z0-9])ADORA[A-Z0-9]{16}(?![A-Za-z0-9])", re.IGNORECASE)
+# Some banking/wallet rails (e.g. Sacombank via NAPAS/MoMo) insert a single space inside the memo.
+SPACED_REFERENCE = re.compile(
+    r"(?<![A-Za-z0-9])ADORA(?: ?[A-Z0-9]){16}(?![A-Za-z0-9])", re.IGNORECASE
+)
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 COMMERCIAL_BANK_CODES = frozenset({"ICB", "STB"})
 # VietQR codes and BINs for the banks documented by SePay's webhook product.
