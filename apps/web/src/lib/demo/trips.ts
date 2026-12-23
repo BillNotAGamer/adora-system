@@ -22,43 +22,43 @@ export const PERIOD_ORDER: Record<ItineraryPeriod, number> = {
 export const TRIPS: readonly Trip[] = [
   {
     slug: "da-lat-3-ngay",
-    title: "Đà Lạt — 3 ngày chậm",
+    title: "Đà Lạt — 3 ngày thong thả",
     destinationSlug: "da-lat",
     durationDays: 3,
     status: "demo-sample",
-    statusLabel: "Bản mẫu minh hoạ",
+    statusLabel: "Lịch trình mẫu",
     intro:
-      "Một lịch trình ba ngày dựng sẵn để minh hoạ cách ADORA sắp xếp rừng thông, cà phê và những khoảng nghỉ thành một nhịp đi mạch lạc.",
+      "Ba ngày ở Đà Lạt với rừng thông, cà phê và nhiều thời gian nghỉ.",
     cover: {
       src: "/images/home/adora-highlands-hero.webp",
       alt: "Những lớp đồi thông cao nguyên ẩn hiện trong sương sớm",
       position: "61% center",
     },
-    pace: "Chậm, nhiều thiên nhiên",
+    pace: "Thong thả, nhiều thiên nhiên",
     days: [
       {
         day: 1,
-        title: "Làm quen với nhịp cao nguyên",
-        summary: "Đến nơi, đi dạo nhẹ, một ly cà phê chậm và hoàng hôn bên hồ.",
+        title: "Ngày đầu trên cao nguyên",
+        summary: "Đến nơi, đi dạo nhẹ, uống cà phê và ngắm hoàng hôn bên hồ.",
         illustrativeBudgetVnd: 1200000,
         activities: [
           {
             id: "d1-arrive",
             period: "morning",
             title: "Đến nơi và đi dạo nhẹ",
-            summary: "Nhận nhịp thành phố bằng một buổi đi bộ không có đích đến cố định.",
+            summary: "Đi bộ quanh thành phố, không cần điểm đến cố định.",
             detail:
-              "Ngày đầu không cần lấp đầy. Hãy để cơ thể làm quen với không khí mát và độ cao, đi dạo một vòng ngắn quanh khu trung tâm.",
+              "Đi một vòng ngắn quanh trung tâm để làm quen với không khí mát và độ cao.",
             locationNote: "Khu trung tâm thành phố",
             experienceSlug: null,
           },
           {
             id: "d1-coffee",
             period: "afternoon",
-            title: "Nghi thức cà phê nhỏ giọt",
-            summary: "Một khoảng dừng trên hiên gỗ với cà phê pha chậm.",
+            title: "Cà phê phin trên cao nguyên",
+            summary: "Ngồi hiên gỗ uống cà phê phin.",
             detail:
-              "Chọn một nơi yên tĩnh để ngồi lại thay vì ghé nhanh. Đây là ý tưởng về nhịp nghỉ, không phải đề xuất một quán cụ thể.",
+              "Chọn một nơi yên tĩnh để ngồi lâu một chút. Chưa gợi ý quán cụ thể.",
             locationNote: "Khu đồi thông yên tĩnh",
             experienceSlug: "ca-phe-nho-giot-cao-nguyen",
           },
@@ -67,7 +67,7 @@ export const TRIPS: readonly Trip[] = [
             period: "evening",
             title: "Hoàng hôn bên hồ",
             summary: "Ngồi yên bên mặt hồ khi trời chuyển màu.",
-            detail: "Kết thúc ngày bằng một khoảng lặng bên mặt nước. Mang theo áo ấm vì buổi tối nhanh se lạnh.",
+            detail: "Ngồi nghỉ bên mặt nước để khép lại ngày. Mang theo áo ấm vì buổi tối nhanh se lạnh.",
             locationNote: "Khu vực quanh hồ",
             experienceSlug: "hoang-hon-ben-ho",
           },
@@ -83,7 +83,7 @@ export const TRIPS: readonly Trip[] = [
             id: "d2-pine",
             period: "morning",
             title: "Đi bộ rừng thông lúc bình minh",
-            summary: "Một lối mòn yên tĩnh khi sương chưa tan.",
+            summary: "Lối mòn yên tĩnh khi sương chưa tan.",
             detail: "Bắt đầu sớm để có ánh sáng thấp và không gian riêng. Chọn giày bám tốt nếu đường còn ẩm.",
             locationNote: "Rừng thông ven thành phố",
             experienceSlug: "rung-thong-binh-minh",
@@ -92,7 +92,7 @@ export const TRIPS: readonly Trip[] = [
             id: "d2-lunch",
             period: "noon",
             title: "Bữa trưa nhẹ và nghỉ ngơi",
-            summary: "Một bữa trưa thong thả trước khi đi tiếp.",
+            summary: "Ăn trưa thong thả trước khi đi tiếp.",
             detail: "Dành thời gian nghỉ giữa ngày để buổi chiều không bị dồn nén.",
             locationNote: "Gần nơi lưu trú",
             experienceSlug: null,
@@ -102,7 +102,7 @@ export const TRIPS: readonly Trip[] = [
             period: "afternoon",
             title: "Nhà kính hoa",
             summary: "Nhìn gần nghề trồng hoa của vùng cao nguyên.",
-            detail: "Đi chậm giữa các luống hoa và xin phép trước khi chụp ảnh. Việc tham quan thực tế cần được xác nhận riêng.",
+            detail: "Đi nhẹ giữa các luống hoa, xin phép trước khi chụp ảnh và hỏi trước giờ tham quan.",
             locationNote: "Vùng trồng hoa quanh thành phố",
             experienceSlug: "vuon-hoa-nha-kinh",
           },
@@ -111,7 +111,7 @@ export const TRIPS: readonly Trip[] = [
             period: "evening",
             title: "Bữa tối ở phố đêm",
             summary: "Những món nóng nhỏ trong tiết trời se lạnh.",
-            detail: "Chia nhau từng món và ăn chậm. ADORA chưa gợi ý một nhà hàng hay mức giá cụ thể.",
+            detail: "Gọi vài món nhỏ ăn chung. Chưa gợi ý quán hay giá cụ thể.",
             locationNote: "Khu phố đêm trung tâm",
             experienceSlug: "bua-toi-pho-dem",
           },
@@ -129,7 +129,7 @@ export const TRIPS: readonly Trip[] = [
             title: "Lên điểm cao ngắm đồi trong sương",
             summary: "Những lớp đồi thông nối nhau khi sương còn thấp.",
             detail:
-              "Chặng vận động nhẹ cuối cùng. Hãy kiểm tra điều kiện đường đi tại chỗ vì ADORA chưa có dữ liệu lộ trình.",
+              "Quãng vận động nhẹ cuối cùng. Hãy kiểm tra điều kiện đường đi tại chỗ.",
             locationNote: "Vùng đồi quanh thành phố",
             experienceSlug: "ngam-doi-trong-suong",
           },
@@ -137,8 +137,8 @@ export const TRIPS: readonly Trip[] = [
             id: "d3-lunch",
             period: "noon",
             title: "Bữa trưa thong thả",
-            summary: "Một bữa ăn giản dị để khép lại chuyến đi.",
-            detail: "Giữ nhịp chậm đến phút cuối, tránh nhồi thêm điểm dừng.",
+            summary: "Bữa ăn giản dị để khép lại chuyến đi.",
+            detail: "Cứ thong thả, không cần thêm điểm dừng.",
             locationNote: "Gần nơi lưu trú",
             experienceSlug: null,
           },
@@ -148,7 +148,7 @@ export const TRIPS: readonly Trip[] = [
             title: "Thu xếp và trở về",
             summary: "Khoảng thời gian dự phòng trước khi di chuyển.",
             detail:
-              "Chừa một khoảng đệm cho việc thu xếp hành lý. ADORA không tính thời gian di chuyển trong bản mẫu này.",
+              "Chừa thời gian thu xếp hành lý. Lịch trình chưa tính thời gian di chuyển.",
             locationNote: "Nơi lưu trú",
             experienceSlug: null,
           },
@@ -156,10 +156,10 @@ export const TRIPS: readonly Trip[] = [
       },
     ],
     planNotes: [
-      "Đây là lịch trình minh hoạ được viết sẵn, không do AI tạo ra.",
-      "Thứ tự trong ngày chỉ mang tính ước lượng theo buổi, không có giờ hay thời gian di chuyển.",
-      "Ngân sách là ước tính minh hoạ cho ăn uống và hoạt động, không gồm lưu trú, không phải báo giá.",
-      "Chưa có đặt chỗ, thanh toán hay voucher nào gắn với lịch trình này.",
+      "Lịch trình do đội ngũ ADORA biên soạn (không do AI tạo ra); chi phí chỉ mang tính tham khảo, không phải báo giá.",
+      "Lịch trình chia theo buổi, chưa tính giờ và thời gian di chuyển.",
+      "Chi phí cho ăn uống và hoạt động, chưa gồm lưu trú.",
+      "Chưa gồm đặt phòng hay đặt vé.",
     ],
     provenance: "demo-fixture",
   },
@@ -169,19 +169,19 @@ export const TRIPS: readonly Trip[] = [
     destinationSlug: "da-lat",
     durationDays: 2,
     status: "demo-draft",
-    statusLabel: "Bản nháp minh hoạ",
+    statusLabel: "Lịch trình rút gọn",
     intro:
-      "Một bản nháp ngắn hơn cho người chỉ có hai ngày: giữ lại những khoảnh khắc đáng nhớ nhất, bỏ bớt những điểm dừng không cần thiết.",
+      "Dành cho bạn chỉ có hai ngày: giữ các trải nghiệm chính, bớt điểm dừng.",
     cover: {
       src: "/images/discover/dalat-lake-dusk.webp",
       alt: "Mặt hồ lặng phản chiếu bóng thông lúc hoàng hôn, cầu gỗ trống ở tiền cảnh",
       position: "center",
     },
-    pace: "Chậm, gọn",
+    pace: "Thong thả, gọn",
     days: [
       {
         day: 1,
-        title: "Sương sớm và cà phê chậm",
+        title: "Sương sớm và cà phê phin",
         summary: "Bình minh giữa hàng thông, cà phê và hoàng hôn bên hồ.",
         illustrativeBudgetVnd: 1100000,
         activities: [
@@ -189,7 +189,7 @@ export const TRIPS: readonly Trip[] = [
             id: "w1-pine",
             period: "morning",
             title: "Đi bộ rừng thông lúc bình minh",
-            summary: "Một lối mòn yên tĩnh khi sương chưa tan.",
+            summary: "Lối mòn yên tĩnh khi sương chưa tan.",
             detail: "Bắt đầu sớm để có ánh sáng thấp và không gian riêng.",
             locationNote: "Rừng thông ven thành phố",
             experienceSlug: "rung-thong-binh-minh",
@@ -197,9 +197,9 @@ export const TRIPS: readonly Trip[] = [
           {
             id: "w1-coffee",
             period: "afternoon",
-            title: "Nghi thức cà phê nhỏ giọt",
-            summary: "Một khoảng dừng với cà phê pha chậm.",
-            detail: "Ngồi lại thay vì ghé nhanh. Đây là ý tưởng về nhịp nghỉ.",
+            title: "Cà phê phin trên cao nguyên",
+            summary: "Nghỉ chân với một ly cà phê phin.",
+            detail: "Chọn một nơi yên tĩnh và ngồi lâu một chút.",
             locationNote: "Khu đồi thông yên tĩnh",
             experienceSlug: "ca-phe-nho-giot-cao-nguyen",
           },
@@ -225,7 +225,7 @@ export const TRIPS: readonly Trip[] = [
             period: "morning",
             title: "Nhà kính hoa",
             summary: "Nhìn gần nghề trồng hoa của vùng cao nguyên.",
-            detail: "Đi chậm giữa các luống hoa và xin phép trước khi chụp ảnh.",
+            detail: "Đi nhẹ giữa các luống hoa và xin phép trước khi chụp ảnh.",
             locationNote: "Vùng trồng hoa quanh thành phố",
             experienceSlug: "vuon-hoa-nha-kinh",
           },
@@ -243,7 +243,7 @@ export const TRIPS: readonly Trip[] = [
             period: "evening",
             title: "Bữa tối ở phố đêm",
             summary: "Những món nóng nhỏ trong tiết trời se lạnh.",
-            detail: "Chia nhau từng món và ăn chậm để khép lại chuyến đi.",
+            detail: "Gọi vài món nhỏ ăn chung để khép lại chuyến đi.",
             locationNote: "Khu phố đêm trung tâm",
             experienceSlug: "bua-toi-pho-dem",
           },
@@ -251,9 +251,8 @@ export const TRIPS: readonly Trip[] = [
       },
     ],
     planNotes: [
-      "Đây là bản nháp minh hoạ được viết sẵn, không do AI tạo ra.",
-      "Thứ tự trong ngày chỉ mang tính ước lượng theo buổi, không có giờ hay thời gian di chuyển.",
-      "Ngân sách là ước tính minh hoạ, không phải báo giá.",
+      "Lịch trình do đội ngũ ADORA biên soạn (không do AI tạo ra); chi phí chỉ mang tính tham khảo, không phải báo giá.",
+      "Lịch trình chia theo buổi, chưa tính giờ và thời gian di chuyển.",
     ],
     provenance: "demo-fixture",
   },
@@ -274,7 +273,7 @@ export function getTripBudgetTotalVnd(trip: Trip): number {
   return trip.days.reduce((total, day) => total + day.illustrativeBudgetVnd, 0);
 }
 
-/** Formats an integer VND amount. Always labelled illustrative by the caller. */
+/** Formats an integer VND amount. The caller labels it as a reference estimate. */
 export function formatVnd(amount: number): string {
-  return `${new Intl.NumberFormat("vi-VN").format(amount)} ₫`;
+  return `${new Intl.NumberFormat("vi-VN").format(amount)}\u00a0₫`;
 }

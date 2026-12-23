@@ -5,7 +5,7 @@ import { CinematicJourneyExperience } from "@/components/creative-lab/cinematic-
 export const metadata: Metadata = {
   title: "CXP-02: The Full Cinematic Narrative",
   description:
-    "Nguyên mẫu hành trình điện ảnh trọn vẹn ADORA CXP-02 — từ thương hiệu, cảnh quan, khoảnh khắc tĩnh lặng đến khám phá Đà Lạt và ADORA Travel Concierge.",
+    "Nguyên mẫu hành trình điện ảnh trọn vẹn ADORA CXP-02 — từ thương hiệu, cảnh quan, khoảnh khắc tĩnh lặng đến khám phá Đà Lạt và Trợ lý ADORA.",
   robots: {
     index: false,
     follow: false,

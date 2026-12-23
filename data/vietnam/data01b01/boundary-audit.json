@@ -1,0 +1,539 @@
+{
+  "crs": "CRS84",
+  "derived_geometry_not_official_accuracy_certification": true,
+  "features": 34,
+  "geos_version": "3.14.1",
+  "multipart_features": 19,
+  "positive_area_overlaps": [],
+  "provinces": [
+    {
+      "bounds": [
+        103.45793340000017,
+        9.254304900000136,
+        105.57572,
+        10.961932
+      ],
+      "code": "VN91",
+      "components": 113,
+      "name_en": "An Giang",
+      "name_vi": "An Giang"
+    },
+    {
+      "bounds": [
+        105.88113800000013,
+        20.969346,
+        107.03352,
+        21.626484
+      ],
+      "code": "VN24",
+      "components": 1,
+      "name_en": "Bac Ninh",
+      "name_vi": "Bắc Ninh"
+    },
+    {
+      "bounds": [
+        104.5221489000001,
+        8.41262690000002,
+        105.86046300000015,
+        9.637433000000158
+      ],
+      "code": "VN96",
+      "components": 23,
+      "name_en": "Ca Mau",
+      "name_vi": "Cà Mau"
+    },
+    {
+      "bounds": [
+        105.22575900000015,
+        9.245156,
+        106.298168,
+        10.324991
+      ],
+      "code": "VN92",
+      "components": 1,
+      "name_en": "Can Tho city",
+      "name_vi": "Cần Thơ"
+    },
+    {
+      "bounds": [
+        105.265716,
+        22.356642,
+        106.8373,
+        23.119845
+      ],
+      "code": "VN04",
+      "components": 1,
+      "name_en": "Cao Bang",
+      "name_vi": "Cao Bằng"
+    },
+    {
+      "bounds": [
+        107.21054000000015,
+        14.951316000000133,
+        112.77733500000033,
+        17.121125
+      ],
+      "code": "VN48",
+      "components": 32,
+      "name_en": "Da Nang city",
+      "name_vi": "Đà Nẵng"
+    },
+    {
+      "bounds": [
+        107.484181,
+        12.160547,
+        109.45887500000015,
+        13.695296
+      ],
+      "code": "VN66",
+      "components": 24,
+      "name_en": "Dak Lak",
+      "name_vi": "Đắk Lắk"
+    },
+    {
+      "bounds": [
+        102.14391400000017,
+        20.884804,
+        103.598477,
+        22.54816600000015
+      ],
+      "code": "VN11",
+      "components": 1,
+      "name_en": "Dien Bien",
+      "name_vi": "Điện Biên"
+    },
+    {
+      "bounds": [
+        106.411616,
+        10.579113000000177,
+        107.577774,
+        12.298408
+      ],
+      "code": "VN75",
+      "components": 1,
+      "name_en": "Dong Nai",
+      "name_vi": "Đồng Nai"
+    },
+    {
+      "bounds": [
+        105.18723200000011,
+        10.134823,
+        106.80781300000018,
+        10.973446
+      ],
+      "code": "VN82",
+      "components": 1,
+      "name_en": "Dong Thap",
+      "name_vi": "Đồng Tháp"
+    },
+    {
+      "bounds": [
+        107.45136000000014,
+        12.996020000000101,
+        109.36344900000012,
+        14.703128
+      ],
+      "code": "VN52",
+      "components": 25,
+      "name_en": "Gia Lai",
+      "name_vi": "Gia Lai"
+    },
+    {
+      "bounds": [
+        105.2853520000001,
+        20.564283,
+        106.02012800000011,
+        21.385421
+      ],
+      "code": "VN01",
+      "components": 1,
+      "name_en": "Ha Noi",
+      "name_vi": "Hà Nội"
+    },
+    {
+      "bounds": [
+        105.10387,
+        17.913805,
+        106.510723,
+        18.766263
+      ],
+      "code": "VN42",
+      "components": 10,
+      "name_en": "Ha Tinh",
+      "name_vi": "Hà Tĩnh"
+    },
+    {
+      "bounds": [
+        106.124276,
+        20.124200100000053,
+        107.74144960000012,
+        21.2373750000001
+      ],
+      "code": "VN31",
+      "components": 173,
+      "name_en": "Hai Phong city",
+      "name_vi": "Hải Phòng"
+    },
+    {
+      "bounds": [
+        107.034486,
+        15.994675000000143,
+        108.19492855700014,
+        16.742918
+      ],
+      "code": "VN46",
+      "components": 2,
+      "name_en": "Hue",
+      "name_vi": "Huế"
+    },
+    {
+      "bounds": [
+        105.893511,
+        20.24901,
+        106.659473,
+        21.007030000000157
+      ],
+      "code": "VN33",
+      "components": 8,
+      "name_en": "Hung Yen",
+      "name_vi": "Hưng Yên"
+    },
+    {
+      "bounds": [
+        108.551542,
+        6.931062000000111,
+        117.393262,
+        12.869069
+      ],
+      "code": "VN56",
+      "components": 393,
+      "name_en": "Khanh Hoa",
+      "name_vi": "Khánh Hòa"
+    },
+    {
+      "bounds": [
+        102.32067500000016,
+        21.685743000000116,
+        103.985094,
+        22.811227
+      ],
+      "code": "VN12",
+      "components": 1,
+      "name_en": "Lai Chau",
+      "name_vi": "Lai Châu"
+    },
+    {
+      "bounds": [
+        107.20617300000015,
+        9.9700931000001,
+        109.08506440000014,
+        12.812495000000183
+      ],
+      "code": "VN68",
+      "components": 11,
+      "name_en": "Lam Dong",
+      "name_vi": "Lâm Đồng"
+    },
+    {
+      "bounds": [
+        106.0953140000002,
+        21.32523300000014,
+        107.363944,
+        22.461645
+      ],
+      "code": "VN20",
+      "components": 1,
+      "name_en": "Lang Son",
+      "name_vi": "Lạng Sơn"
+    },
+    {
+      "bounds": [
+        103.530833,
+        21.325940000000173,
+        105.100413,
+        22.844892000000186
+      ],
+      "code": "VN15",
+      "components": 1,
+      "name_en": "Lao Cai",
+      "name_vi": "Lào Cai"
+    },
+    {
+      "bounds": [
+        103.87479300000012,
+        18.552120000000173,
+        105.98902750000008,
+        19.997770000000173
+      ],
+      "code": "VN40",
+      "components": 6,
+      "name_en": "Nghe An",
+      "name_vi": "Nghệ An"
+    },
+    {
+      "bounds": [
+        105.54277300000018,
+        19.867344,
+        106.596357,
+        20.703681000000188
+      ],
+      "code": "VN37",
+      "components": 14,
+      "name_en": "Ninh Binh",
+      "name_vi": "Ninh Bình"
+    },
+    {
+      "bounds": [
+        104.813866,
+        20.305121000000156,
+        105.858077,
+        21.719531
+      ],
+      "code": "VN25",
+      "components": 1,
+      "name_en": "Phu Tho",
+      "name_vi": "Phú Thọ"
+    },
+    {
+      "bounds": [
+        107.332208,
+        13.92365,
+        109.1475493000001,
+        15.433210700000188
+      ],
+      "code": "VN51",
+      "components": 14,
+      "name_en": "Quang Ngai",
+      "name_vi": "Quảng Ngãi"
+    },
+    {
+      "bounds": [
+        106.43883500000015,
+        20.716593,
+        108.09337300000016,
+        21.66380700000019
+      ],
+      "code": "VN22",
+      "components": 1774,
+      "name_en": "Quang Ninh",
+      "name_vi": "Quảng Ninh"
+    },
+    {
+      "bounds": [
+        105.60802600000017,
+        16.299517,
+        107.389464,
+        18.090157000000147
+      ],
+      "code": "VN44",
+      "components": 6,
+      "name_en": "Quang Tri",
+      "name_vi": "Quảng Trị"
+    },
+    {
+      "bounds": [
+        103.21204800000015,
+        20.573602000000164,
+        105.03291300000012,
+        22.03050400000012
+      ],
+      "code": "VN14",
+      "components": 1,
+      "name_en": "Son La",
+      "name_vi": "Sơn La"
+    },
+    {
+      "bounds": [
+        105.50011400000017,
+        10.394556000000136,
+        106.748357,
+        11.782858
+      ],
+      "code": "VN80",
+      "components": 1,
+      "name_en": "Tay Ninh",
+      "name_vi": "Tây Ninh"
+    },
+    {
+      "bounds": [
+        105.430832,
+        21.325724,
+        106.2471890000001,
+        22.741266
+      ],
+      "code": "VN19",
+      "components": 1,
+      "name_en": "Thai Nguyen",
+      "name_vi": "Thái Nguyên"
+    },
+    {
+      "bounds": [
+        104.37416300000012,
+        19.287075,
+        106.07595000000015,
+        20.670085
+      ],
+      "code": "VN38",
+      "components": 18,
+      "name_en": "Thanh Hoa",
+      "name_vi": "Thanh Hóa"
+    },
+    {
+      "bounds": [
+        106.08809480000014,
+        8.577512600000148,
+        107.57192800000013,
+        11.501040000000103
+      ],
+      "code": "VN79",
+      "components": 40,
+      "name_en": "Ho Chi Minh city",
+      "name_vi": "TP. Hồ Chí Minh"
+    },
+    {
+      "bounds": [
+        104.33423,
+        21.497579,
+        105.59915500000017,
+        23.39264300000019
+      ],
+      "code": "VN08",
+      "components": 1,
+      "name_en": "Tuyen Quang",
+      "name_vi": "Tuyên Quang"
+    },
+    {
+      "bounds": [
+        105.681642,
+        9.527162,
+        106.79183100000012,
+        10.34014
+      ],
+      "code": "VN86",
+      "components": 2,
+      "name_en": "Vinh Long",
+      "name_vi": "Vĩnh Long"
+    }
+  ],
+  "repairs": [
+    {
+      "code": "VN91",
+      "exact_boundary_segment_multiset_preserved": true,
+      "method": "GEOS make_valid linework",
+      "reason": "Ring Self-intersection[104.5777111 10.1717049000001]",
+      "relative_area_delta": 8.614053690944828e-15
+    }
+  ],
+  "sanity_probes": {
+    "con_dao_interior": {
+      "approx_boundary_distance_meters": 568.8,
+      "current_province": "TP. Hồ Chí Minh",
+      "current_province_code": "VN79",
+      "province_assignment": "COD_AB_v02_derived_geometry_unique_interior"
+    },
+    "offshore_no_assignment": {
+      "current_province": null,
+      "matching_provinces": 0,
+      "province_assignment": "outside_or_ambiguous"
+    },
+    "phu_quoc_interior": {
+      "approx_boundary_distance_meters": 2583.43,
+      "current_province": "An Giang",
+      "current_province_code": "VN91",
+      "province_assignment": "COD_AB_v02_derived_geometry_unique_interior"
+    }
+  },
+  "source_version": "v02",
+  "strong_id_merged_entities": [
+    {
+      "members": [
+        "osm:node/10553910677",
+        "osm:way/303615117"
+      ],
+      "name": "Đà Nẵng",
+      "strong_ids": [
+        "wikidata:Q3096350"
+      ]
+    },
+    {
+      "members": [
+        "osm:node/10591743723",
+        "osm:way/220305168"
+      ],
+      "name": "Hà Nội",
+      "strong_ids": [
+        "wikidata:Q1207323"
+      ]
+    }
+  ],
+  "unresolved_records": [
+    {
+      "approx_boundary_distance_meters": null,
+      "external_id": "osm:node/1623183647",
+      "latitude": 16.1187415,
+      "longitude": 108.2132134,
+      "name": "Cảng Tiên Sa",
+      "province_assignment": "outside_or_ambiguous"
+    },
+    {
+      "approx_boundary_distance_meters": 16.24,
+      "external_id": "osm:node/4171964292",
+      "latitude": 15.8980583,
+      "longitude": 108.3662256,
+      "name": "Cua Dai",
+      "province_assignment": "border_clearance_review"
+    },
+    {
+      "approx_boundary_distance_meters": 22.56,
+      "external_id": "osm:node/4172034499",
+      "latitude": 16.0205336,
+      "longitude": 108.261744,
+      "name": "Non Nuoc Beach",
+      "province_assignment": "border_clearance_review"
+    },
+    {
+      "approx_boundary_distance_meters": 41.45,
+      "external_id": "osm:node/4924323121",
+      "latitude": 16.1017543,
+      "longitude": 108.2589632,
+      "name": "Fishing Village and Fleet",
+      "province_assignment": "border_clearance_review"
+    },
+    {
+      "approx_boundary_distance_meters": 13.57,
+      "external_id": "osm:node/5273999121",
+      "latitude": 16.0948084,
+      "longitude": 108.2200134,
+      "name": "Cầu Thuận Phước",
+      "province_assignment": "border_clearance_review"
+    },
+    {
+      "approx_boundary_distance_meters": 29.44,
+      "external_id": "osm:node/5281444722",
+      "latitude": 16.1020467,
+      "longitude": 108.2602185,
+      "name": "Basket Boats",
+      "province_assignment": "border_clearance_review"
+    },
+    {
+      "approx_boundary_distance_meters": 32.36,
+      "external_id": "osm:node/5403993021",
+      "latitude": 15.9031848,
+      "longitude": 108.3572298,
+      "name": "Cua Dai Beach",
+      "province_assignment": "border_clearance_review"
+    },
+    {
+      "approx_boundary_distance_meters": 54.0,
+      "external_id": "osm:way/514065082",
+      "latitude": 15.89543745,
+      "longitude": 108.37002569029991,
+      "name": "Victoria Hoi An Beach Resort and Spa",
+      "province_assignment": "border_clearance_review"
+    }
+  ],
+  "valid_features": 34,
+  "valid_on": [
+    "2025-09-25"
+  ]
+}

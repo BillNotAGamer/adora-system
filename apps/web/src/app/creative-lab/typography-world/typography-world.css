@@ -461,9 +461,11 @@
 }
 
 .cxp01-progress-marker {
-  width: 0.55rem;
-  height: 0.8rem;
-  border: 1px solid #c8ab77;
+  /* Solid dot: an empty upright rectangle here read as a missing character. */
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: #c8ab77;
 }
 
 @media (max-width: 1023px) and (orientation: portrait) {

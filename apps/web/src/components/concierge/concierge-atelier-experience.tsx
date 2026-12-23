@@ -18,11 +18,11 @@ import {
 import type { AtelierState } from "@/lib/concierge-atelier/types";
 
 const PHASE_LABELS: Record<string, string> = {
-  invitation: "Lời mời",
-  discovery: "Bước 01 · Khám phá có dẫn dắt",
-  interpretation: "Bước 02 · Kiểm chứng hiểu biết",
-  reveal: "Bước 03 · Phác thảo hành trình",
-  refinement: "Bước 04 · Tinh chỉnh cộng tác",
+  invitation: "Bắt đầu",
+  discovery: "Bước 1 · Sở thích",
+  interpretation: "Bước 2 · Xác nhận",
+  reveal: "Bước 3 · Lịch trình",
+  refinement: "Bước 4 · Điều chỉnh",
 };
 
 export interface ConciergeAtelierExperienceProps {
@@ -100,7 +100,7 @@ export function ConciergeAtelierExperience({
               ADORA
             </Link>
           )}
-          <span className="cxp04-badge">Personal Journey Atelier</span>
+          <span className="cxp04-badge">Lịch trình mẫu</span>
         </div>
         <div className="cxp04-topbar-actions">
           {state.phase !== "invitation" ? (
@@ -124,7 +124,7 @@ export function ConciergeAtelierExperience({
               <button
                 type="button"
                 className="cxp04-close-btn"
-                aria-label="Đóng Travel Concierge"
+                aria-label="Đóng Trợ lý ADORA"
                 onClick={() => onClose?.()}
                 data-cxp04-close-btn
               >
@@ -141,7 +141,7 @@ export function ConciergeAtelierExperience({
 
       {/* STATE I — THE INVITATION */}
       {state.phase === "invitation" ? (
-        <section className="cxp04-invitation" aria-label="Lời mời thiết kế hành trình">
+        <section className="cxp04-invitation" aria-label="Bắt đầu lập lịch trình">
           <div className="cxp04-invitation-bg" aria-hidden="true">
             <Image
               src="/images/cxp01/highland-world.jpg"
@@ -155,33 +155,41 @@ export function ConciergeAtelierExperience({
           <div className="cxp04-invitation-scrim" aria-hidden="true" />
 
           <div className="cxp04-invitation-card">
-            <span className="cxp04-eyebrow">ADORA · Personal Journey Atelier</span>
+            <span className="cxp04-eyebrow">Trợ lý ADORA</span>
             <HeadingTag
               id={titleId}
               ref={headingRef}
               tabIndex={isOverlay ? -1 : undefined}
               className="cxp04-invitation-title"
             >
-              Thiết kế một hành trình vừa vặn với nhịp thở của riêng bạn.
+              Lập lịch trình hợp nhịp đi của bạn.
             </HeadingTag>
             <p className="cxp04-invitation-lead">
-              Bắt đầu từ cảm giác bạn muốn giữ lại — Atelier lắng nghe từng bước, tách bạch giả định trước khi mở lịch trình và chi phí minh bạch.
+              Trả lời vài câu ngắn để xem lịch trình và chi phí tham khảo.
             </p>
 
             <div className="cxp04-invitation-actions">
+              <Link href="/ai-planner?mode=smart" className="cxp04-primary-btn"
+                onClick={() => onNavigateAway?.()} data-smart-entry>
+                Lập lịch từ địa điểm thật ↗
+              </Link>
               <button
                 type="button"
-                className="cxp04-primary-btn"
+                className="cxp04-top-link"
                 onClick={() => dispatch({ type: "start" })}
                 data-cxp04-start-btn
               >
-                Bắt đầu phác thảo hành trình →
+                Xem lịch trình mẫu →
               </button>
+              <Link href="/ai-planner?mode=reference" className="cxp04-top-link"
+                onClick={() => onNavigateAway?.()} data-reference-entry>
+                Lập kế hoạch tham chiếu ↗
+              </Link>
             </div>
 
             <div className="cxp04-preset-wrap">
               <div className="cxp04-preset-heading">
-                Hoặc chạm vào một cảm hứng để bắt đầu ngay:
+                Hoặc chọn một cảm hứng:
               </div>
               <div className="cxp04-preset-row">
                 {intentionChoices.map((c) => (
@@ -199,27 +207,27 @@ export function ConciergeAtelierExperience({
 
             <div className="cxp04-invitation-pillars">
               <div>
-                <div className="cxp04-pillar-title">01 · Đối thoại có nhịp</div>
+                <div className="cxp04-pillar-title">01 · Từng bước ngắn</div>
                 <p className="cxp04-pillar-text">
-                  Câu hỏi tự thích ứng theo mục đích chuyến đi; bạn có thể bỏ qua hoặc sửa bất cứ lúc nào.
+                  Câu hỏi thay đổi theo mục đích chuyến đi; bạn có thể bỏ qua hoặc sửa.
                 </p>
               </div>
               <div>
-                <div className="cxp04-pillar-title">02 · Tôn trọng riêng tư</div>
+                <div className="cxp04-pillar-title">02 · Riêng tư</div>
                 <p className="cxp04-pillar-text">
-                  Không yêu cầu tuổi, giới tính hay thông tin nhạy cảm. Dữ liệu chỉ tồn tại trong phiên này.
+                  Không hỏi tuổi, giới tính hay thông tin nhạy cảm. Câu trả lời chỉ giữ trong phiên này.
                 </p>
               </div>
               <div>
-                <div className="cxp04-pillar-title">03 · Chi phí minh bạch</div>
+                <div className="cxp04-pillar-title">03 · Chi phí rõ ràng</div>
                 <p className="cxp04-pillar-text">
-                  Tách bạch từng hạng mục VND, giả định và khoản chưa bao gồm — luôn gắn nhãn ước tính minh hoạ.
+                  Từng khoản bằng VND, kèm giả định và phần chưa bao gồm.
                 </p>
               </div>
             </div>
 
             <p className="cxp04-disclosure-inline">
-              <strong>Lưu ý minh bạch:</strong> Trải nghiệm hiện sử dụng kịch bản dựng sẵn cho Đà Lạt — chưa kết nối AI trực tiếp, không phải báo giá hay đặt chỗ thực tế.
+              <strong>Lưu ý:</strong> Lịch trình mẫu Đà Lạt do ADORA biên soạn; chi phí tham khảo, chưa gồm đặt chỗ.
             </p>
           </div>
         </section>
@@ -245,13 +253,13 @@ export function ConciergeAtelierExperience({
             >
               {state.phase === "reveal" || state.phase === "refinement"
                 ? `Hành trình (${journey.durationDays} ngày)`
-                : "Hồ sơ & Tóm tắt"}
+                : "Tóm tắt"}
             </button>
           </div>
 
           <div className="cxp04-workspace" data-mobile-view={state.mobileView}>
             {/* Left Column: Conversational Atelier */}
-            <section className="cxp04-dialogue-col" aria-label="Đối thoại thiết kế hành trình">
+            <section className="cxp04-dialogue-col" aria-label="Trò chuyện lập lịch trình">
               <div className="cxp04-stage-strip">
                 <HeadingTag
                   id={titleId}
@@ -259,7 +267,7 @@ export function ConciergeAtelierExperience({
                   tabIndex={isOverlay ? -1 : undefined}
                   className="sr-only"
                 >
-                  ADORA Personal Journey Atelier
+                  Trợ lý ADORA
                 </HeadingTag>
                 <span>{PHASE_LABELS[state.phase]}</span>
                 <div className="cxp04-stage-dots" aria-hidden="true">
@@ -278,7 +286,7 @@ export function ConciergeAtelierExperience({
                 <div
                   className="cxp04-thread"
                   role="log"
-                  aria-label="Lịch sử đối thoại Atelier"
+                  aria-label="Lịch sử trò chuyện"
                   aria-live="polite"
                   aria-relevant="additions text"
                 >
@@ -347,7 +355,7 @@ export function ConciergeAtelierExperience({
                         className="cxp04-ghost-btn"
                         onClick={() => dispatch({ type: "skip_step" })}
                       >
-                        {activeQuestion.optional ? "Bỏ qua mục tuỳ chọn" : "Bỏ qua"}
+                        {activeQuestion.optional ? "Bỏ qua mục tùy chọn" : "Bỏ qua"}
                       </button>
                       {!state.editingKey ? (
                         <button
@@ -366,13 +374,13 @@ export function ConciergeAtelierExperience({
                 {state.phase === "interpretation" ? (
                   <div className="cxp04-question-card">
                     <span className="cxp04-eyebrow" style={{ color: "#586c65" }}>
-                      Kiểm chứng hiểu biết · Sẵn sàng mở phác thảo
+                      Sẵn sàng xem lịch trình
                     </span>
                     <h2 className="cxp04-question-title">
-                      Mọi thông tin bạn chọn đã được tách rõ với các giả định tạm thời.
+                      Kiểm tra lại lựa chọn của bạn.
                     </h2>
                     <p className="cxp04-question-hint">
-                      Bạn có thể bấm “Xác nhận” hoặc “Sửa” ở bảng Hồ sơ (hoặc tab Hồ sơ trên di động) trước khi xem hành trình và chi phí minh hoạ.
+                      Bấm “Xác nhận” hoặc “Sửa” ở bảng Tóm tắt trước khi xem lịch trình và chi phí.
                     </p>
                     <div className="cxp04-question-actions">
                       <button
@@ -395,12 +403,12 @@ export function ConciergeAtelierExperience({
 
                 {/* State IV & V: Collaborative Refinement Box */}
                 {state.phase === "reveal" || state.phase === "refinement" ? (
-                  <div className="cxp04-refinement-box" aria-label="Tinh chỉnh hành trình">
+                  <div className="cxp04-refinement-box" aria-label="Điều chỉnh hành trình">
                     <span className="cxp04-eyebrow" style={{ color: "#586c65" }}>
-                      Tinh chỉnh cộng tác
+                      Điều chỉnh
                     </span>
                     <p className="cxp04-question-hint" style={{ marginTop: "0.4rem" }}>
-                      Thử thay đổi nhịp đi, ngân sách, số ngày hoặc nhóm khách — lịch trình và cấu trúc chi phí minh hoạ sẽ cập nhật tức thì.
+                      Đổi nhịp đi, ngân sách, số ngày hoặc số khách — lịch trình và chi phí cập nhật ngay.
                     </p>
                     <div className="cxp04-refinement-chips">
                       {REFINEMENT_OPTIONS.map((opt) => (
@@ -428,7 +436,7 @@ export function ConciergeAtelierExperience({
                 }}
               >
                 <label htmlFor="cxp04-composer-input" className="cxp04-composer-label">
-                  Ghi chú hoặc yêu cầu tinh chỉnh tự do · Kịch bản minh hoạ
+                  Ghi chú hoặc yêu cầu thêm
                 </label>
                 <div className="cxp04-composer-row">
                   <textarea
@@ -437,7 +445,7 @@ export function ConciergeAtelierExperience({
                     rows={2}
                     maxLength={1000}
                     value={state.draft}
-                    placeholder="Ví dụ: “Làm nhịp đi chậm hơn” hoặc ghi chú riêng của bạn…"
+                    placeholder="Ví dụ: “Đi chậm hơn một chút”…"
                     onChange={(e) => dispatch({ type: "draft", value: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -451,7 +459,7 @@ export function ConciergeAtelierExperience({
                   </button>
                 </div>
                 <p className="cxp04-composer-note">
-                  Enter để gửi · Shift+Enter xuống dòng. Chưa kết nối AI trực tiếp — yêu cầu ngoài kịch bản sẽ được giữ nguyên làm ghi chú.
+                  Enter để gửi · Shift+Enter xuống dòng. Yêu cầu khác được lưu làm ghi chú.
                 </p>
               </form>
             </section>

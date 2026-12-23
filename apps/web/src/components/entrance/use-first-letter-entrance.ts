@@ -400,7 +400,7 @@ export function useFirstLetterEntrance({
     syncState(() => {
       setPolicyMode(decision.mode);
       setPhase("loading");
-      setStatusMessage("Preparing ADORA");
+      setStatusMessage("Đang mở ADORA");
     });
 
     let stages: ReadinessStages = { ...INITIAL_READINESS_STAGES };
@@ -447,7 +447,7 @@ export function useFirstLetterEntrance({
       root.dataset.cxp05Entrance = "complete";
       phaseRef.current = "complete";
       setPhase("complete");
-      setStatusMessage("ADORA is ready");
+      setStatusMessage("ADORA đã sẵn sàng");
 
       // Clear polite status text after screen reader has received it
       registerTimeout(() => {

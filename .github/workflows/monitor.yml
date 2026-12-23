@@ -1,0 +1,66 @@
+name: ADORA Monitor
+
+# Three checks a day. A failed run makes GitHub email the person who last edited the schedule.
+# This is an alarm, not a keep-alive: the Render Free instance is expected to sleep in between.
+# GitHub runs schedules only from the default branch.
+on:
+  schedule:
+    - cron: "17 1,7,13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adora-monitor
+  cancel-in-progress: true
+
+env:
+  API_BASE_URL: https://adora-api-3baf.onrender.com
+  WEB_BASE_URL: https://adora-system-five.vercel.app
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: API answers (allowing for a cold start)
+        run: |
+          curl --fail --silent --show-error --max-time 100 --retry 2 --retry-delay 15 \
+            --retry-all-errors --output /dev/null "$API_BASE_URL/api/v1/health"
+
+      - name: Website answers
+        if: ${{ !cancelled() }}
+        run: |
+          curl --fail --silent --show-error --max-time 60 --retry 2 --retry-delay 10 \
+            --retry-all-errors --output /dev/null "$WEB_BASE_URL/"
+
+      - name: Database, Redis, email and bank transfers
+        if: ${{ !cancelled() }}
+        env:
+          ORIGIN_TOKEN: ${{ secrets.ADORA_ORIGIN_AUTH_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ORIGIN_TOKEN" ]; then
+            echo "::warning::Secret ADORA_ORIGIN_AUTH_SECRET is not set, so database, email and transfer checks were skipped."
+            exit 0
+          fi
+          # The header is read from stdin so the token never appears in a process list.
+          call() {
+            printf 'X-Adora-Origin-Token: %s' "$ORIGIN_TOKEN" |
+              curl --fail --silent --show-error --max-time 60 --header @- "$API_BASE_URL$1"
+          }
+          call /api/v1/ready > /dev/null || { echo "::error::Database or Redis is not ready."; exit 1; }
+          report=$(call /api/v1/attention)
+          transfers=$(jq -er '.transfers_not_confirmed' <<< "$report")
+          emails=$(jq -er '.emails_failed' <<< "$report")
+          status=0
+          if [ "$transfers" -gt 0 ]; then
+            echo "::error::$transfers bank transfer(s) from the last 7 days need reconciliation. Open Operations Studio > Payments."
+            status=1
+          fi
+          if [ "$emails" -gt 0 ]; then
+            echo "::error::$emails email(s) from the last 7 days failed or have an uncertain outcome. Open Operations Studio > Email."
+            status=1
+          fi
+          exit "$status"

@@ -1,0 +1,205 @@
+{
+  "ambiguous_review_items": 2,
+  "by_source_cluster_type": {
+    "osm|dalat|attraction": {
+      "license_eligible": 29,
+      "quality": {
+        "R1": 29
+      },
+      "raw": 29
+    },
+    "osm|dalat|destination": {
+      "license_eligible": 2,
+      "quality": {
+        "R1": 2
+      },
+      "raw": 2
+    },
+    "osm|dalat|hotel": {
+      "license_eligible": 30,
+      "quality": {
+        "R1": 30
+      },
+      "raw": 30
+    },
+    "osm|dalat|transport_hub": {
+      "license_eligible": 6,
+      "quality": {
+        "R1": 6
+      },
+      "raw": 6
+    },
+    "osm|danang-hoian|attraction": {
+      "license_eligible": 60,
+      "quality": {
+        "R1": 60
+      },
+      "raw": 60
+    },
+    "osm|danang-hoian|destination": {
+      "license_eligible": 3,
+      "quality": {
+        "R1": 3
+      },
+      "raw": 3
+    },
+    "osm|danang-hoian|hotel": {
+      "license_eligible": 60,
+      "quality": {
+        "R1": 60
+      },
+      "raw": 60
+    },
+    "osm|danang-hoian|transport_hub": {
+      "license_eligible": 12,
+      "quality": {
+        "R1": 12
+      },
+      "raw": 12
+    },
+    "osm|hanoi|attraction": {
+      "license_eligible": 30,
+      "quality": {
+        "R1": 30
+      },
+      "raw": 30
+    },
+    "osm|hanoi|destination": {
+      "license_eligible": 1,
+      "quality": {
+        "R1": 1
+      },
+      "raw": 1
+    },
+    "osm|hanoi|hotel": {
+      "license_eligible": 30,
+      "quality": {
+        "R1": 30
+      },
+      "raw": 30
+    },
+    "osm|hanoi|transport_hub": {
+      "license_eligible": 30,
+      "quality": {
+        "R1": 30
+      },
+      "raw": 30
+    },
+    "overture|dalat|attraction": {
+      "license_eligible": 4,
+      "quality": {
+        "R1": 4
+      },
+      "raw": 4
+    },
+    "overture|dalat|hotel": {
+      "license_eligible": 108,
+      "quality": {
+        "R1": 108
+      },
+      "raw": 108
+    },
+    "overture|dalat|other": {
+      "license_eligible": 7,
+      "quality": {
+        "R0": 7
+      },
+      "raw": 7
+    },
+    "overture|dalat|transport_hub": {
+      "license_eligible": 1,
+      "quality": {
+        "R1": 1
+      },
+      "raw": 1
+    },
+    "overture|danang-hoian|attraction": {
+      "license_eligible": 39,
+      "quality": {
+        "R1": 39
+      },
+      "raw": 39
+    },
+    "overture|danang-hoian|hotel": {
+      "license_eligible": 110,
+      "quality": {
+        "R1": 110
+      },
+      "raw": 110
+    },
+    "overture|danang-hoian|other": {
+      "license_eligible": 91,
+      "quality": {
+        "R0": 91
+      },
+      "raw": 91
+    },
+    "overture|hanoi|attraction": {
+      "license_eligible": 67,
+      "quality": {
+        "R1": 67
+      },
+      "raw": 67
+    },
+    "overture|hanoi|hotel": {
+      "license_eligible": 29,
+      "quality": {
+        "R1": 29
+      },
+      "raw": 29
+    },
+    "overture|hanoi|other": {
+      "license_eligible": 22,
+      "quality": {
+        "R0": 22
+      },
+      "raw": 22
+    },
+    "overture|hanoi|transport_hub": {
+      "license_eligible": 2,
+      "quality": {
+        "R1": 2
+      },
+      "raw": 2
+    }
+  },
+  "curated_sha256": "2410c2acc940b22b1e36f7ddf79508b2863f4a0697988404360ab34d801a3ef2",
+  "exact_source_duplicates": 0,
+  "gemini_calls": 0,
+  "identity_rate": 1.0,
+  "independent_evidence_coverage": 0,
+  "license_eligible_internal": 773,
+  "missing_fields": {
+    "current_province": 773,
+    "description": 773,
+    "destination_uuid": 773,
+    "fees_vnd": 773,
+    "hotel_price_vnd": 773,
+    "intensity": 773,
+    "minimum_minutes": 773,
+    "opening_hours_raw": 749,
+    "transport_availability": 773
+  },
+  "normalized_sha256": "8a77217a0f5330e52b7fabf1f96ea158c8330f4bf696e9f1d3616d0fdff95de4",
+  "quality_levels_entities": {
+    "R0": 120,
+    "R1": 653,
+    "R2": 0,
+    "R3": 0
+  },
+  "quality_levels_records": {
+    "R0": 120,
+    "R1": 653,
+    "R2": 0,
+    "R3": 0
+  },
+  "quarantine_reasons": {
+    "taxonomy_requires_manual_mapping": 120
+  },
+  "quarantined": 120,
+  "raw_candidates": 773,
+  "strong_id_merges": 0,
+  "supabase_writes": 0,
+  "unique_candidates": 773,
+  "valid_coordinate_rate": 1.0
+}

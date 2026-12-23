@@ -19,7 +19,7 @@ export interface FirstLetterHudProps {
  *   dissolves cleanly once 100% resolves, and unmounts completely on completion.
  * - In reduced-motion mode: provides a calm, static brand preparation state that crossfades
  *   directly into the approved reduced-motion homepage without spatial flight.
- * - Screen reader status announces concise lifecycle states ("Preparing ADORA" -> "ADORA is ready")
+ * - Screen reader status announces concise lifecycle states ("Đang mở ADORA" -> "ADORA đã sẵn sàng")
  *   without spamming every numeric percentage increment.
  */
 export function FirstLetterHud({
@@ -66,7 +66,7 @@ export function FirstLetterHud({
             <div
               className="cxp05-progress-track"
               role="progressbar"
-              aria-label="Preparing ADORA"
+              aria-label="Đang mở ADORA"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={rounded}
@@ -77,7 +77,7 @@ export function FirstLetterHud({
               />
             </div>
             <div className="cxp05-progress-meta" aria-hidden="true">
-              <span className="cxp05-progress-label">ENTERING ADORA</span>
+              <span className="cxp05-progress-label">ĐANG MỞ ADORA</span>
               <span className="cxp05-progress-value">{formattedPercent}</span>
             </div>
           </div>
@@ -107,7 +107,7 @@ export function FirstLetterHud({
         <div
           className="cxp05-progress-track"
           role="progressbar"
-          aria-label="Preparing ADORA"
+          aria-label="Đang mở ADORA"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={rounded}
@@ -118,7 +118,7 @@ export function FirstLetterHud({
           />
         </div>
         <div className="cxp05-progress-meta" aria-hidden="true">
-          <span className="cxp05-progress-label">ENTERING ADORA</span>
+          <span className="cxp05-progress-label">ĐANG MỞ ADORA</span>
           <span className="cxp05-progress-value" data-cxp05-percent={rounded}>
             {formattedPercent}
           </span>

@@ -1,0 +1,85 @@
+{
+  "first_extraction": {
+    "by_geometry": {
+      "relation": 12,
+      "way": 354
+    },
+    "caps": {
+      "national_named_geometries": 30000,
+      "referenced_nodes": 600000,
+      "relations": 1000
+    },
+    "elapsed_seconds": 23.108,
+    "in_window_candidates": 824,
+    "issues": [
+      {
+        "area": "danang",
+        "id": "osm:way/1127653586",
+        "reason": "geometry_intersects_but_representative_point_outside"
+      },
+      {
+        "area": "hanoi",
+        "id": "osm:way/1232642177",
+        "reason": "geometry_intersects_but_representative_point_outside"
+      },
+      {
+        "id": "osm:relation/6247440",
+        "reason": "incomplete_or_unsupported_relation_members"
+      },
+      {
+        "id": "osm:relation/7112202",
+        "reason": "unclosed_relation_rings"
+      }
+    ],
+    "located_nodes": 57508,
+    "national_relation_candidates": 88,
+    "national_way_candidates": 4697,
+    "referenced_nodes": 57508,
+    "sampling": "4x4 cells x category, cap8, SHA256 rank",
+    "selected": 366,
+    "snapshot": "2026-11-24T21:21:23Z"
+  },
+  "independent_replay": {
+    "additional_network_bytes": 0,
+    "by_geometry": {
+      "relation": 12,
+      "way": 354
+    },
+    "caps": {
+      "national_named_geometries": 30000,
+      "referenced_nodes": 600000,
+      "relations": 1000
+    },
+    "elapsed_seconds": 22.759,
+    "in_window_candidates": 824,
+    "issues": [
+      {
+        "area": "danang",
+        "id": "osm:way/1127653586",
+        "reason": "geometry_intersects_but_representative_point_outside"
+      },
+      {
+        "area": "hanoi",
+        "id": "osm:way/1232642177",
+        "reason": "geometry_intersects_but_representative_point_outside"
+      },
+      {
+        "id": "osm:relation/6247440",
+        "reason": "incomplete_or_unsupported_relation_members"
+      },
+      {
+        "id": "osm:relation/7112202",
+        "reason": "unclosed_relation_rings"
+      }
+    ],
+    "located_nodes": 57508,
+    "national_relation_candidates": 88,
+    "national_way_candidates": 4697,
+    "peak_process_working_set_bytes": 1827065856,
+    "referenced_nodes": 57508,
+    "sampling": "4x4 cells x category, cap8, SHA256 rank",
+    "selected": 366,
+    "snapshot": "2026-11-24T21:21:23Z"
+  },
+  "records_equal_excluding_local_read_timestamp": true
+}

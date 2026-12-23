@@ -58,22 +58,22 @@ export function JourneyConciergeActs({
         ref={journeyOverlayRef}
         className="cxp02-journey-overlay"
         style={{ opacity: 0, pointerEvents: "none" }}
-        aria-label="Movement 05 — Your Journey"
+        aria-label="Hành trình mẫu"
         aria-hidden={!journeyInteractive}
       >
         <div className="cxp02-journey-grid">
           <div>
-            <span className="cxp02-eyebrow">Movement 05 · Hành trình của riêng bạn</span>
+            <span className="cxp02-eyebrow">Hành trình mẫu</span>
             <h2 className="cxp02-journey-headline">
               Từ cảm hứng.
               <br />
-              Thành nhịp đi của riêng bạn.
+              Đến lịch trình của bạn.
             </h2>
             <p className="cxp02-journey-lead">
-              Mỗi khoảnh khắc rời rạc chỉ thực sự sống khi được sắp xếp theo nhịp thở của người đi.
-              Chọn một nhịp hành trình mẫu cho Đà Lạt để hình dung cách ADORA kết nối từng buổi trong ngày.
+              Chọn một lịch trình Đà Lạt mẫu để xem ADORA sắp xếp từng buổi trong ngày.
+              
             </p>
-            <div className="cxp02-trip-switcher" role="group" aria-label="Chọn nhịp hành trình mẫu">
+            <div className="cxp02-trip-switcher" role="group" aria-label="Chọn lịch trình mẫu">
               {TRIPS.map((trip) => (
                 <button
                   key={trip.slug}
@@ -92,14 +92,14 @@ export function JourneyConciergeActs({
           <div className="cxp02-itinerary-preview">
             {activeTrip.days.map((day) => (
               <div key={day.day} className="cxp02-day-item">
-                <span className="cxp02-day-label">Ngày 0{day.day}</span>
+                <span className="cxp02-day-label">Ngày {String(day.day).padStart(2, "0")}</span>
                 <h3 className="cxp02-day-title">{day.title}</h3>
                 <p className="cxp02-day-summary">{day.summary}</p>
               </div>
             ))}
             <div className="cxp02-itinerary-meta">
               <span className="cxp02-demo-note">
-                {activeTrip.statusLabel} · Kịch bản minh hoạ, chưa gồm đặt chỗ hay báo giá.
+                {activeTrip.statusLabel} · Tham khảo, chưa gồm đặt chỗ hay báo giá.
               </span>
               <Link
                 href={`/trips/${activeTrip.slug}`}
@@ -124,34 +124,34 @@ export function JourneyConciergeActs({
         ref={conciergeOverlayRef}
         className="cxp02-concierge-overlay"
         style={{ opacity: 0, pointerEvents: "none" }}
-        aria-label="Movement 06 — AI Travel Concierge"
+        aria-label="Trợ lý ADORA"
         aria-hidden={!conciergeInteractive}
         data-concierge-inline={conciergeInteractive ? "true" : undefined}
       >
         <div className="cxp02-concierge-inner">
-          <span className="cxp02-eyebrow">Movement 06 · ADORA Travel Concierge</span>
+          <span className="cxp02-eyebrow">Khảo sát nhanh</span>
           <h2 className="cxp02-concierge-headline">
-            Hành trình của bạn bắt đầu từ một câu hỏi.
+            Bắt đầu từ sở thích của bạn.
           </h2>
           <p className="cxp02-concierge-copy">
-            Chia sẻ nhịp đi, khoảng thời gian và điều bạn muốn giữ lại từ cao nguyên.
-            ADORA Travel Concierge sẽ mở không gian phác thảo hành trình mẫu ngay trong phiên này.
+            Trả lời vài câu hỏi ngắn để ADORA gợi ý điểm đến phù hợp, rồi bạn tự chọn hoạt động cho lịch trình.
           </p>
           <div className="cxp02-concierge-actions">
-            <ConciergeTrigger
-              href="/ai-planner"
+            <Link
+              href="/discover"
               className="cxp01-primary-cta"
               tabIndex={conciergeInteractive ? 0 : -1}
+              data-home-discover-cta
             >
-              Mở ADORA Travel Concierge
-            </ConciergeTrigger>
-            <Link
+              Tìm điểm đến phù hợp
+            </Link>
+            <ConciergeTrigger
               href="/ai-planner"
               className="cxp01-secondary-cta"
               tabIndex={conciergeInteractive ? 0 : -1}
             >
-              Đi tới trang AI Planner
-            </Link>
+              Hỏi Trợ lý ADORA
+            </ConciergeTrigger>
             {mode === "lab" ? (
               <Link
                 href="/creative-lab/typography-world"
@@ -163,7 +163,7 @@ export function JourneyConciergeActs({
             ) : null}
           </div>
           <p className="cxp02-concierge-disclosure">
-            Bản xem trước kịch bản dựng sẵn cho Đà Lạt · Chưa kết nối mô hình AI trực tiếp, không phải giá bán hay đặt chỗ.
+            Bạn tự chọn điểm đến và hoạt động. Chưa gồm giá bán hay đặt chỗ.
           </p>
         </div>
       </section>
@@ -182,7 +182,7 @@ export function ReducedMotionJourneyAndConcierge({
       <section
         id={mode === "production" ? "how-it-works" : undefined}
         className="cxp01-reduced-section"
-        aria-label="Movement 05 — Your Journey"
+        aria-label="Hành trình mẫu"
       >
         <div className="cxp01-reduced-bg">
           <img
@@ -193,9 +193,9 @@ export function ReducedMotionJourneyAndConcierge({
           <div className="cxp02-journey-scrim" />
         </div>
         <div className="cxp01-reduced-content" style={{ maxWidth: "46rem" }}>
-          <span className="cxp02-eyebrow">Movement 05 · Hành trình của riêng bạn</span>
-          <h2 className="cxp02-journey-headline">Từ cảm hứng. Thành nhịp đi của riêng bạn.</h2>
-          <div className="cxp02-trip-switcher" role="group" aria-label="Chọn nhịp hành trình mẫu">
+          <span className="cxp02-eyebrow">Hành trình mẫu</span>
+          <h2 className="cxp02-journey-headline">Từ cảm hứng. Đến lịch trình của bạn.</h2>
+          <div className="cxp02-trip-switcher" role="group" aria-label="Chọn lịch trình mẫu">
             {TRIPS.map((trip) => (
               <button
                 key={trip.slug}
@@ -211,7 +211,7 @@ export function ReducedMotionJourneyAndConcierge({
           <div className="cxp02-itinerary-preview" style={{ marginTop: "1.5rem" }}>
             {sampleTrip.days.map((day) => (
               <div key={day.day} className="cxp02-day-item">
-                <span className="cxp02-day-label">Ngày 0{day.day}</span>
+                <span className="cxp02-day-label">Ngày {String(day.day).padStart(2, "0")}</span>
                 <h3 className="cxp02-day-title">{day.title}</h3>
                 <p className="cxp02-day-summary">{day.summary}</p>
               </div>
@@ -227,22 +227,22 @@ export function ReducedMotionJourneyAndConcierge({
 
       <section
         className="cxp02-reduced-concierge"
-        aria-label="Movement 06 — AI Travel Concierge"
+        aria-label="Trợ lý ADORA"
         data-concierge-inline="true"
       >
         <div className="cxp02-concierge-inner" style={{ marginInline: "auto" }}>
-          <span className="cxp02-eyebrow">Movement 06 · ADORA Travel Concierge</span>
-          <h2 className="cxp02-concierge-headline">Hành trình của bạn bắt đầu từ một câu hỏi.</h2>
+          <span className="cxp02-eyebrow">Khảo sát nhanh</span>
+          <h2 className="cxp02-concierge-headline">Bắt đầu từ sở thích của bạn.</h2>
           <p className="cxp02-concierge-copy">
-            Mở ADORA Travel Concierge (bản xem trước kịch bản dựng sẵn cho Đà Lạt) để phác thảo hành trình mẫu.
+            Trả lời vài câu hỏi ngắn để nhận gợi ý điểm đến, tự chọn hoạt động và tạo lịch trình của bạn.
           </p>
           <div className="cxp02-concierge-actions">
-            <ConciergeTrigger href="/ai-planner" className="cxp01-primary-cta">
-              Mở ADORA Travel Concierge
-            </ConciergeTrigger>
-            <Link href="/ai-planner" className="cxp01-secondary-cta">
-              Đi tới trang AI Planner
+            <Link href="/discover" className="cxp01-primary-cta" data-home-discover-cta>
+              Tìm điểm đến phù hợp
             </Link>
+            <ConciergeTrigger href="/ai-planner" className="cxp01-secondary-cta">
+              Hỏi Trợ lý ADORA
+            </ConciergeTrigger>
           </div>
         </div>
       </section>

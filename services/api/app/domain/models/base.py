@@ -10,7 +10,7 @@ SCHEMA_NAME = "adora"
 
 
 class Base(DeclarativeBase):
-    """One coherent metadata registry for all 24 business tables."""
+    """One registry: 24 baseline tables plus six additive PE-01 tables."""
 
     metadata = MetaData(schema=SCHEMA_NAME)
     type_annotation_map = {dict[str, Any]: JSONB}

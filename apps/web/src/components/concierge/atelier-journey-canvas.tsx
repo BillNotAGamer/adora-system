@@ -26,8 +26,8 @@ interface AtelierJourneyCanvasProps {
 
 const STATUS_LABELS: Record<PreferenceFact["provenance"], string> = {
   confirmed: "✓ Đã xác nhận",
-  inferred: "~ Suy luận tạm",
-  missing: "○ Còn mở",
+  inferred: "~ Tạm giả định",
+  missing: "○ Chưa chọn",
 };
 
 export function AtelierJourneyCanvas({
@@ -46,7 +46,7 @@ export function AtelierJourneyCanvas({
   const currentDay = journey.days.find((d) => d.day === activeDay) ?? journey.days[0];
 
   return (
-    <aside className="cxp04-canvas-col" aria-label="Không gian hành trình và chi phí minh hoạ">
+    <aside className="cxp04-canvas-col" aria-label="Lịch trình và chi phí tham khảo">
       {/* Contextual Visual Mood Plate */}
       <div className="cxp04-canvas-hero">
         <Image
@@ -60,27 +60,26 @@ export function AtelierJourneyCanvas({
         <div className="cxp04-canvas-hero-content">
           <span className="cxp04-eyebrow">
             {showJourney
-              ? `Bản phác thảo minh hoạ · ${journey.durationDays} ngày · ${journey.cost.travelerCount} khách`
-              : "Khung cảnh đang thành hình · Đà Lạt"}
+              ? `Lịch trình mẫu · ${journey.durationDays} ngày · ${journey.cost.travelerCount} khách`
+              : "Đang phác thảo · Đà Lạt"}
           </span>
           <h2 className="cxp04-canvas-title">
-            {showJourney ? journey.title : "Hồ sơ hành trình của riêng bạn"}
+            {showJourney ? journey.title : "Chuyến đi Đà Lạt của bạn"}
           </h2>
           <p className="cxp04-canvas-sub">
             {showJourney
               ? `${journey.paceLabel} · ${journey.accommodationAssumption}`
-              : "Mỗi lựa chọn bạn xác nhận sẽ được tách bạch rõ ràng với các giả định tạm thời trước khi mở lịch trình."}
+              : "Kiểm tra mục đã xác nhận và mục tạm giả định trước khi xem lịch trình."}
           </p>
         </div>
       </div>
 
       {/* State II & III: Interpretation Trust Ledger */}
       {!showJourney ? (
-        <section className="cxp04-ledger" aria-label="Tóm tắt hiểu biết về chuyến đi">
+        <section className="cxp04-ledger" aria-label="Tóm tắt lựa chọn chuyến đi">
           <span className="cxp04-eyebrow">
             {phase === "interpretation"
-              ? "State III · Kiểm chứng trước khi phác thảo"
-              : "Hồ sơ đang cập nhật"}
+              ? "Kiểm tra trước khi xem lịch trình" : "Đang cập nhật"}
           </span>
           <div className="cxp04-ledger-list">
             {facts.map((fact) => (
@@ -119,7 +118,7 @@ export function AtelierJourneyCanvas({
 
           {freeNotes.length > 0 ? (
             <div style={{ marginTop: "1rem", paddingTop: "0.85rem", borderTop: "1px solid rgba(244,239,230,0.12)" }}>
-              <div className="cxp04-ledger-key">Ghi chú tự do · giữ nguyên văn</div>
+              <div className="cxp04-ledger-key">Ghi chú của bạn</div>
               <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem", fontSize: "0.82rem", color: "rgba(244,239,230,0.82)" }}>
                 {freeNotes.map((note, idx) => (
                   <li key={`${idx}-${note.slice(0, 12)}`}>{note}</li>
@@ -139,7 +138,7 @@ export function AtelierJourneyCanvas({
                 Mở bản phác thảo hành trình
               </button>
               <span style={{ fontSize: "0.74rem", color: "rgba(244,239,230,0.65)" }}>
-                Bản mẫu Đà Lạt dựng sẵn · có thể tinh chỉnh sau khi mở.
+                Lịch trình mẫu Đà Lạt, có thể điều chỉnh sau.
               </span>
             </div>
           ) : null}
@@ -150,7 +149,7 @@ export function AtelierJourneyCanvas({
       {showJourney && currentDay ? (
         <>
           {journey.appliedRefinements.length > 0 ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }} aria-label="Các tinh chỉnh đang áp dụng">
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }} aria-label="Điều chỉnh đang áp dụng">
               {journey.appliedRefinements.map((tag) => (
                 <span key={tag} className="cxp04-status-pill" data-status="confirmed">
                   ✓ {tag}
@@ -174,7 +173,7 @@ export function AtelierJourneyCanvas({
             </section>
           ) : null}
 
-          <section aria-label="Lịch trình minh hoạ từng ngày">
+          <section aria-label="Lịch trình từng ngày">
             <div className="cxp04-day-tabs" role="tablist" aria-label="Chọn ngày trong hành trình">
               {journey.days.map((d, idx) => {
                 const selected = d.day === currentDay.day;
@@ -205,7 +204,7 @@ export function AtelierJourneyCanvas({
                       document.getElementById(`cxp04-day-tab-${nextDay.day}`)?.focus();
                     }}
                   >
-                    Ngày 0{d.day}
+                    Ngày {String(d.day).padStart(2, "0")}
                     {selected ? <span className="sr-only"> (Đang xem)</span> : null}
                   </button>
                 );
@@ -230,7 +229,7 @@ export function AtelierJourneyCanvas({
                 />
               </div>
               <div className="cxp04-day-body">
-                <span className="cxp04-eyebrow">Ngày 0{currentDay.day} · {journey.destinationName}</span>
+                <span className="cxp04-eyebrow">Ngày {String(currentDay.day).padStart(2, "0")} · {journey.destinationName}</span>
                 <h3 className="cxp04-day-title">{currentDay.title}</h3>
                 <p className="cxp04-canvas-sub">{currentDay.summary}</p>
 
@@ -250,12 +249,12 @@ export function AtelierJourneyCanvas({
           </section>
 
           {/* Transparent VND Cost Composition */}
-          <section className="cxp04-cost-card" aria-label="Cấu trúc chi phí minh hoạ">
+          <section className="cxp04-cost-card" aria-label="Chi phí tham khảo">
             <div className="cxp04-cost-header">
               <div>
-                <span className="cxp04-eyebrow">Ước tính minh hoạ — không phải báo giá trực tiếp</span>
+                <span className="cxp04-eyebrow">Chi phí tham khảo, không phải báo giá</span>
                 <div className="cxp04-cost-per-person">
-                  Giả định cho {journey.cost.travelerCount} khách · ~{formatVnd(journey.cost.perPersonVnd)} / người
+                  Cho {journey.cost.travelerCount} khách · khoảng {formatVnd(journey.cost.perPersonVnd)} / người
                 </div>
               </div>
               <div className="cxp04-cost-total" data-cxp04-cost-total>
@@ -287,7 +286,7 @@ export function AtelierJourneyCanvas({
             </div>
 
             <div className="cxp04-cost-disclaimer">
-              <strong>Độ dao động ước tính:</strong> {journey.cost.uncertaintyRange}.
+              <strong>Dao động:</strong> {journey.cost.uncertaintyRange}.
               <div style={{ marginTop: "0.4rem" }}>
                 <strong>Không bao gồm:</strong>
                 <ul>
@@ -302,7 +301,7 @@ export function AtelierJourneyCanvas({
                   onClick={() => onNavigateLink?.()}
                   style={{ color: "#e4c68c", textDecoration: "underline", fontWeight: 600 }}
                 >
-                  Xem trang lịch trình mẫu đầy đủ ↗
+                  Xem lịch trình mẫu ↗
                 </Link>
                 <Link
                   href="/destinations/da-lat"

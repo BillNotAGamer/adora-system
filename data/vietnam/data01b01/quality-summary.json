@@ -1,0 +1,301 @@
+{
+  "ambiguous_review_items": 9,
+  "by_source_cluster_type": {
+    "osm|dalat|attraction": {
+      "license_eligible": 52,
+      "quality": {
+        "R1": 51,
+        "R2": 1
+      },
+      "raw": 52
+    },
+    "osm|dalat|destination": {
+      "license_eligible": 2,
+      "quality": {
+        "R1": 2
+      },
+      "raw": 2
+    },
+    "osm|dalat|hotel": {
+      "license_eligible": 51,
+      "quality": {
+        "R1": 50,
+        "R2": 1
+      },
+      "raw": 51
+    },
+    "osm|dalat|transport_hub": {
+      "license_eligible": 6,
+      "quality": {
+        "R1": 6
+      },
+      "raw": 6
+    },
+    "osm|danang-hoian|attraction": {
+      "license_eligible": 107,
+      "quality": {
+        "R1": 106,
+        "R2": 1
+      },
+      "raw": 107
+    },
+    "osm|danang-hoian|destination": {
+      "license_eligible": 3,
+      "quality": {
+        "R1": 3
+      },
+      "raw": 3
+    },
+    "osm|danang-hoian|hotel": {
+      "license_eligible": 139,
+      "quality": {
+        "R1": 138,
+        "R2": 1
+      },
+      "raw": 139
+    },
+    "osm|danang-hoian|transport_hub": {
+      "license_eligible": 19,
+      "quality": {
+        "R1": 19
+      },
+      "raw": 19
+    },
+    "osm|hanoi|attraction": {
+      "license_eligible": 150,
+      "quality": {
+        "R1": 149,
+        "R2": 1
+      },
+      "raw": 150
+    },
+    "osm|hanoi|destination": {
+      "license_eligible": 1,
+      "quality": {
+        "R1": 1
+      },
+      "raw": 1
+    },
+    "osm|hanoi|hotel": {
+      "license_eligible": 85,
+      "quality": {
+        "R1": 84,
+        "R2": 1
+      },
+      "raw": 85
+    },
+    "osm|hanoi|transport_hub": {
+      "license_eligible": 46,
+      "quality": {
+        "R1": 46
+      },
+      "raw": 46
+    },
+    "overture|dalat|attraction": {
+      "license_eligible": 4,
+      "quality": {
+        "R1": 4
+      },
+      "raw": 4
+    },
+    "overture|dalat|hotel": {
+      "license_eligible": 108,
+      "quality": {
+        "R1": 108
+      },
+      "raw": 108
+    },
+    "overture|dalat|other": {
+      "license_eligible": 7,
+      "quality": {
+        "R0": 7
+      },
+      "raw": 7
+    },
+    "overture|dalat|transport_hub": {
+      "license_eligible": 1,
+      "quality": {
+        "R1": 1
+      },
+      "raw": 1
+    },
+    "overture|danang-hoian|attraction": {
+      "license_eligible": 39,
+      "quality": {
+        "R1": 39
+      },
+      "raw": 39
+    },
+    "overture|danang-hoian|hotel": {
+      "license_eligible": 110,
+      "quality": {
+        "R1": 110
+      },
+      "raw": 110
+    },
+    "overture|danang-hoian|other": {
+      "license_eligible": 91,
+      "quality": {
+        "R0": 91
+      },
+      "raw": 91
+    },
+    "overture|hanoi|attraction": {
+      "license_eligible": 67,
+      "quality": {
+        "R1": 67
+      },
+      "raw": 67
+    },
+    "overture|hanoi|hotel": {
+      "license_eligible": 29,
+      "quality": {
+        "R1": 29
+      },
+      "raw": 29
+    },
+    "overture|hanoi|other": {
+      "license_eligible": 22,
+      "quality": {
+        "R0": 22
+      },
+      "raw": 22
+    },
+    "overture|hanoi|transport_hub": {
+      "license_eligible": 2,
+      "quality": {
+        "R1": 2
+      },
+      "raw": 2
+    }
+  },
+  "curated_sha256": "316fd6e9e8fadf3b7caa5c474a80193d6085daa3d14f6a90fb3dfbd85dfb49ac",
+  "exact_source_duplicates": 0,
+  "gemini_calls": 0,
+  "geometry_types": {
+    "LineString": 3,
+    "MultiPolygon": 5,
+    "Point": 773,
+    "Polygon": 360
+  },
+  "historical_quarantine_review": {
+    "airport_lounge": {
+      "decision": "legitimate_transport_related_facility_not_transport_hub",
+      "records": 1
+    },
+    "beer_garden": {
+      "decision": "legitimate_food_experience_unmapped_not_botanical_garden",
+      "records": 10
+    },
+    "fire_station": {
+      "decision": "acquisition_false_positive_public_service",
+      "records": 1
+    },
+    "gardener": {
+      "decision": "acquisition_false_positive_trade_service",
+      "records": 5
+    },
+    "gas_station": {
+      "decision": "acquisition_false_positive_fuel_not_transport_hub",
+      "records": 16
+    },
+    "hardware_home_and_garden_store": {
+      "decision": "acquisition_false_positive_retail",
+      "records": 12
+    },
+    "hotel_supply_service": {
+      "decision": "acquisition_false_positive_supplier_not_accommodation",
+      "records": 1
+    },
+    "nursery_and_gardening_store": {
+      "decision": "acquisition_false_positive_retail",
+      "records": 22
+    },
+    "parking": {
+      "decision": "legitimate_transport_related_facility_not_transport_hub",
+      "records": 1
+    },
+    "police_station": {
+      "decision": "acquisition_false_positive_public_service",
+      "records": 12
+    },
+    "rv_park": {
+      "decision": "legitimate_accommodation_subtype_requires_catalog_policy_review",
+      "records": 3
+    },
+    "travel_and_transportation": {
+      "decision": "broad_service_not_evidence_of_transport_hub",
+      "records": 36
+    }
+  },
+  "identity_rate": 1.0,
+  "independent_evidence_coverage": 6,
+  "license_eligible_internal": 1141,
+  "missing_fields": {
+    "current_province": 8,
+    "description": 1141,
+    "destination_uuid": 1141,
+    "fees_vnd": 1141,
+    "hotel_price_vnd": 1141,
+    "intensity": 1141,
+    "minimum_minutes": 1141,
+    "opening_hours_raw": 1093,
+    "transport_availability": 1141
+  },
+  "new_geometry_by_cluster_type": {
+    "relation|dalat|attraction": 4,
+    "relation|dalat|hotel": 1,
+    "relation|danang-hoian|attraction": 3,
+    "relation|hanoi|attraction": 2,
+    "relation|hanoi|transport_hub": 2,
+    "way|dalat|attraction": 19,
+    "way|dalat|hotel": 20,
+    "way|danang-hoian|attraction": 44,
+    "way|danang-hoian|hotel": 79,
+    "way|danang-hoian|transport_hub": 7,
+    "way|hanoi|attraction": 118,
+    "way|hanoi|hotel": 55,
+    "way|hanoi|transport_hub": 14
+  },
+  "normalized_sha256": "2f4483fa95383150ccc44430e8cf835c30a6124a69bd1d75e1d3bcb1978b21e6",
+  "province_assignments": {
+    "COD_AB_v02_derived_geometry_unique_interior": 1133,
+    "border_clearance_review": 7,
+    "outside_or_ambiguous": 1
+  },
+  "province_codes": {
+    "VN01": 402,
+    "VN48": 500,
+    "VN68": 231,
+    "unresolved": 8
+  },
+  "quality_levels_entities": {
+    "R0": 120,
+    "R1": 1013,
+    "R2": 6,
+    "R3": 0
+  },
+  "quality_levels_records": {
+    "R0": 120,
+    "R1": 1015,
+    "R2": 6,
+    "R3": 0
+  },
+  "quarantine_reasons": {
+    "taxonomy_requires_manual_mapping": 120
+  },
+  "quarantined": 120,
+  "raw_candidates": 1141,
+  "strong_id_merges": 2,
+  "supabase_writes": 0,
+  "unique_candidates": 1139,
+  "valid_coordinate_rate": 1.0,
+  "verification_by_cluster_type": {
+    "dalat|attraction": 1,
+    "dalat|hotel": 1,
+    "danang-hoian|attraction": 1,
+    "danang-hoian|hotel": 1,
+    "hanoi|attraction": 1,
+    "hanoi|hotel": 1
+  }
+}

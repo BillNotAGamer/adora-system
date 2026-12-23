@@ -1,6 +1,7 @@
 import type { ApiComponents } from "@adora/api-client";
 
 import { apiUrl } from "./api.ts";
+import { buildBackendHeaders, resolveBackendConfig } from "./backend-origin.ts";
 import { destinationListSchema, offerListSchema } from "./catalog-contract.ts";
 
 type Destination = ApiComponents["schemas"]["DestinationResponse"];
@@ -22,9 +23,26 @@ export const EDITORIAL_CATALOG_FALLBACK: HomepageCatalog = {
   source: "fallback",
 };
 
+function resolveCatalogRequest(path: string): { url: string; headers: Record<string, string> } {
+  try {
+    const cfg = resolveBackendConfig();
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    return {
+      url: `${cfg.origin}${normalizedPath}`,
+      headers: buildBackendHeaders(cfg, { Accept: "application/json" }),
+    };
+  } catch {
+    return {
+      url: apiUrl(path),
+      headers: { Accept: "application/json" },
+    };
+  }
+}
+
 async function requestCatalog<T>(path: string, parse: (value: unknown) => T, request: typeof fetch): Promise<T> {
-  const response = await request(apiUrl(path), {
-    headers: { Accept: "application/json" },
+  const { url, headers } = resolveCatalogRequest(path);
+  const response = await request(url, {
+    headers,
     next: { revalidate: 300 },
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });

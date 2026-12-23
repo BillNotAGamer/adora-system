@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,7 @@ async def create_test_user(
         password_hash=hash_password("CatalogTestPassword9!"),
         display_name="Phase 1.2 Test User",
         status=status,
+        email_verified_at=datetime.now(UTC),
     )
     user.roles.extend(UserRole(role=role) for role in roles)
     async with session.begin():

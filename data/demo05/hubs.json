@@ -1,0 +1,69 @@
+{
+  "version": "demo05-hubs-v1",
+  "hubs": [
+    {
+      "id": "ourairports:VVDL",
+      "code": "DLI",
+      "name": "Lien Khuong Airport",
+      "latitude": 11.750556,
+      "longitude": 108.366997,
+      "source_url": "https://ourairports.com/airports/VVDL/",
+      "source_snapshot_sha256": "5bdf57b6b57221cdd4f527aab5d052a08553af7d2a808425b98765e9e144bc52",
+      "source_record_id": "30923",
+      "observed": "2026-11-29",
+      "license": "Public Domain",
+      "license_url": "https://ourairports.com/data/",
+      "status": "source_backed",
+      "provider_confirmed": false,
+      "uncertainty": "Community geography; no current airport operation or route availability guarantee."
+    },
+    {
+      "id": "ourairports:VVDN",
+      "code": "DAD",
+      "name": "Da Nang International Airport",
+      "latitude": 16.0439,
+      "longitude": 108.198997,
+      "source_url": "https://ourairports.com/airports/VVDN/",
+      "source_snapshot_sha256": "5bdf57b6b57221cdd4f527aab5d052a08553af7d2a808425b98765e9e144bc52",
+      "source_record_id": "26697",
+      "observed": "2026-11-29",
+      "license": "Public Domain",
+      "license_url": "https://ourairports.com/data/",
+      "status": "source_backed",
+      "provider_confirmed": false,
+      "uncertainty": "Community geography; no current airport operation or route availability guarantee."
+    },
+    {
+      "id": "ourairports:VVNB",
+      "code": "HAN",
+      "name": "Noi Bai International Airport",
+      "latitude": 21.221201,
+      "longitude": 105.806999,
+      "source_url": "https://ourairports.com/airports/VVNB/",
+      "source_snapshot_sha256": "5bdf57b6b57221cdd4f527aab5d052a08553af7d2a808425b98765e9e144bc52",
+      "source_record_id": "26700",
+      "observed": "2026-11-29",
+      "license": "Public Domain",
+      "license_url": "https://ourairports.com/data/",
+      "status": "source_backed",
+      "provider_confirmed": false,
+      "uncertainty": "Community geography; no current airport operation or route availability guarantee."
+    },
+    {
+      "id": "ourairports:VVTS",
+      "code": "SGN",
+      "name": "Tan Son Nhat International Airport",
+      "latitude": 10.8188,
+      "longitude": 106.652,
+      "source_url": "https://ourairports.com/airports/VVTS/",
+      "source_snapshot_sha256": "5bdf57b6b57221cdd4f527aab5d052a08553af7d2a808425b98765e9e144bc52",
+      "source_record_id": "26708",
+      "observed": "2026-11-29",
+      "license": "Public Domain",
+      "license_url": "https://ourairports.com/data/",
+      "status": "source_backed",
+      "provider_confirmed": false,
+      "uncertainty": "Community geography; no current airport operation or route availability guarantee."
+    }
+  ]
+}

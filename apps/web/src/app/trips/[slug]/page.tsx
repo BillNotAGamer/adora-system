@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { slug } = await params;
   const trip = getTripBySlug(slug);
   if (!trip) return { title: "Không tìm thấy chuyến đi" };
-  return { title: trip.title, description: `${trip.intro} Lịch trình minh hoạ, không phải đặt chỗ thật.` };
+  return { title: trip.title, description: `${trip.intro} Lịch trình tham khảo, chưa gồm đặt chỗ.` };
 }
 
 export default async function TripDetailPage({ params }: PageProps) {
@@ -84,7 +84,7 @@ export default async function TripDetailPage({ params }: PageProps) {
               <dd className="mt-1 font-semibold">{trip.durationDays} ngày</dd>
             </div>
             <div className="py-4 sm:py-5">
-              <dt className="text-[0.66rem] font-bold tracking-[0.14em] text-[var(--adora-text-secondary)] uppercase">Nhịp đi</dt>
+              <dt className="text-[0.66rem] font-bold tracking-[0.14em] text-[var(--adora-text-secondary)] uppercase">Nhịp độ</dt>
               <dd className="mt-1 font-semibold">{trip.pace}</dd>
             </div>
             <div className="py-4 sm:py-5">
@@ -106,7 +106,7 @@ export default async function TripDetailPage({ params }: PageProps) {
               Tất cả chuyến đi mẫu
             </Link>
             <ConciergeTrigger href="/ai-planner" className="editorial-link">
-              Mở AI Planner demo
+              Mở Trợ lý ADORA
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </ConciergeTrigger>
           </div>

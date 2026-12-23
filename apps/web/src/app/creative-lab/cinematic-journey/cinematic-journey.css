@@ -645,6 +645,13 @@ body:has(.cxp03-production) .concierge-floating {
     bottom: calc(4.4rem + env(safe-area-inset-bottom));
   }
 
+  /* The home header is pinned, so the link beside its menu button is pinned too. */
+  body:has(.cxp03-production) a.concierge-floating {
+    position: fixed;
+    right: calc(clamp(1.25rem, 4vw, 3.75rem) + 52px);
+    bottom: auto;
+  }
+
   .cxp03-production .cxp02-discovery-layer {
     padding: 4.85rem 1.25rem 4.35rem;
   }

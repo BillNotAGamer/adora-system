@@ -26,7 +26,7 @@ export const offerListSchema = z.object({ ...pagination, items: z.array(offer).m
 export function homepageEditorialPresentation(source: "live" | "partial" | "fallback") {
   return {
     destinationName: "Đà Lạt",
-    experienceNames: ["Sớm mai trong rừng thông", "Hương vị cao nguyên", "Những khoảng lặng có chủ đích"],
+    experienceNames: ["Sớm mai trong rừng thông", "Hương vị cao nguyên", "Chiều thong thả bên hồ"],
     catalogAvailable: source !== "fallback",
   };
 }

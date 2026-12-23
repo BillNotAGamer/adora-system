@@ -1,0 +1,81 @@
+{
+  "schema": "adora-travel-source-registry-v1",
+  "reviewed_on": "2026-11-26",
+  "scope": "Internal DATA-01A acquisition and assessment; no production import or data publication approval",
+  "sources": [
+    {
+      "id": "overture-places",
+      "decision": "GO",
+      "public_redistribution": "CONDITIONAL: preserve per-field licenses/provider lineage and deliver applicable license/NOTICE texts",
+      "enabled_cli": true,
+      "release": "2026-11-18.0",
+      "schema_version": "2.0.0",
+      "access": "STAC bbox-selected AWS HTTPS GeoParquet assets via metered range-only gateway and DuckDB",
+      "documentation": ["https://docs.overturemaps.org/guides/places/", "https://docs.overturemaps.org/getting-data/duckdb/", "https://docs.overturemaps.org/attribution/"],
+      "catalog": "https://stac.overturemaps.org/2026-11-18.0/places/place/collection.json",
+      "fields": ["id", "version", "names.primary", "names.common", "taxonomy.primary", "taxonomy.hierarchy", "taxonomy.alternates", "basic_category", "confidence", "operating_status", "sources", "addresses", "geometry", "bbox"],
+      "licenses": ["CDLA-Permissive-2.0", "Apache-2.0", "CC0-1.0"],
+      "license_urls": ["https://cdla.dev/permissive-2-0/", "https://www.apache.org/licenses/LICENSE-2.0", "https://creativecommons.org/publicdomain/zero/1.0/"],
+      "attribution_policy": "Retain Overture/provider identities and all sources entries; provide CDLA agreement with shared data; Apache-2.0 license/NOTICE and change notices when applicable. CC0 structured fields remain identified for traceability.",
+      "observed_providers": {"meta": 474, "Microsoft": 4, "AllThePlaces": 2, "Overture_property_level_confidence": 480},
+      "lineage": "GERS id/version plus each sources.dataset/provider/resource/record_id/property/license/version/update_time; exact asset URL and range-response hashes retained externally",
+      "limitations": ["Provider confidence is not independent entity verification", "Names/status/category may be stale or wrong", "Places excludes administrative divisions and most transit intermediate waypoints", "Prefix-limited sample is not statistically representative"],
+      "independence": "Current official Places guide says no OSM data in this theme; do not generalize to other Overture themes or infer record-level independent factual verification",
+      "limits": {"payload_cap_bytes": 100663296, "selected_files": 2, "max_records_per_area": 120},
+      "observed_records": 480
+    },
+    {
+      "id": "osm-geofabrik-vietnam",
+      "decision": "CONDITIONAL",
+      "enabled_cli": true,
+      "access": "Metadata-approved bounded Vietnam PBF download, published MD5 validation, SHA-256 pin, node-only streaming; no node-location index",
+      "documentation": ["https://download.geofabrik.de/asia/vietnam/index.html", "https://osmfoundation.org/wiki/Licence/Attribution_Guidelines", "https://opendatacommons.org/licenses/odbl/1-0/"],
+      "download_url": "https://download.geofabrik.de/asia/vietnam-latest.osm.pbf",
+      "snapshot": "2026-11-24T21:21:23Z",
+      "source_bytes": 334185859,
+      "source_sha256": "57eb223a549739f402c0911ac6db3450470d651e76003c6b2049f34446ba1ccc",
+      "source_md5": "31c3d46bdb1aa4e0f037809b4b069c2c",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright; data extracted by Geofabrik",
+      "usage": "Internal assessment GO; public derivative/collective database and produced-work obligations require reviewed attribution, notices, database share-alike/offer scope. Do not assume the mixed curated database can be relicensed freely.",
+      "fields": ["node id", "version", "timestamp", "WGS84 longitude/latitude", "name", "name:vi", "name:en", "alt_name", "old_name", "wikidata", "tourism", "railway", "aeroway", "amenity", "place", "opening_hours"],
+      "lineage": "osm:node/id, OSM version/timestamp, replication snapshot, original PBF checksums and source URL",
+      "limits": {"pbf_cap_bytes": 350000000, "per_area_per_type_cap": 30},
+      "limitations": ["Only named nodes retained; ways/relations omitted", "Source node order is not representative", "Mutable latest URL requires retaining pinned bytes/snapshot, not assuming latest stays unchanged", "Tags are contributor claims, not freshness/availability verification", "Geofabrik omits contributor user IDs/names/changeset IDs"],
+      "observed_records": 293
+    },
+    {
+      "id": "osm-overpass",
+      "decision": "NO-GO",
+      "enabled_cli": false,
+      "reason": "Two areas yielded 186 raw elements, then another area returned HTTP502; stopped without retry. Earlier complete raw responses retained, excluded from final pilot to avoid mixing partial extracts.",
+      "documentation": "https://wiki.openstreetmap.org/wiki/Overpass_API",
+      "endpoint": "https://overpass-api.de/api/interpreter",
+      "license": "ODbL-1.0",
+      "policy": "Identifiable User-Agent, serial small requests, timeout25s/maxsize8MiB, per-output caps; no bulk Nominatim. Server resource policy also applies.",
+      "observed_final_pilot_records": 0
+    },
+    {
+      "id": "wikidata",
+      "decision": "CONDITIONAL",
+      "enabled_cli": false,
+      "reason": "Action API and official Special:EntityData linked-data access both returned HTTP403 from this environment; no records accepted and no further retries",
+      "documentation": "https://www.wikidata.org/wiki/Wikidata:Data_access",
+      "license": "CC0-1.0 structured entity data only",
+      "planned_access": "Bounded city identity search and at most 12 POI QIDs from OSM; vi/en labels and aliases, P625 coordinates, lastrevid and claim references",
+      "planned_fields": ["id", "lastrevid", "labels.vi", "labels.en", "aliases", "claims.P625", "claims.P17", "claims.P131", "claims references"],
+      "attribution_policy": "Retain QID/revision/claim provenance and acknowledge Wikidata; CC0 does not license linked photographs or article text",
+      "limits": "Small serial batches; User-Agent and maxlag; no national SPARQL scan; respect endpoint errors and rate limits",
+      "limitations": ["No successful live entity payload obtained", "An OSM wikidata tag is a correlated identity link, not independent corroboration", "Administrative claims may refer to former units"],
+      "observed_records": 0
+    }
+  ],
+  "administration": {
+    "unit_count": 34,
+    "registry_source": "https://xaydungchinhsach.chinhphu.vn/chi-tiet-34-don-vi-hanh-chinh-cap-tinh-tu-12-6-2025-119250612141845533.htm",
+    "legal_reference": "Resolution 202/2025/QH15",
+    "boundary_geometry_acquired": false,
+    "record_assignments": "Unresolved; no province inferred from names, sampling boxes or stale source addresses"
+  },
+  "prohibited": ["restricted commercial scraping", "bulk public Nominatim", "fabricated facts/prices", "Supabase writes", "Gemini calls", "production imports"]
+}

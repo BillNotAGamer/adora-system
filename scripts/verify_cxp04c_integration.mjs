@@ -962,8 +962,8 @@ async function run() {
     report.cutover?.retiredLabStatus !== 404 ||
     report.cutover?.home?.hasLegacyDialog ||
     report.cutover?.home?.hasLegacyPrompt ||
-    report.cutover?.home?.headerTriggerText !== "Travel Atelier" ||
-    !["Travel Atelier", "AI Planner"].includes(report.cutover?.home?.footerTriggerText) ||
+    report.cutover?.home?.headerTriggerText !== "Trợ lý ADORA" ||
+    report.cutover?.home?.footerTriggerText !== "Trợ lý ADORA" ||
     report.historyStress.scenarioA_10Cycles?.historyLenDelta !== 0 ||
     report.historyStress.scenarioA_10Cycles?.maxDialogs !== 1 ||
     report.historyStress.scenarioA_10Cycles?.residualLockFound ||

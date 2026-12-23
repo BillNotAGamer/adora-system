@@ -91,22 +91,22 @@ export function computeCinematicJourneyState(
   const p = clamp(rawProgress, 0, 1);
 
   let movement: JourneyMovementId = "01";
-  let movementCaption = "01  /  IDENTITY — TYPOGRAPHY BECOMES LANDSCAPE";
+  let movementCaption = "01  /  ADORA";
   if (p >= 0.88) {
     movement = "06";
-    movementCaption = "06  /  AI CONCIERGE — BEGIN YOUR PERSONAL JOURNEY";
+    movementCaption = "06  /  TRỢ LÝ ADORA";
   } else if (p >= 0.73) {
     movement = "05";
-    movementCaption = "05  /  YOUR JOURNEY — FROM INSPIRATION TO INTENTION";
+    movementCaption = "05  /  HÀNH TRÌNH";
   } else if (p >= 0.5) {
     movement = "04";
-    movementCaption = "04  /  DISCOVERY — BEYOND ONE QUIET MORNING";
+    movementCaption = "04  /  KHÁM PHÁ";
   } else if (p >= 0.37) {
     movement = "03";
-    movementCaption = "03  /  THE HUMAN MOMENT — THE ART OF GOING SLOW";
+    movementCaption = "03  /  ĐI CHẬM";
   } else if (p >= 0.19) {
     movement = "02";
-    movementCaption = "02  /  THE WORLD — ENTERING THE HIGHLANDS";
+    movementCaption = "02  /  CAO NGUYÊN";
   }
 
   // --- ACT 0: Preserved CXP-01S opening mapped cleanly onto p in [0.00, 0.48] ---
