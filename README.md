@@ -1,97 +1,47 @@
-# ADORA
+# ADORA — Vietnam Travel Planning
 
-A cinematic travel discovery and itinerary-planning experience for Vietnam, developed as a Software Engineering graduation project.
+ADORA helps travelers turn an interest in Vietnam into a trip they can review and revise. It brings destination discovery, preferences, and day-by-day planning into one experience, with a clear distinction between researched information, travel estimates, and the cost of ADORA’s planning service.
 
-**Luxury Editorial × Cinematic Travel × Intelligent Planning**
+[Explore ADORA](https://adora-system-five.vercel.app) · [Read the product case study](https://billytran-portfolio.netlify.app/en/work/adora-vietnam-travel-planning)
 
-## Current status
+![Forested highland ridges and a winding road at dawn](apps/web/public/images/home/adora-highlands-hero.webp)
 
-The customer web experience includes an editorial homepage, destination and experience discovery with filters, detail pages, sample trips, and an interactive itinerary demonstration. Responsive layouts, keyboard interactions, reduced-motion support, and cinematic motion have automated regression coverage.
+_Generated highlands illustration from ADORA’s editorial travel experience._
 
-Trợ lý ADORA answers with Gemini when the customer consents and falls back to grounded local responses. Customers save journeys, receive a backend-priced quote and pay the ADORA service fee by VietQR; SePay webhooks confirm the transfer and unlock the PDF dossier and receipt. Travel fares and schedules are estimates: ADORA does not book flights, coaches or rooms, and its receipts are not tax invoices. Older simulated orders remain labelled as simulated.
+## From a destination idea to a workable day
 
-The FastAPI service owns identity, the concierge, commerce and payments, email delivery, documents and the Operations Studio, backed by PostgreSQL/PostGIS and Redis. Production runs the web app on Vercel and the API on Render; Render deploys are triggered manually.
+A destination can suit a traveler’s interests and still make for a difficult trip. Opening hours, transfers, arrival and departure times, group size, and pace shape what fits. Published prices can also be incomplete or conditional. ADORA’s guided discovery helps travelers explore regions and experiences, while the itinerary workspace turns a selection into a plan with time, cost, and travel assumptions they can inspect.
 
-## Stack and repository
+## The engineering behind the journey
 
-| Area | Implementation |
-|---|---|
-| Web | Next.js 16.4.3, React 19.3.0, strict TypeScript, Tailwind CSS 4 |
-| Mobile foundation | Expo SDK 58, Expo Router, SecureStore |
-| API | Python 3.12+, FastAPI, SQLAlchemy 2, Alembic, psycopg |
-| Data infrastructure | PostgreSQL 18 / PostGIS 3.6, Redis |
-| Contracts | FastAPI OpenAPI → generated TypeScript API client |
-| Workspace | Node.js 24, pnpm 12.16.1 workspaces |
+### Make more places discoverable than schedulable
 
-```text
-apps/web/             Customer web experience
-apps/mobile/          Expo application foundation
-services/api/         FastAPI modular monolith, ORM, migrations, tests
-packages/api-client/  Generated contract and client utilities
-infrastructure/       Canonical SQL and local infrastructure guidance
-scripts/              Development, verification, contract and metrics tools
-tests/db/             PostgreSQL smoke tests
-docs/                 Architecture, API, design and verification reports
-```
+Some places are useful to research even when a visit would require a permit, a boat transfer, or a timing model the planner cannot support. The application’s reviewed attraction catalog is a versioned artifact with stable identifiers and linked source records. The backend validates the artifact and assigns eligible stops to the planner while keeping discovery-only places available for reading. Visiting information records the basis for opening hours and ticket prices and represents unknowns explicitly. The research tooling and development seed catalog have separate roles from the application’s published catalog.
 
-Backend modules own business rules; clients consume the generated API contract. The canonical `0001_adora` migration defines the 24-table database baseline. See [AGENTS.md](AGENTS.md) for architecture and migration policies.
+### Turn preferences into a schedule a traveler can revise
 
-## Run the frontend
+Matching interests produces candidates for a trip. The scheduling layer then allocates eligible stops to days, estimates time between them, and checks visit durations and known opening hours against the day’s available window. A schedule that cannot fit returns constraints or adjustments the traveler can consider. A saved journey retains its proposal and the catalog version behind it, giving later revisions a specific plan to work from. Transfer times and travel costs are planning estimates.
 
-Use Node.js **24.3+ within the 24.x line** (verified with 24.19.0) and Corepack. Commands below run from a clone of this repository in PowerShell:
+### Give the concierge the same planning rules
 
-```powershell
-corepack pnpm@12.16.1 install --frozen-lockfile
-corepack pnpm@12.16.1 --filter @adora/api-client build
-corepack pnpm@12.16.1 dev:web
-```
+Travelers can express a preference or ask for a change in natural language. In source, the concierge can call Gemini when configured and the traveler consents. Its server-side tools use catalog and itinerary services to propose changes, and a validation step reconciles the response with the underlying planning facts. A labeled fallback uses those services when the model is unavailable or consent is absent. Saving a proposed journey requires the traveler’s confirmation.
 
-Open `http://localhost:3000`. PostgreSQL, Redis, and API credentials are not needed for the frontend demonstration. The optional `NEXT_PUBLIC_API_BASE_URL` defaults to `http://localhost:8000`; set it in the shell before starting Next.js, or in ignored `apps/web/.env.local`. All `NEXT_PUBLIC_*` values are public browser configuration, never secrets.
+### Price the planning service from a saved journey
 
-## Optional backend and mobile development
+Travel estimates and a planning-service charge serve different purposes. The backend derives a quote from a saved, eligible journey and calculates the service fee separately. The order and document workflow associates the quote with the traveler and controls access to the resulting planning dossier and receipt. The source includes VietQR and SePay handling for the service fee. Transport and accommodation selections represent planning options and estimated costs.
 
-Backend development requires Python 3.12+, PostgreSQL/PostGIS and Redis. Docker Compose is available for local infrastructure; a hosted database can be configured separately by the project owner.
+## How the applications fit together
 
-```powershell
-# Copy only if .env does not already exist; edit placeholders for your local setup.
-Copy-Item .env.example .env
-python -m venv services/api/.venv
-services/api/.venv/Scripts/python.exe -m pip install -r services/api/requirements.lock
-docker compose up -d db redis
-services/api/.venv/Scripts/python.exe -m alembic -c services/api/alembic.ini upgrade head
-corepack pnpm@12.16.1 dev:api
-```
+The Next.js web application presents discovery, the journey workspace, and administration. A FastAPI service owns travel rules, customer identity, saved journeys, quotes, and documents. PostgreSQL with PostGIS supports relational and geographic queries, and Redis supports service concerns such as rate limiting. FastAPI’s OpenAPI contract generates the shared TypeScript client types. The repository also contains an Expo mobile foundation for working with the API.
 
-The example uses host port 55432; keep `POSTGRES_PORT` and `DATABASE_URL` consistent. Never run the canonical SQL manually before applying the migration. Use a new, controlled development database and consult [database documentation](docs/database) before applying migrations to existing data. Replace development placeholders before any shared environment; never commit local environment files.
+## Delivery evidence
 
-For mobile, run `corepack pnpm@12.16.1 dev:mobile`. Optional `EXPO_PUBLIC_API_BASE_URL` belongs in the mobile process environment or ignored `apps/mobile/.env`. Android emulator fallback is `http://10.0.2.2:8000`; physical devices need a reachable development API address. This is an application foundation, not a completed mobile travel experience.
+The hosted homepage and guided discovery page are available on the public site. The product case study includes historical local demonstrations of itinerary planning and simulated cost changes. The [source CI run](https://github.com/BillNotAGamer/adora-system/actions/runs/51230936980) recorded successful JavaScript, API, database, and backend-container jobs at that commit. The [reviewed source revision](https://github.com/BillNotAGamer/adora-system/commit/667b9a8d36ecd3170787fa9de2063828bc596047) documents the concierge and service-commerce implementations. Deployment parity, live model availability, and payment settlement have not been independently verified.
 
-## Verification
+## Product direction and credits
 
-```powershell
-corepack pnpm@12.16.1 --filter @adora/api-client typecheck
-corepack pnpm@12.16.1 --filter @adora/api-client build
-corepack pnpm@12.16.1 --filter @adora/web test
-corepack pnpm@12.16.1 --filter @adora/web lint
-corepack pnpm@12.16.1 --filter @adora/web typecheck
-corepack pnpm@12.16.1 --filter @adora/web build
-```
+Originally developed as a software engineering graduation project, ADORA is a travel planning product directed by Billy Tran through human-directed, AI-assisted engineering. AI-assisted tools supported research, implementation, testing, and iteration. The product uses project-generated destination illustrations. The [Expo template license](apps/mobile/LICENSE) covers the mobile starter material. Dependencies and fonts retain their respective licenses.
 
-The verified baseline has 22 web tests and 20 generated Next.js routes. Builds fetch the configured Google Fonts and need network access on a cold cache. Database-backed tests require PostgreSQL/Redis; root `test`, `lint`, and `typecheck` also include backend tooling and should not be confused with frontend-only checks.
+[Explore ADORA](https://adora-system-five.vercel.app) · [View the planning case study](https://billytran-portfolio.netlify.app/en/work/adora-vietnam-travel-planning)
 
-Browser regression scripts use Windows Chrome by default and a production server on port 3100. Set `ADORA_VERIFY_OUTPUT` to a directory **outside the repository** before running `verify_web_0_3.mjs`, `verify_homepage.mjs`, or `verify_web_0_4.mjs` to preserve tracked screenshots. Coverage includes responsive geometry, keyboard/focus behavior, reduced motion, Activity restoration, and motion assertions. Headless checks do not replace physical-device or screen-reader testing.
-
-Performance work records raw cold-run measurements and limitations. H2 did not establish motion-runtime causation; H3 retained the original destination image after a measured no-change evaluation. See [H3 results and visual evidence](docs/reports/POST_0_4_H3_DESTINATION_IMAGE_OPTIMIZATION_REPORT.md) and the [homepage capture](docs/reports/assets/web-design-0-2/desktop-hero.png).
-
-After backend contract changes, run `corepack pnpm@12.16.1 api:generate`, review the generated types, and rebuild the API client.
-
-## Roadmap
-
-- Expand detailed planning beyond Hà Nội, Đà Lạt and Đà Nẵng – Hội An.
-- Add verified supplier fares and availability before offering any booking.
-
-## Licensing and asset provenance
-
-No project-wide open-source license has been selected. This publication preparation does not add one. The existing `apps/mobile/LICENSE` is an Expo template attribution/license, not a declaration that all ADORA code has that license. Dependency and font licenses remain their respective licenses.
-
-Travel illustrations are project-generated images, not documentary destination photography or copied reference-site media. Their provenance is recorded in [implementation notes](docs/design/WEB_DESIGN_0_2_IMPLEMENTATION.md). Design references are acknowledged in the Blueprint; no affiliation is implied. Final commercial asset/brand review remains separate from this educational portfolio repository.
+See the [development guide](DEVELOPMENT.md) for local setup and verification.
