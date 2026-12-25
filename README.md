@@ -4,9 +4,9 @@ ADORA helps travelers turn an interest in Vietnam into a trip they can review an
 
 [Explore ADORA](https://adora-system-five.vercel.app) · [Read the product case study](https://billytran-portfolio.netlify.app/en/work/adora-vietnam-travel-planning)
 
-![Forested highland ridges and a winding road at dawn](apps/web/public/images/home/adora-highlands-hero.webp)
+![Live ADORA public homepage showing the Vietnamese navigation bar and sunrise highlands wordmark hero](assets/readme/adora-live-hero.webp)
 
-_Generated highlands illustration from ADORA’s editorial travel experience._
+_Live capture of the public ADORA homepage (Vietnamese UI: Khám phá / Explore, Điểm đến / Destinations, Hành trình / Journeys, Trải nghiệm / Experiences, Chuyến đi mẫu / Sample trips, Đăng nhập / Sign in, Trợ lý ADORA / ADORA assistant)._
 
 ## From a destination idea to a workable day
 
@@ -21,6 +21,10 @@ Some places are useful to research even when a visit would require a permit, a b
 ### Turn preferences into a schedule a traveler can revise
 
 Matching interests produces candidates for a trip. The scheduling layer then allocates eligible stops to days, estimates time between them, and checks visit durations and known opening hours against the day’s available window. A schedule that cannot fit returns constraints or adjustments the traveler can consider. A saved journey retains its proposal and the catalog version behind it, giving later revisions a specific plan to work from. Transfer times and travel costs are planning estimates.
+
+![ADORA archival journey workspace plate showing a 4-day Da Lat itinerary, a coordinate reference map, and a pre-approval adjustment proposal](assets/readme/adora-journey-atlas.webp)
+
+_December 2026 local demonstration archival capture previously published on the BILLY Museum case study (Vietnamese UI). Shows the Da Lat journey workspace after approval, a reference coordinate diagram, and a pre-approval adjustment proposal; not a verification of live deployment parity, model availability, or payment settlement. Map data attribution: © OpenStreetMap contributors · Geofabrik extract · [ODbL 1.0](https://www.openstreetmap.org/copyright)._
 
 ### Give the concierge the same planning rules
 
